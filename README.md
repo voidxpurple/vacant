@@ -50,3 +50,7 @@ newcomers.
 Report vulnerabilities as described in `SECURITY.md`.
 
 [board]: https://github.com/orgs/voidxpurple/projects/1
+
+---
+
+Copyright 2026 Vacant contributors

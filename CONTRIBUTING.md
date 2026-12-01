@@ -143,7 +143,13 @@ Do not open a public issue for a vulnerability. Follow `SECURITY.md`.
 
 ## License of contributions
 
-See `LICENSE` and ADR-002 for the license and the terms of contributions.
+Vacant is licensed under the Apache License, Version 2.0 (Apache-2.0).
+Contributions are licensed under the same terms. By submitting a change
+for inclusion, you license it under Apache-2.0 and confirm that you wrote
+it or have the right to submit it under those terms. No separate CLA and
+no sign-off trailer are required. For now, contributions come only from
+members of the Void community; maintainers close pull requests from
+others with a short note. See `LICENSE` and ADR-002.
 
 ## Questions
 
