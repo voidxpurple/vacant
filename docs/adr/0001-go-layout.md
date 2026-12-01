@@ -254,11 +254,12 @@ runtime data. Three formats are credible.
   `catalogs.yaml` and `language-policy.yaml` already need, so the total
   is one parser module and one syntax for all project data files.
 - (c) JSON at `config/architecture/dependencies.json`, read with
-  `encoding/json` (S6): no module at all, because it is in the standard
-  library, but the RFC 8259 grammar has no comment production (S19), so
-  a maintainer cannot explain why an edge exists next to the edge.
-  Trailing commas are also invalid, which makes hand edits less
-  forgiving.
+  `encoding/json` (S6): no test-only module, because it is in the
+  standard library, but the project still needs the YAML parser for the
+  contracts, so the total is one parser module. The RFC 8259 grammar has
+  no comment production (S19), so a maintainer cannot explain why an
+  edge exists next to the edge, and trailing commas are invalid, which
+  makes hand edits less forgiving.
 
 Use (b). It keeps one parser in the dependency graph, one syntax for
 the table and the contracts, and comments next to each edge. The cost
