@@ -1,6 +1,6 @@
 # ADR-002: License and contribution terms
 
-Status: proposed
+Status: accepted
 Date: 2026-12-01
 
 ## Question
@@ -75,14 +75,14 @@ wants patches and reuse.
 
 ### Comparison
 
-| Criterion        | MIT         | Apache-2.0         | AGPL-3.0         |
-| ---------------- | ----------- | ------------------ | ---------------- |
-| Patent grant     | None (S1)   | Yes (S2, s. 3)     | Yes (S3, s. 11)  |
-| Trademark        | None (S1)   | Not granted (S2)   | Not granted (S3) |
-| Inbound terms    | Prose (S6)  | License (S2, s. 5) | No clause (S3)   |
-| Network copyleft | No          | No                 | Yes (S3, s. 13)  |
-| Reuse in closed  | Yes         | Yes                | No               |
-| Text length      | Short       | Long               | Long             |
+| Criterion        | MIT        | Apache-2.0         | AGPL-3.0         |
+| ---------------- | ---------- | ------------------ | ---------------- |
+| Patent grant     | None (S1)  | Yes (S2, s. 3)     | Yes (S3, s. 11)  |
+| Trademark        | None (S1)  | Not granted (S2)   | Not granted (S3) |
+| Inbound terms    | Prose (S6) | License (S2, s. 5) | No clause (S3)   |
+| Network copyleft | No         | No                 | Yes (S3, s. 13)  |
+| Reuse in closed  | Yes        | Yes                | No               |
+| Text length      | Short      | Long               | Long             |
 
 ## Decision
 
