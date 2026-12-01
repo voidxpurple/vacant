@@ -1,0 +1,18 @@
+# Every protected path needs a review from the maintainers (R-023, specs/001-governance/spec.md).
+# Owner: the team "Vacant Maintainers" of the voidxpurple organization.
+/AGENTS.md                              @voidxpurple/vacant-maintainers
+/CLAUDE.md                              @voidxpurple/vacant-maintainers
+/CONTRIBUTING.md                        @voidxpurple/vacant-maintainers
+/SECURITY.md                            @voidxpurple/vacant-maintainers
+/LICENSE                                @voidxpurple/vacant-maintainers
+/.golangci.yml                          @voidxpurple/vacant-maintainers
+/allowed_signers                        @voidxpurple/vacant-maintainers
+/specs/*/spec.md                        @voidxpurple/vacant-maintainers
+/.claude/                               @voidxpurple/vacant-maintainers
+/.opencode/                             @voidxpurple/vacant-maintainers
+/.devsecops/                            @voidxpurple/vacant-maintainers
+/hooks/                                 @voidxpurple/vacant-maintainers
+/config/                                @voidxpurple/vacant-maintainers
+/.github/                               @voidxpurple/vacant-maintainers
+/specs/003-job-model/contracts/catalogs.yaml         @voidxpurple/vacant-maintainers
+/specs/003-job-model/contracts/language-policy.yaml   @voidxpurple/vacant-maintainers

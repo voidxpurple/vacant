@@ -1,0 +1,29 @@
+name: Idea or new job source
+description: Suggest a feature or a place where jobs can be found.
+title: "[IDEA] "
+labels: ["type: feature", "needs triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        An idea becomes work only after a maintainer writes it into
+        a feature spec under specs/. For a job source, check that its terms allow
+        automated access and say where you checked.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem does it solve?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What do you propose?
+    validations:
+      required: true
+  - type: input
+    id: source-terms
+    attributes:
+      label: For a job source, link to its terms and its API or feed
+    validations:
+      required: false

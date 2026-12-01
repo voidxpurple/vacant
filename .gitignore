@@ -1,0 +1,8 @@
+# Editors and OS noise
+.idea/
+.vscode/
+.DS_Store
+# Go build output
+/bin/
+*.test
+*.out

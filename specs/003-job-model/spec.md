@@ -1,0 +1,114 @@
+# 003: Job model and language policy
+
+> Status: v0 (draft, owner approval pending) | Date: 2026-11-30
+> Protected file: changes only in a commit signed by a maintainer.
+> Paths that start with `contracts/` are relative to this folder.
+
+## 1. Why
+
+Every job must be complete (salary, currency, country, posting language) and
+must respect the community policy on programming languages. This feature
+defines what a job is and which jobs are wanted. Milestones: M1 and M3
+(extractors).
+
+## 2. Domain model (sketch)
+
+`Job` (fields of R-001), `Salary` (min and max in minor units, currency,
+period), `Area`, `Level`, `ContractType`, `WorkModel`, `Country`,
+`ContentLanguage`, `ProgrammingLanguage`, `Fingerprint`,
+`RejectionReason`. Invariants: a `Job` cannot be built without the required
+fields; the policy is a pure function.
+
+## 3. Requirements
+
+### R-001 — Job record
+
+- **Requirement:** An accepted job has: title, company, source name, source
+  URL, contract type, work model, area, level, salary (R-003), country and
+  posting language (R-004), stack languages (R-006) and a published date.
+- **Acceptance:** Given a candidate missing any of these, then it is
+  rejected with a reason code naming the field, and it is never published.
+
+### R-002 — Catalogs
+
+- **Requirement:** The catalogs are fixed lists in `contracts/catalogs.yaml`
+  (protected). Contract: CLT, PJ. Model: remote, hybrid, onsite. Level:
+  intern, trainee, junior, mid, senior, specialist. Area: backend, frontend,
+  fullstack, gamedev, mobile, devops, cloud, infra-sre, security, qa,
+  low-level, crypto-web3, architect, software-engineer.
+- **Acceptance:** Given the Go enums and the YAML catalog, then a parity test
+  fails when one has a value the other lacks.
+
+### R-003 — Salary is mandatory
+
+- **Requirement:** A job needs a salary: a fixed amount or a range, an ISO
+  4217 currency code and a period (hour, month or year). Money is stored in
+  integer minor units; floating point is forbidden for money. "Negotiable"
+  is not a salary. The rule is configurable (`REQUIRE_SALARY`, default true).
+- **Acceptance:** Given a job with no parsable salary or no currency, then
+  it is rejected with the reason `salary-missing`. Given "R$ 9.000 a 12.000",
+  then the salary is 900000 to 1200000 BRL minor units per month.
+
+### R-004 — Country and posting language
+
+- **Requirement:** Every job records the country of the job (ISO 3166-1
+  alpha-2) and the language of the posting (BCP 47 primary tag).
+- **Acceptance:** Given a job whose country or language cannot be determined,
+  then it is rejected with the reason `country-missing` or `language-missing`.
+
+### R-005 — Language policy
+
+- **Requirement:** The policy is data in `contracts/language-policy.yaml`
+  (protected). Banned everywhere: PHP, Ruby. Banned in the areas backend,
+  frontend, fullstack and mobile: Python. TypeScript and JavaScript follow
+  one rule: allowed only in the area frontend, banned in every other area.
+  Priority languages: SQL, Rust, C, C++, C#, Java, Kotlin, Go, Elixir, Lua.
+  The order in which languages appear does not matter. Decision: reject with
+  `language-banned` when every detected language is banned for the job area.
+  When at least one detected language is allowed, publish the job; if it
+  also names languages that are banned for its area, it carries a warning
+  (reason `language-warning`) that lists them (R-007). A job with no
+  detected language is not rejected by this policy.
+- **Acceptance:** Given a backend job whose only language is Python, then it
+  is rejected with `language-banned`. Given the backend titles "Java or
+  Python" and "Python and Java", then both are published with the same
+  warning that names Python. Given a backend job in Java and TypeScript,
+  then it is published with a warning that names TypeScript. Given a backend
+  job whose only language is TypeScript, then it is rejected. Given a
+  frontend job in TypeScript or in JavaScript, then it passes with no
+  warning. Given a job in Java and PHP, then it is published with a warning
+  that names PHP.
+
+### R-006 — Stack languages in title and description
+
+- **Requirement:** Programming languages are not tags. The title lists up to
+  three languages, priority languages first; the body lists all of them.
+- **Acceptance:** Given a job with Java, SQL, Docker and Kotlin, then the
+  title contains the three highest-priority languages and the body contains
+  all detected languages.
+
+### R-009 — Deduplication
+
+- **Requirement:** Each job has a fingerprint (sha256 of normalized company,
+  title and canonical URL). The same fingerprint is never published twice.
+- **Acceptance:** Given the same job from two collection runs, then one post
+  exists. Given two sources with the same URL, then one post exists.
+
+## 4. Decisions
+
+Decided on 2026-11-30 by the owner:
+
+- Q1: 14 areas, so the forum uses 19 tags (R-002, R-008). Cybersec joins
+  Security, Crypto joins Web3 and Blockchain, and Infra joins SRE.
+- Q2: a job is published when at least one of its languages is allowed, with
+  a warning for the banned ones; the order of languages does not matter
+  (R-005).
+- Q3: JavaScript follows the same rule as TypeScript (R-005).
+
+## 5. Contracts
+
+- `contracts/catalogs.yaml` (protected): the catalogs of R-002.
+- `contracts/language-policy.yaml` (protected): the policy of R-005.
+- `contracts/aliases.yaml`: synonyms for the extractors, open to
+  contributions.
+- `contracts/job.schema.json`: the structure of an accepted job.

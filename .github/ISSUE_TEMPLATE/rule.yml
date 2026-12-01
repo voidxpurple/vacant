@@ -1,0 +1,26 @@
+name: New AST rule
+description: A review comment keeps repeating. Turn it into a rule.
+title: "[AST] "
+labels: ["type: task", "area: governance", "needs triage"]
+body:
+  - type: textarea
+    id: pattern
+    attributes:
+      label: The code pattern
+      description: Show a short Go (or shell) example that must be rejected.
+    validations:
+      required: true
+  - type: textarea
+    id: clean
+    attributes:
+      label: The clean version
+      description: Show the same intent written the accepted way.
+    validations:
+      required: true
+  - type: textarea
+    id: reason
+    attributes:
+      label: Why it matters
+      description: The bug, the risk or the review comment it prevents.
+    validations:
+      required: true

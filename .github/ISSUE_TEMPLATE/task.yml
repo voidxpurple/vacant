@@ -1,0 +1,85 @@
+name: Task (team)
+description: A planned unit of work, 4 hours or less, ready to be picked up.
+title: "[TASK] "
+labels: ["type: task"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Ready only when every field is filled and "Open questions" is "None".
+        One issue ends in one pull request. No parent issues: use the
+        milestone for the epic and the Project field for the story.
+  - type: textarea
+    id: goal
+    attributes:
+      label: Goal
+      description: One or two sentences. What changes?
+    validations:
+      required: true
+  - type: textarea
+    id: audience
+    attributes:
+      label: Audience
+      description: Open to contributors, team members only, or maintainers only?
+    validations:
+      required: true
+  - type: textarea
+    id: project-rules
+    attributes:
+      label: Project rules
+      description: The ER rules of specs/001-governance/spec.md that apply.
+    validations:
+      required: true
+  - type: textarea
+    id: spec-reference
+    attributes:
+      label: Spec reference
+      description: The feature spec and the requirement ids, for example R-003.
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance-criteria
+    attributes:
+      label: Acceptance criteria
+      description: A checklist of Given, When, Then lines that a test can check.
+      value: "- [ ] Given ..., then ..."
+    validations:
+      required: true
+  - type: textarea
+    id: out-of-scope
+    attributes:
+      label: Out of scope
+      description: What must NOT be done here.
+    validations:
+      required: true
+  - type: textarea
+    id: verification
+    attributes:
+      label: Verification
+      description: The tests to write first and the command to run.
+    validations:
+      required: true
+  - type: textarea
+    id: definition-of-done
+    attributes:
+      label: Definition of done
+      value: |
+        - [ ] Acceptance criteria verified
+        - [ ] Pipeline passes
+        - [ ] Atomic conventional commits; pull request opened with `Closes #`
+    validations:
+      required: true
+  - type: textarea
+    id: dependencies
+    attributes:
+      label: Dependencies
+      description: Issues that must close first, or "None". Also add them as "blocked by".
+    validations:
+      required: true
+  - type: textarea
+    id: open-questions
+    attributes:
+      label: Open questions
+      description: "None" when the issue is ready.
+    validations:
+      required: true

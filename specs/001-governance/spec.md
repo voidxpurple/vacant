@@ -1,0 +1,229 @@
+# 001: Governance and engineering rules
+
+> Status: v0 (draft, owner approval pending) | Date: 2026-11-30
+> Protected file: changes only in a commit signed by a maintainer.
+> Paths that start with `contracts/` are relative to this folder.
+
+## 1. Why
+
+The repository enforces its rules by machine, so quality does not depend on
+anyone's memory or good will, and agents can write most of the code safely.
+It rests on a pipeline, git hooks, signed protected files and AST rules.
+Milestone: M0.
+
+## 2. Engineering rules
+
+Issues cite these rules by id. They also live in `AGENTS.md`.
+
+- **ER-001 Spec first.** Behavior changes start in the feature spec under
+  `specs/`, approved by a maintainer. Code follows the spec, never the
+  other way around.
+- **ER-002 English only.** All repository content is English. Accented text
+  lives only in locale bundles (R-018).
+- **ER-003 Dependencies need a reason.** A new Go module or tool is added
+  only with an entry in `docs/DEPENDENCIES.md`: what it solves, why the
+  standard library is not enough, and the cost to maintain it.
+- **ER-004 Tests first.** Acceptance criteria become tests before the code.
+  Tests never use the network or the real clock.
+- **ER-005 No suppression.** No lint suppression, skipped tests, coverage
+  exclusions or relaxed configuration. A violation is fixed by a real change.
+- **ER-006 Commits.** Atomic Conventional Commits in English: summary line
+  only, at most 72 characters, no body, no trailers. The scope comes from
+  `config/commit-scopes.txt`.
+- **ER-007 Protected files.** They change only in a commit signed by a key
+  listed in `allowed_signers`. Everyone else writes a proposal and finishes
+  the rest of the work.
+- **ER-008 One issue, one pull request.** Stay inside the issue scope. Do
+  not start another issue in the same branch.
+- **ER-009 No secrets.** No secrets or personal data in commits, logs,
+  fixtures or test data.
+- **ER-010 Architecture is tested.** Layer rules are a dependency table plus
+  AST rules, enforced by the pipeline. A review comment that repeats becomes
+  a rule.
+- **ER-011 Respect sources.** Collection obeys robots.txt, the terms of the
+  source, a rate limit and an identifying User-Agent (R-011).
+- **ER-012 Fix, then go on.** When a hook or a pipeline step fails, read the
+  message, fix the cause and continue without waiting. Stop and report only
+  when the fix would go against these rules or against the issue scope.
+
+## 3. Requirements
+
+### R-019 — Determinism
+
+- **Requirement:** Time comes from an injected clock. The domain and
+  application layers never read the system clock, random numbers, the
+  environment or the file system. The same input gives the same output.
+- **Acceptance:** Given the same fixtures twice, then the rendered posts are
+  byte-identical. AST rules reject the forbidden calls in those layers.
+
+### R-020 — No network in tests
+
+- **Requirement:** Tests use fixtures and local test servers only.
+- **Acceptance:** Given a test that contacts a real host, then an AST rule
+  fails the pipeline.
+
+### R-021 — Pipeline modes
+
+- **Requirement:** The pipeline has the modes `pre-commit`, `pre-push` and
+  `ci`; there is no `verify` mode. A step runs in the earliest mode where it
+  can, and a later local mode does not repeat it. `pre-commit` holds the fast
+  checks: Markdown lint, secret scan on staged content, ast-grep, format.
+  `pre-push` holds the heavier ones: self-tests, build, lint, tests, coverage,
+  dependency registry and guard. `ci` runs every step plus SBOM,
+  vulnerability scan and `tools.lock` verification, because local hooks can be
+  skipped. A step that works on one kind of file is skipped in `pre-commit`
+  when no staged file is of that kind.
+- **Acceptance:** Given the runner, then it rejects a `verify` mode, and `ci`
+  registers every step. Each step prints exactly one of `[ OK ]`, `[FAIL]`,
+  `[SKIP]` or `[BLOCKED]`.
+
+### R-022 — Commit message hook
+
+- **Requirement:** A shell `commit-msg` hook accepts only
+  `type(scope): description`, in English, at most 72 characters, with no
+  body and no trailers. Allowed scopes are in `config/commit-scopes.txt`.
+  CI repeats the check for every commit of a pull request.
+- **Acceptance:** Given a message with a body or any trailer, then the hook
+  and CI reject it.
+
+### R-023 — Protected files and guard
+
+- **Requirement:** A `guard` step rejects a change to a protected path unless
+  every commit that touches it is signed by a key in `allowed_signers`, in
+  `pre-push` and in `ci`. A `post-commit` hook runs the same guard on the
+  commit that was just created, after every commit, and prints the failure
+  together with the way to fix it. Git ignores the exit status of
+  `post-commit`, so the hook cannot block the commit: it fails loudly, and
+  `pre-push` and `ci` stay the blocking gates.
+  An agent does not stop at a hook failure: it fixes the cause and goes on
+  (ER-012). If the bad commit is its own, still local and not signed by a
+  maintainer, it drops that commit with `git reset` (never `--hard`) and
+  commits again correctly, or it adds a new commit that fixes it. A protected
+  file that the issue truly needs is not something to work around: the agent
+  leaves that change uncommitted in the working tree, finishes the rest and
+  lists the paths in the pull request (ER-007).
+  Protected paths: `AGENTS.md`, `CLAUDE.md`, `specs/*/spec.md`, `.claude/`,
+  `.opencode/`, `.devsecops/`, `hooks/`, `config/`, `.github/`,
+  `allowed_signers`, `CONTRIBUTING.md`, `SECURITY.md`, `LICENSE`,
+  `.golangci.yml`, and the two policy files
+  `specs/003-job-model/contracts/catalogs.yaml` and
+  `specs/003-job-model/contracts/language-policy.yaml`.
+  `CODEOWNERS` requires a maintainer review on them.
+- **Acceptance:** Given an unsigned commit that touches a protected file,
+  then `post-commit` prints the failure right after that commit, naming the
+  commit, the paths and the fix, and `pre-push` and `ci` fail. Given three
+  commits where only the second touches a protected file unsigned, then the
+  failure appears right after the second commit, before the third exists.
+
+### R-024 — Agent instructions and roles
+
+- **Requirement:** `AGENTS.md` is the source and `CLAUDE.md` imports it.
+  The roles `spec-architect`, `architecture-auditor`, `tdd-test-engineer` and
+  `go-implementer` exist for Claude Code (`.claude/agents`, rules in
+  `.claude/settings.json`) and for OpenCode (`.opencode/agents`, rules in
+  `.opencode/opencode.jsonc`). The permission rules are the same in both
+  tools:
+  - **Ask first.** The agent must ask before editing any protected path of
+    R-023 (the files and folders it could edit), so a person approves each
+    edit. Approving an edit does not replace the signed commit that the
+    guard requires.
+  - **Deny.** `git commit` and `git push` with `--no-verify` or `-n`;
+    changing `core.hooksPath` with `git config` or `git -c`; `chmod`, `rm` and
+    `mv` on `hooks/`.
+  - **Never, by instruction.** Rebase, amend, force push, merge commits and
+    commit trailers (written in `AGENTS.md`). Dropping its own unpushed
+    commit with `git reset` is allowed (R-023).
+  - **Keep going.** Outside the rules above, the agent works alone: it fixes
+    failing hooks and steps and continues (ER-012).
+- **Acceptance:** Given the two role folders and the two rule files, then a
+  parity test fails when a role exists on one side only, when a role
+  differs, when the ask or deny lists differ between the tools, or when a
+  protected path is missing from the ask list.
+
+### R-025 — Coverage
+
+- **Requirement:** Statement coverage is at least 80% for the whole module
+  and for each package, with no exclusion annotations or build-tag tricks.
+- **Acceptance:** Given a package below 80%, then the coverage step fails.
+
+### R-026 — No tests is a failure
+
+- **Requirement:** A test step that finds no tests fails. It is never skipped.
+- **Acceptance:** Given a module with its test files deleted, then the test
+  step fails.
+
+### R-028 — AST rules
+
+- **Requirement:** ast-grep rules enforce code quality and layering. Each rule
+  has a failing and a passing test case. A rule without a failing case fails
+  the step. `docs/AST-RULES.md` lists every rule with its reason, and a rule
+  missing there fails the step.
+- **Acceptance:** Given code that violates a rule, then the ast-grep step
+  fails. Given a rule file without a catalog entry, then the step fails.
+
+### R-029 — Supply chain and tool pinning
+
+- **Requirement:** Pipeline tools are pinned in `.devsecops/tools.lock` with
+  one sha256 per platform. GitHub Actions are pinned by commit SHA with least
+  privilege. The pipeline produces an SBOM and runs a vulnerability scan.
+- **Acceptance:** Given a tool binary with a different hash, then the install
+  fails. Given an unpinned action, then a pipeline step fails.
+
+### R-030 — Dependency registry
+
+- **Requirement:** Every module in `go.mod` has an entry in
+  `docs/DEPENDENCIES.md` (ER-003).
+- **Acceptance:** Given a new module without an entry, then the `dependencies`
+  step fails.
+
+### R-031 — Markdown and language
+
+- **Requirement:** All Markdown passes the default markdownlint rules with
+  80-column lines and no suppression. Repository content is English.
+- **Acceptance:** Given a line over 80 columns, then the step fails in
+  `pre-commit` and `ci`.
+
+### R-032 — Community files and labels
+
+- **Requirement:** The repository has `CONTRIBUTING.md`, `SECURITY.md`,
+  `CODE_OF_CONDUCT.md`, a pull request template that separates internal and
+  external contributors, issue forms, `CODEOWNERS` and the label set in
+  `docs/LABELS.md`. Issues suited to newcomers carry `good first issue` and
+  `help wanted`.
+- **Acceptance:** Given the repository page, then GitHub shows the community
+  profile as complete.
+
+### R-033 — Repository settings
+
+- **Requirement:** `main` is protected: pull requests only, required `ci`
+  check, required signed commits, code-owner review for protected paths, no
+  force push. A runbook records the settings.
+- **Acceptance:** Given a direct push to `main`, then GitHub rejects it.
+
+### R-036 — Feature specs
+
+- **Requirement:** There is no single product spec. Each feature has a folder
+  `specs/NNN-name/` with `spec.md` (what and why, with acceptance
+  criteria), `tasks.md` (the issues of the feature in dependency order; the
+  status lives on GitHub) and `contracts/` (the interfaces of that feature:
+  schemas, catalogs, message bundles). Requirement ids are global. Every
+  `spec.md` is a protected file (R-023), so a maintainer approves each spec
+  before its issues are ready. `specs/_template/` is the starting point and
+  `specs/README.md` is the index.
+- **Acceptance:** Given a numbered folder under `specs/` without a
+  `spec.md` or a `tasks.md`, then the `specs-structure` step fails.
+
+## 4. Review plan
+
+The architecture-auditor role runs at the end of each milestone. Its report
+and the maintainer verdict go to `docs/reviews/`.
+
+## 5. Decisions as ADRs
+
+- ADR-002: license and contribution terms.
+- ADR-003: pipeline tool set (formatter, linter, ast-grep, scanners).
+
+## 6. Open questions
+
+- `[NEEDS CLARIFICATION]` Q6: the organization name and who owns the Discord
+  application and its token. It affects `CODEOWNERS` and the settings of R-033.
