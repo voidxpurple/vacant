@@ -14,9 +14,10 @@ sign-off?
 Vacant is a public Discord bot and a reference for a governed Go
 repository. The repository already carries an MIT `LICENSE`, but no ADR
 records the choice, and `CONTRIBUTING.md` only points at the file. The
-project takes contributions from maintainers and from external
-contributors, so the license must be clear to people who use the code,
-to people who copy the reference, and to people who send a patch.
+project takes contributions from maintainers and, for now, only from
+members of the Void community, so the license must be clear to people
+who use the code, to people who copy the reference, and to people who
+send a patch.
 
 `ER-006` and `R-022` allow a summary line only: no body and no trailers.
 The Developer Certificate of Origin (DCO) is accepted through a
@@ -100,15 +101,28 @@ terms (the certification the DCO asks for, without its trailer) (S4).
 A contributor who cannot accept those terms should not submit the
 change. No separate CLA is introduced.
 
-The `LICENSE` file at the repository root carries the full Apache-2.0
-text (S2). The current MIT text is replaced in a maintainer-signed
-commit, as `LICENSE` is a protected file (R-023, ER-007).
+For now, contributions come only from members of the Void community.
+Maintainers close pull requests from others with a short note. This is
+a process limit, not a license term.
+
+Contributors keep their copyright in their changes and license those
+changes under Apache-2.0; the project uses no CLA and takes no copyright
+assignment. The repository writes a single copyright notice for 2026
+naming "Vacant contributors" as the holder, in the footer of
+`README.md`, while `LICENSE` holds the official Apache-2.0 text with
+its appendix placeholders unchanged.
+
+The current MIT text is replaced in a maintainer-signed commit, as
+`LICENSE` is a protected file (R-023, ER-007).
 
 For community conduct, adopt the Contributor Covenant version 2.1,
 which defines standards, scope and an enforcement ladder (S8). Reports
-go privately to the maintainers; the file names the organization page
-as the contact method so that no personal address is stored in the
-repository.
+go to a private ticket or thread on the Void Discord server that only
+the maintainers can see; the repository holds no invite link. A report
+about a maintainer is handled without that maintainer. This is a known
+limit: a person outside the Discord server has no private way to report
+a conduct problem, so the maintainers will revisit it; a project email
+address is the option left open.
 
 ## Consequences
 
@@ -125,7 +139,8 @@ before accepting this ADR.
 
 Watch: a dependency whose license cannot be combined with Apache-2.0;
 copied snippets that arrive without a notice; the `CONTRIBUTING.md`
-wording drifting from the license; and a maintainer accepting this ADR
+wording drifting from the license; the Discord-only conduct route, which
+the maintainers must revisit; and a maintainer accepting this ADR
 without updating `LICENSE`, `CONTRIBUTING.md` and
 `CODE_OF_CONDUCT.md` in the same signed change set.
 
