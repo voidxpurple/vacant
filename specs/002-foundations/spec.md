@@ -14,7 +14,7 @@ release. Milestones: M1 and M5.
 
 - **Style (proposed in ADR-001):** hexagonal, inside one Go module at
   `apps/bot`. The dependency table is in
-  `config/architecture/dependencies.toml` (protected) and a test enforces it
+  `config/architecture/dependencies.yaml` (protected) and a test enforces it
   (R-027).
   - `internal/domain`: job, salary, catalogs, language policy, fingerprint.
     Standard library only; no I/O, no clock, no randomness.
@@ -67,7 +67,7 @@ release. Milestones: M1 and M5.
 
 ### R-027 — Architecture as tests
 
-- **Requirement:** `config/architecture/dependencies.toml` lists the allowed
+- **Requirement:** `config/architecture/dependencies.yaml` lists the allowed
   package edges: `cmd` to `adapters`, `app` and `domain`; `adapters` to `app`
   and `domain`; `app` to `domain`; `testkit` to `app` and `domain`; `domain`
   to nothing outside the standard library. A Go test enforces it.
