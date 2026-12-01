@@ -1,6 +1,6 @@
 # ADR-001: Go layout that enforces the hexagon
 
-Status: proposed
+Status: accepted
 Date: 2026-12-01
 
 ## Question
@@ -114,12 +114,12 @@ one.
 
 Each row compares the same property across the three options.
 
-| Criterion | (a) One module | (b) Slices | (c) Workspace |
-| --- | --- | --- | --- |
-| Testability | Layers, fakes | Features, fakes | Modules, fakes |
-| Enforcement | Table test | Review | Compiler |
-| Onboarding | One module | One module | Five modules |
-| Tooling | `go test` | `go test` | `go.work` |
+| Criterion   | (a) One module | (b) Slices      | (c) Workspace  |
+| ----------- | -------------- | --------------- | -------------- |
+| Testability | Layers, fakes  | Features, fakes | Modules, fakes |
+| Enforcement | Table test     | Review          | Compiler       |
+| Onboarding  | One module     | One module      | Five modules   |
+| Tooling     | `go test`      | `go test`       | `go.work`      |
 
 Candidate (a) wins because the project has one deployable and the
 hexagon is a package-level rule, not a release-boundary rule. Candidate
@@ -149,13 +149,13 @@ standard library. The dependency table lives at
 
 ### Packages and allowed edges
 
-| Layer | Packages | May import |
-| --- | --- | --- |
-| `cmd` | `cmd/vacant` | `adapters`, `app`, `domain` |
-| `adapters` | `internal/adapters/...` | `app`, `domain` |
-| `app` | `internal/app` | `domain` |
-| `testkit` | `internal/testkit` | `app`, `domain` |
-| `domain` | `internal/domain` | standard library only |
+| Layer      | Packages                | May import                  |
+| ---------- | ----------------------- | --------------------------- |
+| `cmd`      | `cmd/vacant`            | `adapters`, `app`, `domain` |
+| `adapters` | `internal/adapters/...` | `app`, `domain`             |
+| `app`      | `internal/app`          | `domain`                    |
+| `testkit`  | `internal/testkit`      | `app`, `domain`             |
+| `domain`   | `internal/domain`       | standard library only       |
 
 In particular: `domain` imports no other layer and no third-party
 module; `app` imports no adapter, no `testkit` and no `cmd`; `adapters`
