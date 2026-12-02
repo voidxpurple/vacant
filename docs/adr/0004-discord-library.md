@@ -38,8 +38,9 @@ for each new module.
 
 Discord documents the limits that matter here:
 
-- A forum allows 20 tags in `available_tags` and a post 5 in
-  `applied_tags` [S1].
+- The forum tag and post limits are not decided here: R-008 of
+  `specs/004-publish-jobs/spec.md` states them and ADR-005 (issue #49)
+  records them.
 - "Start Thread in Forum or Media Channel" takes `applied_tags` [S1].
 - "Modify Channel" takes `available_tags` [S1].
 - The HTTP API allows 50 requests per second per bot, and 429 answers carry
