@@ -55,7 +55,16 @@ Discord documents the limits that matter here:
 All observations were made on 2026-12-02, from the source at each release
 tag, with `gh api repos/<owner>/<repo>/contents/<path>?ref=<tag>`, the
 module proxy for the latest version, and `gh repo view` for license and
-archive status. Nothing here comes from memory. No code was run.
+archive status. Nothing here comes from memory. The only code run was
+the build spikes in "Spike result"; nothing was run against Discord.
+
+### Criterion
+
+The decision order is: needs covered first, then maintenance, then the
+number of compiled modules. ADR-003 defines dependency cost for pipeline
+tools (binaries, runtimes and pins); this ADR does not apply that
+definition, because a library is compiled into the bot and is not a
+pipeline tool.
 
 ## Options
 
@@ -71,7 +80,9 @@ archive status. Nothing here comes from memory. No code was run.
 | Open issues | 234 | 16 | 38 |
 | Required modules | 2 [S25] | 9 (8 direct) [S10] | 5 (4 direct) [S14] |
 
-Open issue counts come from `gh api repos/<owner>/<repo>`.
+Open issue counts come from `gh api repos/<owner>/<repo>`. Required
+modules are the lines of `go.mod`; the compiled modules are in "Spike
+result".
 All three are full releases, not pre-releases.
 `disgo` is v0.x, so its API may break between minors; `discordgo` is v0.x
 too. `arikawa` is v3.
@@ -232,6 +243,39 @@ Discord documents in [S2] and [S3]. Cost: the most code of all options, for
 needs that three libraries already cover, and a bug here shows up as a ban
 (the invalid request limit is 10,000 per 10 minutes [S2]).
 
+### Spike result
+
+Each spike is a `main` package outside this repository that imports one
+library. The Go toolchain was go1.27.4 on linux/amd64. Each was built with
+`CGO_ENABLED=0 GOOS=linux GOARCH=<arch>` for `amd64` and `arm64` (R-034
+asks for a static linux build), after `go get <module>@<tag>` and
+`go mod tidy`. The compiled modules come from `go list -deps -f
+'{{with .Module}}{{.Path}} {{.Version}}{{end}}' .`. Nothing was run against
+Discord.
+
+| Spike | Builds on amd64 and arm64 | Modules compiled in, besides it |
+| --- | --- | --- |
+| `disgo` v0.20.0, `import "github.com/disgoorg/disgo"` | yes | 9 |
+| `discordgo` v0.29.0, `discordgo.New("Bot x")` | yes | 2 |
+| `arikawa` v3.6.0, `api.NewClient("x")` | yes | 1 |
+| `arikawa` v3.6.0, `session.New("Bot x")` | yes | 3 |
+
+- `disgo`: `godave` v0.3.0, `json/v2` v2.0.0, `omit` v1.0.0,
+  `snowflake/v2` v2.0.3, `gorilla/websocket` v1.5.3, `klauspost/compress`
+  v1.19.0, `go-csync` (v0.0.0-20240107134140-fcbab37b09ad), `x/crypto`
+  v0.48.0 and `x/sys` v0.41.0.
+- `discordgo`: `gorilla/websocket` v1.4.2 and `x/crypto`
+  v0.0.0-20210421170649-83a5a9bb288b.
+- `arikawa` with `api`: `gorilla/schema` v1.4.1. With `session`, it adds
+  `gorilla/websocket` v1.5.3 and `x/time` v0.10.0. The `api` spike alone
+  has no gateway, so the `session` spike is the one to compare.
+- `godave` is compiled in because the root `disgo` package imports
+  `disgo/bot`, which imports `disgo/voice`, which imports `godave`. No
+  package of the build lists cgo files, and no `libdave` package is in the
+  dependency list, so the `CGO_ENABLED=0` build holds. The cgo code of
+  `godave` is in `godave/libdave` and `godave/golibdave`, which `disgo`
+  does not import.
+
 ## Decision
 
 Use `disgo` v0.20.0 inside `internal/adapters/discord`, behind ports
@@ -246,10 +290,11 @@ declared in `internal/app`.
   Q5 provides one: HTTP interactions would remove the WebSocket client and
   could reopen the standard-library option. **Point for the maintainers:**
   confirm that the gateway is the baseline until Q5 is answered.
-- `discordgo` covers all five needs and has fewer modules (2 against 9),
-  but its last release is from 2025-05, its last push from 2026-02 and it
-  has 234 open issues. `disgo` covers all five, was released on
-  2026-11-06 and pushed on 2026-12-01, and has 16 open issues.
+- `discordgo` covers needs 1 to 8 and the shutdown of need 9, but no
+  connection state, and has fewer compiled modules (2 against 9), but its
+  last release is from 2025-05, its last push from 2026-02 and it has 234
+  open issues. `disgo` covers all nine needs, was released on 2026-11-06
+  and pushed on 2026-12-01, and has 16 open issues.
 - The maintainer may prefer `discordgo` for the smaller module count.
   Because the adapter stays behind the ports, that swap touches one
   package.
@@ -279,9 +324,10 @@ declared in `internal/app`.
   heartbeat, Resume, rate limits and forum calls would be ours to write.
 - Used by: internal/adapters/discord only.
 - License: Apache-2.0.
-- Cost: pre-1.0 API, so bumps may break and need a review. It brings
-  eight other modules, among them gorilla/websocket. Watch it with
-  govulncheck on each bump.
+- Cost: pre-1.0 API, so bumps may break and need a review. It compiles
+  nine other modules into the bot, among them gorilla/websocket and
+  godave (voice, compiled without cgo). Watch it with govulncheck on
+  each bump.
 ```
 
 ## Consequences
@@ -289,8 +335,8 @@ declared in `internal/app`.
 Easier: forum posts with applied tags, tag edits, slash commands, gateway
 resume and rate limits come from the library, with no code of ours.
 
-Harder: `disgo` is v0.x and breaks its API between minors, and it brings
-eight other modules, including a voice module (`godave`) the bot never
+Harder: `disgo` is v0.x and breaks its API between minors, and it compiles
+nine other modules into the bot, including a voice module (`godave`) the bot never
 uses. Each bump needs a review and `govulncheck`.
 
 Watch: if a maintainer picks `discordgo` instead, the adapter must build
