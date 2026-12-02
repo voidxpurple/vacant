@@ -224,61 +224,84 @@ maintainer looks up the rate on the day of the decision.
 
 ## Decision
 
-Recommended, pending verification of the points listed under "Open for
-a maintainer": run the bot on **Fly.io**, as one Machine with one
-volume (option D).
+This ADR gives a decision rule, not a verdict. Maintainers fill in the
+missing observations and then apply the rule. The shortlist is Fly.io
+(option D) and Discloud Platinum (option C). Render paid (option B)
+stays as a documented alternative. Oracle (option A) is rejected.
 
-- **Why this option:** of the options with a stated price it is the
-  cheapest that meets the four needs: an always-on process, a gateway
-  connection, a persistent file and a sign-up without a CNPJ.
-- **Why not the others**, on the criteria that differ:
-  - Render paid: it costs more, about $7.25 against $2.36 by my sums,
-    and a gateway on a worker is not verified.
-  - Discloud: no price was provided, so it cannot be ranked by cost,
-    and the pages read do not say whether run-time files survive.
-  - Oracle: the sign-up could not be finished without a CNPJ.
-- **Needs against evidence:** always-on: yes [S16]. Gateway: possible,
-  not tested. Persistent file: yes, on the volume [S15]. Sign-up
-  without a CNPJ: not verified, because no one has done the Fly.io
-  sign-up.
-  Health endpoint (R-017): reachable if exposed as an HTTP service
-  with `auto_stop_machines` unset [S21]; not tested.
+Observations that decide the choice. "Not verified" means that nobody
+has observed it, and no need is claimed as met on that evidence.
+
+| Condition                  | Fly.io          | Discloud Platinum |
+| -------------------------- | --------------- | ----------------- |
+| Sign-up, individual in BR  | not verified    | not verified      |
+| Run-time files survive     | yes, volume     | see option C      |
+| Health endpoint reachable  | not tested      | yes, site [S8]    |
+| Gateway connection held    | not tested      | not tested        |
+| Cost per month             | USD 2.36        | BRL 10.99         |
+
+"Sign-up, individual in BR" means that the sign-up accepts an
+individual in Brazil without a CNPJ. For Fly.io the volume is in [S15]
+and the health endpoint depends on `auto_stop_machines` [S21].
+
+The rule:
+
+1. Drop any shortlist option whose sign-up does not accept an
+   individual in Brazil without a CNPJ, or whose run-time files do not
+   survive, or whose health endpoint is not reachable.
+2. If both remain, pick the cheaper one at the exchange rate of the
+   decision day (see "Cost in one currency"): Fly.io below about 4.66
+   BRL per USD, Discloud Platinum above it.
+3. If one remains, pick it. If none remains, use Render paid as a web
+   service with a persistent disk, after its own unverified points
+   (sign-up, gateway on a web service, minimum disk size) are observed.
+
+Parts of the decision that do not depend on the host:
+
 - **Delivery of interactions (answer for ADR-004):** gateway connection.
-  It is the Discord default [S1] and needs no public HTTPS endpoint.
+  It is the Discord default [S1] and needs no public HTTPS endpoint for
+  commands. Every shortlist option can keep a gateway connection in
+  principle; none was tested.
 - **Storage constraint (input for ADR-006, not an engine decision):** a
   local file requires a host that keeps files across deploys and
-  restarts. On Fly.io that means a Fly Volume, not the root file
-  system.
-- **Secrets:** Fly.io secrets, never the image, the logs or the
-  repository (R-016, ER-009).
-- **Backups:** the volume snapshots plus a scheduled copy of the data
-  file to storage outside Fly.io. A maintainer tests one restore before
-  accepting this ADR.
+  restarts. Fly.io keeps them on a Fly Volume and not on the root file
+  system [S15].
+- **Secrets:** the host's own secret or variable store, never the
+  image, the logs or the repository (R-016, ER-009).
+- **Backups:** the host's snapshots where they exist (Fly.io volume
+  snapshots [S15]; the Discloud sources disagree, see option C) plus a
+  scheduled copy of the data file to storage outside the host. A
+  maintainer tests one restore before accepting this ADR.
+
+Why not the others, on the criteria that differ:
+
+- Render paid costs more than Fly.io, about USD 7.25 against USD 2.36
+  by my sums, and a worker has no reachable health endpoint [S20].
+- Oracle: the sign-up could not be finished without a CNPJ.
 
 ## Consequences
 
-- Easier: a low cost and a persistent file on an always-on Machine.
-- Account: the Fly.io account will be a personal organization in the
-  name of the maintainer who signs up. This ADR does not choose who.
-  The Free plan allows one member and cannot invite others [S18]. If
-  that maintainer leaves, the others lose access to the app, its
-  secrets and its volume. Whether the organization can be handed over
-  was not verified, so record the secrets and the restore steps
+- Easier: both shortlist options are cheap and always on.
+- Account: the account of the chosen host will be in the name of the
+  maintainer who signs up. This ADR does not choose who. The Fly.io
+  Free plan allows one member and cannot invite others [S18]. For
+  Discloud, the Teams and Permissions page was not read. If that
+  maintainer leaves, the others may lose access to the app, its
+  secrets and its data. Record the secrets and the restore steps
   outside the account.
 - ADR-004 (PR #117) depends on this decision, gateway or HTTP, and will
   need an update once ADR-017 is accepted.
-- Harder: the volume is on one server and not replicated, so a drive
+- Harder: a Fly Volume is on one server and not replicated, so a drive
   failure loses the data until the backup is restored.
 - Open for a maintainer, each one not verified:
-  - the Fly.io sign-up for a Brazilian personal account (tax ID,
-    company name, card);
-  - a long-lived gateway connection on a Fly Machine, and 256 MB being
-    enough;
-  - the health endpoint on Fly.io with `auto_stop_machines` unset, and
-    a Render web service holding a gateway connection;
-  - the Discloud prices and whether its run-time files survive;
-  - the Render minimum disk size, a gateway on a Render worker and the
-    Render sign-up requirements.
+  - the sign-up for a Brazilian individual on Fly.io and on Discloud
+    (tax ID, company name, card, accepted payment method);
+  - a long-lived gateway connection on a Fly Machine and on Discloud,
+    and 256 MB being enough on Fly.io;
+  - the health endpoint on Fly.io with `auto_stop_machines` unset;
+  - the exchange rate on the decision day, and card fees;
+  - the Render minimum disk size, a gateway on a Render web service and
+    the Render sign-up requirements.
 - Follow-ups for issues, not for this ADR: a Dockerfile (Q5 in
   `specs/002-foundations/spec.md`) and a runbook under
   `docs/runbooks/`.
