@@ -120,6 +120,41 @@ the option can be reopened if that changes.
   [S14].
 - **Operations effort:** low.
 
+#### Variant B2: Render Free kept awake by external requests
+
+A community member suggested keeping a free Render web service awake
+with a request every few seconds, and the maintainer prefers HTTP
+interactions. That is the only reason this variant was examined. It is
+a variant of option B, not a new option.
+
+- **Cost:** $0.
+- **Limits [S5]:** a free web service spins down after 15 minutes
+  without inbound traffic. Each workspace gets 750 free instance hours a
+  month, and a spun-down service uses none. One always-on service uses
+  744 hours in a 31-day month, so the hours cover one service. The
+  included outbound bandwidth is limited, and replies to keep-alive
+  requests count against it; its size was not read.
+- **Gateway:** does not work. The bot opens the gateway connection
+  itself, and only inbound traffic keeps the service awake [S5]. The
+  variant means HTTP interactions.
+- **Files:** local files are lost on redeploy, restart and spin down
+  [S5]. R-013 would need a managed database, which ADR-006 chooses, not
+  this ADR. Render's own free Postgres expires 30 days after creation
+  [S5].
+- **Terms:** the Render terms [S30] and the acceptable use policy [S31]
+  were read. I found no sentence that names keep-alive requests. The
+  policy forbids bypassing usage restrictions and imposing an
+  unreasonable load [S31], and the Free page says not to use Free
+  instances for production [S5]. Whether keep-alive requests are
+  allowed is not verified.
+- **Deadline:** Discord requires an initial response within 3 seconds
+  of receiving the interaction, or the token is invalidated [S32]. A
+  cold start after a missed request takes about one minute [S5], about
+  20 times longer. The first interaction after any spin-down would
+  fail, so the keep-alive must never leave a gap of 15 minutes.
+- **Health endpoint (R-017):** a web service has a public URL, so it is
+  reachable.
+
 ### C. Discloud
 
 Plans per month, observed by a maintainer on 2026-12-02 on the plans
@@ -342,7 +377,9 @@ Why not the others, on the criteria that differ:
   - the health endpoint on Fly.io with `auto_stop_machines` unset;
   - the exchange rate on the decision day, and card fees;
   - the Render minimum disk size, a gateway on a Render web service and
-    the Render sign-up requirements.
+    the Render sign-up requirements;
+  - whether Render allows keep-alive requests on a Free web service,
+    and the size of its outbound bandwidth allowance (variant B2).
 - Follow-ups for issues, not for this ADR: a Dockerfile (Q5 in
   `specs/002-foundations/spec.md`) and a runbook under
   `docs/runbooks/`.
@@ -403,3 +440,8 @@ Accessed 2026-12-02.
   <https://docs.discloud.com/en/faq/general-questions/how-does-ram-work>
 - [S29] Discloud, diagnosing offline applications:
   <https://docs.discloud.com/en/faq/troubleshooting-solutions/diagnosing-offline-applications>
+- [S30] Render, terms of service: <https://render.com/terms>
+- [S31] Render, acceptable use policy:
+  <https://render.com/acceptable-use>
+- [S32] Discord, receiving and responding to interactions:
+  <https://docs.discord.com/developers/interactions/receiving-and-responding>
