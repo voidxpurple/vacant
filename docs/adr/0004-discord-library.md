@@ -77,15 +77,18 @@ too. `arikawa` is v3.
   to the channel threads endpoint, and `ThreadStart.AppliedTags` is
   `[]string` with the comment "forum threads only". Need 4:
   `ChannelEditComplex` takes `ChannelEdit.AvailableTags`. Need 1 and the
-  reconnect: `Open` sends Op 6 Resume when a session id and sequence
-  exist and Identify otherwise [S7]. With `ShouldReconnectOnError`, the
-  `reconnect` loop calls `Open` again and doubles its wait up to 600
-  seconds [S7]. It defaults to false, so the adapter must set it. Need
-  5: a per-bucket limiter with a global lock fed by the
+  reconnect: `Open` sends Identify when the session id and the sequence
+  are both empty and Op 6 Resume otherwise [S7]. With
+  `ShouldReconnectOnError`, the `reconnect` loop calls `Open` again and
+  doubles its wait up to 600 seconds [S7]. `discordgo.New` sets
+  `ShouldReconnectOnError` and `ShouldRetryOnRateLimit` to true and
+  `MaxRestRetries` to 3 [S26]; the struct zero values are false, so the
+  adapter must build the session with `New` and no flag has to be set.
+  Need 5: a per-bucket limiter with a global lock fed by the
   `X-RateLimit-*` headers [S22]; on 429 it sleeps `retry_after` and
-  retries when `ShouldRetryOnRateLimit` is true, and it returns a
-  `RateLimitError` otherwise [S6]. It retries 502 up to `MaxRestRetries`
-  [S6].
+  retries while `ShouldRetryOnRateLimit` is true, and it returns a
+  `RateLimitError` when it is false [S6]. It retries 502 up to
+  `MaxRestRetries` [S6].
 - **`disgo`.** Need 3: `rest.Threads.CreatePostInThreadChannel` takes
   `discord.ThreadChannelPostCreate`, which has
   `AppliedTags []snowflake.ID` [S17]. Need 4: `ChannelUpdate` for guild
@@ -171,9 +174,10 @@ Harder: `disgo` is v0.x and breaks its API between minors, and it brings
 eight other modules, including a voice module (`godave`) the bot never
 uses. Each bump needs a review and `govulncheck`.
 
-Watch: if a maintainer picks `discordgo` instead, set
-`ShouldReconnectOnError` and `ShouldRetryOnRateLimit` to true, because both
-default to false [S6], [S7]. Confirm with a fake-server test that forum post
+Watch: if a maintainer picks `discordgo` instead, the adapter must build
+the session with `discordgo.New`, which sets `ShouldReconnectOnError` and
+`ShouldRetryOnRateLimit` to true [S26]; a `Session` literal would have both
+false. Confirm with a fake-server test that forum post
 creation sends `applied_tags` and that a 429 waits `Retry-After`; this ADR
 read the source and did not run it. Revisit this ADR if `disgo` stops
 releasing.
@@ -236,3 +240,5 @@ All sources accessed 2026-12-02.
   <https://github.com/disgoorg/disgo/blob/v0.20.0/_examples/application_commands/gateway/example.go>.
 - S25: `discordgo` v0.29.0, `go.mod`:
   <https://github.com/bwmarrin/discordgo/blob/v0.29.0/go.mod>.
+- S26: `discordgo` v0.29.0, `discord.go` (`New`):
+  <https://github.com/bwmarrin/discordgo/blob/v0.29.0/discord.go>.
