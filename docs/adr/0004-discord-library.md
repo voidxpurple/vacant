@@ -106,13 +106,42 @@ too. `arikawa` is v3.
   [S21]. A raw HTTP call could fill the gap, but then the library does not
   cover the need.
 
+### HTTP interactions instead of the gateway
+
+Discord can send interactions to the bot over HTTP instead of the gateway.
+By default an app receives them over the gateway, and it opts in to HTTP by
+setting an Interactions Endpoint URL, a public endpoint of the app [S27].
+Before Discord accepts the URL, the endpoint must answer `PING` requests
+with a `PONG` and validate the `X-Signature-Ed25519` and
+`X-Signature-Timestamp` headers on every request, and answer 401 when the
+signature fails [S27]. The app must send the first response within 3
+seconds, and the interaction token lasts 15 minutes for followups [S28].
+Followup messages use the same webhook endpoints whether the interaction
+came over the gateway or over HTTP [S28].
+
+What it needs: a public HTTPS endpoint, and signature verification, which
+`crypto/ed25519` in the standard library can do. What it removes: the
+WebSocket client, the heartbeat, Identify, Resume and the gateway send
+limit. Creating forum posts, editing tags and the HTTP rate limits are REST
+calls in both modes, so needs 3, 4 and 5 do not change. The interaction
+type, the ephemeral flag and the followup calls still apply (need 6). Under
+HTTP interactions the bot receives no gateway events, so it has no gateway
+connection state to probe.
+
+`disgo` has an `httpserver` package and an HTTP example, and `arikawa` has
+`api/webhook/interactionserver.go`. This ADR saw both paths in the file
+tree and did not read them. It did not check `discordgo`.
+
 ### Standard library only
 
 `net/http` covers the REST side: JSON bodies, headers and 429 handling are
 ours to write. The gateway needs a WebSocket client and the standard
 library has none. `golang.org/x/net/websocket` states that it lacks
 features and points to `gorilla/websocket` and `coder/websocket` [S23], so
-a third-party module enters anyway. The project would also write and test
+a third-party module enters anyway, as long as the gateway is kept. Under
+HTTP interactions (previous section) the standard-library option would need
+no WebSocket module, so this rejection holds only while the gateway stays.
+The project would also write and test
 the heartbeat, Identify, Resume, close-code rules, per-bucket and global
 rate limits, the gateway send limit and the interaction payloads that
 Discord documents in [S2] and [S3]. Cost: the most code of all options, for
@@ -125,8 +154,14 @@ Use `disgo` v0.20.0 inside `internal/adapters/discord`, behind ports
 declared in `internal/app`.
 
 - `arikawa` is out: it lacks need 3 at v3.6.0 [S18].
-- The standard library is out: it needs a WebSocket module anyway [S23]
-  and moves the gateway and rate-limit work into the project.
+- The standard library is out while the gateway stays: it needs a
+  WebSocket module anyway [S23] and moves the gateway and rate-limit work
+  into the project.
+- The gateway stays. Q5 (where the bot runs) is open, and the project does
+  not know that it will have a public HTTPS endpoint. Revisit this ADR if
+  Q5 provides one: HTTP interactions would remove the WebSocket client and
+  could reopen the standard-library option. **Point for the maintainers:**
+  confirm that the gateway is the baseline until Q5 is answered.
 - `discordgo` covers all five needs and has fewer modules (2 against 9),
   but its last release is from 2025-05, its last push from 2026-02 and it
   has 234 open issues. `disgo` covers all five, was released on
@@ -242,3 +277,9 @@ All sources accessed 2026-12-02.
   <https://github.com/bwmarrin/discordgo/blob/v0.29.0/go.mod>.
 - S26: `discordgo` v0.29.0, `discord.go` (`New`):
   <https://github.com/bwmarrin/discordgo/blob/v0.29.0/discord.go>.
+- S27: Discord API docs, Interactions overview (Interactions Endpoint URL,
+  `PING`, signature headers):
+  <https://github.com/discord/discord-api-docs/blob/main/developers/interactions/overview.mdx>.
+- S28: Discord API docs, Receiving and responding to interactions
+  (3 seconds, 15 minutes, followup messages):
+  <https://github.com/discord/discord-api-docs/blob/main/developers/interactions/receiving-and-responding.mdx>.
