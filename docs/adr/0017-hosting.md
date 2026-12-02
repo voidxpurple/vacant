@@ -37,9 +37,9 @@ on 2026-12-02. The Oracle sign-up flow was observed by a maintainer on
 the same day, in the form itself; it has no URL. Nothing else in the
 sign-up flows of the other options was observed, because a sign-up
 form is visible only inside the flow. Prices are in USD unless said
-otherwise. Discloud shows its prices only after a script runs in the
-browser, so no price of its paid plans could be read; that gap is
-stated below and not filled from memory.
+otherwise. The Discloud prices were not provided by a maintainer and its
+pricing page shows them only after a script runs in the browser, so no
+Discloud price is stated; nothing is filled from memory.
 
 ## Options
 
@@ -98,123 +98,130 @@ the option can be reopened if that changes.
 - **Operations effort:** highest. The operator patches the OS and runs
   the service manager, TLS and the backup.
 
-### B. Render
+### B. Render, paid background worker
 
-- **Cost:** web services have a Free plan. A paid instance with 512 MB
-  RAM costs $7 a month and a Hobby workspace costs $0 plus compute
-  [S4]. Persistent disks cost $0.25 per GB a month [S4].
 - **Sign-up requirements:** tax ID, company name and country: not
-  verified. Card: optional on the Free plan [S5].
-- **Free plan limits:** a free web service spins down after 15 minutes
-  without inbound traffic and takes about one minute to start again.
-  Free instance hours are 750 a month [S5].
-- **Card:** a card is optional. If the outbound bandwidth runs out
-  and no payment method exists, Render suspends the free services for
-  the rest of the month instead of charging. With a card it bills the
-  extra, and a spend limit applies to build minutes [S5]. To avoid a
-  surprise charge, add no card while on Free, or set the spend limit
-  once a card exists.
-- **Gateway and HTTP:** a free web service can receive HTTP, but it
-  sleeps after 15 minutes and a cold start of about one minute [S5]
-  is far longer than a slash command reply can wait (Discord's reply
-  window was not read for this ADR). A gateway connection is opened by
-  the bot, not received, and the page counts only inbound HTTP and
-  WebSocket traffic as activity [S5], so the service would spin down
-  and drop it. Always-on needs a paid instance.
-- **Files survive deploys and restarts:** no on Free. Local files,
-  including SQLite, are lost on redeploy, restart and spin down. Only
-  paid services can attach a persistent disk [S5].
+  verified. Card: optional on the Free plan [S5]; a paid service needs
+  a payment method (not verified in the sign-up flow).
+- **Cost:** a 512 MB instance costs $7 a month, a persistent disk
+  costs $0.25 per GB a month, and the Hobby workspace costs $0 plus
+  compute [S4]. With a 1 GB disk, my sum is $7.25 a month; the smallest
+  disk size is not verified.
+- **Free plan:** a free web service spins down after 15 minutes
+  without inbound traffic and loses its local files [S5]. It is not
+  an option: R-013 needs files that survive restarts.
+- **Gateway and HTTP:** Render lists background workers as a service
+  type for asynchronous jobs [S4]. A gateway connection is opened by
+  the bot, so a worker should fit, but that is not verified. A paid web
+  service could also receive HTTP.
+- **Files survive deploys and restarts:** yes, only for the disk mount
+  path, and only on a paid service [S5], [S14]. A disk allows one
+  instance and removes zero-downtime deploys [S14].
 - **Secrets:** environment variables in the dashboard.
-- **Backups:** none on the free tier of the pieces that matter.
+- **Backups:** automatic daily disk snapshots, kept for seven days
+  [S14].
 - **Operations effort:** low.
 
 ### C. Discloud
 
-- **Cost:** the pricing page lists a Free plan with 100 MB RAM, 1 bot
-  and 0 sites, and paid plans named Gold (1 GB RAM, 1 vCPU), Platinum,
-  Diamond and above [S6]. The prices did not load without a browser
-  and are not stated here. A maintainer must read them before
-  accepting this option.
 - **Sign-up requirements:** tax ID, company name, card and country:
-  not verified. Paid plans are billed through Stripe [S9].
-- **Gateway and HTTP:** gateway only on Free. A bot is an application
-  that runs continuously and needs no external port [S7]. Hosting an
-  HTTP endpoint needs the Platinum plan or higher and a site that
-  listens on port 8080 [S8].
-- **Card:** paid plans are billed through Stripe subscriptions that
-  renew automatically, and canceling stops the renewal [S9]. The
-  surprise charge is the renewal, so cancel before the date to stop it.
+  not verified. Paid plans are billed through Stripe subscriptions
+  [S9].
+- **Cost:** not provided. The pricing page lists a Free plan with
+  100 MB RAM, 1 bot and 0 sites, and paid plans named Gold (1 GB RAM,
+  1 vCPU), Platinum, Diamond and above [S6]. No price is stated.
+- **Gateway and HTTP:** gateway on a bot, which is an application that
+  runs continuously and needs no external port [S7]. Hosting an HTTP
+  endpoint needs the Platinum plan or higher and a site that listens
+  on port 8080 [S8].
+- **Surprise charge:** paid plans renew automatically, and canceling
+  stops the renewal [S9]. Cancel before the renewal date to avoid it.
 - **Files survive deploys and restarts:** not stated in the pages
-  read. The docs describe manual backups on every plan and automatic
-  daily backups, kept about 7 days, from Diamond [S10]. A run-time
-  file must be treated as at risk until a maintainer tests it.
+  read. Manual backups exist on every plan; automatic daily backups,
+  kept about 7 days, need Diamond or higher [S10].
 - **Secrets:** environment variables [S7].
 - **Operations effort:** low.
 
 ### D. Fly.io
 
-- **Cost:** the smallest always-on Machine costs $2.19 per 30 days
-  plus outbound transfer at $0.02 per GB. New accounts start on a
-  Free plan with $1 of credit and no card; $5 of usage a month once a
-  card is added [S11].
 - **Sign-up requirements:** tax ID, company name and country: not
-  verified. Card: not needed for the $1 starting credit, needed for
-  the monthly $5 [S11].
-- **Gateway and HTTP:** not verified. The pages read do not say. A
-  maintainer must confirm it before choosing this option.
-- **Files survive deploys and restarts:** not verified. The Volumes
-  page was not read. The pricing page lists volumes as a billed
-  resource [S11].
+  verified. Card: not needed for the one-time $1 credit, which expires
+  after 7 days; needed for the monthly $5 of usage [S18].
+- **Cost:** one shared-cpu-1x Machine with 256 MB running all month
+  costs $2.19, plus $0.02 per GB of outbound data; Fly.io's own
+  example "A Discord bot or background worker running 24/7" totals
+  $2.21 [S11]. A volume costs $0.15 per GB a month [S11]. With a 1 GB
+  volume, my sum is $2.36 a month. Whether 256 MB is enough for the bot
+  is not verified.
+- **Surprise charge:** a card on the Free plan does not move the
+  organization to Pay As You Go. If usage goes over $5, the organization
+  moves to Pay As You Go and the whole month is billed at standard
+  rates [S18]. Prevention: keep one small Machine and one small volume,
+  and watch the Billing page.
+- **Gateway and HTTP:** both are possible. The Machine runs while its
+  process runs. The restart policy `always` is recommended for
+  always-on apps [S16]. Autostop works through Fly Proxy on services
+  with an HTTP service, and a process group without one is never
+  touched [S17]. A long-lived gateway connection on a Machine was not
+  tested; Fly.io's own bot example [S11] is the only evidence.
+- **Files survive deploys and restarts:** yes on a Fly Volume, no on
+  the root file system, which is ephemeral [S15]. A volume lives on one
+  server, attaches to one Machine and is not replicated; if the drive
+  fails, the data is lost. Daily snapshots are kept 5 days by default
+  and are not meant as the main backup [S15].
+- **Free plan limits:** one member, up to 3 Machines, volumes up to
+  5 GB each [S18].
+- **Secrets:** Fly.io has a secrets feature [S19]; how it stores them
+  was not read.
+- **Backups:** daily volume snapshots [S15], plus a scheduled copy of
+  the data file to storage outside Fly.io.
 - **Operations effort:** medium.
 
 ## Decision
 
-Run the bot on one **Oracle Cloud Always Free VM** (option A), as one
-container or binary, with its data file on the boot volume.
+Recommended, pending verification of the points listed under "Open for
+a maintainer": run the bot on **Fly.io**, as one Machine with one
+volume (option D).
 
-- **Delivery of interactions:** **gateway connection** (answer for
-  ADR-004). It is the Discord default [S1], needs no public HTTPS
-  endpoint, no certificate and no signature check, and works on the
-  VM. HTTP interactions stay possible later because the VM has a
-  public address, so the choice does not lock the project in.
+- **Why this option:** of the options with a stated price it is the
+  cheapest that meets the four needs: an always-on process, a gateway
+  connection, a persistent file and a sign-up without a CNPJ. Render
+  paid costs more (about $7.25 against $2.36 by my sums). Discloud has
+  no price from a maintainer and does not say whether run-time files
+  survive. Oracle is rejected.
+- **Needs against evidence:** always-on: yes [S16]. Gateway: possible,
+  not tested. Persistent file: yes, on the volume [S15]. Sign-up
+  without a CNPJ: not verified, because no one has done the Fly.io
+  sign-up.
+- **Delivery of interactions (answer for ADR-004):** gateway connection.
+  It is the Discord default [S1] and needs no public HTTPS endpoint.
 - **Storage constraint (input for ADR-006, not an engine decision):** a
   local file requires a host that keeps files across deploys and
-  restarts. Each option below states whether it does. If the chosen host
-  does not, ADR-006 cannot use a local file.
-- **Cost:** $0 a month.
-- **Secrets:** an environment file outside the repository, mode 0600,
-  owned by the service user. The bot token and any API key never enter
-  the image, the logs or the repository (R-016, ER-009).
-- **Backups:** a scheduled job copies the SQLite file (using the
-  database's own backup command, not a raw copy of a live file) to
-  storage outside the VM. A maintainer tests one restore before
+  restarts. On Fly.io that means a Fly Volume, not the root file
+  system.
+- **Secrets:** Fly.io secrets, never the image, the logs or the
+  repository (R-016, ER-009).
+- **Backups:** the volume snapshots plus a scheduled copy of the data
+  file to storage outside Fly.io. A maintainer tests one restore before
   accepting this ADR.
-- **Card and surprise charge:** the card is only for identity
-  verification [S3]. Do not upgrade the account to Pay As You Go; the
-  account then cannot bill for anything above Always Free. Keep the
-  VM within the Always Free shapes and check the cost report after
-  creation.
-
-Why not the others: Render Free loses its files and sleeps, so it
-fails R-013 and the gateway. Discloud's prices were unreadable and its
-Free plan cannot host the health endpoint as a site, and the run-time
-file question is open. Fly.io needs a card, is not free, and two of
-its facts are unverified.
 
 ## Consequences
 
-- Easier: no cost, a persistent file, both delivery modes available.
-- Harder: the operator patches the OS, sets up the service manager,
-  runs the backup and watches the idle reclamation rule. The bot
-  should keep the CPU busy enough, or a maintainer should accept that
-  Oracle may reclaim it and restore from the backup.
-- Watch: Oracle can change Always Free terms. Re-read [S2] and [S3]
-  before relying on them.
+- Easier: a low cost and a persistent file on an always-on Machine.
+- Harder: the volume is on one server and not replicated, so a drive
+  failure loses the data until the backup is restored.
+- Open for a maintainer, each one not verified:
+  - the Fly.io sign-up for a Brazilian personal account (tax ID,
+    company name, card);
+  - a long-lived gateway connection on a Fly Machine, and 256 MB being
+    enough;
+  - the Discloud prices and whether its run-time files survive;
+  - the Render minimum disk size, a gateway on a Render worker and the
+    Render sign-up requirements;
+  - which Oracle reading applies, if the option is ever reopened.
 - Follow-ups for issues, not for this ADR: a Dockerfile (Q5 in
-  `specs/002-foundations/spec.md`), a runbook under `docs/runbooks/`
-  for the VM, secrets and the restore test.
-- Open for a maintainer: the paid prices of Discloud and the Fly.io
-  interaction and file facts were not verified.
+  `specs/002-foundations/spec.md`) and a runbook under
+  `docs/runbooks/`.
 
 ## Sources
 
@@ -243,3 +250,12 @@ Accessed 2026-12-02.
   <https://www.oracle.com/br/cloud/free/faq/>
 - [S13] Oracle, Sign Up for the Free Oracle Cloud Promotion:
   <https://docs.oracle.com/en-us/iaas/Content/GSG/Tasks/signingup_topic-Sign_Up_for_Free_Oracle_Cloud_Promotion.htm>
+- [S14] Render, persistent disks: <https://render.com/docs/disks>
+- [S15] Fly.io, Fly Volumes overview:
+  <https://fly.io/docs/volumes/overview/>
+- [S16] Fly.io, Machine restart policy:
+  <https://fly.io/docs/machines/guides-examples/machine-restart-policy/>
+- [S17] Fly.io, long-running tasks and machine lifecycle:
+  <https://fly.io/docs/blueprints/long-running-tasks/>
+- [S18] Fly.io, Free plan: <https://fly.io/docs/about/free-trial/>
+- [S19] Fly.io, secrets: <https://fly.io/docs/apps/secrets/>
