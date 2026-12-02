@@ -32,6 +32,12 @@ Versions below are observed and dated, not pinned. The pins live in the
 tools lock file that the step issues create. The install commands use the
 observed version instead of `@latest`, so they are reproducible.
 
+A checksum file or a release `digest` verifies the downloaded archive.
+`tools.lock` records the sha256 of the extracted tool binary, one per
+platform, as the `plinth` lock does [S38], and R-029 asks for one sha256
+per platform. The step issues (#18 and the others) extract each archive
+and hash the binary.
+
 ### How the versions were observed
 
 All observations were made on 2026-12-02.
@@ -140,8 +146,9 @@ is pinned here.
   zips), one `.bom.json` per platform,
   `cyclonedx-gomod_1.12.0_checksums.txt` and its `.sig` and `.pem` files.
   Its `app` mode lists only the modules compiled into the
-  application [S22]. Install: the release binary. The per-platform hash
-  comes from the checksum file or the asset `digest` [S20].
+  application [S22]. Install: the release binary. The archive is verified
+  against the checksum file or the asset `digest` [S20], and the step
+  issue records the hash of the extracted binary.
 - (b) `syft` v1.57.2, released 2026-11-16 [S23], Apache-2.0 [S24]. Release
   binaries and `syft_1.57.2_checksums.txt` [S23]. It reads container
   images, file systems and archives across dozens of ecosystems [S25].
