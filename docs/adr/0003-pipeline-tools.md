@@ -1,6 +1,6 @@
 # ADR-003: Pipeline tool set for Go
 
-Status: proposed
+Status: accepted
 Date: 2026-12-01
 
 ## Question
