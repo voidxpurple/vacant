@@ -337,9 +337,13 @@ break-even is 10.99 / 2.36, about 4.66 BRL per USD. Below that rate
 Fly.io is cheaper; above it Discloud Platinum is cheaper, because the
 same USD price turns into more BRL.
 
-The current exchange rate and the card fees and taxes that a Brazilian
-payer faces were NOT evaluated. No rate is written in this ADR. A
-maintainer looks up the rate on the day of the decision.
+Observed rate: dolarhoje.com showed USD 1.00 = BRL 5.59 on 2026-12-02
+[S37]. It is a rate aggregator, not an official source. At that rate
+Fly.io is about BRL 13.19 a month (2.36 x 5.59) against BRL 10.99 for
+Discloud Platinum, so Platinum is cheaper, before card fees and taxes
+on a USD charge. Those fees and taxes for a Brazilian payer were NOT
+evaluated. The maintainers must check the rate again on the decision
+day, because the result flips below about 4.66.
 
 ## Decision
 
@@ -522,3 +526,5 @@ Accessed 2026-12-02.
   <https://docs.discloud.com/en/api-and-sdks/api-overview>
 - [S36] Discloud, VPS plans (observed by a maintainer):
   <https://discloud.com/vps>
+- [S37] dolarhoje.com, dollar rate (aggregator, not an official source):
+  <https://dolarhoje.com/>
