@@ -198,6 +198,11 @@ GitHub integration are locked on the Free plan.
   but is not reachable from outside.
 - **Surprise charge:** paid plans renew automatically, and canceling
   stops the renewal [S9]. Cancel before the renewal date to avoid it.
+  Canceling early gives no partial refund, unless local consumer law
+  requires one, and the resources stay active until the end of the
+  paid period [S9]. The page does not state the upgrade and downgrade
+  steps, the billing cadence, or what happens to apps on a smaller
+  plan after a downgrade.
 - **Deploy model:** the README says the project delivers a container
   image, but Discloud takes a `.zip` [S7]. What the pages say, each
   item only if a page says it:
