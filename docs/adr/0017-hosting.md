@@ -92,8 +92,6 @@ memory.
 - **Files survive deploys and restarts:** no on Free. Local files,
   including SQLite, are lost on redeploy, restart and spin down. Only
   paid services can attach a persistent disk [S5].
-- **Free Postgres:** one per workspace, 1 GB, and it expires 30 days
-  after creation [S5]. That rules it out as the bot's database.
 - **Secrets:** environment variables in the dashboard.
 - **Backups:** none on the free tier of the pieces that matter.
 - **Operations effort:** low.
@@ -116,9 +114,6 @@ memory.
   read. The docs describe manual backups on every plan and automatic
   daily backups, kept about 7 days, from Diamond [S10]. A run-time
   file must be treated as at risk until a maintainer tests it.
-- **Databases:** managed PostgreSQL, MySQL, MongoDB, Redis and Valkey
-  from the dashboard, with the database RAM counted inside the plan's
-  RAM [S11].
 - **Secrets:** environment variables [S7].
 - **Operations effort:** low.
 
@@ -127,34 +122,17 @@ memory.
 - **Cost:** the smallest always-on Machine costs $2.19 per 30 days
   plus outbound transfer at $0.02 per GB. New accounts start on a
   Free plan with $1 of credit and no card; $5 of usage a month once a
-  card is added [S12].
+  card is added [S11].
 - **Card:** every organization needs a card on file except linked
-  ones [S12], so a card can be charged above the credit. A surprise
+  ones [S11], so a card can be charged above the credit. A surprise
   charge is prevented by choosing the smallest Machine and one
   volume, and by watching the cost page.
 - **Gateway and HTTP:** not verified. The pages read do not say. A
   maintainer must confirm it before choosing this option.
 - **Files survive deploys and restarts:** not verified. The Volumes
   page was not read. The pricing page lists volumes as a billed
-  resource [S12].
+  resource [S11].
 - **Operations effort:** medium.
-
-### E. Neon next to any of the above
-
-Neon is a managed Postgres, not a place to run the bot.
-
-- **Cost:** Free costs $0, with no time limit and no card required.
-  It has 100 projects, 100 CU-hours a month per project and 1 GB of
-  storage per project [S13]. Launch is usage-based, about $15 a month
-  for an intermittent load with 1 GB [S13].
-- **Limits:** compute scales to zero after 5 minutes of inactivity on
-  Free and cannot be disabled; Free keeps a 6-hour history window and
-  one manual snapshot [S14].
-- **Secrets:** a connection string, kept as a secret of the host.
-- **Backups:** history window and a snapshot, not a scheduled export.
-- **Fit:** it adds a network dependency and a cold start of the
-  database. It pays off when the host has no persistent disk (Render
-  Free). It adds nothing on a VM that already has a persistent disk.
 
 ## Decision
 
@@ -226,9 +204,5 @@ Accessed 2026-12-02.
   <https://docs.discloud.com/en/faq/general-questions/subscription-management>
 - [S10] Discloud, backups:
   <https://docs.discloud.com/en/platform-features/backups>
-- [S11] Discloud, databases:
-  <https://docs.discloud.com/en/platform-features/databases>
-- [S12] Fly.io, resource pricing:
+- [S11] Fly.io, resource pricing:
   <https://fly.io/docs/about/pricing/>
-- [S13] Neon, pricing: <https://neon.com/pricing>
-- [S14] Neon, plans: <https://neon.com/docs/introduction/plans>
