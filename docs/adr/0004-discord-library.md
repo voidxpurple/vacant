@@ -381,8 +381,8 @@ resume and rate limits come from the library, with no code of ours.
 
 Harder: `disgo` is pre-1.0, so its API may break (two of its last three
 minor releases list breaking changes [S49], [S50]), and it compiles
-nine other modules into the bot, including a voice module (`godave`) the bot never
-uses. Each bump needs a review and `govulncheck`.
+nine other modules into the bot, including a voice module (`godave`) that
+the bot never uses. Each bump needs a review and `govulncheck`.
 
 Watch: if a maintainer picks `discordgo` instead, the adapter must build
 the session with `discordgo.New`, which sets `ShouldReconnectOnError` and
