@@ -194,9 +194,9 @@ configuration of the scaffold [S40], enforced by its Markdown step [S38]:
 - MD051 `ignore-case = false`;
 - inline disable comments and relaxed configuration files rejected.
 
-`rumdl` is the canonical Markdown linter. R-031 names the default
-markdownlint rules, and the pipeline checks them with `rumdl` under that
-parity configuration; its exit status decides the step.
+`rumdl` is the canonical Markdown linter. The pipeline checks Markdown
+with `rumdl` under that parity configuration; its exit status decides the
+step.
 `markdownlint-cli2` is not installed.
 
 ### OpenAPI lint
