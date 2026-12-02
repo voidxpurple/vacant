@@ -83,6 +83,8 @@ the option can be reopened if that changes.
   HTTPS. TLS is the operator's job.
 - **Files survive deploys and restarts:** yes. The boot volume is
   persistent block storage [S2].
+- **Health endpoint (R-017):** reachable on the public IP address, if
+  the VM opens the port [S2]. Not tested, and the option is rejected.
 - **Secrets:** an environment file readable only by the service user.
 - **Backups:** the operator's job, plus up to five volume backups [S2].
 - **Operations effort:** highest. The operator patches the OS and runs
@@ -107,6 +109,12 @@ the option can be reopened if that changes.
 - **Files survive deploys and restarts:** yes, only for the disk mount
   path, and only on a paid service [S5], [S14]. A disk allows one
   instance and removes zero-downtime deploys [S14].
+- **Health endpoint (R-017):** a background worker does not expose a
+  URL or an internal hostname [S20]. If the bot runs as a worker, the
+  endpoint is not reachable. A web service would be needed. Render
+  prices services and workers together [S4], and a disk attaches to a
+  web service too [S20]. A paid web service is not spun down; that the
+  gateway connection then stays up is not verified.
 - **Secrets:** environment variables in the dashboard.
 - **Backups:** automatic daily disk snapshots, kept for seven days
   [S14].
@@ -145,6 +153,9 @@ backups no. For Ruby: snapshots and automatic backups yes.
   runs continuously and needs no external port [S7]. Hosting an HTTP
   endpoint needs the Platinum plan or higher and a site that listens
   on port 8080 [S8].
+- **Health endpoint (R-017):** needs a site, which needs Platinum or
+  higher and port 8080 [S8]. On Gold the endpoint exists in the process
+  but is not reachable from outside.
 - **Surprise charge:** paid plans renew automatically, and canceling
   stops the renewal [S9]. Cancel before the renewal date to avoid it.
 - **Files survive deploys and restarts:** see the deploy model below.
@@ -178,6 +189,13 @@ backups no. For Ruby: snapshots and automatic backups yes.
   with an HTTP service, and a process group without one is never
   touched [S17]. A long-lived gateway connection on a Machine was not
   tested; Fly.io's own bot example [S11] is the only evidence.
+- **Health endpoint (R-017):** exposing it as an HTTP service makes the
+  Machine subject to autostop through Fly Proxy [S17]. Without
+  `auto_stop_machines` in `fly.toml`, Machines stay running unless they
+  exit or are stopped during a deploy or scaling [S21]. So the setting
+  that keeps the Machine running is to leave `auto_stop_machines`
+  unset. Fly.io's own advice is to set it to "stop" or "suspend" [S21],
+  which this bot must not follow. Not tested.
 - **Files survive deploys and restarts:** yes on a Fly Volume, no on
   the root file system, which is ephemeral [S15]. A volume lives on one
   server, attaches to one Machine and is not replicated; if the drive
@@ -223,6 +241,8 @@ volume (option D).
   not tested. Persistent file: yes, on the volume [S15]. Sign-up
   without a CNPJ: not verified, because no one has done the Fly.io
   sign-up.
+  Health endpoint (R-017): reachable if exposed as an HTTP service
+  with `auto_stop_machines` unset [S21]; not tested.
 - **Delivery of interactions (answer for ADR-004):** gateway connection.
   It is the Discord default [S1] and needs no public HTTPS endpoint.
 - **Storage constraint (input for ADR-006, not an engine decision):** a
@@ -254,6 +274,8 @@ volume (option D).
     company name, card);
   - a long-lived gateway connection on a Fly Machine, and 256 MB being
     enough;
+  - the health endpoint on Fly.io with `auto_stop_machines` unset, and
+    a Render web service holding a gateway connection;
   - the Discloud prices and whether its run-time files survive;
   - the Render minimum disk size, a gateway on a Render worker and the
     Render sign-up requirements.
@@ -297,3 +319,7 @@ Accessed 2026-12-02.
   <https://fly.io/docs/blueprints/long-running-tasks/>
 - [S18] Fly.io, Free plan: <https://fly.io/docs/about/free-trial/>
 - [S19] Fly.io, secrets: <https://fly.io/docs/apps/secrets/>
+- [S20] Render, service types:
+  <https://render.com/docs/service-types>
+- [S21] Fly.io, Fly Proxy autostop/autostart:
+  <https://fly.io/docs/reference/fly-proxy-autostop-autostart/>
