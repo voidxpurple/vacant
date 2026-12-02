@@ -291,19 +291,33 @@ access that nobody needs now.
 ### D. Fly.io
 
 - **Sign-up requirements:** tax ID, company name and country: not
-  verified. Card: not needed for the one-time $1 credit, which expires
-  after 7 days; needed for the monthly $5 of usage [S18].
+  verified. The sign-up was not observed.
+- **Plan terms.** Two versions of the Fly.io free page [S18] are known,
+  and which one applies is not verified.
+  - Version fetched with curl on 2026-12-02, which also matches the
+    pricing page [S11]. Quoted lines: "Every new Fly.io account starts
+    on the Free plan. You get $1 of credit with no credit card, and $5
+    of usage every month once you add a card."; "Members: 1. You can't
+    invite other members."; "Machines: up to 3, with no performance
+    Machines."; "Volumes: up to 5GB each."; "When you use up the $5,
+    your organization moves to Pay As You Go automatically"; "the whole
+    month's usage is billed at standard rates from the first cent, not
+    just the usage above $5."
+  - Version seen by a reader of the same URL: a trial of 2 VM hours or
+    7 days, 10 machines, 20 GB of volume storage and 4 GB of memory per
+    machine, where adding a credit card ends the trial. I could not
+    reproduce it: two requests with different language headers returned
+    the Free plan text above.
 - **Cost:** one shared-cpu-1x Machine with 256 MB running all month
   costs $2.19, plus $0.02 per GB of outbound data; Fly.io's own
   example "A Discord bot or background worker running 24/7" totals
   $2.21 [S11]. A volume costs $0.15 per GB a month [S11]. With a 1 GB
   volume, my sum is $2.36 a month. Whether 256 MB is enough for the bot
   is not verified.
-- **Surprise charge:** a card on the Free plan does not move the
-  organization to Pay As You Go. If usage goes over $5, the organization
-  moves to Pay As You Go and the whole month is billed at standard
-  rates [S18]. Prevention: keep one small Machine and one small volume,
-  and watch the Billing page.
+- **Surprise charge:** in the Free plan version above, going over $5
+  moves the organization to Pay As You Go and bills the whole month at
+  standard rates [S18]. In the trial version, adding a card ends the
+  trial. Which one applies is not verified.
 - **Gateway and HTTP:** both are possible. The Machine runs while its
   process runs. The restart policy `always` is recommended for
   always-on apps [S16]. Autostop works through Fly Proxy on services
@@ -322,8 +336,6 @@ access that nobody needs now.
   server, attaches to one Machine and is not replicated; if the drive
   fails, the data is lost. Daily snapshots are kept 5 days by default
   and are not meant as the main backup [S15].
-- **Free plan limits:** one member, up to 3 Machines, volumes up to
-  5 GB each [S18].
 - **Secrets:** Fly.io has a secrets feature [S19]; how it stores them
   was not read.
 - **Backups:** daily volume snapshots [S15], plus a scheduled copy of
@@ -359,9 +371,9 @@ Platinum is cheaper than Fly.io (see "Cost in one currency").
 
 **Not chosen.**
 
-- Fly.io: its monthly allowance needs a card and it bills above that
-  [S18], its sign-up was not observed, and its free plan allows one
-  member [S18].
+- Fly.io: its sign-up was not observed, and two versions of its free
+  page conflict (a Free plan with a monthly allowance, or a trial that
+  ends when a card is added), so its terms are not verified [S18].
 - Render paid stays a documented alternative (option B).
 - Oracle is rejected: its sign-up asks for a CNPJ (option A).
 - The Discloud VPS is rejected: its cost and root access are not needed
