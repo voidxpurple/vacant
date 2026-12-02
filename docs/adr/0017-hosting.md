@@ -237,9 +237,10 @@ GitHub integration are locked on the Free plan.
 - **Gold:** no site and no automatic restart in the plan table [S6];
   gateway only; `GET /health` exists in the process but is not
   reachable from outside [S8].
-- **Free plan:** it can be used at no cost to test the zip and the file
-  questions. This ADR does not recommend it for production, because
-  the pages do not say that it keeps the process always on.
+- **Free plan:** it can be used at no cost to test the zip, but a test
+  on the Free plan does not prove the volume for Platinum. This ADR
+  does not recommend it for production, because the pages do not say
+  that it keeps the process always on.
 - **Backups:** the two sources disagree and this ADR picks neither.
   The backups page says automatic daily backups, kept about 7 days,
   need the Diamond plan or higher [S10]. The plans table shows
@@ -316,10 +317,14 @@ has observed it, and no need is claimed as met on that evidence.
 | Condition                  | Fly.io          | Discloud Platinum |
 | -------------------------- | --------------- | ----------------- |
 | Sign-up, individual in BR  | not verified    | not verified      |
-| Run-time files survive     | yes, volume     | volume, Dockerfile|
+| Run-time files survive     | yes, volume     | see note below    |
 | Health endpoint reachable  | not tested      | yes, site [S8]    |
 | Gateway connection held    | not tested      | not tested        |
 | Cost per month             | USD 2.36        | BRL 10.99         |
+
+Note on Discloud run-time files: the volume is documented for the
+Dockerfile flow [S22]. Which plans have the `/home/discloud` volume is
+not stated. A test on the Free plan does not prove it for Platinum.
 
 "Sign-up, individual in BR" means that the sign-up accepts an
 individual in Brazil without a CNPJ. For Fly.io the volume is in [S15]
@@ -382,6 +387,8 @@ Why not the others, on the criteria that differ:
   - a long-lived gateway connection on a Fly Machine and on Discloud,
     and 256 MB being enough on Fly.io;
   - the health endpoint on Fly.io with `auto_stop_machines` unset;
+  - ask Discloud support whether the Platinum plan has the
+    `/home/discloud` volume;
   - the exchange rate on the decision day, and card fees;
   - the Render minimum disk size, a gateway on a Render web service and
     the Render sign-up requirements;
