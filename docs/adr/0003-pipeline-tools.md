@@ -86,10 +86,10 @@ The default set in v2 is the `standard` group: `errcheck`, `govet`,
 linter: `gosimple` and `stylecheck` were merged into `staticcheck` [S8].
 No suppression.
 
-The GPL-3.0 license was checked against the project's use, and this is a
-statement of fact, not legal advice: `golangci-lint` runs as an external
-binary in CI. It is not a module in `go.mod`, it is not linked into the
-bot, and the project does not distribute it.
+`golangci-lint` is GPL-3.0 [S7]. The project runs it as an external binary
+in CI. It is not a module in `go.mod`, it is not linked into the bot, and
+the project does not distribute it. This ADR draws no legal conclusion
+from these facts.
 
 `golangci-lint` is chosen because `specs/002-foundations/spec.md` already
 requires "golangci-lint without suppression". `go vet` runs as `govet`
