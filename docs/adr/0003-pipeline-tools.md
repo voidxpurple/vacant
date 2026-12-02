@@ -149,17 +149,30 @@ between 2026-09-17 and 2026-11-16 [S23], so its pin needs more updates.
 
 - (a) `rumdl` v0.3.10, released 2026-11-29 [S31], MIT [S32]. One binary,
   with a `.sha256` file per asset for linux and macOS on x86_64 and
-  aarch64 [S31]. It reads markdownlint configuration files [S33]. The
-  scaffold already pins it [S38].
+  aarch64 [S31]. It reads markdownlint configuration files and is
+  currently Beta [S33]. The scaffold already pins it [S38].
 - (b) `markdownlint-cli2` 0.24.2, published 2026-11-20 on npm, MIT [S34].
   It needs Node.js 22 or newer and nine direct npm dependencies [S35].
 
 `markdownlint-cli2` lost: it adds the Node.js runtime and an npm
 dependency tree to a Go pipeline.
 
+`rumdl` differs from the markdownlint defaults in MD004, MD010, MD027,
+MD051 and extra MD013 exemptions [S40]. R-031 names the default
+markdownlint rules, so `rumdl` meets it only under the parity
+configuration of the scaffold [S40], enforced by its Markdown step [S38]:
+
+- every rule enabled;
+- MD013 at 80 columns, code blocks included;
+- MD010 `code-blocks = true`;
+- MD027 `list-items = true`;
+- MD051 `ignore-case = false`;
+- inline disable comments and relaxed configuration files rejected.
+
 `rumdl` is the canonical Markdown linter. R-031 names the default
-markdownlint rules, and the pipeline checks them with `rumdl` alone; its
-exit status decides the step. `markdownlint-cli2` is not installed.
+markdownlint rules, and the pipeline checks them with `rumdl` under that
+parity configuration; its exit status decides the step.
+`markdownlint-cli2` is not installed.
 
 ### OpenAPI lint
 
@@ -197,8 +210,10 @@ linter are third-party tools that need an entry in the dependency registry
 and a checksum in the lock file.
 
 Watch: the license of `golangci-lint` if the way the project uses it
-changes, any non-Go manifest that would bring back an OSV scan, and the
-release cadence of every tool.
+changes, any non-Go manifest that would bring back an OSV scan, the Beta
+status of `rumdl` [S33] and its diagnostics against the parity
+configuration on every version bump [S40], and the release cadence of
+every tool.
 
 ## Sources
 
@@ -271,7 +286,10 @@ All sources accessed 2026-12-02.
   <https://github.com/daveshanley/vacuum/releases/tag/v0.43.0>.
 - S37: `vacuum`, license:
   <https://github.com/daveshanley/vacuum/blob/main/LICENSE>.
-- S38: `plinth`, `.devsecops/` (`tools.lock` and `steps/sbom.sh`):
+- S38: `plinth`, `.devsecops/` (`tools.lock`, `steps/sbom.sh` and
+  `steps/markdown.sh`):
   <https://github.com/danpamine/plinth/tree/main/.devsecops>.
 - S39: Go modules reference, checksum database:
   <https://go.dev/ref/mod#checksum-database>.
+- S40: `plinth`, ADR-005, file `0005-markdown-linter.md`, section "Rule
+  coverage": <https://github.com/danpamine/plinth/tree/main/docs/adr>.
