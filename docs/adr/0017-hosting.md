@@ -347,9 +347,9 @@ access that nobody needs now.
 Discloud prices are in BRL and Fly.io prices are in USD, so they cannot
 be ranked without an exchange rate. Fly.io costs about USD 2.36 a month
 (my sum in option D). Discloud Platinum costs BRL 10.99 a month. The
-break-even is 10.99 / 2.36, about 4.66 BRL per USD. Below that rate
-Fly.io is cheaper; above it Discloud Platinum is cheaper, because the
-same USD price turns into more BRL.
+break-even of the list prices is 10.99 / 2.36, about 4.66 BRL per USD.
+Below that rate Fly.io has the lower list price; above it Discloud
+Platinum has, because the same USD price turns into more BRL.
 
 Observed rate: dolarhoje.com showed USD 1.00 = BRL 5.59 on 2026-12-02
 [S37]. It is a rate aggregator, not an official source. This compares
