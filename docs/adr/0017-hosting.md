@@ -37,12 +37,11 @@ on 2026-12-02. The Oracle sign-up flow was observed by a maintainer on
 the same day, in the form itself; it has no URL. Nothing else in the
 sign-up flows of the other options was observed, because a sign-up
 form is visible only inside the flow. Prices are in USD unless said
-otherwise. The exchange rate and the card fees that a payer in Brazil
-faces were not evaluated, so every cost here is a USD list price and
-not the amount a Brazilian card will be billed. The Discloud prices
-were not provided by a maintainer and its pricing page shows them only
-after a script runs in the browser, so no Discloud price is stated;
-nothing is filled from memory.
+otherwise, except Discloud, whose prices are in BRL. The exchange rate
+and the card fees that a payer in Brazil faces were not evaluated, so
+no cost here is the amount a Brazilian card will be billed. The
+Discloud prices come from the plans page, observed by a maintainer
+(option C); nothing is filled from memory.
 
 ## Options
 
@@ -357,7 +356,7 @@ Why not the others, on the criteria that differ:
 
 ## Consequences
 
-- Easier: both shortlist options are cheap and always on.
+- Easier: both shortlist options are cheap.
 - Account: the account of the chosen host will be in the name of the
   maintainer who signs up. This ADR does not choose who. The Fly.io
   Free plan allows one member and cannot invite others [S18]. For
