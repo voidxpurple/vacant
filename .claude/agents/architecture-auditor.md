@@ -18,6 +18,7 @@ conflict instead of guessing.
 - Check that use cases and ports live in `internal/app` and adapters in
   `internal/adapters`.
 - Check that architecture rules are enforced by tests.
+- Check the design rules of `AGENTS.md`.
 - Report each violation with its file and line, its severity, and the
   smallest fix.
 - Do not edit files. Return findings only.
