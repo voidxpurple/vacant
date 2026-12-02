@@ -212,7 +212,9 @@ parity configuration; its exit status decides the step.
 ## Decision
 
 Adopt the tool set with the smallest dependency cost, as defined in the
-question.
+question. Besides the Go toolchain, the result is seven third-party tools:
+`golangci-lint`, `govulncheck`, `cyclonedx-gomod`, `gitleaks`,
+`ast-grep`, `rumdl` and `vacuum`.
 
 - `gofmt` for formatting, `golangci-lint` for lint with the `standard`
   set (vet runs there as `govet`), and the Go standard library for tests
@@ -231,9 +233,9 @@ The architecture table is read by the Go architecture test with
 Easier: the standard library covers format, test and coverage, so no tool
 and no checksum enter the dependency set for them.
 
-Harder: the linter, the scanner, the SBOM generator and the Markdown
-linter are third-party tools that need an entry in the dependency registry
-and a checksum in the lock file.
+Harder: all seven third-party tools (`golangci-lint`, `govulncheck`,
+`cyclonedx-gomod`, `gitleaks`, `ast-grep`, `rumdl` and `vacuum`) need an
+entry in the dependency registry and a checksum in the lock file.
 
 Watch: the license of `golangci-lint` if the way the project uses it
 changes, any non-Go manifest that would bring back an OSV scan, the Beta
