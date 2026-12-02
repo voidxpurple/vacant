@@ -114,21 +114,45 @@ the option can be reopened if that changes.
 
 ### C. Discloud
 
+Plans per month, observed by a maintainer on 2026-12-02 on the plans
+page [S6]:
+
+| Plan     | BRL   | RAM    | vCPU      | Bots | Sites | Auto restart |
+| -------- | ----- | ------ | --------- | ---- | ----- | ------------ |
+| Free     | 0     | 100 MB | not given | 1    | 0     | not verified |
+| Gold     | 5.99  | 1 GB   | 1         | 10   | 0     | no           |
+| Platinum | 10.99 | 2 GB   | 2         | 20   | 4     | yes          |
+| Diamond  | 24.00 | 4 GB   | 4         | 40   | 8     | not verified |
+| Ruby     | 48.00 | 8 GB   | 8         | 81   | 16    | not verified |
+
+The table also shows, for Platinum: "Sites e APIs" yes, DDoS
+protection yes, database no, automatic backups no. For Gold: no
+"Sites e APIs". For Diamond: database yes, snapshots no, automatic
+backups no. For Ruby: snapshots and automatic backups yes.
+
 - **Sign-up requirements:** tax ID, company name, card and country:
   not verified. Paid plans are billed through Stripe subscriptions
   [S9].
-- **Cost:** not provided. The pricing page lists a Free plan with
-  100 MB RAM, 1 bot and 0 sites, and paid plans named Gold (1 GB RAM,
-  1 vCPU), Platinum, Diamond and above [S6]. No price is stated.
+- **Cost:** per month, in BRL, in the table above. Observed by a
+  maintainer on 2026-12-02 on the plans page [S6].
+- **Smallest plan that fits the needs:** an always-on process with auto
+  restart and a site for `GET /health` is Platinum, BRL 10.99 a month.
+  Gold has no site and no auto restart [S6].
+- **Payment methods:** the footer of the plans page shows card, Pix,
+  Stripe and PayPal icons. Which of them applies to a subscription is
+  not verified.
 - **Gateway and HTTP:** gateway on a bot, which is an application that
   runs continuously and needs no external port [S7]. Hosting an HTTP
   endpoint needs the Platinum plan or higher and a site that listens
   on port 8080 [S8].
 - **Surprise charge:** paid plans renew automatically, and canceling
   stops the renewal [S9]. Cancel before the renewal date to avoid it.
-- **Files survive deploys and restarts:** not stated in the pages
-  read. Manual backups exist on every plan; automatic daily backups,
-  kept about 7 days, need Diamond or higher [S10].
+- **Files survive deploys and restarts:** see the deploy model below.
+- **Backups:** the two sources disagree and this ADR picks neither.
+  The backups page says automatic daily backups, kept about 7 days,
+  need the Diamond plan or higher [S10]. The plans table shows
+  automatic backups only on Ruby [S6]. Manual backups exist on every
+  plan [S10].
 - **Secrets:** environment variables [S7].
 - **Operations effort:** low.
 
