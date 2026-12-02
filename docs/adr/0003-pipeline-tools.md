@@ -85,8 +85,9 @@ statement of fact, not legal advice: `golangci-lint` runs as an external
 binary in CI. It is not a module in `go.mod`, it is not linked into the
 bot, and the project does not distribute it.
 
-There is no other candidate: `go vet` is part of `golangci-lint` as
-`govet` [S9].
+`golangci-lint` is chosen because `specs/002-foundations/spec.md` already
+requires "golangci-lint without suppression". `go vet` runs as `govet`
+inside it [S9], so no separate vet step exists.
 
 ### Vulnerability scan
 
@@ -209,8 +210,8 @@ Adopt the tool set with the smallest dependency cost, as defined in the
 question.
 
 - `gofmt` for formatting, `golangci-lint` for lint with the `standard`
-  set, and the Go standard library for vet (through `govet`), tests and
-  coverage.
+  set (vet runs there as `govet`), and the Go standard library for tests
+  and coverage.
 - `govulncheck` for vulnerabilities in the Go source dependencies, with no
   second scanner. The container image scan is decided in M5-04 (#97).
 - `cyclonedx-gomod` for the SBOM, `gitleaks` for secrets, `ast-grep` for
