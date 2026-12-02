@@ -272,6 +272,18 @@ GitHub integration are locked on the Free plan.
 - **Secrets:** environment variables [S7].
 - **Operations effort:** low.
 
+#### Discloud VPS (rejected)
+
+Observed by a maintainer on 2026-12-02 on the VPS page [S36]. RAM costs
+BRL 22.96 a month for 4 GB (minimum 4 GB, in steps of 4). An NVMe SSD
+costs BRL 22.00 a month for 50 GB (minimum 50 GB, in steps of 50). The
+minimum total is BRL 44.96 a month. The machine runs Linux (Ubuntu or
+Debian) with root, IPv4 and IPv6 and unlimited traffic. It does not
+depend on the bot and site plan. Windows is not available.
+
+Rejected: the minimum is about four times Platinum (BRL 10.99) for root
+access that nobody needs now.
+
 ### D. Fly.io
 
 - **Sign-up requirements:** tax ID, company name and country: not
@@ -381,8 +393,9 @@ Parts of the decision that do not depend on the host:
     and alerts by email and System DM.
   - Whether a bot without a gateway connection shows as offline is not
     stated.
-  - No automatic fallback exists. A hybrid is a manual switch of the
-    endpoint plus a restart of the bot.
+  - No automatic fallback is described. Since the two ways are mutually
+    exclusive, a hybrid would be a manual switch of the endpoint plus a
+    restart of the bot.
   - R-017 readiness mentions the Discord session, so an HTTP-only bot
     needs a spec change first (ER-001).
 - **Storage constraint (input for ADR-006, not an engine decision):** a
@@ -501,3 +514,5 @@ Accessed 2026-12-02.
 - [S34] Discloud, CLI: <https://docs.discloud.com/en/deployment-methods/cli>
 - [S35] Discloud, API overview:
   <https://docs.discloud.com/en/api-and-sdks/api-overview>
+- [S36] Discloud, VPS plans (observed by a maintainer):
+  <https://discloud.com/vps>
