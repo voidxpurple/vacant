@@ -75,7 +75,7 @@ pipeline tool.
 | --- | --- | --- | --- |
 | Version | v0.29.0 [S4] | v0.20.0 [S8] | v3.6.0 [S12] |
 | Release date | 2025-05-24 | 2026-11-06 | 2025-09-04 |
-| Last push | 2026-02-14 | 2026-12-01 | 2026-11-16 |
+| Last push | 2026-02-14 | 2026-12-02 | 2026-11-16 |
 | License | BSD-3-Clause [S5] | Apache-2.0 [S9] | ISC [S13] |
 | Archived | no | no | no |
 | Open issues | 234 | 16 | 38 |
@@ -362,7 +362,7 @@ declared in `internal/app`.
   file is, not what must be compiled.
 - `disgo` covers all nine needs and exposes the connection state itself
   (`Gateway.Status()`). Its last release is from 2026-11-06 and
-  its last push from 2026-12-01. Its `go.mod` declares `go 1.24.0` and
+  its last push from 2026-12-02. Its `go.mod` declares `go 1.24.0` and
   `x/crypto` v0.48.0 [S10].
 - This changes the comparison a little: both libraries cover all nine
   needs, so coverage no longer separates them, except that `arikawa` fails
