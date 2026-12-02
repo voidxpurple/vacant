@@ -403,9 +403,8 @@ ADR is revisited (Platinum, Render paid or Fly.io).
 
 **Delivery of interactions (answer for ADR-004):** gateway for now. HTTP
 is a later decision in ADR-004. Before that decision, a maintainer must
-check TLS on a Discloud site, because the page does not state it, and
-R-017 readiness needs a spec change first (ER-001). What [S1] says about
-HTTP:
+check TLS on a Discloud site, because the page does not state it. What
+[S1] says about HTTP:
 
 - Interactions arrive in two mutually exclusive ways, by the gateway or
   by HTTP. Adding an Interactions Endpoint URL to the app settings opts
