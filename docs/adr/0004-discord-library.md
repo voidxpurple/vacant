@@ -1,6 +1,6 @@
 # ADR-004: Discord library or none
 
-Status: proposed
+Status: accepted
 Date: 2026-12-02
 
 ## Question
