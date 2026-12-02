@@ -236,7 +236,7 @@ needed while the gateway is the baseline.
 #### Checks before any HTTP decision (ADR-017)
 
 ADR-017 chose Discloud on the Free plan and the gateway for now, and it
-leaves HTTP to this ADR later [S54]. It lists what must be settled first:
+left HTTP open [S54]. It lists what must be settled first:
 
 - A Discloud site, which HTTP needs, requires the Platinum plan, and
   Platinum is a possible later step, not a commitment [S54].
@@ -250,7 +250,8 @@ leaves HTTP to this ADR later [S54]. It lists what must be settled first:
   hybrid is a manual switch of the endpoint plus a restart of the bot
   [S54].
 
-Until these are checked, the gateway is the baseline of this ADR.
+This ADR keeps the gateway as the baseline. A switch to HTTP needs a new
+ADR that supersedes this baseline, after the checks above.
 
 ### Coverage of needs 6 to 9
 
@@ -404,11 +405,12 @@ declared in `internal/app`.
   WebSocket module anyway [S23] and moves the gateway and rate-limit work
   into the project.
 - The gateway stays as the baseline. ADR-017 answered Q5 (where the bot
-  runs): Discloud, Free plan, and it chose the gateway for now [S54]. HTTP
-  interactions are left to a later decision in this ADR. HTTP interactions
-  would remove the WebSocket client and could reopen the standard-library
-  option, but ADR-017 lists what must be checked first (see "Checks before
-  any HTTP decision (ADR-017)").
+  runs): Discloud, Free plan, and it chose the gateway for now [S54].
+  ADR-017 left HTTP open; this ADR keeps the gateway as the baseline. A
+  switch to HTTP needs a new ADR that supersedes the baseline, after the
+  checks listed from ADR-017 (see "Checks before any HTTP decision
+  (ADR-017)"). HTTP interactions would remove the WebSocket client and
+  could reopen the standard-library option.
 - `discordgo` covers needs 1 to 9; for the connection state of need 9 the
   adapter keeps its own, from its events [S52]. It has fewer compiled
   modules (2 against 9). Its last release is from 2025-05-24 and its last
