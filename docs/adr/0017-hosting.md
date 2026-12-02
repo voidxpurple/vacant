@@ -60,21 +60,9 @@ the option can be reopened if that changes.
   Card: required, credit-like cards only [S3]. Country: Free Tier is
   offered in regions where Oracle Cloud Infrastructure is available
   [S12].
-  - Source conflict. The page "Sign Up for the Free Oracle Cloud
-    Promotion" on docs.oracle.com says: "For Brazil, enter your CPF
-    number for tax purposes in the format xxxxxxxxx-xx." [S13]. The
-    maintainer's form asked for a CNPJ. The date 2024-02-13 given for
-    that page comes from the maintainer; the text I fetched shows only
-    a 2026 copyright line.
-  - The eligibility sentence of the Brazilian FAQ [S12] limits a Free
-    Trial or Always Free account to one per legal entity. The English
-    FAQ [S3] says: "One Oracle Cloud Free Trial or Always Free account
-    is permitted per person." Two readings appeared, "per person" and
-    "per legal entity". I read the Portuguese page as "per legal
-    entity", which agrees with the CNPJ in the form. The English page
-    says "person".
-  - Which reading Oracle applies to a personal account in Brazil is not
-    verified.
+  - Source conflict: the docs.oracle.com sign-up page says to enter a
+    CPF for Brazil [S13], the form asked for a CNPJ, and the FAQs say
+    one account per legal entity [S12] or per person [S3].
 - **Cost:** $0. Always Free gives 1,500 OCPU hours and 9,000 GB hours
   a month of Ampere A1, equal to 2 OCPUs and 12 GB. It also gives a
   total of 200 GB of block volume for boot volumes and block volumes
@@ -231,8 +219,7 @@ volume (option D).
     enough;
   - the Discloud prices and whether its run-time files survive;
   - the Render minimum disk size, a gateway on a Render worker and the
-    Render sign-up requirements;
-  - which Oracle reading applies, if the option is ever reopened.
+    Render sign-up requirements.
 - Follow-ups for issues, not for this ADR: a Dockerfile (Q5 in
   `specs/002-foundations/spec.md`) and a runbook under
   `docs/runbooks/`.
