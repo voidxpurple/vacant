@@ -190,6 +190,32 @@ handler, the option parsing of a command, button and component handlers for
 `Status` changes while it reconnects. Only the names above were read in the
 source; none was executed.
 
+### Editing tags without losing posts (R-008)
+
+R-008 asks that the bot creates missing tags idempotently and never
+deletes a tag that has posts. The Modify Channel documentation lists
+`available_tags` as "the set of tags that can be used" in a forum, and the
+Forum Tag Structure note says that tag objects in `available_tags` "only
+require the `name` field" when a forum is updated [S1]. The documentation
+does not say whether the array replaces the whole list or is merged with it,
+and this ADR does not infer it. The fake-server test of the adapter must
+prove what Discord documents, and the first run of `/vacant setup` against
+a real forum is where the behavior is confirmed.
+
+Until that is proved, the safe design is the one that works for both
+readings: the adapter reads the current tags and sends the existing tags
+with their `id`, plus the missing ones by name. A tag that is left out of a
+replacing list would be deleted, which R-008 forbids for a tag with posts.
+The tag type of each library carries the id, so this design is possible
+with all three:
+
+- `discordgo`: `ForumTag.ID` is a `string` with `omitempty` [S6].
+- `disgo`: `ChannelTag.ID` is a `snowflake.ID` with no `omitempty` [S46].
+  The `ChannelUpdate` field is `*[]ChannelTag`, so a nil pointer leaves the
+  field out [S19]. How a new tag with a zero id is encoded was not read;
+  the fake-server test must show it.
+- `arikawa`: `Tag.ID` is a `TagID` with `omitempty` [S47].
+
 ### Standard library only
 
 `net/http` covers the REST side: JSON bodies, headers and 429 handling are
@@ -375,3 +401,7 @@ All sources accessed 2026-12-02.
   <https://github.com/diamondburned/arikawa/blob/v3.6.0/discord/message.go>.
 - S45: `disgo` v0.20.0, `discord/interaction_base.go`:
   <https://github.com/disgoorg/disgo/blob/v0.20.0/discord/interaction_base.go>.
+- S46: `disgo` v0.20.0, `discord/channel.go` (`ChannelTag`):
+  <https://github.com/disgoorg/disgo/blob/v0.20.0/discord/channel.go>.
+- S47: `arikawa` v3.6.0, `discord/channel.go` (`Tag`):
+  <https://github.com/diamondburned/arikawa/blob/v3.6.0/discord/channel.go>.
