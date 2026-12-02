@@ -86,8 +86,10 @@ decision does not use them. Required
 modules are the lines of `go.mod`; the compiled modules are in "Spike
 result".
 All three are full releases, not pre-releases.
-`disgo` is v0.x, so its API may break between minors; `discordgo` is v0.x
-too. `arikawa` is v3.
+`disgo` and `discordgo` are v0.x, so their API may break; `arikawa` is v3.
+The release notes of `disgo` v0.18.0 [S49] and v0.19.0 [S50] have a
+"Breaking Changes" section, and those of v0.20.0 [S8] have none. The
+v0.20.0 notes announce a fix for a `GUILD_CREATE` unmarshal crash [S8].
 
 ### Coverage of the five needs
 
@@ -342,7 +344,8 @@ declared in `internal/app`.
 Easier: forum posts with applied tags, tag edits, slash commands, gateway
 resume and rate limits come from the library, with no code of ours.
 
-Harder: `disgo` is v0.x and breaks its API between minors, and it compiles
+Harder: `disgo` is pre-1.0, so its API may break (two of its last three
+releases list breaking changes [S49], [S50]), and it compiles
 nine other modules into the bot, including a voice module (`godave`) the bot never
 uses. Each bump needs a review and `govulncheck`.
 
@@ -460,3 +463,7 @@ All sources accessed 2026-12-02.
   <https://github.com/diamondburned/arikawa/blob/v3.6.0/discord/channel.go>.
 - S48: Go modules reference, minimal version selection:
   <https://go.dev/ref/mod#minimal-version-selection>.
+- S49: `disgo` v0.18.0 release notes:
+  <https://github.com/disgoorg/disgo/releases/tag/v0.18.0>.
+- S50: `disgo` v0.19.0 release notes:
+  <https://github.com/disgoorg/disgo/releases/tag/v0.19.0>.
