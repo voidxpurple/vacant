@@ -1,0 +1,32 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "permissions": [
+    { "action": "edit", "resource": "AGENTS.md", "effect": "ask" },
+    { "action": "edit", "resource": "CLAUDE.md", "effect": "ask" },
+    { "action": "edit", "resource": "specs/*/spec.md", "effect": "ask" },
+    { "action": "edit", "resource": ".claude/*", "effect": "ask" },
+    { "action": "edit", "resource": ".opencode/*", "effect": "ask" },
+    { "action": "edit", "resource": ".devsecops/*", "effect": "ask" },
+    { "action": "edit", "resource": "hooks/*", "effect": "ask" },
+    { "action": "edit", "resource": "config/*", "effect": "ask" },
+    { "action": "edit", "resource": ".github/*", "effect": "ask" },
+    { "action": "edit", "resource": "allowed_signers", "effect": "ask" },
+    { "action": "edit", "resource": "CONTRIBUTING.md", "effect": "ask" },
+    { "action": "edit", "resource": "SECURITY.md", "effect": "ask" },
+    { "action": "edit", "resource": "LICENSE", "effect": "ask" },
+    { "action": "edit", "resource": ".golangci.yml", "effect": "ask" },
+    { "action": "edit", "resource": "specs/003-job-model/contracts/catalogs.yaml", "effect": "ask" },
+    { "action": "edit", "resource": "specs/003-job-model/contracts/language-policy.yaml", "effect": "ask" },
+    { "action": "shell", "resource": "git commit *--no-verify*", "effect": "deny" },
+    { "action": "shell", "resource": "git commit -n *", "effect": "deny" },
+    { "action": "shell", "resource": "git commit * -n *", "effect": "deny" },
+    { "action": "shell", "resource": "git push *--no-verify*", "effect": "deny" },
+    { "action": "shell", "resource": "git config *core.hooksPath*", "effect": "deny" },
+    { "action": "shell", "resource": "git config *core.hookspath*", "effect": "deny" },
+    { "action": "shell", "resource": "git -c core.hooksPath=* *", "effect": "deny" },
+    { "action": "shell", "resource": "git -c core.hookspath=* *", "effect": "deny" },
+    { "action": "shell", "resource": "chmod *hooks*", "effect": "deny" },
+    { "action": "shell", "resource": "rm *hooks*", "effect": "deny" },
+    { "action": "shell", "resource": "mv *hooks*", "effect": "deny" }
+  ]
+}
