@@ -482,6 +482,33 @@ using `ChannelUpdate`. The first `/vacant setup` run against a real forum
 should happen early in M2 (issues M2-07 and M2-09). Revisit this ADR if
 `disgo` stops releasing.
 
+Watch, memory: ADR-017 gates going live on the bot's RAM use fitting in
+100 MB on the Discloud Free plan [S54]. No RAM was measured for any
+library, so this ADR does not rank them by RAM. What the source shows
+about caches that can matter for memory (a reading, not a test):
+
+- `disgo`: the default cache configuration sets policies but no cache
+  flags (`cache/cache_config.go`, lines 9 and 124 to 128), and
+  `DefaultCache.Put` returns when the needed flag is missing
+  (`cache/cache.go`, lines 65 to 67) [S60], [S61]. `bot.WithCaches` and
+  `bot.WithCacheConfigOpts` change the caches (`bot/config.go`, lines 190
+  to 200) [S62]. The default gateway intents are `IntentsNone`
+  (`gateway/gateway_intents.go`, line 85) [S63].
+- `discordgo`: `New` sets `StateEnabled` to true (`discord.go`, line 38)
+  [S26] and `NewState` turns on member, presence and channel tracking
+  (`state.go`, lines 58 to 75) [S64]. With `StateEnabled` false the ready
+  handler keeps only the bare essentials (`state.go`, lines 921 to 925)
+  [S64]. The default intents are `IntentsAllWithoutPrivileged` (`discord.go`,
+  line 59) [S26]. The default of `MaxMessageCount` was not read.
+- `arikawa`: the `session` package has no cache [S43]; the `state`
+  package builds on `defaultstore.New()` and `NewWithStore` takes a
+  `store.NoopCabinet` instead (`state/state.go`, lines 115 to 136) [S65],
+  [S66]. Whether `session` alone is enough for the bot was not checked.
+
+Not verified: the real memory use of the bot with any of the three, the
+size of an empty cache or state, and the Discloud rule beyond what
+ADR-017 states.
+
 ## Sources
 
 All sources accessed 2026-12-02.
@@ -610,3 +637,17 @@ All sources accessed 2026-12-02.
   <https://github.com/diamondburned/arikawa/blob/v3.6.0/api/webhook/interactionserver.go>.
 - S59: `disgo` v0.20.0, `httpserver/ed25519.go`:
   <https://github.com/disgoorg/disgo/blob/v0.20.0/httpserver/ed25519.go>.
+- S60: `disgo` v0.20.0, `cache/cache_config.go`:
+  <https://github.com/disgoorg/disgo/blob/v0.20.0/cache/cache_config.go>.
+- S61: `disgo` v0.20.0, `cache/cache.go`:
+  <https://github.com/disgoorg/disgo/blob/v0.20.0/cache/cache.go>.
+- S62: `disgo` v0.20.0, `bot/config.go`:
+  <https://github.com/disgoorg/disgo/blob/v0.20.0/bot/config.go>.
+- S63: `disgo` v0.20.0, `gateway/gateway_intents.go`:
+  <https://github.com/disgoorg/disgo/blob/v0.20.0/gateway/gateway_intents.go>.
+- S64: `discordgo` v0.29.0, `state.go`:
+  <https://github.com/bwmarrin/discordgo/blob/v0.29.0/state.go>.
+- S65: `arikawa` v3.6.0, `state/state.go`:
+  <https://github.com/diamondburned/arikawa/blob/v3.6.0/state/state.go>.
+- S66: `arikawa` v3.6.0, `state/store/store.go`:
+  <https://github.com/diamondburned/arikawa/blob/v3.6.0/state/store/store.go>.
