@@ -33,39 +33,69 @@ Publishing needs only REST calls with the bot token. Only the search
 command makes the delivery choice matter.
 
 How the facts were observed: vendor pages and documentation were read
-on 2026-12-02. Prices are in USD unless said otherwise. Discloud shows
-its prices only after a script runs in the browser, so no price of its
-paid plans could be read; that gap is stated below and not filled from
-memory.
+on 2026-12-02. The Oracle sign-up flow was observed by a maintainer on
+the same day, in the form itself; it has no URL. Nothing else in the
+sign-up flows of the other options was observed, because a sign-up
+form is visible only inside the flow. Prices are in USD unless said
+otherwise. Discloud shows its prices only after a script runs in the
+browser, so no price of its paid plans could be read; that gap is
+stated below and not filled from memory.
 
 ## Options
 
-### A. Oracle Cloud Always Free VM
+### A. Oracle Cloud Always Free VM (rejected)
 
+Rejected because a maintainer could not finish the sign-up (see
+"Sign-up requirements" below). The rest of the evidence is kept so that
+the option can be reopened if that changes.
+
+- **Sign-up requirements:** observed by a maintainer on 2026-12-02, with
+  billing country Brazil and a personal account. An earlier step asked
+  for a Legal Company Name. The form then asked for a CNPJ, with no
+  "Optional" mark and a placeholder in the CNPJ format
+  (xxxxxxxx/xxxx-xx). The maintainer has no CNPJ and could not continue.
+  Card: required, credit-like cards only [S3]. Country: Free Tier is
+  offered in regions where Oracle Cloud Infrastructure is available
+  [S12].
+  - Source conflict. The page "Sign Up for the Free Oracle Cloud
+    Promotion" on docs.oracle.com says: "For Brazil, enter your CPF
+    number for tax purposes in the format xxxxxxxxx-xx." [S13]. The
+    maintainer's form asked for a CNPJ. The date 2024-02-13 given for
+    that page comes from the maintainer; the text I fetched shows only
+    a 2026 copyright line.
+  - The eligibility sentence of the Brazilian FAQ [S12] reads, exactly:
+    "Uma conta Oracle Cloud Free Trial ou Always Free por pessoa
+    jurídica." The English FAQ [S3] reads: "One Oracle Cloud Free Trial
+    or Always Free account is permitted per person." Two readings
+    appeared, "per person" and "per legal entity". I read the
+    Portuguese page as "per legal entity", since "pessoa jurídica" is
+    the legal term for a company, and that agrees with the CNPJ in the
+    form. The English page says "person".
+  - Which reading Oracle applies to a personal account in Brazil is not
+    verified.
 - **Cost:** $0. Always Free gives 1,500 OCPU hours and 9,000 GB hours
-  a month of Ampere A1, equal to 2 OCPUs and 12 GB, plus 200 GB of
-  block volume for boot volumes [S2].
-- **Uptime:** the page read states no SLA for Always Free. Oracle
-  may reclaim an instance that stays idle for 7 days (CPU 95th
-  percentile, network and, on A1, memory all under 20%) [S2]. A bot
-  that mostly sleeps between collections can look idle.
-- **Card:** the sign-up asks for a card. Oracle says verification
-  holds are removed by the bank and are not actual charges, and it
-  accepts only credit-like cards, no prepaid or single-use cards [S3].
-  Oracle charges only for services above Always Free after an upgrade
-  to Pay As You Go [S3]. The account stays Always Free unless a person
-  upgrades it, so a surprise charge needs an explicit upgrade.
-- **Gateway and HTTP:** both. It is a plain VM with a public IP
-  address [S2], so it can keep a gateway connection and can serve
-  HTTPS. TLS is the operator's job (a reverse proxy and a certificate).
+  a month of Ampere A1, equal to 2 OCPUs and 12 GB. It also gives a
+  total of 200 GB of block volume for boot volumes and block volumes
+  combined, plus five volume backups [S2].
+- **Uptime:** the page read states no SLA for Always Free. S2 says
+  idle Always Free instances "may be reclaimed by Oracle". It deems an
+  instance idle if, during 7 days, the 95th percentile of CPU and the
+  network use are under 20%, and on A1 shapes the memory use is under
+  20% too [S2]. A bot that mostly sleeps between collections can look
+  idle.
+- **Card:** required for sign-up. Oracle says verification holds are
+  removed by the bank and are not actual charges, and it accepts only
+  credit-like cards, no prepaid or single-use cards [S3]. It charges
+  only for services above Always Free after an upgrade to Pay As You Go
+  [S3]. A surprise charge needs an explicit upgrade.
+- **Gateway and HTTP:** both. It is a plain VM that can have a public
+  IP address [S2], so it can keep a gateway connection and can serve
+  HTTPS. TLS is the operator's job.
 - **Files survive deploys and restarts:** yes. The boot volume is
-  persistent block storage [S2], so a file or SQLite database written
-  at run time survives restarts and redeploys of the binary.
-- **Secrets:** an environment file readable only by the service user,
-  kept out of the repository.
-- **Backups:** the operator's job: a scheduled copy of the database
-  file to a place outside the VM.
-- **Operations effort:** highest. The operator patches the OS, runs
+  persistent block storage [S2].
+- **Secrets:** an environment file readable only by the service user.
+- **Backups:** the operator's job, plus up to five volume backups [S2].
+- **Operations effort:** highest. The operator patches the OS and runs
   the service manager, TLS and the backup.
 
 ### B. Render
@@ -73,6 +103,8 @@ memory.
 - **Cost:** web services have a Free plan. A paid instance with 512 MB
   RAM costs $7 a month and a Hobby workspace costs $0 plus compute
   [S4]. Persistent disks cost $0.25 per GB a month [S4].
+- **Sign-up requirements:** tax ID, company name and country: not
+  verified. Card: optional on the Free plan [S5].
 - **Free plan limits:** a free web service spins down after 15 minutes
   without inbound traffic and takes about one minute to start again.
   Free instance hours are 750 a month [S5].
@@ -103,6 +135,8 @@ memory.
   Diamond and above [S6]. The prices did not load without a browser
   and are not stated here. A maintainer must read them before
   accepting this option.
+- **Sign-up requirements:** tax ID, company name, card and country:
+  not verified. Paid plans are billed through Stripe [S9].
 - **Gateway and HTTP:** gateway only on Free. A bot is an application
   that runs continuously and needs no external port [S7]. Hosting an
   HTTP endpoint needs the Platinum plan or higher and a site that
@@ -123,10 +157,9 @@ memory.
   plus outbound transfer at $0.02 per GB. New accounts start on a
   Free plan with $1 of credit and no card; $5 of usage a month once a
   card is added [S11].
-- **Card:** every organization needs a card on file except linked
-  ones [S11], so a card can be charged above the credit. A surprise
-  charge is prevented by choosing the smallest Machine and one
-  volume, and by watching the cost page.
+- **Sign-up requirements:** tax ID, company name and country: not
+  verified. Card: not needed for the $1 starting credit, needed for
+  the monthly $5 [S11].
 - **Gateway and HTTP:** not verified. The pages read do not say. A
   maintainer must confirm it before choosing this option.
 - **Files survive deploys and restarts:** not verified. The Volumes
@@ -206,3 +239,7 @@ Accessed 2026-12-02.
   <https://docs.discloud.com/en/platform-features/backups>
 - [S11] Fly.io, resource pricing:
   <https://fly.io/docs/about/pricing/>
+- [S12] Oracle, Free Tier FAQ in Portuguese:
+  <https://www.oracle.com/br/cloud/free/faq/>
+- [S13] Oracle, Sign Up for the Free Oracle Cloud Promotion:
+  <https://docs.oracle.com/en-us/iaas/Content/GSG/Tasks/signingup_topic-Sign_Up_for_Free_Oracle_Cloud_Promotion.htm>
