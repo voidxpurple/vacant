@@ -35,15 +35,12 @@ Publishing needs only REST calls with the bot token. Only the search
 command makes the delivery choice matter.
 
 How the facts were observed: vendor pages and documentation were read
-on 2026-12-02. The Oracle sign-up flow was observed by a maintainer on
-the same day, in the form itself; it has no URL. Nothing else in the
-sign-up flows of the other options was observed, because a sign-up
-form is visible only inside the flow. Prices are in USD unless said
-otherwise, except Discloud, whose prices are in BRL. The exchange rate
-and the card fees that a payer in Brazil faces were not evaluated, so
-no cost here is the amount a Brazilian card will be billed. The
-Discloud prices come from the plans page, observed by a maintainer
-(option C); nothing is filled from memory.
+on 2026-12-02. A maintainer observed the Oracle sign-up flow, which has
+no URL, and the Discloud account creation, plan table and VPS page.
+The Discloud pages show prices only after a script runs. The rate BRL
+5.59 per USD was read on dolarhoje.com. Card fees and taxes on a USD
+charge were not evaluated. Prices are in USD, except Discloud prices,
+which are in BRL.
 
 ## Options
 
