@@ -205,16 +205,19 @@ tree and did not read them. It did not check `discordgo`.
 | 7 Buttons (conditional) | yes | yes | yes |
 | 8 Roles of the member | yes | yes | yes |
 | 9 Shutdown | yes | yes | yes |
-| 9 Connection state | no | yes | no |
+| 9 Connection state | adapter keeps it | `Status()` | none found |
 
 - **`discordgo`.** Need 6: `MessageFlagsEphemeral` [S38]; a response of
   type `InteractionResponseDeferredChannelMessageWithSource` through
   `InteractionRespond` [S37]; `FollowupMessageCreate` [S6]. Need 7: a
   `Button` component in `components.go` [S39]. Need 8:
   `Interaction.Member` is a `*Member` and `Member.Roles` is `[]string`
-  [S37], [S6]. Need 9: `Session.Close()` and `CloseWithCode` [S7]. The
-  only state flag found is `Session.DataReady`, commented "may be
-  deprecated soon" [S6]; no connection status type was found.
+  [S37], [S6]. Need 9: `Session.Close()` and `CloseWithCode` [S7]. It has
+  no connection status type, but it has the synthetic events `Connect`,
+  `Disconnect` and `Resumed` [S52] and the exported field
+  `Session.LastHeartbeatAck` [S6], so the adapter can keep its own
+  connection state. `Session.DataReady` is commented "may be deprecated
+  soon" [S6].
 - **`disgo`.** Need 6: `MessageFlagEphemeral` [S32],
   `MessageCreate.WithEphemeral` [S29], `InteractionEvent.DeferCreateMessage`
   with an `ephemeral` argument and `CreateFollowupMessage` [S30]. Need 7:
@@ -223,7 +226,9 @@ tree and did not read them. It did not check `discordgo`.
   `Member`, which has `RoleIDs []snowflake.ID` [S35], [S34]. Need 9:
   `bot.Client.Close(ctx)` closes the gateway, REST, shard manager and HTTP
   server [S31], and `Gateway.Status()` returns a `Status` with
-  `StatusReady` among its values [S33].
+  `StatusReady` among its values [S33]. The source sets `StatusDisconnected`
+  (lines 382 and 471), `StatusResuming` (575) and `StatusReady` (696 and
+  702) [S33]. This is a reading of the source, not a test.
 - **`arikawa`.** Need 6: `InteractionResponseData.Flags`, the
   `DeferredMessageInteractionWithSource` response type and
   `Client.FollowUpInteraction` [S16]; `EphemeralMessage` is a
@@ -236,9 +241,9 @@ tree and did not read them. It did not check `discordgo`.
 
 What this ADR did not check: how each library routes a command to a
 handler, the option parsing of a command, button and component handlers for
-`discordgo` and `arikawa`, modals, autocomplete, and whether the `disgo`
-`Status` changes while it reconnects. Only the names above were read in the
-source; none was executed.
+`discordgo` and `arikawa`, modals, autocomplete, and whether the `discordgo`
+events `Connect`, `Disconnect` and `Resumed` fire on every reconnect. Only
+the names above were read in the source; none was executed.
 
 ### Editing tags without losing posts (R-008)
 
@@ -329,16 +334,22 @@ declared in `internal/app`.
   Q5 provides one: HTTP interactions would remove the WebSocket client and
   could reopen the standard-library option. **Point for the maintainers:**
   confirm that the gateway is the baseline until Q5 is answered.
-- `discordgo` covers needs 1 to 8 and the shutdown of need 9, but no
-  connection state. It has fewer compiled modules (2 against 9). Its last
-  release is from 2025-05-24 and its last push from 2026-02-14. Its
-  `go.mod` declares `go 1.13`, `gorilla/websocket` v1.4.2 and an `x/crypto`
-  from 2021-04 [S25]. The Go command picks the highest version that any
-  module requires [S48], so a consumer can be newer than these pins; the
-  pins show how old the module file is, not what must be compiled.
-- `disgo` covers all nine needs. Its last release is from 2026-11-06 and
+- `discordgo` covers needs 1 to 9; for the connection state of need 9 the
+  adapter keeps its own, from its events [S52]. It has fewer compiled
+  modules (2 against 9). Its last release is from 2025-05-24 and its last
+  push from 2026-02-14. Its `go.mod` declares `go 1.13`,
+  `gorilla/websocket` v1.4.2 and an `x/crypto` from 2021-04 [S25]. The Go
+  command picks the highest version that any module requires [S48], so a
+  consumer can be newer than these pins; the pins show how old the module
+  file is, not what must be compiled.
+- `disgo` covers all nine needs and exposes the connection state itself
+  (`Gateway.Status()`). Its last release is from 2026-11-06 and
   its last push from 2026-12-01. Its `go.mod` declares `go 1.24.0` and
   `x/crypto` v0.48.0 [S10].
+- This changes the comparison a little: both libraries cover all nine
+  needs, so coverage no longer separates them, except that `arikawa` fails
+  need 3. The choice between `disgo` and `discordgo` rests on maintenance
+  and on the module count, and the recommendation does not change.
 - The maintainer may prefer `discordgo` for the smaller module count.
   Because the adapter stays behind the ports, that swap touches one
   package.
@@ -504,3 +515,5 @@ All sources accessed 2026-12-02.
   <https://github.com/disgoorg/disgo/releases/tag/v0.19.0>.
 - S51: `disgo` v0.20.0, `rest/rest_client.go`:
   <https://github.com/disgoorg/disgo/blob/v0.20.0/rest/rest_client.go>.
+- S52: `discordgo` v0.29.0, `events.go`:
+  <https://github.com/bwmarrin/discordgo/blob/v0.29.0/events.go>.
