@@ -80,7 +80,9 @@ pipeline tool.
 | Open issues | 234 | 16 | 38 |
 | Required modules | 2 [S25] | 9 (8 direct) [S10] | 5 (4 direct) [S14] |
 
-Open issue counts come from `gh api repos/<owner>/<repo>`. Required
+Open issue counts come from `gh api repos/<owner>/<repo>`. They are raw
+data and are not comparable across projects of different size, so the
+decision does not use them. Required
 modules are the lines of `go.mod`; the compiled modules are in "Spike
 result".
 All three are full releases, not pre-releases.
@@ -291,10 +293,15 @@ declared in `internal/app`.
   could reopen the standard-library option. **Point for the maintainers:**
   confirm that the gateway is the baseline until Q5 is answered.
 - `discordgo` covers needs 1 to 8 and the shutdown of need 9, but no
-  connection state, and has fewer compiled modules (2 against 9), but its
-  last release is from 2025-05, its last push from 2026-02 and it has 234
-  open issues. `disgo` covers all nine needs, was released on 2026-11-06
-  and pushed on 2026-12-01, and has 16 open issues.
+  connection state. It has fewer compiled modules (2 against 9). Its last
+  release is from 2025-05-24 and its last push from 2026-02-14. Its
+  `go.mod` declares `go 1.13`, `gorilla/websocket` v1.4.2 and an `x/crypto`
+  from 2021-04 [S25]. The Go command picks the highest version that any
+  module requires [S48], so a consumer can be newer than these pins; the
+  pins show how old the module file is, not what must be compiled.
+- `disgo` covers all nine needs. Its last release is from 2026-11-06 and
+  its last push from 2026-12-01. Its `go.mod` declares `go 1.24.0` and
+  `x/crypto` v0.48.0 [S10].
 - The maintainer may prefer `discordgo` for the smaller module count.
   Because the adapter stays behind the ports, that swap touches one
   package.
@@ -451,3 +458,5 @@ All sources accessed 2026-12-02.
   <https://github.com/disgoorg/disgo/blob/v0.20.0/discord/channel.go>.
 - S47: `arikawa` v3.6.0, `discord/channel.go` (`Tag`):
   <https://github.com/diamondburned/arikawa/blob/v3.6.0/discord/channel.go>.
+- S48: Go modules reference, minimal version selection:
+  <https://go.dev/ref/mod#minimal-version-selection>.
