@@ -251,9 +251,9 @@ All sources accessed 2026-12-02.
   <https://github.com/golangci/golangci-lint/blob/main/LICENSE>.
 - S8: `golangci-lint`, v2 migration guide:
   <https://golangci-lint.run/docs/product/migration-guide/>.
-- S9: `golangci-lint` v2.15.0 source, the `WithGroups(config.GroupStandard)`
-  calls in `lintersdb/builder_linter.go`:
-  <https://github.com/golangci/golangci-lint/tree/v2.15.0/pkg/lint>.
+- S9: `golangci-lint` v2.15.0 source, `WithGroups(config.GroupStandard)`
+  calls in `pkg/lint/lintersdb/builder_linter.go`:
+  <https://github.com/golangci/golangci-lint/blob/v2.15.0/pkg/lint/lintersdb/builder_linter.go>.
 - S10: `golangci-lint`, install in CI:
   <https://golangci-lint.run/docs/welcome/install/ci/>.
 - S11: Go module proxy, `golang.org/x/vuln` latest:
