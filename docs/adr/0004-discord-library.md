@@ -197,6 +197,25 @@ connection state to probe.
 `api/webhook/interactionserver.go`. This ADR saw both paths in the file
 tree and did not read them. It did not check `discordgo`.
 
+#### Checks before any HTTP decision (ADR-017)
+
+ADR-017 chose Discloud on the Free plan and the gateway for now, and it
+leaves HTTP to this ADR later [S54]. It lists what must be settled first:
+
+- A Discloud site, which HTTP needs, requires the Platinum plan, and
+  Platinum is a possible later step, not a commitment [S54].
+- A maintainer must check TLS on a Discloud site, because the Discloud
+  page does not state it [S54].
+- R-017 readiness mentions the Discord session, so an HTTP-only bot needs
+  a spec change first (ER-001) [S54].
+- Whether a bot without a gateway connection shows as offline is not
+  stated [S54].
+- Discord describes no automatic fallback between the two ways, so a
+  hybrid is a manual switch of the endpoint plus a restart of the bot
+  [S54].
+
+Until these are checked, the gateway is the baseline of this ADR.
+
 ### Coverage of needs 6 to 9
 
 | Need | `discordgo` | `disgo` | `arikawa` |
@@ -347,11 +366,11 @@ declared in `internal/app`.
 - The standard library is out while the gateway stays: it needs a
   WebSocket module anyway [S23] and moves the gateway and rate-limit work
   into the project.
-- The gateway stays. Q5 (where the bot runs) is open, and the project does
-  not know that it will have a public HTTPS endpoint. Revisit this ADR if
-  Q5 provides one: HTTP interactions would remove the WebSocket client and
-  could reopen the standard-library option. **Point for the maintainers:**
-  confirm that the gateway is the baseline until Q5 is answered.
+- The gateway stays as the baseline. ADR-017 answered Q5 (where the bot
+  runs): Discloud, Free plan, and it chose the gateway for now [S54]. HTTP
+  interactions are left to a later decision in this ADR. HTTP interactions
+  would remove the WebSocket client and could reopen the standard-library
+  option, but ADR-017 lists what must be checked first (next section).
 - `discordgo` covers needs 1 to 9; for the connection state of need 9 the
   adapter keeps its own, from its events [S52]. It has fewer compiled
   modules (2 against 9). Its last release is from 2025-05-24 and its last
@@ -543,3 +562,5 @@ All sources accessed 2026-12-02.
   <https://github.com/bwmarrin/discordgo/blob/v0.29.0/events.go>.
 - S53: `snowflake` v2.0.3, `snowflake.go`:
   <https://github.com/disgoorg/snowflake/blob/v2.0.3/snowflake.go>.
+- S54: ADR-017, where the bot runs (accepted):
+  <https://github.com/voidxpurple/vacant/blob/main/docs/adr/0017-hosting.md>.
