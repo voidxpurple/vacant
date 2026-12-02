@@ -1,0 +1,36 @@
+{
+  "$schema": "https://json-schema.org/claude-code-settings.json",
+  "permissions": {
+    "deny": [
+      "Bash(git commit *--no-verify*)",
+      "Bash(git commit -n *)",
+      "Bash(git commit * -n *)",
+      "Bash(git push *--no-verify*)",
+      "Bash(git config *core.hooksPath*)",
+      "Bash(git config *core.hookspath*)",
+      "Bash(git -c core.hooksPath=* *)",
+      "Bash(git -c core.hookspath=* *)",
+      "Bash(chmod *hooks*)",
+      "Bash(rm *hooks*)",
+      "Bash(mv *hooks*)"
+    ],
+    "ask": [
+      "Edit(/AGENTS.md)",
+      "Edit(/CLAUDE.md)",
+      "Edit(/specs/*/spec.md)",
+      "Edit(/.claude/**)",
+      "Edit(/.opencode/**)",
+      "Edit(/.devsecops/**)",
+      "Edit(/hooks/**)",
+      "Edit(/config/**)",
+      "Edit(/.github/**)",
+      "Edit(/allowed_signers)",
+      "Edit(/CONTRIBUTING.md)",
+      "Edit(/SECURITY.md)",
+      "Edit(/LICENSE)",
+      "Edit(/.golangci.yml)",
+      "Edit(/specs/003-job-model/contracts/catalogs.yaml)",
+      "Edit(/specs/003-job-model/contracts/language-policy.yaml)"
+    ]
+  }
+}
