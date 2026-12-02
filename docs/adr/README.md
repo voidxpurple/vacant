@@ -51,4 +51,4 @@ What gets easier, what gets harder, what to watch.
   sources (005-collect-jobs).
 - ADR-015: scheduler (005-collect-jobs).
 - ADR-016: company career pages (005-collect-jobs, milestone M6).
-- ADR-017: where the bot runs (002-foundations, milestone M6).
+- ADR-017: where the bot runs (002-foundations, milestone M2).
