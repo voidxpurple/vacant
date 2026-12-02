@@ -66,14 +66,13 @@ the option can be reopened if that changes.
     maintainer's form asked for a CNPJ. The date 2024-02-13 given for
     that page comes from the maintainer; the text I fetched shows only
     a 2026 copyright line.
-  - The eligibility sentence of the Brazilian FAQ [S12] reads, exactly:
-    "Uma conta Oracle Cloud Free Trial ou Always Free por pessoa
-    jurídica." The English FAQ [S3] reads: "One Oracle Cloud Free Trial
-    or Always Free account is permitted per person." Two readings
-    appeared, "per person" and "per legal entity". I read the
-    Portuguese page as "per legal entity", since "pessoa jurídica" is
-    the legal term for a company, and that agrees with the CNPJ in the
-    form. The English page says "person".
+  - The eligibility sentence of the Brazilian FAQ [S12] limits a Free
+    Trial or Always Free account to one per legal entity. The English
+    FAQ [S3] says: "One Oracle Cloud Free Trial or Always Free account
+    is permitted per person." Two readings appeared, "per person" and
+    "per legal entity". I read the Portuguese page as "per legal
+    entity", which agrees with the CNPJ in the form. The English page
+    says "person".
   - Which reading Oracle applies to a personal account in Brazil is not
     verified.
 - **Cost:** $0. Always Free gives 1,500 OCPU hours and 9,000 GB hours
