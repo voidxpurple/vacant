@@ -175,7 +175,8 @@ protection yes, database no, automatic backups no. For Gold: no
 "Sites e APIs". For Diamond: database yes, snapshots no, automatic
 backups no. For Ruby: snapshots and automatic backups yes.
 Database and custom domain are yes only on Diamond and above. Team and
-GitHub integration are locked on the Free plan.
+GitHub integration are locked on the Free plan, as a maintainer saw in
+the dashboard.
 
 - **Sign-up requirements:** observed by a maintainer on 2026-12-02: the
   maintainer connected through GitHub, and no tax ID, company name or
@@ -359,14 +360,16 @@ flips below about 4.66.
 ## Decision
 
 Run the bot on **Discloud** (option C) on the **Free plan**, deployed by
-zip upload, because the GitHub integration is locked on Free [S33].
+zip upload. A maintainer saw the GitHub integration locked on Free in
+the dashboard, shown by a lock icon; the integration page [S33] states
+no plan requirement.
 Platinum (BRL 10.99 a month) is a possible later step, not a commitment.
 
 **Why Discloud.** Free costs BRL 0. At account creation, a maintainer
 observed on 2026-12-02 that no card, tax ID or company name was asked.
-If the plan is ever upgraded, billing is in BRL. Comparing list
-prices at the observed rate, Platinum is BRL 10.99 against BRL 13.19
-for Fly.io (see "Cost in one currency").
+Discloud prices are listed in BRL; the billing currency was not
+verified. Comparing list prices at the observed rate, Platinum is BRL
+10.99 against BRL 13.19 for Fly.io (see "Cost in one currency").
 
 **Not chosen.**
 
@@ -445,8 +448,9 @@ tests one restore.
   outside the account.
 - ADR-004 (PR #117) depends on this decision, gateway or HTTP, and will
   need an update once ADR-017 is accepted.
-- Harder: each deploy is a manual zip upload, because the GitHub
-  integration is locked on Free, and nothing gates it on the pipeline.
+- Harder: each deploy is a manual zip upload, because a maintainer saw
+  the GitHub integration locked on Free in the dashboard, and nothing
+  gates it on the pipeline.
 
 Accepted risks:
 
