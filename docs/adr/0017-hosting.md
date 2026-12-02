@@ -247,10 +247,9 @@ GitHub integration are locked on the Free plan.
 - **Gold:** no site and no automatic restart in the plan table [S6];
   gateway only; `GET /health` exists in the process but is not
   reachable from outside [S8].
-- **Free plan:** it can be used at no cost to test the zip, but a test
-  on the Free plan does not prove the volume for Platinum. This ADR
-  does not recommend it for production, because the pages do not say
-  that it keeps the process always on.
+- **Free plan:** Free is the decided plan (see Decision), deployed by
+  zip upload. Its risks are listed under "Accepted risks" in
+  Consequences. A test on Free does not prove the volume for Platinum.
 - **Deploy automation:** what the pages say, and no more.
   - GitHub integration: an OAuth flow connects a GitHub account. At the
     first upload one chooses the repository and the branch. Discloud
