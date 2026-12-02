@@ -265,11 +265,29 @@ The tag type of each library carries the id, so this design is possible
 with all three:
 
 - `discordgo`: `ForumTag.ID` is a `string` with `omitempty` [S6].
-- `disgo`: `ChannelTag.ID` is a `snowflake.ID` with no `omitempty` [S46].
-  The `ChannelUpdate` field is `*[]ChannelTag`, so a nil pointer leaves the
-  field out [S19]. How a new tag with a zero id is encoded was not read;
-  the fake-server test must show it.
+- `disgo`: `ChannelTag.ID` is a `snowflake.ID` with `json:"id"` and no
+  `omitempty` [S46]. The `ChannelUpdate` field is `*[]ChannelTag`, so a
+  nil pointer leaves the field out [S19].
 - `arikawa`: `Tag.ID` is a `TagID` with `omitempty` [S47].
+
+#### Risk for the recommended library
+
+In `snowflake` v2.0.3, `ID.MarshalJSON` writes the id as a quoted decimal
+string, so the zero value becomes `"0"` (lines 71 to 73) [S53]. Reading the
+two sources together, a new tag built as a `discord.ChannelTag` with only a
+name is sent as `"id":"0"`, `"moderated":false`, `"emoji_id":null` and
+`"emoji_name":null`, because none of these fields has `omitempty` [S46].
+`disgo` encodes JSON with its own `json/v2` module, which this ADR did not
+read, so this is a reading of the source, not a test.
+
+The Discord documentation says only that tag objects in `available_tags`
+require the `name` field when a forum is updated [S1]. It does not say
+whether an id of `"0"` is accepted. If Discord rejects it, the adapter
+builds the request body itself instead of using `ChannelUpdate`. This is a
+risk for the recommended library, and it does not change the
+recommendation. The first run of `/vacant setup` against a real forum
+should happen early in M2 (issues M2-07 and M2-09), so the risk shows
+before the rest of the work depends on it.
 
 ### Standard library only
 
@@ -400,8 +418,14 @@ the session with `discordgo.New`, which sets `ShouldReconnectOnError` and
 `ShouldRetryOnRateLimit` to true [S26]; a `Session` literal would have both
 false. Confirm with a fake-server test that forum post
 creation sends `applied_tags` and that a 429 waits `Retry-After`; this ADR
-read the source and did not run it. Revisit this ADR if `disgo` stops
-releasing.
+read the source and did not run it.
+
+Watch, for the recommended `disgo`: a new forum tag is sent with
+`"id":"0"` [S53], and the documentation does not say that Discord accepts
+it. If it does not, the adapter builds the tag edit body itself instead of
+using `ChannelUpdate`. The first `/vacant setup` run against a real forum
+should happen early in M2 (issues M2-07 and M2-09). Revisit this ADR if
+`disgo` stops releasing.
 
 ## Sources
 
@@ -517,3 +541,5 @@ All sources accessed 2026-12-02.
   <https://github.com/disgoorg/disgo/blob/v0.20.0/rest/rest_client.go>.
 - S52: `discordgo` v0.29.0, `events.go`:
   <https://github.com/bwmarrin/discordgo/blob/v0.29.0/events.go>.
+- S53: `snowflake` v2.0.3, `snowflake.go`:
+  <https://github.com/disgoorg/snowflake/blob/v2.0.3/snowflake.go>.
