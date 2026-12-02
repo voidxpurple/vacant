@@ -191,6 +191,19 @@ backups no. For Ruby: snapshots and automatic backups yes.
   the data file to storage outside Fly.io.
 - **Operations effort:** medium.
 
+## Cost in one currency
+
+Discloud prices are in BRL and Fly.io prices are in USD, so they cannot
+be ranked without an exchange rate. Fly.io costs about USD 2.36 a month
+(my sum in option D). Discloud Platinum costs BRL 10.99 a month. The
+break-even is 10.99 / 2.36, about 4.66 BRL per USD. Below that rate
+Fly.io is cheaper; above it Discloud Platinum is cheaper, because the
+same USD price turns into more BRL.
+
+The current exchange rate and the card fees and taxes that a Brazilian
+payer faces were NOT evaluated. No rate is written in this ADR. A
+maintainer looks up the rate on the day of the decision.
+
 ## Decision
 
 Recommended, pending verification of the points listed under "Open for
