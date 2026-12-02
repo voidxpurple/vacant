@@ -8,8 +8,9 @@ Date: 2026-12-02
 Where does the bot run for the MVP, and what does it cost and require?
 The answer must also settle two inputs of other ADRs: whether the bot
 receives Discord interactions through a gateway connection or through
-HTTP (ADR-004), and whether storage is a local file or a managed
-database (ADR-006).
+HTTP (ADR-004), and what the host must offer so that ADR-006 can pick
+its storage. This ADR states a constraint for ADR-006. It does not
+choose the storage engine.
 
 ## Context
 
@@ -158,17 +159,17 @@ Neon is a managed Postgres, not a place to run the bot.
 ## Decision
 
 Run the bot on one **Oracle Cloud Always Free VM** (option A), as one
-container or binary, with a SQLite file on the boot volume.
+container or binary, with its data file on the boot volume.
 
 - **Delivery of interactions:** **gateway connection** (answer for
   ADR-004). It is the Discord default [S1], needs no public HTTPS
   endpoint, no certificate and no signature check, and works on the
   VM. HTTP interactions stay possible later because the VM has a
   public address, so the choice does not lock the project in.
-- **Storage:** **local file** on the persistent boot volume (answer for
-  ADR-006). A managed database is not needed. If the project later
-  moves to a host with an ephemeral disk, ADR-006 must be revisited and
-  Neon Free is the first candidate.
+- **Storage constraint (input for ADR-006, not an engine decision):** a
+  local file requires a host that keeps files across deploys and
+  restarts. Each option below states whether it does. If the chosen host
+  does not, ADR-006 cannot use a local file.
 - **Cost:** $0 a month.
 - **Secrets:** an environment file outside the repository, mode 0600,
   owned by the service user. The bot token and any API key never enter
