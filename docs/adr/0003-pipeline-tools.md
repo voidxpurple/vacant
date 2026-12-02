@@ -104,15 +104,28 @@ There is no other candidate: `go vet` is part of `golangci-lint` as
   Release binaries and `trivy_0.77.0_checksums.txt` [S17]. It scans many
   targets with several scanners [S19].
 
-`osv-scanner` lost: the only planned dependency manifest is `go.mod`, and the Go
-vulnerability database that `govulncheck` reads already serves its
-entries in the OSV schema [S14]. A second scanner adds a binary and a pin
-for the same data. Revisit it if a manifest of another ecosystem enters
-the repository.
+These rejections apply to scanning the Go source dependencies (`go.mod`)
+only. `go.mod` is the only dependency manifest of the source code; the
+container image of M5-03 is a separate target (see "Container image scan").
+
+`osv-scanner` lost: the Go vulnerability database that `govulncheck`
+reads already serves its entries in the OSV schema [S14]. A second scanner
+adds a binary and a pin for the same data. Revisit it if a manifest of
+another ecosystem enters the source code.
 
 `trivy` lost for the same reason, and because it reports every module in
 `go.mod` whether the code calls the vulnerable symbol or not, where
 `govulncheck` narrows the report to reachable code [S13].
+
+### Container image scan
+
+R-034 requires that a container image build passes a scan
+(`specs/002-foundations/spec.md`), and issue M0-12 (#18) puts container
+scanning out of scope. This ADR does not choose the tool. Issue M5-04
+(#97) decides it, using the tool pinned in `tools.lock`, after the
+Dockerfile of M5-03 exists and where the bot runs (Q5) is known. `trivy`
+is the candidate because the scaffold already pins it [S38]. No version
+is pinned here.
 
 ### SBOM
 
@@ -192,7 +205,8 @@ question.
 - `gofmt` for formatting, `golangci-lint` for lint with the `standard`
   set, and the Go standard library for vet (through `govet`), tests and
   coverage.
-- `govulncheck` for vulnerabilities, with no second scanner.
+- `govulncheck` for vulnerabilities in the Go source dependencies, with no
+  second scanner. The container image scan is decided in M5-04 (#97).
 - `cyclonedx-gomod` for the SBOM, `gitleaks` for secrets, `ast-grep` for
   AST rules, `rumdl` as the canonical Markdown linter and `vacuum` for
   OpenAPI.
