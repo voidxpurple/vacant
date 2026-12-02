@@ -1,0 +1,238 @@
+# ADR-004: Discord library or none
+
+Status: proposed
+Date: 2026-12-02
+
+## Question
+
+Which way of talking to Discord fits this bot: `discordgo`, another Go
+library, or the REST and gateway API with the standard library only?
+
+The bot needs five things: (1) connect to the gateway, (2) receive slash
+commands, (3) create forum posts with applied tags (R-008 of
+`specs/004-publish-jobs/spec.md`), (4) edit forum tags (R-008) and
+(5) respect rate limits. `/vagas buscar` (R-014 of
+`specs/006-search-jobs/spec.md`) is a slash command, so it needs (2).
+
+## Context
+
+`specs/002-foundations/spec.md` keeps the Discord client behind a port in
+`internal/app` and the adapter in `internal/adapters/discord`. The domain
+never sees a library type. ER-003 asks an entry in `docs/DEPENDENCIES.md`
+for each new module.
+
+Discord documents the limits that matter here:
+
+- A forum allows 20 tags in `available_tags` and a post 5 in
+  `applied_tags` [S1].
+- "Start Thread in Forum or Media Channel" takes `applied_tags` [S1].
+- "Modify Channel" takes `available_tags` [S1].
+- The HTTP API allows 50 requests per second per bot, and 429 answers carry
+  `Retry-After`, `X-RateLimit-Bucket` and `X-RateLimit-Scope` [S2].
+- The gateway allows 120 events per 60 seconds per connection and drops the
+  connection above it [S3].
+- A dropped gateway connection resumes with Op 6 using the
+  `resume_gateway_url` and the last sequence number, or identifies again
+  [S3].
+
+### How the evidence was gathered
+
+All observations were made on 2026-12-02, from the source at each release
+tag, with `gh api repos/<owner>/<repo>/contents/<path>?ref=<tag>`, the
+module proxy for the latest version, and `gh repo view` for license and
+archive status. Nothing here comes from memory. No code was run.
+
+## Options
+
+### Candidates
+
+| | `discordgo` | `disgo` | `arikawa` |
+| --- | --- | --- | --- |
+| Version | v0.29.0 [S4] | v0.20.0 [S8] | v3.6.0 [S12] |
+| Release date | 2025-05-24 | 2026-11-06 | 2025-09-04 |
+| Last push | 2026-02-14 | 2026-12-01 | 2026-11-16 |
+| License | BSD-3-Clause [S5] | Apache-2.0 [S9] | ISC [S13] |
+| Archived | no | no | no |
+| Open issues | 234 | 16 | 38 |
+| Required modules | 2 [S25] | 9 (8 direct) [S10] | 5 (4 direct) [S14] |
+
+Open issue counts come from `gh api repos/<owner>/<repo>`.
+All three are full releases, not pre-releases.
+`disgo` is v0.x, so its API may break between minors; `discordgo` is v0.x
+too. `arikawa` is v3.
+
+### Coverage of the five needs
+
+| Need | `discordgo` | `disgo` | `arikawa` |
+| --- | --- | --- | --- |
+| 1 Gateway | yes [S7] | yes [S11] | yes [S15] |
+| 2 Slash commands | yes [S6] | yes [S24] | yes [S16] |
+| 3 Forum post with tags | yes [S6] | yes [S17] | no [S18] |
+| 4 Edit forum tags | yes [S6] | yes [S19] | yes [S18] |
+| 5 Rate limits | yes [S6] | yes [S20] | yes [S21] |
+
+- **`discordgo`.** Need 2: `ApplicationCommandCreate` and
+  `ApplicationCommandBulkOverwrite` in `restapi.go`. Need 3:
+  `ForumThreadStartComplex(channelID, *ThreadStart, *MessageSend)` posts
+  to the channel threads endpoint, and `ThreadStart.AppliedTags` is
+  `[]string` with the comment "forum threads only". Need 4:
+  `ChannelEditComplex` takes `ChannelEdit.AvailableTags`. Need 1 and the
+  reconnect: `Open` sends Op 6 Resume when a session id and sequence
+  exist and Identify otherwise [S7]. With `ShouldReconnectOnError`, the
+  `reconnect` loop calls `Open` again and doubles its wait up to 600
+  seconds [S7]. It defaults to false, so the adapter must set it. Need
+  5: a per-bucket limiter with a global lock fed by the
+  `X-RateLimit-*` headers [S22]; on 429 it sleeps `retry_after` and
+  retries when `ShouldRetryOnRateLimit` is true, and it returns a
+  `RateLimitError` otherwise [S6]. It retries 502 up to `MaxRestRetries`
+  [S6].
+- **`disgo`.** Need 3: `rest.Threads.CreatePostInThreadChannel` takes
+  `discord.ThreadChannelPostCreate`, which has
+  `AppliedTags []snowflake.ID` [S17]. Need 4: `ChannelUpdate` for guild
+  forum channels has `AvailableTags *[]ChannelTag` [S19]. Need 1: the
+  gateway config has `AutoReconnect`, default true, a `ResumeURL`, a
+  gateway send rate limiter and an identify rate limiter [S11]. Need 5:
+  `rest_rate_limiter.go` keeps buckets and a global limit [S20].
+- **`arikawa`.** Need 3 fails at v3.6.0: `api.StartThreadData` has `Name`,
+  `AutoArchiveDuration`, `Type` and `Invitable` only, no `applied_tags` and
+  no first message, and no forum helper exists in `api/channel.go` [S18].
+  Need 4: `ModifyChannelData.AvailableTags` exists [S18]. Need 1: the
+  gateway resumes when it has a session id and sequence, and its default
+  reconnect delay is 4 seconds plus 2 seconds per try [S15]. Need 5:
+  `api/rate` keeps per-bucket and global locks and reads `Retry-After`
+  [S21]. A raw HTTP call could fill the gap, but then the library does not
+  cover the need.
+
+### Standard library only
+
+`net/http` covers the REST side: JSON bodies, headers and 429 handling are
+ours to write. The gateway needs a WebSocket client and the standard
+library has none. `golang.org/x/net/websocket` states that it lacks
+features and points to `gorilla/websocket` and `coder/websocket` [S23], so
+a third-party module enters anyway. The project would also write and test
+the heartbeat, Identify, Resume, close-code rules, per-bucket and global
+rate limits, the gateway send limit and the interaction payloads that
+Discord documents in [S2] and [S3]. Cost: the most code of all options, for
+needs that three libraries already cover, and a bug here shows up as a ban
+(the invalid request limit is 10,000 per 10 minutes [S2]).
+
+## Decision
+
+Use `disgo` v0.20.0 inside `internal/adapters/discord`, behind ports
+declared in `internal/app`.
+
+- `arikawa` is out: it lacks need 3 at v3.6.0 [S18].
+- The standard library is out: it needs a WebSocket module anyway [S23]
+  and moves the gateway and rate-limit work into the project.
+- `discordgo` covers all five needs and has fewer modules (2 against 9),
+  but its last release is from 2025-05, its last push from 2026-02 and it
+  has 234 open issues. `disgo` covers all five, was released on
+  2026-11-06 and pushed on 2026-12-01, and has 16 open issues.
+- The maintainer may prefer `discordgo` for the smaller module count.
+  Because the adapter stays behind the ports, that swap touches one
+  package.
+
+### Replaceable behind the ports
+
+- The ports are small and use domain types only, for example publish a
+  job as a forum post with tag names, ensure the forum tags, and handle a
+  command. They sit in `internal/app` and name no library type.
+- Only `internal/adapters/discord` imports `disgo`. The architecture test
+  of R-027 and `config/architecture/dependencies.yaml` already keep
+  `domain` and `app` free of adapters; a new AST rule (ER-010) can ban the
+  `disgo` import outside that package.
+- Tests use a fake of the port from `internal/testkit` and never the
+  network (ER-004). Replacing the library means a new adapter that passes
+  the same port tests.
+- The composition root in `cmd/vacant` is the only place that builds the
+  adapter.
+
+### Entry text for `docs/DEPENDENCIES.md`
+
+```text
+## github.com/disgoorg/disgo v0.20.0
+
+- What: Discord REST client, gateway client and interaction types.
+- Why not stdlib: the standard library has no WebSocket client; the
+  heartbeat, Resume, rate limits and forum calls would be ours to write.
+- Used by: internal/adapters/discord only.
+- License: Apache-2.0.
+- Cost: pre-1.0 API, so bumps may break and need a review. It brings
+  eight other modules, among them gorilla/websocket. Watch it with
+  govulncheck on each bump.
+```
+
+## Consequences
+
+Easier: forum posts with applied tags, tag edits, slash commands, gateway
+resume and rate limits come from the library, with no code of ours.
+
+Harder: `disgo` is v0.x and breaks its API between minors, and it brings
+eight other modules, including a voice module (`godave`) the bot never
+uses. Each bump needs a review and `govulncheck`.
+
+Watch: if a maintainer picks `discordgo` instead, set
+`ShouldReconnectOnError` and `ShouldRetryOnRateLimit` to true, because both
+default to false [S6], [S7]. Confirm with a fake-server test that forum post
+creation sends `applied_tags` and that a 429 waits `Retry-After`; this ADR
+read the source and did not run it. Revisit this ADR if `disgo` stops
+releasing.
+
+## Sources
+
+All sources accessed 2026-12-02.
+
+- S1: Discord API docs, Channel resource (forum tags, Start Thread in
+  Forum or Media Channel, Modify Channel):
+  <https://github.com/discord/discord-api-docs/blob/main/developers/resources/channel.mdx>.
+- S2: Discord API docs, Rate Limits:
+  <https://github.com/discord/discord-api-docs/blob/main/developers/topics/rate-limits.mdx>.
+- S3: Discord API docs, Gateway:
+  <https://github.com/discord/discord-api-docs/blob/main/developers/events/gateway.mdx>.
+- S4: `discordgo` v0.29.0 release:
+  <https://github.com/bwmarrin/discordgo/releases/tag/v0.29.0>.
+- S5: `discordgo`, license:
+  <https://github.com/bwmarrin/discordgo/blob/v0.29.0/LICENSE>.
+- S6: `discordgo` v0.29.0, `restapi.go` and `structs.go`:
+  <https://github.com/bwmarrin/discordgo/blob/v0.29.0/restapi.go>
+  and
+  <https://github.com/bwmarrin/discordgo/blob/v0.29.0/structs.go>.
+- S7: `discordgo` v0.29.0, `wsapi.go`:
+  <https://github.com/bwmarrin/discordgo/blob/v0.29.0/wsapi.go>.
+- S8: `disgo` v0.20.0 release:
+  <https://github.com/disgoorg/disgo/releases/tag/v0.20.0>.
+- S9: `disgo`, license:
+  <https://github.com/disgoorg/disgo/blob/v0.20.0/LICENSE>.
+- S10: `disgo` v0.20.0, `go.mod`:
+  <https://github.com/disgoorg/disgo/blob/v0.20.0/go.mod>.
+- S11: `disgo` v0.20.0, `gateway/gateway_config.go` and
+  `gateway/gateway.go`:
+  <https://github.com/disgoorg/disgo/blob/v0.20.0/gateway/gateway_config.go>.
+- S12: `arikawa` v3.6.0 release:
+  <https://github.com/diamondburned/arikawa/releases/tag/v3.6.0>.
+- S13: `arikawa`, license:
+  <https://github.com/diamondburned/arikawa/blob/v3.6.0/LICENSE>.
+- S14: `arikawa` v3.6.0, `go.mod`:
+  <https://github.com/diamondburned/arikawa/blob/v3.6.0/go.mod>.
+- S15: `arikawa` v3.6.0, `gateway/gateway.go`:
+  <https://github.com/diamondburned/arikawa/blob/v3.6.0/gateway/gateway.go>.
+- S16: `arikawa` v3.6.0, `api/interaction.go`:
+  <https://github.com/diamondburned/arikawa/blob/v3.6.0/api/interaction.go>.
+- S17: `disgo` v0.20.0, `rest/threads.go` and `discord/thread.go`:
+  <https://github.com/disgoorg/disgo/blob/v0.20.0/rest/threads.go>.
+- S18: `arikawa` v3.6.0, `api/channel.go`:
+  <https://github.com/diamondburned/arikawa/blob/v3.6.0/api/channel.go>.
+- S19: `disgo` v0.20.0, `discord/channel_update.go`:
+  <https://github.com/disgoorg/disgo/blob/v0.20.0/discord/channel_update.go>.
+- S20: `disgo` v0.20.0, `rest/rest_rate_limiter.go`:
+  <https://github.com/disgoorg/disgo/blob/v0.20.0/rest/rest_rate_limiter.go>.
+- S21: `arikawa` v3.6.0, `api/rate/rate.go`:
+  <https://github.com/diamondburned/arikawa/blob/v3.6.0/api/rate/rate.go>.
+- S22: `discordgo` v0.29.0, `ratelimit.go`:
+  <https://github.com/bwmarrin/discordgo/blob/v0.29.0/ratelimit.go>.
+- S23: `golang.org/x/net/websocket`, package comment:
+  <https://github.com/golang/net/blob/master/websocket/websocket.go>.
+- S24: `disgo` v0.20.0, example of application commands over the gateway:
+  <https://github.com/disgoorg/disgo/blob/v0.20.0/_examples/application_commands/gateway/example.go>.
+- S25: `discordgo` v0.29.0, `go.mod`:
+  <https://github.com/bwmarrin/discordgo/blob/v0.29.0/go.mod>.
