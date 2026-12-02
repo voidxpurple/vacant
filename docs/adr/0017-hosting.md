@@ -159,18 +159,24 @@ a variant of option B, not a new option.
 Plans per month, observed by a maintainer on 2026-12-02 on the plans
 page [S6]:
 
-| Plan     | BRL   | RAM    | vCPU      | Bots | Sites | Auto restart |
-| -------- | ----- | ------ | --------- | ---- | ----- | ------------ |
-| Free     | 0     | 100 MB | not given | 1    | 0     | not verified |
-| Gold     | 5.99  | 1 GB   | 1         | 10   | 0     | no           |
-| Platinum | 10.99 | 2 GB   | 2         | 20   | 4     | yes          |
-| Diamond  | 24.00 | 4 GB   | 4         | 40   | 8     | not verified |
-| Ruby     | 48.00 | 8 GB   | 8         | 81   | 16    | not verified |
+| Plan     | BRL   | RAM    | vCPU      | Bots | Sites | Restart | Shared |
+| -------- | ----- | ------ | --------- | ---- | ----- | ------- | ------ |
+| Free     | 0     | 100 MB | not given | 1    | 0     | no      | no     |
+| Gold     | 5.99  | 1 GB   | 1         | 10   | 0     | no      | no     |
+| Platinum | 10.99 | 2 GB   | 2         | 20   | 4     | yes     | no     |
+| Diamond  | 24.00 | 4 GB   | 4         | 40   | 8     | yes     | yes    |
+| Ruby     | 48.00 | 8 GB   | 8         | 81   | 16    | yes     | yes    |
+
+"Restart" is auto restart and "Shared" is shared access. Auto restart
+is also yes on the Krypton and Sapphire plans, which the table above
+leaves out, and shared access is yes only on Diamond and above.
 
 The table also shows, for Platinum: "Sites e APIs" yes, DDoS
 protection yes, database no, automatic backups no. For Gold: no
 "Sites e APIs". For Diamond: database yes, snapshots no, automatic
 backups no. For Ruby: snapshots and automatic backups yes.
+Database and custom domain are yes only on Diamond and above. Team and
+GitHub integration are locked on the Free plan.
 
 - **Sign-up requirements:** tax ID, company name, card and country:
   not verified. Paid plans are billed through Stripe subscriptions
@@ -359,11 +365,13 @@ Why not the others, on the criteria that differ:
 - Easier: both shortlist options are cheap.
 - Account: the account of the chosen host will be in the name of the
   maintainer who signs up. This ADR does not choose who. The Fly.io
-  Free plan allows one member and cannot invite others [S18]. For
-  Discloud, the Teams and Permissions page was not read. If that
-  maintainer leaves, the others may lose access to the app, its
-  secrets and its data. Record the secrets and the restore steps
-  outside the account.
+  Free plan allows one member and cannot invite others [S18]. On
+  Discloud, a maintainer observed on 2026-12-02 that the account owner
+  is the only person who uses the account and the one who pays, and the
+  maintainers accept this. The plan table shows shared access only on
+  Diamond and above [S6]. If that owner leaves, the others may lose
+  access to the app, its secrets and its data. Record the secrets and
+  the restore steps outside the account.
 - ADR-004 (PR #117) depends on this decision, gateway or HTTP, and will
   need an update once ADR-017 is accepted.
 - Harder: a Fly Volume is on one server and not replicated, so a drive
