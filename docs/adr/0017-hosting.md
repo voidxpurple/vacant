@@ -241,6 +241,24 @@ GitHub integration are locked on the Free plan.
   on the Free plan does not prove the volume for Platinum. This ADR
   does not recommend it for production, because the pages do not say
   that it keeps the process always on.
+- **Deploy automation:** what the pages say, and no more.
+  - GitHub integration: an OAuth flow connects a GitHub account. At the
+    first upload one chooses the repository and the branch. Discloud
+    redeploys whenever new commits are pushed to that branch. It reads
+    `discloud.config` at the repository root. The page states no plan
+    requirement [S33]. It says to set production secrets at upload and
+    never commit `.env`; editing variables later in the dashboard needs
+    a paid plan, otherwise a `.env` file must be committed by hand
+    [S33].
+  - CLI: `discloud app commit <ID>` updates the files and
+    `discloud app restart <ID>` restarts the app. Login takes a
+    Discloud API token. Use in CI is not documented [S34].
+  - API: every request needs the `api-token` header. The overview does
+    not state upload or restart [S35].
+  - A deploy by push has no pipeline gate: a push to the branch goes
+    live without the repository checks. A GitHub Actions job could use
+    the CLI instead, untested. CI files are protected paths, so this is
+    a follow-up for an issue, not part of this ADR.
 - **Backups:** the two sources disagree and this ADR picks neither.
   The backups page says automatic daily backups, kept about 7 days,
   need the Diamond plan or higher [S10]. The plans table shows
@@ -459,3 +477,8 @@ Accessed 2026-12-02.
   <https://render.com/acceptable-use>
 - [S32] Discord, receiving and responding to interactions:
   <https://docs.discord.com/developers/interactions/receiving-and-responding>
+- [S33] Discloud, GitHub integration:
+  <https://docs.discloud.com/en/deployment-methods/github-integration>
+- [S34] Discloud, CLI: <https://docs.discloud.com/en/deployment-methods/cli>
+- [S35] Discloud, API overview:
+  <https://docs.discloud.com/en/api-and-sdks/api-overview>
