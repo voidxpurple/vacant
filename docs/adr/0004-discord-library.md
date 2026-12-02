@@ -8,11 +8,26 @@ Date: 2026-12-02
 Which way of talking to Discord fits this bot: `discordgo`, another Go
 library, or the REST and gateway API with the standard library only?
 
-The bot needs five things: (1) connect to the gateway, (2) receive slash
-commands, (3) create forum posts with applied tags (R-008 of
-`specs/004-publish-jobs/spec.md`), (4) edit forum tags (R-008) and
-(5) respect rate limits. `/vagas buscar` (R-014 of
-`specs/006-search-jobs/spec.md`) is a slash command, so it needs (2).
+The bot needs nine things:
+
+1. connect to the gateway;
+2. receive slash commands;
+3. create forum posts with applied tags (R-008 of
+   `specs/004-publish-jobs/spec.md`);
+4. edit forum tags (R-008);
+5. respect rate limits;
+6. answer an interaction with an ephemeral flag, a deferred reply and a
+   followup message (the results of `/vagas buscar`, R-014 of
+   `specs/006-search-jobs/spec.md`, are ephemeral);
+7. message components, as a conditional need: `specs/006-search-jobs` does
+   not say how result pages are navigated, so buttons are needed only if
+   the spec chooses them;
+8. read the roles of the member from an interaction (R-015);
+9. shut down gracefully and read the connection state (issue M2-05:
+   connect, reconnect, shutdown, probe).
+
+Needs 1 to 5 are the first list; needs 6 to 9 come from the specs and the
+issues. `/vagas buscar` is a slash command, so it needs (2).
 
 ## Context
 
@@ -131,6 +146,49 @@ connection state to probe.
 `disgo` has an `httpserver` package and an HTTP example, and `arikawa` has
 `api/webhook/interactionserver.go`. This ADR saw both paths in the file
 tree and did not read them. It did not check `discordgo`.
+
+### Coverage of needs 6 to 9
+
+| Need | `discordgo` | `disgo` | `arikawa` |
+| --- | --- | --- | --- |
+| 6 Ephemeral, defer, followup | yes | yes | yes |
+| 7 Buttons (conditional) | yes | yes | yes |
+| 8 Roles of the member | yes | yes | yes |
+| 9 Shutdown | yes | yes | yes |
+| 9 Connection state | no | yes | no |
+
+- **`discordgo`.** Need 6: `MessageFlagsEphemeral` [S38]; a response of
+  type `InteractionResponseDeferredChannelMessageWithSource` through
+  `InteractionRespond` [S37]; `FollowupMessageCreate` [S6]. Need 7: a
+  `Button` component in `components.go` [S39]. Need 8:
+  `Interaction.Member` is a `*Member` and `Member.Roles` is `[]string`
+  [S37], [S6]. Need 9: `Session.Close()` and `CloseWithCode` [S7]. The
+  only state flag found is `Session.DataReady`, commented "may be
+  deprecated soon" [S6]; no connection status type was found.
+- **`disgo`.** Need 6: `MessageFlagEphemeral` [S32],
+  `MessageCreate.WithEphemeral` [S29], `InteractionEvent.DeferCreateMessage`
+  with an `ephemeral` argument and `CreateFollowupMessage` [S30]. Need 7:
+  `ButtonComponent` [S36] and `ComponentInteraction`. Need 8: the
+  interaction `Member()` returns a `*ResolvedMember` [S45] that embeds
+  `Member`, which has `RoleIDs []snowflake.ID` [S35], [S34]. Need 9:
+  `bot.Client.Close(ctx)` closes the gateway, REST, shard manager and HTTP
+  server [S31], and `Gateway.Status()` returns a `Status` with
+  `StatusReady` among its values [S33].
+- **`arikawa`.** Need 6: `InteractionResponseData.Flags`, the
+  `DeferredMessageInteractionWithSource` response type and
+  `Client.FollowUpInteraction` [S16]; `EphemeralMessage` is a
+  `discord.MessageFlags` value [S44]. Need 7: `ButtonComponent` [S42].
+  Need 8: `InteractionEvent.Member` is a `*Member`, and `Member.RoleIDs`
+  is `[]RoleID` [S40], [S41]. Need 9: `Session.Close()` closes the
+  WebSocket with a closing frame [S43]. `Gateway.State()` returns the
+  session identity data and panics while the gateway runs [S15]; no
+  connection status accessor was found.
+
+What this ADR did not check: how each library routes a command to a
+handler, the option parsing of a command, button and component handlers for
+`discordgo` and `arikawa`, modals, autocomplete, and whether the `disgo`
+`Status` changes while it reconnects. Only the names above were read in the
+source; none was executed.
 
 ### Standard library only
 
@@ -283,3 +341,37 @@ All sources accessed 2026-12-02.
 - S28: Discord API docs, Receiving and responding to interactions
   (3 seconds, 15 minutes, followup messages):
   <https://github.com/discord/discord-api-docs/blob/main/developers/interactions/receiving-and-responding.mdx>.
+- S29: `disgo` v0.20.0, `discord/message_create.go`:
+  <https://github.com/disgoorg/disgo/blob/v0.20.0/discord/message_create.go>.
+- S30: `disgo` v0.20.0, `handler/interaction.go`:
+  <https://github.com/disgoorg/disgo/blob/v0.20.0/handler/interaction.go>.
+- S31: `disgo` v0.20.0, `bot/client.go`:
+  <https://github.com/disgoorg/disgo/blob/v0.20.0/bot/client.go>.
+- S32: `disgo` v0.20.0, `discord/message.go`:
+  <https://github.com/disgoorg/disgo/blob/v0.20.0/discord/message.go>.
+- S33: `disgo` v0.20.0, `gateway/gateway.go`:
+  <https://github.com/disgoorg/disgo/blob/v0.20.0/gateway/gateway.go>.
+- S34: `disgo` v0.20.0, `discord/interaction.go`:
+  <https://github.com/disgoorg/disgo/blob/v0.20.0/discord/interaction.go>.
+- S35: `disgo` v0.20.0, `discord/member.go`:
+  <https://github.com/disgoorg/disgo/blob/v0.20.0/discord/member.go>.
+- S36: `disgo` v0.20.0, `discord/component.go`:
+  <https://github.com/disgoorg/disgo/blob/v0.20.0/discord/component.go>.
+- S37: `discordgo` v0.29.0, `interactions.go`:
+  <https://github.com/bwmarrin/discordgo/blob/v0.29.0/interactions.go>.
+- S38: `discordgo` v0.29.0, `message.go`:
+  <https://github.com/bwmarrin/discordgo/blob/v0.29.0/message.go>.
+- S39: `discordgo` v0.29.0, `components.go`:
+  <https://github.com/bwmarrin/discordgo/blob/v0.29.0/components.go>.
+- S40: `arikawa` v3.6.0, `discord/interaction.go`:
+  <https://github.com/diamondburned/arikawa/blob/v3.6.0/discord/interaction.go>.
+- S41: `arikawa` v3.6.0, `discord/guild.go`:
+  <https://github.com/diamondburned/arikawa/blob/v3.6.0/discord/guild.go>.
+- S42: `arikawa` v3.6.0, `discord/component.go`:
+  <https://github.com/diamondburned/arikawa/blob/v3.6.0/discord/component.go>.
+- S43: `arikawa` v3.6.0, `session/session.go`:
+  <https://github.com/diamondburned/arikawa/blob/v3.6.0/session/session.go>.
+- S44: `arikawa` v3.6.0, `discord/message.go`:
+  <https://github.com/diamondburned/arikawa/blob/v3.6.0/discord/message.go>.
+- S45: `disgo` v0.20.0, `discord/interaction_base.go`:
+  <https://github.com/disgoorg/disgo/blob/v0.20.0/discord/interaction_base.go>.
