@@ -423,20 +423,19 @@ tests one restore.
 
 ## Consequences
 
-- Easier: both shortlist options are cheap.
-- Account: the account of the chosen host will be in the name of the
-  maintainer who signs up. This ADR does not choose who. The Fly.io
-  Free plan allows one member and cannot invite others [S18]. On
-  Discloud, a maintainer observed on 2026-12-02 that the account owner
-  is the only person who uses the account and the one who pays, and the
-  maintainers accept this. The plan table shows shared access only on
-  Diamond and above [S6]. If that owner leaves, the others may lose
-  access to the app, its secrets and its data. Record the secrets and
-  the restore steps outside the account.
+- Easier: Free costs BRL 0 and asked for no card, tax ID or company name
+  at account creation.
+- Account: the Discloud account is in the name of its owner. A
+  maintainer observed on 2026-12-02 that the owner is the only person
+  who uses the account and the one who pays, and the maintainers accept
+  this. The plan table shows shared access only on Diamond and above
+  [S6]. If that owner leaves, the others may lose access to the app,
+  its secrets and its data. Record the secrets and the restore steps
+  outside the account.
 - ADR-004 (PR #117) depends on this decision, gateway or HTTP, and will
   need an update once ADR-017 is accepted.
-- Harder: a Fly Volume is on one server and not replicated, so a drive
-  failure loses the data until the backup is restored.
+- Harder: each deploy is a manual zip upload, because the GitHub
+  integration is locked on Free, and nothing gates it on the pipeline.
 
 Accepted risks:
 
