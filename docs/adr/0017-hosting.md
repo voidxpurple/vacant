@@ -37,9 +37,12 @@ on 2026-12-02. The Oracle sign-up flow was observed by a maintainer on
 the same day, in the form itself; it has no URL. Nothing else in the
 sign-up flows of the other options was observed, because a sign-up
 form is visible only inside the flow. Prices are in USD unless said
-otherwise. The Discloud prices were not provided by a maintainer and its
-pricing page shows them only after a script runs in the browser, so no
-Discloud price is stated; nothing is filled from memory.
+otherwise. The exchange rate and the card fees that a payer in Brazil
+faces were not evaluated, so every cost here is a USD list price and
+not the amount a Brazilian card will be billed. The Discloud prices
+were not provided by a maintainer and its pricing page shows them only
+after a script runs in the browser, so no Discloud price is stated;
+nothing is filled from memory.
 
 ## Options
 
@@ -185,10 +188,13 @@ volume (option D).
 
 - **Why this option:** of the options with a stated price it is the
   cheapest that meets the four needs: an always-on process, a gateway
-  connection, a persistent file and a sign-up without a CNPJ. Render
-  paid costs more (about $7.25 against $2.36 by my sums). Discloud has
-  no price from a maintainer and does not say whether run-time files
-  survive. Oracle is rejected.
+  connection, a persistent file and a sign-up without a CNPJ.
+- **Why not the others**, on the criteria that differ:
+  - Render paid: it costs more, about $7.25 against $2.36 by my sums,
+    and a gateway on a worker is not verified.
+  - Discloud: no price was provided, so it cannot be ranked by cost,
+    and the pages read do not say whether run-time files survive.
+  - Oracle: the sign-up could not be finished without a CNPJ.
 - **Needs against evidence:** always-on: yes [S16]. Gateway: possible,
   not tested. Persistent file: yes, on the volume [S15]. Sign-up
   without a CNPJ: not verified, because no one has done the Fly.io
@@ -208,6 +214,15 @@ volume (option D).
 ## Consequences
 
 - Easier: a low cost and a persistent file on an always-on Machine.
+- Account: the Fly.io account will be a personal organization in the
+  name of the maintainer who signs up. This ADR does not choose who.
+  The Free plan allows one member and cannot invite others [S18]. If
+  that maintainer leaves, the others lose access to the app, its
+  secrets and its volume. Whether the organization can be handed over
+  was not verified, so record the secrets and the restore steps
+  outside the account.
+- ADR-004 (PR #117) depends on this decision, gateway or HTTP, and will
+  need an update once ADR-017 is accepted.
 - Harder: the volume is on one server and not replicated, so a drive
   failure loses the data until the backup is restored.
 - Open for a maintainer, each one not verified:
