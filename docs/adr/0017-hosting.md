@@ -352,11 +352,12 @@ Fly.io is cheaper; above it Discloud Platinum is cheaper, because the
 same USD price turns into more BRL.
 
 Observed rate: dolarhoje.com showed USD 1.00 = BRL 5.59 on 2026-12-02
-[S37]. It is a rate aggregator, not an official source. At that rate
-Fly.io is about BRL 13.19 a month (2.36 x 5.59) against BRL 10.99 for
-Discloud Platinum, so Platinum is cheaper, before card fees and taxes
-on a USD charge. Those fees and taxes for a Brazilian payer were NOT
-evaluated. The result flips below about 4.66.
+[S37]. It is a rate aggregator, not an official source. This compares
+list prices: Fly.io is about BRL 13.19 a month (2.36 x 5.59) against
+BRL 10.99 for Discloud Platinum. It holds only if Fly.io's list price is
+billed in full, which was not verified (see option D). It is before card
+fees and taxes on a USD charge, which were NOT evaluated. The result
+flips below about 4.66.
 
 ## Decision
 
@@ -366,8 +367,9 @@ Platinum (BRL 10.99 a month) is a possible later step, not a commitment.
 
 **Why Discloud.** Free costs BRL 0. At account creation, a maintainer
 observed on 2026-12-02 that no card, tax ID or company name was asked.
-If the plan is ever upgraded, billing is in BRL. At the observed rate
-Platinum is cheaper than Fly.io (see "Cost in one currency").
+If the plan is ever upgraded, billing is in BRL. Comparing list
+prices at the observed rate, Platinum is BRL 10.99 against BRL 13.19
+for Fly.io (see "Cost in one currency").
 
 **Not chosen.**
 
