@@ -147,10 +147,8 @@ is pinned here.
   images, file systems and archives across dozens of ecosystems [S25].
 
 `syft` lost: both are one binary with a checksum file, but `syft` covers
-ecosystems a Go-only repository does not have, and it released eight times
-between 2026-09-17 and 2026-11-16 [S23], so its pin needs more updates.
-`cyclonedx-gomod` matches the language-native SBOM step of `plinth`
-[S38].
+ecosystems a Go-only repository does not have, and `cyclonedx-gomod`
+matches the language-native SBOM step of `plinth` [S38].
 
 ### Secret scan
 
