@@ -438,23 +438,30 @@ tests one restore.
   need an update once ADR-017 is accepted.
 - Harder: a Fly Volume is on one server and not replicated, so a drive
   failure loses the data until the backup is restored.
-- Open for a maintainer, each one not verified:
-  - the sign-up for a Brazilian individual on Fly.io (tax ID, company
-    name, card), and the Discloud payment step (tax ID, card, accepted
-    payment method);
-  - a long-lived gateway connection on a Fly Machine and on Discloud,
-    and 256 MB being enough on Fly.io;
-  - the health endpoint on Fly.io with `auto_stop_machines` unset;
-  - ask Discloud support whether the Platinum plan has the
-    `/home/discloud` volume;
-  - the exchange rate on the decision day, and card fees;
-  - the Render minimum disk size, a gateway on a Render web service and
-    the Render sign-up requirements;
-  - whether Render allows keep-alive requests on a Free web service,
-    and the size of its outbound bandwidth allowance (variant B2).
-- Follow-ups for issues, not for this ADR: a Dockerfile (Q5 in
-  `specs/002-foundations/spec.md`) and a runbook under
-  `docs/runbooks/`.
+
+Accepted risks:
+
+- No automatic restart on Free. The maintainers accept downtime of a
+  non-critical bot.
+- Always-on on Free is not verified.
+- A free app that stays offline for 30 days is deleted [S29], so the
+  runbook checks it monthly.
+- 100 MB of RAM may not be enough.
+- Run-time files on Platinum are not verified, and Discloud support was
+  not contacted. A later move to Platinum needs the volume checked then.
+- The gateway connection was not tested on any host.
+- The payment step was not observed.
+- What auto restart covers is not verified.
+
+Follow-ups for issues:
+
+- The first-deploy checklist in the Decision.
+- A Dockerfile and `discloud.config` (Q5 in
+  `specs/002-foundations/spec.md`).
+- A runbook under `docs/runbooks/`.
+- Deploy automation by GitHub Actions and the CLI.
+- Evaluating a restart supervisor inside the container (not evaluated
+  here).
 
 ## Sources
 
