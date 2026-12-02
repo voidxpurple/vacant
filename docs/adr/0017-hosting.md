@@ -24,7 +24,9 @@ What the bot needs, from the specs:
   publishes to a forum channel through the Discord REST API.
 - Persistence across restarts so that a job is never published twice
   (R-013).
-- A health endpoint (R-017).
+- A health endpoint (R-017). The requirement asks for `GET /health` to
+  be declared and to report liveness and readiness. It does not ask for
+  reachability from outside the host.
 - A search command. Discord delivers it either by a gateway connection
   (the default) or by HTTP to a public endpoint, and the two ways are
   mutually exclusive [S1].
@@ -353,7 +355,7 @@ has observed it, and no need is claimed as met on that evidence.
 | -------------------------- | --------------- | ----------------- |
 | Sign-up, individual in BR  | not verified    | not verified      |
 | Run-time files survive     | yes, volume     | see note below    |
-| Health endpoint reachable  | not tested      | yes, site [S8]    |
+| Health reachable (desired) | not tested      | yes, site [S8]    |
 | Gateway connection held    | not tested      | not tested        |
 | Cost per month             | USD 2.36        | BRL 10.99         |
 
@@ -369,11 +371,14 @@ The rule:
 
 1. Drop any shortlist option whose sign-up does not accept an
    individual in Brazil without a CNPJ, or whose run-time files do not
-   survive, or whose health endpoint is not reachable.
-2. If both remain, pick the cheaper one at the exchange rate of the
+   survive.
+2. Reachability of the health endpoint from outside is desirable, not
+   a reason to drop an option, because R-017 does not ask for it. The
+   maintainers weigh it as a preference. R-017 itself stays.
+3. If both remain, pick the cheaper one at the exchange rate of the
    decision day (see "Cost in one currency"): Fly.io below about 4.66
    BRL per USD, Discloud Platinum above it.
-3. If one remains, pick it. If none remains, use Render paid as a web
+4. If one remains, pick it. If none remains, use Render paid as a web
    service with a persistent disk, after its own unverified points
    (sign-up, gateway on a web service, minimum disk size) are observed.
 
@@ -412,7 +417,8 @@ Parts of the decision that do not depend on the host:
 Why not the others, on the criteria that differ:
 
 - Render paid costs more than Fly.io, about USD 7.25 against USD 2.36
-  by my sums, and a worker has no reachable health endpoint [S20].
+  by my sums. A worker's health endpoint is not reachable from outside
+  [S20], which is desirable and not required.
 - Oracle: the sign-up could not be finished without a CNPJ.
 
 ## Consequences
