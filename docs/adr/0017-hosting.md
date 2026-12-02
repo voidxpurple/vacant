@@ -180,9 +180,12 @@ backups no. For Ruby: snapshots and automatic backups yes.
 Database and custom domain are yes only on Diamond and above. Team and
 GitHub integration are locked on the Free plan.
 
-- **Sign-up requirements:** tax ID, company name, card and country:
-  not verified. Paid plans are billed through Stripe subscriptions
-  [S9].
+- **Sign-up requirements:** observed by a maintainer on 2026-12-02: the
+  maintainer connected through GitHub, and no tax ID, company name or
+  card was asked. The payment step was not observed, so what a paid
+  plan asks for (tax ID, card, accepted payment method) is not
+  verified. Country: not verified. Paid plans are billed through
+  Stripe subscriptions [S9].
 - **Cost:** per month, in BRL, in the table above. Observed by a
   maintainer on 2026-12-02 on the plans page [S6].
 - **Smallest plan that fits the needs:** an always-on process with auto
@@ -357,7 +360,7 @@ has observed it, and no need is claimed as met on that evidence.
 
 | Condition                  | Fly.io          | Discloud Platinum |
 | -------------------------- | --------------- | ----------------- |
-| Sign-up, individual in BR  | not verified    | not verified      |
+| Sign-up, individual in BR  | not verified    | partly observed   |
 | Run-time files survive     | yes, volume     | see note below    |
 | Health reachable (desired) | not tested      | yes, site [S8]    |
 | Gateway connection held    | not tested      | not tested        |
@@ -368,7 +371,9 @@ Dockerfile flow [S22]. Which plans have the `/home/discloud` volume is
 not stated. A test on the Free plan does not prove it for Platinum.
 
 "Sign-up, individual in BR" means that the sign-up accepts an
-individual in Brazil without a CNPJ. For Fly.io the volume is in [S15]
+individual in Brazil without a CNPJ. For Discloud, account creation
+through GitHub asked for no tax ID, company name or card; the payment
+step was not observed. For Fly.io the volume is in [S15]
 and the health endpoint depends on `auto_stop_machines` [S21].
 
 The rule:
@@ -442,8 +447,9 @@ Why not the others, on the criteria that differ:
 - Harder: a Fly Volume is on one server and not replicated, so a drive
   failure loses the data until the backup is restored.
 - Open for a maintainer, each one not verified:
-  - the sign-up for a Brazilian individual on Fly.io and on Discloud
-    (tax ID, company name, card, accepted payment method);
+  - the sign-up for a Brazilian individual on Fly.io (tax ID, company
+    name, card), and the Discloud payment step (tax ID, card, accepted
+    payment method);
   - a long-lived gateway connection on a Fly Machine and on Discloud,
     and 256 MB being enough on Fly.io;
   - the health endpoint on Fly.io with `auto_stop_machines` unset;
