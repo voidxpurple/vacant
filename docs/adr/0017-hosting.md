@@ -367,10 +367,24 @@ The rule:
 
 Parts of the decision that do not depend on the host:
 
-- **Delivery of interactions (answer for ADR-004):** gateway connection.
-  It is the Discord default [S1] and needs no public HTTPS endpoint for
-  commands. Every shortlist option can keep a gateway connection in
-  principle; none was tested.
+- **Delivery of interactions (answer for ADR-004):** gateway connection
+  for now. It is the Discord default [S1] and needs no public HTTPS
+  endpoint for commands. Every shortlist option can keep a gateway
+  connection in principle; none was tested. What [S1] says about HTTP:
+  - Interactions arrive in two mutually exclusive ways, by the gateway
+    or by HTTP. Adding an Interactions Endpoint URL to the app settings
+    opts in to HTTP.
+  - The endpoint must acknowledge `PING` and validate the
+    `X-Signature-Ed25519` and `X-Signature-Timestamp` headers on every
+    request. Discord also runs routine checks, including invalid
+    signatures on purpose. If validation fails, Discord removes the URL
+    and alerts by email and System DM.
+  - Whether a bot without a gateway connection shows as offline is not
+    stated.
+  - No automatic fallback exists. A hybrid is a manual switch of the
+    endpoint plus a restart of the bot.
+  - R-017 readiness mentions the Discord session, so an HTTP-only bot
+    needs a spec change first (ER-001).
 - **Storage constraint (input for ADR-006, not an engine decision):** a
   local file requires a host that keeps files across deploys and
   restarts. Fly.io keeps them on a Fly Volume and not on the root file
