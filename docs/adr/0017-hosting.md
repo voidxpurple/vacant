@@ -345,90 +345,82 @@ Observed rate: dolarhoje.com showed USD 1.00 = BRL 5.59 on 2026-12-02
 Fly.io is about BRL 13.19 a month (2.36 x 5.59) against BRL 10.99 for
 Discloud Platinum, so Platinum is cheaper, before card fees and taxes
 on a USD charge. Those fees and taxes for a Brazilian payer were NOT
-evaluated. The maintainers must check the rate again on the decision
-day, because the result flips below about 4.66.
+evaluated. The result flips below about 4.66.
 
 ## Decision
 
-This ADR gives a decision rule, not a verdict. Maintainers fill in the
-missing observations and then apply the rule. The shortlist is Fly.io
-(option D) and Discloud Platinum (option C). Render paid (option B)
-stays as a documented alternative. Oracle (option A) is rejected.
+Run the bot on **Discloud** (option C) on the **Free plan**, deployed by
+zip upload, because the GitHub integration is locked on Free [S33].
+Platinum (BRL 10.99 a month) is a possible later step, not a commitment.
 
-Observations that decide the choice. "Not verified" means that nobody
-has observed it, and no need is claimed as met on that evidence.
+**Why Discloud.** Free costs BRL 0. At account creation, a maintainer
+observed on 2026-12-02 that no card, tax ID or company name was asked.
+If the plan is ever upgraded, billing is in BRL. At the observed rate
+Platinum is cheaper than Fly.io (see "Cost in one currency").
 
-| Condition                  | Fly.io          | Discloud Platinum |
-| -------------------------- | --------------- | ----------------- |
-| Sign-up, individual in BR  | not verified    | partly observed   |
-| Run-time files survive     | yes, volume     | see note below    |
-| Health reachable (desired) | not tested      | yes, site [S8]    |
-| Gateway connection held    | not tested      | not tested        |
-| Cost per month             | USD 2.36        | BRL 10.99         |
+**Not chosen.**
 
-Note on Discloud run-time files: the volume is documented for the
-Dockerfile flow [S22]. Which plans have the `/home/discloud` volume is
-not stated. A test on the Free plan does not prove it for Platinum.
+- Fly.io: its monthly allowance needs a card and it bills above that
+  [S18], its sign-up was not observed, and its free plan allows one
+  member [S18].
+- Render paid stays a documented alternative (option B).
+- Oracle is rejected: its sign-up asks for a CNPJ (option A).
+- The Discloud VPS is rejected: its cost and root access are not needed
+  now.
 
-"Sign-up, individual in BR" means that the sign-up accepts an
-individual in Brazil without a CNPJ. For Discloud, account creation
-through GitHub asked for no tax ID, company name or card; the payment
-step was not observed. For Fly.io the volume is in [S15]
-and the health endpoint depends on `auto_stop_machines` [S21].
+**When to move to Platinum.** Only if one of these happens:
 
-The rule:
+- The first-deploy checklist or real use shows that Free is not enough:
+  RAM above 100 MB, crashes that need auto restart, or a process that
+  does not stay always on.
+- HTTP interactions are decided in ADR-004, because a site needs
+  Platinum [S8].
+- A maintainer decides to pay.
 
-1. Drop any shortlist option whose sign-up does not accept an
-   individual in Brazil without a CNPJ, or whose run-time files do not
-   survive.
-2. Reachability of the health endpoint from outside is desirable, not
-   a reason to drop an option, because R-017 does not ask for it. The
-   maintainers weigh it as a preference. R-017 itself stays.
-3. If both remain, pick the cheaper one at the exchange rate of the
-   decision day (see "Cost in one currency"): Fly.io below about 4.66
-   BRL per USD, Discloud Platinum above it.
-4. If one remains, pick it. If none remains, use Render paid as a web
-   service with a persistent disk, after its own unverified points
-   (sign-up, gateway on a web service, minimum disk size) are observed.
+**Gate before going live.** The first-deploy checklist runs on Free
+before the bot publishes to the real forum for the first time:
 
-Parts of the decision that do not depend on the host:
+1. A file written at run time survives a restart and a new upload. R-013
+   depends on it.
+2. The gateway connection stays up for 24 hours.
+3. The bot's RAM use fits in 100 MB.
 
-- **Delivery of interactions (answer for ADR-004):** gateway connection
-  for now. It is the Discord default [S1] and needs no public HTTPS
-  endpoint for commands. Every shortlist option can keep a gateway
-  connection in principle; none was tested. What [S1] says about HTTP:
-  - Interactions arrive in two mutually exclusive ways, by the gateway
-    or by HTTP. Adding an Interactions Endpoint URL to the app settings
-    opts in to HTTP.
-  - The endpoint must acknowledge `PING` and validate the
-    `X-Signature-Ed25519` and `X-Signature-Timestamp` headers on every
-    request. Discord also runs routine checks, including invalid
-    signatures on purpose. If validation fails, Discord removes the URL
-    and alerts by email and System DM.
-  - Whether a bot without a gateway connection shows as offline is not
-    stated.
-  - No automatic fallback is described. Since the two ways are mutually
-    exclusive, a hybrid would be a manual switch of the endpoint plus a
-    restart of the bot.
-  - R-017 readiness mentions the Discord session, so an HTTP-only bot
-    needs a spec change first (ER-001).
-- **Storage constraint (input for ADR-006, not an engine decision):** a
-  local file requires a host that keeps files across deploys and
-  restarts. Fly.io keeps them on a Fly Volume and not on the root file
-  system [S15].
-- **Secrets:** the host's own secret or variable store, never the
-  image, the logs or the repository (R-016, ER-009).
-- **Backups:** the host's snapshots where they exist (Fly.io volume
-  snapshots [S15]; the Discloud sources disagree, see option C) plus a
-  scheduled copy of the data file to storage outside the host. A
-  maintainer tests one restore before accepting this ADR.
+If the file does not survive, the bot does not go live on Free and this
+ADR is revisited (Platinum, Render paid or Fly.io).
 
-Why not the others, on the criteria that differ:
+**Delivery of interactions (answer for ADR-004):** gateway for now. HTTP
+is a later decision in ADR-004. Before that decision, a maintainer must
+check TLS on a Discloud site, because the page does not state it, and
+R-017 readiness needs a spec change first (ER-001). What [S1] says about
+HTTP:
 
-- Render paid costs more than Fly.io, about USD 7.25 against USD 2.36
-  by my sums. A worker's health endpoint is not reachable from outside
-  [S20], which is desirable and not required.
-- Oracle: the sign-up could not be finished without a CNPJ.
+- Interactions arrive in two mutually exclusive ways, by the gateway or
+  by HTTP. Adding an Interactions Endpoint URL to the app settings opts
+  in to HTTP.
+- The endpoint must acknowledge `PING` and validate the
+  `X-Signature-Ed25519` and `X-Signature-Timestamp` headers on every
+  request. Discord also runs routine checks, including invalid
+  signatures on purpose. If validation fails, Discord removes the URL
+  and alerts by email and System DM.
+- Whether a bot without a gateway connection shows as offline is not
+  stated.
+- No automatic fallback is described. Since the two ways are mutually
+  exclusive, a hybrid would be a manual switch of the endpoint plus a
+  restart of the bot.
+- R-017 readiness mentions the Discord session, so an HTTP-only bot
+  needs a spec change first (ER-001).
+
+**Storage constraint (input for ADR-006, not an engine decision):** the
+host must keep files across deploys and restarts. Discloud documents the
+`/home/discloud` volume in the Dockerfile flow [S22]. Which plans have
+it is not stated.
+
+**Secrets:** Discloud environment variables, never the image, the logs
+or the repository (R-016, ER-009).
+
+**Backups:** the two Discloud sources disagree (see option C), so a
+scheduled copy of the data file is kept outside the host. A maintainer
+tests one restore.
 
 ## Consequences
 
