@@ -506,7 +506,7 @@ about caches that can matter for memory (a reading, not a test):
   [S64]. The default intents are `IntentsAllWithoutPrivileged` (`discord.go`,
   line 59) [S26]. The default of `MaxMessageCount` was not read.
 - `arikawa`: the `session` package has no cache [S43]; the `state`
-  package builds on `defaultstore.New()` and `NewWithStore` takes a
+  package builds on `defaultstore.New()`, and `NewWithStore` can take a
   `store.NoopCabinet` instead (`state/state.go`, lines 115 to 136) [S65],
   [S66]. Whether `session` alone is enough for the bot was not checked.
 
