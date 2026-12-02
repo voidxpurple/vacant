@@ -129,7 +129,14 @@ v0.20.0 notes announce a fix for a `GUILD_CREATE` unmarshal crash [S8].
   `rest_rate_limiter.go` keeps buckets and a global limit [S20].
 - **`arikawa`.** Need 3 fails at v3.6.0: `api.StartThreadData` has `Name`,
   `AutoArchiveDuration`, `Type` and `Invitable` only, no `applied_tags` and
-  no first message, and no forum helper exists in `api/channel.go` [S18].
+  no first message [S18]. This does not rest on one file: the whole
+  v3.6.0 source tree (the tag tarball, `gh api
+  repos/diamondburned/arikawa/tarball/v3.6.0`) was searched for
+  `applied_tags`, and the string appears twice. One is the `Channel`
+  struct in `discord/channel.go`, which reads the tags of a thread, and the
+  other is `ModifyChannelData` in `api/channel.go`, which edits a channel.
+  No request type for starting a thread has it. The same search found no
+  function with "forum" in its name.
   Need 4: `ModifyChannelData.AvailableTags` exists [S18]. Need 1: the
   gateway resumes when it has a session id and sequence, and its default
   reconnect delay is 4 seconds plus 2 seconds per try [S15]. Need 5:
