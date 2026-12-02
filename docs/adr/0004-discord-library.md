@@ -92,7 +92,7 @@ The release notes of `disgo` v0.18.0 [S49] and v0.19.0 [S50] have a
 "Breaking Changes" section, and those of v0.20.0 [S8] have none. The
 v0.20.0 notes announce a fix for a `GUILD_CREATE` unmarshal crash [S8].
 
-### Coverage of the five needs
+### Coverage of needs 1 to 5
 
 | Need | `discordgo` | `disgo` | `arikawa` |
 | --- | --- | --- | --- |
