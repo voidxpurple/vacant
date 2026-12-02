@@ -136,6 +136,33 @@ v0.20.0 notes announce a fix for a `GUILD_CREATE` unmarshal crash [S8].
   [S21]. A raw HTTP call could fill the gap, but then the library does not
   cover the need.
 
+### How each candidate handles a 429
+
+Discord asks the app to rely on `Retry-After` or the `retry_after` field
+and to group limits by `X-RateLimit-Bucket` [S2].
+
+- **`disgo`.** `rest_rate_limiter.go` reads `X-RateLimit-Global`,
+  `X-RateLimit-Remaining`, `X-RateLimit-Reset` and `Retry-After`. On a 429
+  it parses `Retry-After` with `strconv.Atoi`, so a value that is not a
+  whole number returns an error. It sets the global limit when the
+  response is global or does not come through Discord's proxy, and sets
+  the bucket to zero remaining until the reset otherwise [S20]. The
+  `MaxRetries` constant is 10. In `rest_client.go`, a 429 response is
+  retried until the try count reaches `MaxRetries` and then returns the
+  error [S51]. Each try waits on the limiter first [S51]. The documented
+  examples of the header are whole numbers [S2].
+- **`discordgo`.** It sleeps for `retry_after` from the JSON body and
+  retries while `ShouldRetryOnRateLimit` is true, which `New` sets [S6],
+  [S26]. The 429 retry passes the same sequence number it received, so
+  `MaxRestRetries` (3 by default, [S26]) bounds the 502 retries and not
+  the 429 retries [S6]. This is a reading of the source, not a test.
+- **`arikawa`.** `api/rate/rate.go` reads `Retry-After` and keeps a global
+  limit and per-bucket locks [S21]. The retry count was not checked.
+
+Reconnects are in the coverage bullets above: `discordgo` doubles its wait
+up to 600 seconds [S7], `disgo` reconnects by default and keeps the resume
+URL [S11], and `arikawa` waits 4 seconds plus 2 per try [S15].
+
 ### HTTP interactions instead of the gateway
 
 Discord can send interactions to the bot over HTTP instead of the gateway.
@@ -345,7 +372,7 @@ Easier: forum posts with applied tags, tag edits, slash commands, gateway
 resume and rate limits come from the library, with no code of ours.
 
 Harder: `disgo` is pre-1.0, so its API may break (two of its last three
-releases list breaking changes [S49], [S50]), and it compiles
+minor releases list breaking changes [S49], [S50]), and it compiles
 nine other modules into the bot, including a voice module (`godave`) the bot never
 uses. Each bump needs a review and `govulncheck`.
 
@@ -467,3 +494,5 @@ All sources accessed 2026-12-02.
   <https://github.com/disgoorg/disgo/releases/tag/v0.18.0>.
 - S50: `disgo` v0.19.0 release notes:
   <https://github.com/disgoorg/disgo/releases/tag/v0.19.0>.
+- S51: `disgo` v0.20.0, `rest/rest_client.go`:
+  <https://github.com/disgoorg/disgo/blob/v0.20.0/rest/rest_client.go>.
