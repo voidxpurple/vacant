@@ -427,6 +427,11 @@ declared in `internal/app`.
   Because the adapter stays behind the ports, that swap touches one
   package.
 
+Hosting (ADR-017): Discloud takes a zip with a Dockerfile and
+`discloud.config`; the CGO-free linux build of the spike (`CGO_ENABLED=0
+GOOS=linux`) still applies; the CPU architecture on Discloud is not
+verified [S54].
+
 ### Replaceable behind the ports
 
 - The ports are small and use domain types only, for example publish a
