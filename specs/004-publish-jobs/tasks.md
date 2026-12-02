@@ -4,9 +4,6 @@ The issues are the source of truth, and GitHub holds their status. This file
 lists them in dependency order so the plan can be read in one place. The
 numbers are filled in when the issues are created on GitHub.
 
-- #48
-  ADR-004: Discord library or none
-  Size M. Milestone M2. Blocked by: none.
 - #49
   ADR-005: forum tags and post limits
   Size S. Milestone M2. Blocked by: none.
@@ -16,6 +13,9 @@ numbers are filled in when the issues are created on GitHub.
 - #51
   PublishJob use case
   Size S. Milestone M2. Blocked by: #39, #50.
+- #48
+  ADR-004: Discord library or none
+  Size M. Milestone M2. Blocked by: #106.
 - #52
   Discord session: connect, reconnect, shutdown, probe
   Size M. Milestone M2. Blocked by: #48, #44.

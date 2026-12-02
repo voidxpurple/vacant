@@ -21,7 +21,7 @@ numbers are filled in when the issues are created on GitHub.
   Size M. Milestone M3. Blocked by: none.
 - #64
   ADR-006: storage engine
-  Size M. Milestone M3. Blocked by: none.
+  Size M. Milestone M3. Blocked by: #106.
 - #70
   Shared HTTP client: User-Agent, timeout, body limit, conditional requests
   Size M. Milestone M3. Blocked by: #63, #41.
