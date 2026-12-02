@@ -91,12 +91,15 @@ There is no other candidate: `go vet` is part of `golangci-lint` as
 ### Vulnerability scan
 
 - (a) `govulncheck` from `golang.org/x/vuln` v1.10.0, released 2026-11-17
-  [S11], BSD-3-Clause [S12]. Install:
-  `go install golang.org/x/vuln/cmd/govulncheck@v1.10.0`. No release
-  asset; the go command checks the module checksum against the checksum
-  database [S39], so the same check covers linux and macOS on amd64 and arm64.
-  It uses static analysis to report only vulnerabilities that the code can
-  reach [S13].
+  [S11], BSD-3-Clause [S12]. It uses static analysis to report only
+  vulnerabilities that the code can reach [S13]. It has no release asset,
+  so it is built with
+  `go install golang.org/x/vuln/cmd/govulncheck@v1.10.0` under the pinned
+  Go toolchain, and `tools.lock` records the sha256 of the resulting
+  binary for each platform (R-029). The module checksum database verifies
+  the module source, not the compiled binary [S39]. This ADR does not
+  claim the build is reproducible: the step issue #18 must prove it with a
+  self-test that builds twice and compares the hashes.
 - (b) The OSV scan with `osv-scanner` v2.7.1, released 2026-11-09 [S15],
   Apache-2.0 [S16]. Release binaries for linux and macOS on amd64 and
   arm64, with checksums in `osv-scanner_SHA256SUMS` [S15].
@@ -130,11 +133,14 @@ is pinned here.
 ### SBOM
 
 - (a) `cyclonedx-gomod` v1.12.0, released 2026-08-22 [S20], Apache-2.0
-  [S21]. Release binaries for linux and macOS on amd64 and arm64 with
-  `cyclonedx-gomod_1.12.0_checksums.txt` and its signature [S20]. Its
-  `app` mode lists only the modules compiled into the application [S22].
-  Install: the release binary, or `go install` of
-  `github.com/CycloneDX/cyclonedx-gomod/cmd/cyclonedx-gomod` at `v1.12.0`.
+  [S21]. The release assets [S20] are
+  `cyclonedx-gomod_1.12.0_darwin_amd64.tar.gz`, `..._darwin_arm64.tar.gz`,
+  `..._linux_amd64.tar.gz` and `..._linux_arm64.tar.gz` (plus Windows
+  zips), one `.bom.json` per platform,
+  `cyclonedx-gomod_1.12.0_checksums.txt` and its `.sig` and `.pem` files.
+  Its `app` mode lists only the modules compiled into the
+  application [S22]. Install: the release binary. The per-platform hash
+  comes from the checksum file or the asset `digest` [S20].
 - (b) `syft` v1.57.2, released 2026-11-16 [S23], Apache-2.0 [S24]. Release
   binaries and `syft_1.57.2_checksums.txt` [S23]. It reads container
   images, file systems and archives across dozens of ecosystems [S25].
@@ -216,8 +222,8 @@ The architecture table is read by the Go architecture test with
 
 ## Consequences
 
-Easier: the standard library covers format, vet, test and coverage, so no
-tool and no checksum enter the dependency set for them.
+Easier: the standard library covers format, test and coverage, so no tool
+and no checksum enter the dependency set for them.
 
 Harder: the linter, the scanner, the SBOM generator and the Markdown
 linter are third-party tools that need an entry in the dependency registry
