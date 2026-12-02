@@ -175,7 +175,7 @@ fi
 
 while IFS= read -r path; do
   [ -n "$path" ] || continue
-  require_ask "\"Edit(./$path)\""
+  require_ask "\"Edit(/$path)\""
 done <<'EOF'
 AGENTS.md
 CLAUDE.md
@@ -207,9 +207,9 @@ Bash(git config *core.hooksPath*)
 Bash(git config *core.hookspath*)
 Bash(git -c core.hooksPath=* *)
 Bash(git -c core.hookspath=* *)
-Bash(chmod *hooks/*)
-Bash(rm *hooks/*)
-Bash(mv *hooks/*)
+Bash(chmod *hooks*)
+Bash(rm *hooks*)
+Bash(mv *hooks*)
 EOF
 
 while IFS= read -r resource; do
@@ -250,9 +250,9 @@ git config *core.hooksPath*
 git config *core.hookspath*
 git -c core.hooksPath=* *
 git -c core.hookspath=* *
-chmod *hooks/*
-rm *hooks/*
-mv *hooks/*
+chmod *hooks*
+rm *hooks*
+mv *hooks*
 EOF
 
 # Later rules win in OpenCode, so no edit rule may deny what must only ask.
@@ -263,7 +263,7 @@ fi
 
 claude_ask_keys() {
   claude_list ask |
-    sed -e 's/^[[:space:]]*"//' -e 's/",$//' -e 's/"$//' -e 's|^Edit(\./||' -e 's/)$//' -e 's|/\*\*$|/*|' |
+    sed -e 's/^[[:space:]]*"//' -e 's/",$//' -e 's/"$//' -e 's|^Edit(/||' -e 's/)$//' -e 's|^/||' -e 's|/\*\*$|/*|' |
     sort -u
 }
 
