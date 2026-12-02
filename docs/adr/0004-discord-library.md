@@ -351,7 +351,8 @@ ours to write. The gateway needs a WebSocket client and the standard
 library has none. `golang.org/x/net/websocket` states that it lacks
 features and points to `gorilla/websocket` and `coder/websocket` [S23], so
 a third-party module enters anyway, as long as the gateway is kept. Under
-HTTP interactions (previous section) the standard-library option would need
+HTTP interactions (see "HTTP interactions instead of the gateway") the
+standard-library option would need
 no WebSocket module, so this rejection holds only while the gateway stays.
 The project would also write and test
 the heartbeat, Identify, Resume, close-code rules, per-bucket and global
@@ -406,7 +407,8 @@ declared in `internal/app`.
   runs): Discloud, Free plan, and it chose the gateway for now [S54]. HTTP
   interactions are left to a later decision in this ADR. HTTP interactions
   would remove the WebSocket client and could reopen the standard-library
-  option, but ADR-017 lists what must be checked first (next section).
+  option, but ADR-017 lists what must be checked first (see "Checks before
+  any HTTP decision (ADR-017)").
 - `discordgo` covers needs 1 to 9; for the connection state of need 9 the
   adapter keeps its own, from its events [S52]. It has fewer compiled
   modules (2 against 9). Its last release is from 2025-05-24 and its last
@@ -419,6 +421,10 @@ declared in `internal/app`.
   (`Gateway.Status()`). Its last release is from 2026-11-06 and
   its last push from 2026-12-02. Its `go.mod` declares `go 1.24.0` and
   `x/crypto` v0.48.0 [S10].
+- HTTP interactions: all three libraries can validate the signature, and
+  `discordgo` has no handler of its own (see "Criterion: can the library
+  receive HTTP interactions?"). This does not change the choice while the
+  gateway is the baseline.
 - This changes the comparison a little: both libraries cover all nine
   needs, so coverage no longer separates them, except that `arikawa` fails
   need 3. The choice between `disgo` and `discordgo` rests on maintenance
