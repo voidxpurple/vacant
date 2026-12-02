@@ -1,6 +1,6 @@
 # ADR-017: Where the bot runs
 
-Status: proposed
+Status: accepted
 Date: 2026-12-02
 
 ## Question
