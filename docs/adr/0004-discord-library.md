@@ -492,8 +492,8 @@ Watch, for the recommended `disgo`: a new forum tag is sent with
 `"id":"0"` [S53], and the documentation does not say that Discord accepts
 it. If it does not, the adapter builds the tag edit body itself instead of
 using `ChannelUpdate`. The first `/vacant setup` run against a real forum
-should happen early in M2 (issues M2-07 and M2-09). Revisit this ADR if
-`disgo` stops releasing.
+should happen early in M2 (issues M2-07 and M2-09). A new ADR should
+supersede this one if `disgo` stops releasing.
 
 Watch, memory: ADR-017 gates going live on the bot's RAM use fitting in
 100 MB on the Discloud Free plan [S54]. No RAM was measured for any
