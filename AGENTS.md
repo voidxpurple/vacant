@@ -148,6 +148,20 @@ The repository also holds `docs/` (ADRs, reviews, runbooks), `infra/`,
 `specs/` and the pipeline files at the root (`.devsecops/`, `hooks/`,
 `config/`, `.github/`).
 
+### Design rules
+
+- Names in code follow the terms of `specs/003-job-model/spec.md`.
+  No synonyms.
+- Domain types validate in their constructors: an invalid job, salary or
+  language policy cannot be built.
+- Ports are small interfaces declared in `internal/app`. No interface
+  without a port or a second implementation.
+- No package-level mutable state and no `init` with side effects. Time
+  and randomness enter through ports.
+- Wrap errors with `%w` and add context. No `panic` under `internal/`.
+- Functions that do I/O take `context.Context` as the first parameter.
+- No abstraction for a caller that does not exist yet.
+
 ## Engineering rules
 
 - **ER-001 Spec first.** A behavior change starts in the feature spec
