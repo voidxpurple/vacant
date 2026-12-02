@@ -193,9 +193,45 @@ type, the ephemeral flag and the followup calls still apply (need 6). Under
 HTTP interactions the bot receives no gateway events, so it has no gateway
 connection state to probe.
 
-`disgo` has an `httpserver` package and an HTTP example, and `arikawa` has
-`api/webhook/interactionserver.go`. This ADR saw both paths in the file
-tree and did not read them. It did not check `discordgo`.
+#### Criterion: can the library receive HTTP interactions?
+
+The criterion is signature validation plus a handler. Each library was
+cloned at its release tag and read; nothing was run.
+
+- **`disgo` v0.20.0.** `httpserver.VerifyRequest` reads
+  `X-Signature-Ed25519` and `X-Signature-Timestamp` and verifies the
+  signature over the timestamp and the body (`httpserver/handler.go`,
+  lines 46 to 92), through a `Verifier` whose default uses
+  `crypto/ed25519` (`httpserver/ed25519.go`, lines 21 to 23) [S55], [S59].
+  `HandleInteraction` is an `http.HandlerFunc` that answers 401 when the
+  verification fails and waits up to 3100 ms for the reply (lines 96 to
+  101 and 168) [S55]. `httpserver.New` and `Start` build a server with
+  `ListenAndServe` or `ListenAndServeTLS` (`httpserver/server.go`, lines 24
+  and 48 to 58) [S56]. The `PING` is answered with a `Pong` in
+  `bot/handlers/interaction_create_http_handler.go`, lines 18 to 21 [S57].
+- **`discordgo` v0.29.0.** `VerifyInteraction(r, key)` checks the two
+  headers and the signature with `crypto/ed25519` (`interactions.go`,
+  lines 623 to 662) [S37]. The types `InteractionPing` (line 187) and
+  `InteractionResponsePong` (line 576) exist [S37]. A search of the whole
+  tag for `ListenAndServe`, `ServeHTTP` and `http.Handler` found no
+  interactions server or handler; the only `ListenAndServe` is in
+  `examples/linked_roles/main.go`, line 132. So the handler (routing, the
+  `PING` reply, the 401 and the 3 second deadline) would be ours, on top
+  of `net/http`.
+- **`arikawa` v3.6.0.** `webhook.NewInteractionServer(pubkey, handler)`
+  returns an `http.Handler` (`api/webhook/interactionserver.go`, lines 95
+  and 119). It verifies both headers and the signature with
+  `crypto/ed25519` (lines 159 to 203) and answers a `PingInteraction` with a
+  `Pong` (lines 134 to 139) [S58]. It adds the verification only when the
+  decoded public key is not empty (lines 111 and 112), so an empty key
+  would serve unsigned requests [S58]; the adapter must reject an empty
+  key. This ADR did not test it.
+
+The result: all three can validate the signature. `disgo` and `arikawa`
+bring a handler as well, and `discordgo` brings only the verification
+function. This does not change the recommendation: `arikawa` still fails
+need 3, and `disgo` has the fuller HTTP path. The HTTP path is still not
+needed while the gateway is the baseline.
 
 #### Checks before any HTTP decision (ADR-017)
 
@@ -564,3 +600,13 @@ All sources accessed 2026-12-02.
   <https://github.com/disgoorg/snowflake/blob/v2.0.3/snowflake.go>.
 - S54: ADR-017, where the bot runs (accepted):
   <https://github.com/voidxpurple/vacant/blob/main/docs/adr/0017-hosting.md>.
+- S55: `disgo` v0.20.0, `httpserver/handler.go`:
+  <https://github.com/disgoorg/disgo/blob/v0.20.0/httpserver/handler.go>.
+- S56: `disgo` v0.20.0, `httpserver/server.go`:
+  <https://github.com/disgoorg/disgo/blob/v0.20.0/httpserver/server.go>.
+- S57: `disgo` v0.20.0, `bot/handlers/interaction_create_http_handler.go`:
+  <https://github.com/disgoorg/disgo/blob/v0.20.0/bot/handlers/interaction_create_http_handler.go>.
+- S58: `arikawa` v3.6.0, `api/webhook/interactionserver.go`:
+  <https://github.com/diamondburned/arikawa/blob/v3.6.0/api/webhook/interactionserver.go>.
+- S59: `disgo` v0.20.0, `httpserver/ed25519.go`:
+  <https://github.com/disgoorg/disgo/blob/v0.20.0/httpserver/ed25519.go>.
