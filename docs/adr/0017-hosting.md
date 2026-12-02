@@ -528,7 +528,7 @@ Accessed 2026-12-02.
 - [S34] Discloud, CLI: <https://docs.discloud.com/en/deployment-methods/cli>
 - [S35] Discloud, API overview:
   <https://docs.discloud.com/en/api-and-sdks/api-overview>
-- [S36] Discloud, VPS plans (observed by a maintainer):
-  <https://discloud.com/vps>
+- [S36] Discloud, VPS plans (observed by a maintainer, who saw the same
+  information without a login): <https://discloud.com/vps>
 - [S37] dolarhoje.com, dollar rate (aggregator, not an official source):
   <https://dolarhoje.com/>
