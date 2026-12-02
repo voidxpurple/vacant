@@ -158,7 +158,48 @@ backups no. For Ruby: snapshots and automatic backups yes.
   but is not reachable from outside.
 - **Surprise charge:** paid plans renew automatically, and canceling
   stops the renewal [S9]. Cancel before the renewal date to avoid it.
-- **Files survive deploys and restarts:** see the deploy model below.
+- **Deploy model:** the README says the project delivers a container
+  image, but Discloud takes a `.zip` [S7]. What the pages say, each
+  item only if a page says it:
+  - Go runs. A Go page and a `go.mod` page exist; Discloud uses
+    `go.mod` and `go.sum` "to download and verify modules before
+    building your application", and `go` must be `major.minor` [S23],
+    [S24]. The versions page lists `latest` and old versions; whether
+    `latest` covers the project's Go version is not verified [S25].
+  - Build on the server or prebuilt binary: the Go page tells to leave
+    `bin/` and `*.exe` out of the zip [S23], and `discloud.config` has
+    `BUILD` and `START` options [S26]. Whether a prebuilt Go binary can
+    be started is not verified. Only Java is said to need a local build
+    [S7].
+  - Container image: a Dockerfile flow exists with `MAIN=Dockerfile` in
+    `discloud.config`. Discloud builds the image from the Dockerfile in
+    the zip and starts it as user 1000. A pull of a registry image is
+    not described [S22]. So the README's container image is not used
+    as it is.
+  - Architecture: not verified.
+  - Run-time files: in the Dockerfile flow, `/home/discloud` is a
+    volume that survives restart and rebuild; other paths are lost on
+    rebuild [S22]. For the plain Go flow the pages do not say whether a
+    new upload keeps run-time files or replaces the app directory; a
+    "commit" replaces files that exist at the same path [S27]. Which
+    plans have the volume is not stated on the Dockerfile page.
+  - Free plan always on: not verified. The pages say that the free plan
+    does not expire [S28] and that a free app that stays offline is
+    deleted after 30 days [S29].
+  - Auto restart: `AUTORESTART=true` "ensures that the application
+    restarts automatically in case of failure", for Platinum or higher
+    [S26]. Whether it covers a crash of the process or only a manual
+    restart is not stated in those words; not verified.
+- **Artifact needed:** a zip with a `Dockerfile`, `discloud.config` and
+  the program, where the Dockerfile uses a CGO-free linux binary
+  (`CGO_ENABLED=0 GOOS=linux`, see ADR-004). This is a follow-up for an
+  issue, not part of this ADR.
+- **Gold:** no site and no automatic restart in the plan table [S6];
+  gateway only; `GET /health` exists in the process but is not
+  reachable from outside [S8].
+- **Free plan:** it can be used at no cost to test the zip and the file
+  questions. This ADR does not recommend it for production, because
+  the pages do not say that it keeps the process always on.
 - **Backups:** the two sources disagree and this ADR picks neither.
   The backups page says automatic daily backups, kept about 7 days,
   need the Diamond plan or higher [S10]. The plans table shows
@@ -235,7 +276,7 @@ has observed it, and no need is claimed as met on that evidence.
 | Condition                  | Fly.io          | Discloud Platinum |
 | -------------------------- | --------------- | ----------------- |
 | Sign-up, individual in BR  | not verified    | not verified      |
-| Run-time files survive     | yes, volume     | see option C      |
+| Run-time files survive     | yes, volume     | volume, Dockerfile|
 | Health endpoint reachable  | not tested      | yes, site [S8]    |
 | Gateway connection held    | not tested      | not tested        |
 | Cost per month             | USD 2.36        | BRL 10.99         |
@@ -346,3 +387,19 @@ Accessed 2026-12-02.
   <https://render.com/docs/service-types>
 - [S21] Fly.io, Fly Proxy autostop/autostart:
   <https://fly.io/docs/reference/fly-proxy-autostop-autostart/>
+- [S22] Discloud, Dockerfile:
+  <https://docs.discloud.com/en/configurations/dockerfile>
+- [S23] Discloud, Go:
+  <https://docs.discloud.com/en/development-environment/supported-languages/go>
+- [S24] Discloud, Go go.mod:
+  <https://docs.discloud.com/en/development-environment/supported-languages/go/go.mod>
+- [S25] Discloud, language versions:
+  <https://docs.discloud.com/en/configurations/discloud.config/versions>
+- [S26] Discloud, discloud.config:
+  <https://docs.discloud.com/en/configurations/discloud.config>
+- [S27] Discloud, how to commit:
+  <https://docs.discloud.com/en/faq/general-questions/how-to-commit>
+- [S28] Discloud, how does RAM work:
+  <https://docs.discloud.com/en/faq/general-questions/how-does-ram-work>
+- [S29] Discloud, diagnosing offline applications:
+  <https://docs.discloud.com/en/faq/troubleshooting-solutions/diagnosing-offline-applications>
