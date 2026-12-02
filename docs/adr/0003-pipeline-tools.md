@@ -30,7 +30,7 @@ compatible must be recorded as such instead of assumed compatible.
 
 Versions below are observed and dated, not pinned. The pins live in the
 tools lock file that the step issues create. The install commands use the
-observed version instead of `@latest`, so they are reproducible.
+observed version instead of `@latest`, so the version is fixed.
 
 A checksum file or a release `digest` verifies the downloaded archive.
 `tools.lock` records the sha256 of the extracted tool binary, one per
