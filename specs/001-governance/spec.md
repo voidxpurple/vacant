@@ -66,13 +66,16 @@ Issues cite these rules by id. They also live in `AGENTS.md`.
 
 - **Requirement:** The pipeline has the modes `pre-commit`, `pre-push` and
   `ci`; there is no `verify` mode. A step runs in the earliest mode where it
-  can, and a later local mode does not repeat it. `pre-commit` holds the fast
-  checks: Markdown lint, secret scan on staged content, ast-grep, format.
-  `pre-push` holds the heavier ones: self-tests, build, lint, tests, coverage,
-  dependency registry and guard. `ci` runs every step plus SBOM,
-  vulnerability scan and `tools.lock` verification, because local hooks can be
-  skipped. A step that works on one kind of file is skipped in `pre-commit`
-  when no staged file is of that kind.
+  can, and a later local mode does not repeat it. `pre-commit` holds the
+  checks that keep a bad commit out of the history, because history rewrites
+  are forbidden: format, Markdown lint, secret scan, ast-grep, build, vet and
+  lint. The Go steps of `pre-commit` judge the staged content, not the
+  working tree. A red test commit must compile: a stub is enough, because
+  `pre-commit` does not run tests. `pre-push` holds the heavier ones:
+  self-tests, tests, coverage, dependency registry and guard. `ci` runs every
+  step plus SBOM, vulnerability scan and `tools.lock` verification, because
+  local hooks can be skipped. A step that works on one kind of file is
+  skipped in `pre-commit` when no staged file is of that kind.
 - **Acceptance:** Given the runner, then it rejects a `verify` mode, and `ci`
   registers every step. Each step prints exactly one of `[ OK ]`, `[FAIL]`,
   `[SKIP]` or `[BLOCKED]`.
