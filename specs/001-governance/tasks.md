@@ -52,9 +52,16 @@ numbers are filled in when the issues are created on GitHub.
 - #17
   tools.lock and the tool installer with sha256
   Size S. Milestone M0. Blocked by: #6, #3.
+- #132
+  Pipeline modes: build, vet and lint in pre-commit, no repeated steps
+  Size M. Milestone M0. Blocked by: #8, #9, #11,
+  #12, #13, #14, #15.
 - #18
   SBOM and vulnerability steps
   Size S. Milestone M0. Blocked by: #6, #3.
+- #134
+  Pin and install govulncheck, with a reproducible-build proof
+  Size M. Milestone M0. Blocked by: #17, #18.
 - #19
   Rule batch A: code hygiene and test honesty
   Size M. Milestone M0. Blocked by: #15.
@@ -79,20 +86,30 @@ numbers are filled in when the issues are created on GitHub.
 - #27
   GitHub Actions workflow for the ci mode
   Size M. Milestone M0. Blocked by: #8, #9, #11,
-  #18, #13, #14, #15, #26, #16, #17.
+  #18, #13, #14, #15, #26, #16, #17,
+  #134.
 - #28
   Protect main: rulesets, required checks, signed commits
   Size S. Milestone M0. Blocked by: #27, #7.
 - #29
   Agent roles for Claude Code and OpenCode with a parity test
   Size M. Milestone M0. Blocked by: #4.
-- #30
-  M0 architecture review
-  Size S. Milestone M0. Blocked by: #19, #20, #21,
-  #22, #23, #24, #25, #29, #28.
 - #31
   specs-structure step: every feature has spec, tasks and contracts
   Size S. Milestone M0. Blocked by: #6.
+- #114
+  Design rules in AGENTS.md and the architecture-auditor role
+  Size S. Milestone M0. Blocked by: #29.
+- #30
+  M0 architecture review
+  Size S. Milestone M0. Blocked by: #19, #20, #21,
+  #22, #23, #24, #25, #29, #28, #114.
+- #135
+  Tool entries in the dependency registry, checked against tools.lock
+  Size S. Milestone M0. Blocked by: #26, #17, #134.
+- #136
+  SBOM step in app mode
+  Size XS. Milestone M1. Blocked by: #18, #44.
 - #98
   README with the claim, quick start and architecture overview
   Size S. Milestone M5. Blocked by: #57, #82.
