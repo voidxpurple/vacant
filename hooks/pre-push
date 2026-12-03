@@ -1,0 +1,16 @@
+#!/bin/sh
+# Run the pre-push pipeline. The runner's exit code becomes the hook's,
+# so a failing step blocks the push.
+set -u
+LC_ALL=C
+export LC_ALL
+
+root=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd) || exit 1
+runner=$root/.devsecops/runner.sh
+if [ ! -f "$runner" ]; then
+  printf '[FAIL] pre-push: runner not found: %s\n' "$runner" >&2
+  exit 1
+fi
+
+cd "$root" || exit 1
+exec "$runner" pre-push
