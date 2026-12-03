@@ -38,35 +38,38 @@ register_step() {
   esac
 }
 
+# Each step runs in the earliest mode where it can and no later local mode
+# repeats it (R-021). A dependency must be registered in the same modes as
+# its dependent, or the engine rejects the graph.
 register_step "pre-push ci" self-tests "Self-tests" "" \
   "$SCRIPT_DIR/steps/self-tests.sh"
 
-register_step "pre-commit pre-push ci" markdown "Markdown" "" \
-  "$SCRIPT_DIR/steps/markdown.sh"
-
-register_step "pre-push ci" go-build "Go build" "" \
-  "$SCRIPT_DIR/steps/go-build.sh"
-
-register_step "pre-commit pre-push ci" go-format "Go format" "" \
+register_step "pre-commit ci" go-format "Go format" "" \
   "$SCRIPT_DIR/steps/go-format.sh"
 
-register_step "pre-push ci" go-vet "Go vet" "go-build" \
+register_step "pre-commit ci" markdown "Markdown" "" \
+  "$SCRIPT_DIR/steps/markdown.sh"
+
+register_step "pre-commit ci" secrets "Secrets" "" \
+  "$SCRIPT_DIR/steps/secrets.sh"
+
+register_step "pre-commit ci" astgrep "ast-grep" "" \
+  "$SCRIPT_DIR/steps/astgrep.sh"
+
+register_step "pre-commit ci" go-build "Go build" "" \
+  "$SCRIPT_DIR/steps/go-build.sh"
+
+register_step "pre-commit ci" go-vet "Go vet" "go-build" \
   "$SCRIPT_DIR/steps/go-vet.sh"
 
-register_step "pre-push ci" go-test "Go test" "go-build" \
+register_step "pre-commit ci" go-lint "Go lint" "go-build" \
+  "$SCRIPT_DIR/steps/go-lint.sh"
+
+register_step "pre-push ci" go-test "Go test" "" \
   "$SCRIPT_DIR/steps/go-test.sh"
 
 register_step "pre-push ci" go-coverage "Go coverage" "go-test" \
   "$SCRIPT_DIR/steps/go-coverage.sh"
-
-register_step "pre-push ci" go-lint "Go lint" "go-build" \
-  "$SCRIPT_DIR/steps/go-lint.sh"
-
-register_step "pre-commit pre-push ci" secrets "Secrets" "" \
-  "$SCRIPT_DIR/steps/secrets.sh"
-
-register_step "pre-commit pre-push ci" astgrep "ast-grep" "" \
-  "$SCRIPT_DIR/steps/astgrep.sh"
 
 engine_run
 exit $?

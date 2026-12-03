@@ -121,9 +121,9 @@ test_missing_tool_fails() {
   assert_contains "$out" 'rumdl is not installed'
 }
 
-test_runner_registers_the_step_in_every_mode() {
+test_runner_registers_the_step_in_pre_commit_and_ci() {
   local mode
-  for mode in pre-commit pre-push ci; do
+  for mode in pre-commit ci; do
     grep -q 'markdown.sh' "$runner" || return 1
     grep -E '^register_step "[^"]*\<'"$mode"'\>[^"]*" markdown ' \
       "$runner" >/dev/null || return 1
@@ -137,7 +137,7 @@ run_case test_markdownlint_suppression_comment_fails
 run_case test_relaxed_config_fails
 run_case test_missing_project_root_fails
 run_case test_missing_tool_fails
-run_case test_runner_registers_the_step_in_every_mode
+run_case test_runner_registers_the_step_in_pre_commit_and_ci
 
 printf '\n%d test(s), %d failure(s)\n' "$total" "$failures"
 [ "$failures" -eq 0 ]
