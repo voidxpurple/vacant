@@ -33,61 +33,81 @@ version and the sha256 values.
 
 - **What it solves:** runs the Go linters of the project in one pass, with
   the configuration of `.golangci.yml`, and fails on any warning.
-- **Why not the standard library:** `go vet` covers a small set of checks;
-  the standard library has no linter runner for style, error handling and
-  security rules.
-- **Maintenance cost:** one pinned version in `tools.lock`; a bump needs new
-  checksums and a run of the lint rules, a few times a year.
+- **Why not the standard library:** The standard library covers formatting, vet,
+  tests and coverage only (ADR-003, Context). The `standard` set adds
+  `errcheck`, `ineffassign`, `staticcheck` and `unused`, and runs `go vet` as
+  `govet`, so no separate vet step exists; `specs/002-foundations/spec.md`
+  already requires it (ADR-003, Linter).
+- **Maintenance cost:** pinned in `tools.lock` with the sha256 of the release
+  archive, from the checksum file, and of the binary. It is GPL-3.0 and runs as
+  an external binary that is not linked or distributed; watch its license if
+  that use changes, and its release cadence (ADR-003, Linter and Consequences).
 
 ### govulncheck
 
 - **What it solves:** reports known vulnerabilities in the Go modules and
   the standard library that the code actually calls.
-- **Why not the standard library:** the Go toolchain has no vulnerability
-  scanner and no access to the Go vulnerability database.
-- **Maintenance cost:** built from source with `go install`, so the pin is
-  tied to a Go toolchain version; a toolchain bump needs new hashes.
+- **Why not the standard library:** no step of the standard library in ADR-003,
+  Context, scans for vulnerabilities. `govulncheck` reports only vulnerabilities
+  that the code can reach, and a second scanner would add a binary and a pin for
+  the same data (ADR-003, Vulnerability scan).
+- **Maintenance cost:** no release asset, so it is built with `go install
+  -trimpath` under the pinned Go toolchain and only the binary sha256 is pinned.
+  The hashes belong to that toolchain version (ADR-003, Vulnerability scan).
 
 ### cyclonedx-gomod
 
 - **What it solves:** generates the software bill of materials of the Go
   module in the CycloneDX format.
-- **Why not the standard library:** `go list` and `go version -m` give raw
-  module data, not a CycloneDX document.
-- **Maintenance cost:** one pinned version; a bump needs new checksums and a
-  check that the SBOM format did not change.
+- **Why not the standard library:** no step of the standard library in ADR-003,
+  Context, produces an SBOM. `cyclonedx-gomod` lists only the modules compiled
+  into the application and matches the language-native SBOM step of `plinth`
+  (ADR-003, SBOM).
+- **Maintenance cost:** a release binary verified against the checksum file or
+  the asset digest; the lock records the hash of the extracted binary. Watch its
+  release cadence (ADR-003, SBOM and Consequences).
 
 ### gitleaks
 
 - **What it solves:** scans commits and the working tree for secrets before
   they are pushed (ER-009).
-- **Why not the standard library:** secret detection needs a maintained set
-  of rules and entropy checks that the standard library does not provide.
-- **Maintenance cost:** one pinned version; rule updates arrive with new
-  releases, and a bump needs new checksums.
+- **Why not the standard library:** no step of the standard library in ADR-003,
+  Context, scans for secrets, and the ADR names no alternative. It is reused
+  from the scaffold (ADR-003, Secret scan).
+- **Maintenance cost:** a release binary for linux and macOS on x64 and arm64
+  with a checksum file, pinned in `tools.lock`. Watch its release cadence
+  (ADR-003, Secret scan and Consequences).
 
 ### ast-grep
 
 - **What it solves:** checks the architecture rules of the Go code as
   syntax-tree patterns (ER-010).
-- **Why not the standard library:** `go/ast` can do it, but each rule would
-  be Go code to write and test; ast-grep states a rule as a pattern.
-- **Maintenance cost:** one pinned version with no checksum file, so the
-  digest comes from the release asset; the rule syntax may change.
+- **Why not the standard library:** no step of the standard library in ADR-003,
+  Context, checks AST rules. `ast-grep` has Go and Bash built in and is reused
+  from the scaffold (ADR-003, AST rules).
+- **Maintenance cost:** no checksum file is published, so the archive sha256 is
+  the release asset `digest`. Watch its release cadence (ADR-003, AST rules and
+  Consequences).
 
 ### rumdl
 
 - **What it solves:** lints Markdown with the project rules, including the
   line length of 80 columns (R-031).
-- **Why not the standard library:** the standard library has no Markdown
-  parser or linter.
-- **Maintenance cost:** one pinned version; a bump needs new checksums and a
-  run over all Markdown files, because rules can change between releases.
+- **Why not the standard library:** no step of the standard library in ADR-003,
+  Context, lints Markdown. `rumdl` is the canonical Markdown linter, chosen over
+  `markdownlint-cli2` because that adds a Node.js runtime and an npm dependency
+  tree (ADR-003, Markdown lint).
+- **Maintenance cost:** it is Beta and differs from the markdownlint defaults,
+  so every version bump needs its diagnostics checked against the parity
+  configuration; it has a `.sha256` file per asset (ADR-003, Markdown lint and
+  Consequences).
 
 ### vacuum
 
 - **What it solves:** lints the OpenAPI contracts under `specs/`.
-- **Why not the standard library:** the standard library has no OpenAPI
-  parser or rule engine.
-- **Maintenance cost:** one pinned version; a bump needs new checksums and a
-  run over the contracts, because rule sets can change between releases.
+- **Why not the standard library:** no step of the standard library in ADR-003,
+  Context, lints OpenAPI, and the ADR names no alternative (ADR-003, OpenAPI
+  lint).
+- **Maintenance cost:** a Go binary with `checksums.txt` for linux and macOS on
+  x86_64 and arm64, pinned in `tools.lock`. Watch its release cadence (ADR-003,
+  OpenAPI lint and Consequences).
