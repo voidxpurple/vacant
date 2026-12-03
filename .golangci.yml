@@ -1,0 +1,22 @@
+# Strict golangci-lint configuration (ADR-003, ER-005). Nothing may hide
+# a finding: no presets and no per-linter relaxations. The go-lint step
+# rejects suppression comments and extra configuration files.
+version: "2"
+linters:
+  default: standard
+  enable:
+    - bodyclose
+    - errorlint
+    - gocritic
+    - gosec
+    - misspell
+    - nilerr
+    - noctx
+    - nolintlint
+    - revive
+    - unconvert
+    - unparam
+    - wrapcheck
+issues:
+  max-issues-per-linter: 0
+  max-same-issues: 0
