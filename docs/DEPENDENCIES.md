@@ -31,13 +31,12 @@ version and the sha256 values.
 
 ### golangci-lint
 
-- **What it solves:** runs the Go linters of the project in one pass, with
-  the configuration of `.golangci.yml`, and fails on any warning.
+- **What it solves:** runs the `standard` linter set, without suppression
+  (ADR-003, Linter).
 - **Why not the standard library:** The standard library covers formatting, vet,
-  tests and coverage only (ADR-003, Context). The `standard` set adds
-  `errcheck`, `ineffassign`, `staticcheck` and `unused`, and runs `go vet` as
-  `govet`, so no separate vet step exists; `specs/002-foundations/spec.md`
-  already requires it (ADR-003, Linter).
+  tests and coverage (ADR-003, Context). The `standard` set adds `errcheck`,
+  `ineffassign`, `staticcheck` and `unused`, and runs `go vet` as `govet`;
+  `specs/002-foundations/spec.md` already requires it (ADR-003, Linter).
 - **Maintenance cost:** pinned in `tools.lock` with the sha256 of the release
   archive, from the checksum file, and of the binary. It is GPL-3.0 and runs as
   an external binary that is not linked or distributed; watch its license if
@@ -45,8 +44,8 @@ version and the sha256 values.
 
 ### govulncheck
 
-- **What it solves:** reports known vulnerabilities in the Go modules and
-  the standard library that the code actually calls.
+- **What it solves:** reports the vulnerabilities in the Go source
+  dependencies that the code can reach (ADR-003, Vulnerability scan).
 - **Why not the standard library:** no step of the standard library in ADR-003,
   Context, scans for vulnerabilities. `govulncheck` reports only vulnerabilities
   that the code can reach, and a second scanner would add a binary and a pin for
@@ -60,17 +59,17 @@ version and the sha256 values.
 - **What it solves:** generates the software bill of materials of the Go
   module in the CycloneDX format.
 - **Why not the standard library:** no step of the standard library in ADR-003,
-  Context, produces an SBOM. `cyclonedx-gomod` lists only the modules compiled
-  into the application and matches the language-native SBOM step of `plinth`
-  (ADR-003, SBOM).
+  Context, produces an SBOM. In its `app` mode `cyclonedx-gomod` lists only the
+  modules compiled into the application, and it matches the language-native
+  SBOM step of `plinth` (ADR-003, SBOM). Until `cmd/vacant` exists, the step
+  runs its `mod` mode (`.devsecops/steps/sbom.sh`); #136 switches it to `app`.
 - **Maintenance cost:** a release binary verified against the checksum file or
   the asset digest; the lock records the hash of the extracted binary. Watch its
   release cadence (ADR-003, SBOM and Consequences).
 
 ### gitleaks
 
-- **What it solves:** scans commits and the working tree for secrets before
-  they are pushed (ER-009).
+- **What it solves:** scans for secrets (ER-009; ADR-003, Secret scan).
 - **Why not the standard library:** no step of the standard library in ADR-003,
   Context, scans for secrets, and the ADR names no alternative. It is reused
   from the scaffold (ADR-003, Secret scan).
@@ -80,8 +79,7 @@ version and the sha256 values.
 
 ### ast-grep
 
-- **What it solves:** checks the architecture rules of the Go code as
-  syntax-tree patterns (ER-010).
+- **What it solves:** enforces the code quality and layering rules (R-028).
 - **Why not the standard library:** no step of the standard library in ADR-003,
   Context, checks AST rules. `ast-grep` has Go and Bash built in and is reused
   from the scaffold (ADR-003, AST rules).
@@ -104,7 +102,9 @@ version and the sha256 values.
 
 ### vacuum
 
-- **What it solves:** lints the OpenAPI contracts under `specs/`.
+- **What it solves:** lints the OpenAPI contracts, such as
+  `contracts/openapi.yaml` (ADR-003, OpenAPI lint;
+  `specs/002-foundations/spec.md`).
 - **Why not the standard library:** no step of the standard library in ADR-003,
   Context, lints OpenAPI, and the ADR names no alternative (ADR-003, OpenAPI
   lint).
