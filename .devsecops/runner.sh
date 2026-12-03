@@ -38,5 +38,8 @@ register_step() {
   esac
 }
 
+register_step "pre-push ci" self-tests "Self-tests" "" \
+  "$SCRIPT_DIR/steps/self-tests.sh"
+
 engine_run
 exit $?
