@@ -11,8 +11,12 @@
 #                   checks it again before installing.
 # Both must match or the install fails and nothing is installed.
 #
-# govulncheck is not listed: it has no release asset, and issue #18 must
-# prove that its build is reproducible before its hash can be pinned.
+# A tool with no release asset (govulncheck) has `build = "go-install"` and
+# no archive-sha256. The installer builds it with
+# `go install -trimpath <module>@v<version>` under the toolchain in `go`
+# (CGO_ENABLED=0) and checks the binary sha256 only. The hashes belong to
+# that toolchain version: a different one is a different pin. The build-twice
+# self-test proves the build is reproducible.
 version = 1
 
 [tools.golangci-lint]
@@ -158,3 +162,16 @@ linux-amd64 = "7ec0c379e05add898b379bff231e8b8694c0622c539ec97834ce4ff305a04cd6"
 linux-arm64 = "7f5a72190699f0e7b2f4a91f06d021f914720919bf47ea15c68d31037265e7d3"
 darwin-amd64 = "eea46fb1fd5ad2fbc930d6b2c76489d1f463c2a62626e0724784c2979fef8a3e"
 darwin-arm64 = "4cf7314ca5f6e8fd54fb4d9d8b99378463ae3f8625b343b777ca0d03a7d7e217"
+
+[tools.govulncheck]
+version = "1.10.0"
+module = "golang.org/x/vuln/cmd/govulncheck"
+build = "go-install"
+go = "1.27.4"
+source = "built from the module with go install -trimpath; no release asset (ADR-003)"
+
+[tools.govulncheck.sha256]
+linux-amd64 = "55c258d0afc96ad6f356002ce3353b10e9039f3236172d86a44d887cc65cc9bf"
+linux-arm64 = "0bb321097e7015cc88371544fc1d0fd6d78de25b8798f33e868be23b1368c2fb"
+darwin-amd64 = "c3e49c0ec2ae0f3d8ccaa02bbc86c6a2d81346023fb9f6624be85c9337d69ab5"
+darwin-arm64 = "adc6d7a8e61f023a57228886d161d4df49ef64d366625a368a8ee04189ebb688"
