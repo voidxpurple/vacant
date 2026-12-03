@@ -33,6 +33,9 @@ numbers are filled in when the issues are created on GitHub.
   M1 architecture review
   Size S. Milestone M1. Blocked by: #33, #37, #40,
   #41, #44, #45, #46.
+- #106
+  ADR-017: where the bot runs
+  Size S. Milestone M2. Blocked by: none.
 - #94
   OpenAPI lint step
   Size S. Milestone M5. Blocked by: #6, #3.
@@ -53,9 +56,6 @@ numbers are filled in when the issues are created on GitHub.
   Final architecture review and the v0.1.0 tag
   Size S. Milestone M5. Blocked by: #93, #95, #97,
   #99, #100, #83.
-- #106
-  ADR-017: where the bot runs
-  Size S. Milestone M6. Blocked by: #101.
 - #109
   Metrics endpoint
   Size S. Milestone M6. Blocked by: #101.
