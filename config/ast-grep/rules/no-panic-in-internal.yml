@@ -1,0 +1,8 @@
+id: no-panic-in-internal
+language: go
+severity: error
+message: 'No panic under internal/. Return an error wrapped with %w.'
+files:
+  - 'apps/bot/internal/**'
+rule:
+  pattern: panic($$$ARGS)

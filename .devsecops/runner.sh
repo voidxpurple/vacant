@@ -65,5 +65,8 @@ register_step "pre-push ci" go-lint "Go lint" "go-build" \
 register_step "pre-commit pre-push ci" secrets "Secrets" "" \
   "$SCRIPT_DIR/steps/secrets.sh"
 
+register_step "pre-commit pre-push ci" astgrep "ast-grep" "" \
+  "$SCRIPT_DIR/steps/astgrep.sh"
+
 engine_run
 exit $?
