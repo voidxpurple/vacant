@@ -47,6 +47,9 @@ register_step "pre-push ci" self-tests "Self-tests" "" \
 register_step "pre-push ci" guard "Guard" "" \
   "$SCRIPT_DIR/steps/guard.sh"
 
+register_step "pre-push ci" dependencies "Dependencies" "" \
+  "$SCRIPT_DIR/steps/dependencies.sh"
+
 register_step "pre-commit ci" go-format "Go format" "" \
   "$SCRIPT_DIR/steps/go-format.sh"
 

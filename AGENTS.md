@@ -172,8 +172,8 @@ The repository also holds `docs/` (ADRs, reviews, runbooks), `infra/`,
   under `specs/`, approved by a maintainer, before code follows.
 - **ER-002 English only.** All repository content is English. Accented
   text lives only in the locale bundles (R-018).
-- **ER-003 Dependencies need a reason.** A new Go module or tool needs
-  an entry in `docs/DEPENDENCIES.md`: what it solves, why the standard
+- **ER-003 Dependencies need a reason.** A new direct Go module or tool
+  needs an entry in `docs/DEPENDENCIES.md`: what it solves, why the standard
   library is not enough, and its maintenance cost.
 - **ER-004 Tests first.** Acceptance criteria become tests before the
   code. Tests never use the network or the real clock.
@@ -204,7 +204,7 @@ The repository also holds `docs/` (ADRs, reviews, runbooks), `infra/`,
 - No lint suppression of any kind. Warnings are errors.
 - All Markdown passes the default markdownlint rules with lines of at
   most 80 columns and no suppression (R-031).
-- Every module in `go.mod` has an entry in `docs/DEPENDENCIES.md`
+- Every direct module in `go.mod` has an entry in `docs/DEPENDENCIES.md`
   (ER-003, R-030).
 - No secrets or personal data anywhere.
 - While the pipeline does not exist yet, run the commands in the

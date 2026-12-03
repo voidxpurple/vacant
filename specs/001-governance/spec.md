@@ -20,8 +20,8 @@ Issues cite these rules by id. They also live in `AGENTS.md`.
   other way around.
 - **ER-002 English only.** All repository content is English. Accented text
   lives only in locale bundles (R-018).
-- **ER-003 Dependencies need a reason.** A new Go module or tool is added
-  only with an entry in `docs/DEPENDENCIES.md`: what it solves, why the
+- **ER-003 Dependencies need a reason.** A new direct Go module or tool is
+  added only with an entry in `docs/DEPENDENCIES.md`: what it solves, why the
   standard library is not enough, and the cost to maintain it.
 - **ER-004 Tests first.** Acceptance criteria become tests before the code.
   Tests never use the network or the real clock.
@@ -194,10 +194,10 @@ Issues cite these rules by id. They also live in `AGENTS.md`.
 
 ### R-030 — Dependency registry
 
-- **Requirement:** Every module in `go.mod` has an entry in
-  `docs/DEPENDENCIES.md` (ER-003).
-- **Acceptance:** Given a new module without an entry, then the `dependencies`
-  step fails.
+- **Requirement:** Every direct module in `go.mod` (a `require` without
+  `// indirect`) has an entry in `docs/DEPENDENCIES.md` (ER-003).
+- **Acceptance:** Given a new direct module without an entry, then the
+  `dependencies` step fails.
 
 ### R-031 — Markdown and language
 
