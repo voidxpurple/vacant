@@ -4,6 +4,14 @@
 # archive (checked before it is extracted) and the extracted binary (checked
 # before it is installed). A different hash fails the install and nothing
 # is placed in the directory.
+# A tool with no release asset has `build = "go-install"` in the lock and no
+# archive. It is built from its module with
+#   go install -trimpath <module>@v<version>
+# under the pinned toolchain (GOTOOLCHAIN=go<go>) with CGO_ENABLED=0, and the
+# sha256 of the binary must match the lock for the platform. -trimpath keeps
+# the build directory and the module cache path out of the binary, which is
+# what makes the hash the same on every machine. GOPROXY, GOSUMDB and GOCACHE
+# are taken from the environment, so the self-tests build offline.
 # TOOLS_LOCK, TOOLS_BIN and BOOTSTRAP_PLATFORM override the lock, the target
 # directory and the platform. TOOLS_ARCHIVE_DIR supplies already downloaded
 # archives, which is how the self-tests run without the network.
@@ -88,6 +96,35 @@ extract_binary() {
   printf '%s\n' "$binary"
 }
 
+# build_go_tool <tool> <platform> <dir>: builds the tool for the platform
+# and prints the path of the binary.
+build_go_tool() {
+  local tool=$1 platform=$2 dir=$3 module version goversion modcache binary
+  module=$(lock_value "$lock" "tools.$tool" module)
+  version=$(lock_value "$lock" "tools.$tool" version)
+  goversion=$(lock_value "$lock" "tools.$tool" go)
+  [[ -n $module && -n $goversion ]] ||
+    fail "tools.lock has no module or go version for $tool"
+  command -v go >/dev/null 2>&1 ||
+    fail "go is not installed; it is needed to build $tool"
+  modcache=$(go env GOMODCACHE) || fail 'cannot read GOMODCACHE'
+  # No GOBIN: go install refuses to cross-compile into it. The module cache
+  # keeps its own place so a temporary GOPATH does not download again.
+  # Every variable that changes the compiler or linker output is set to its
+  # default, so the hash does not depend on the machine: GOAMD64 and GOARM64
+  # (instruction level), GOFLAGS (ldflags, tags, gcflags), GOEXPERIMENT,
+  # GOFIPS140, and GOENV=off so `go env -w` settings are not read either.
+  env -u GOBIN GOENV=off GOFLAGS= GOEXPERIMENT= GOFIPS140=off \
+    GOAMD64=v1 GOARM64=v8.0 GOTOOLCHAIN="go$goversion" CGO_ENABLED=0 \
+    GOPATH="$dir/gopath" GOMODCACHE="$modcache" \
+    GOOS="${platform%-*}" GOARCH="${platform#*-}" \
+    go install -trimpath "$module@v$version" >&2 ||
+    fail "go install failed for $tool $version on $platform"
+  binary=$(find "$dir/gopath/bin" -type f -name "$tool" -print | head -n 1)
+  [[ -n $binary ]] || fail "go install produced no $tool binary"
+  printf '%s\n' "$binary"
+}
+
 [[ -f $lock ]] || fail "missing tools.lock: $lock"
 platform=${BOOTSTRAP_PLATFORM:-}
 [[ -n $platform ]] || platform=$(detect_platform)
@@ -108,6 +145,15 @@ while IFS= read -r name; do
   [[ -n $version ]] || fail "tools.lock has no version for $name"
   expected=$(lock_value "$lock" "tools.$name.sha256" "$platform")
   [[ -n $expected ]] || fail "no sha256 for $name on $platform"
+  if [[ $(lock_value "$lock" "tools.$name" build) == go-install ]]; then
+    binary=$(build_go_tool "$name" "$platform" "$tmp/build-$name") ||
+      exit 1
+    actual=$(hash_file "$binary")
+    [[ $actual == "$expected" ]] ||
+      fail "sha256 mismatch for $name on $platform (expected $expected, got $actual)"
+    staged+=("$name $version $binary")
+    continue
+  fi
   expected_archive=$(lock_value "$lock" "tools.$name.archive-sha256" "$platform")
   [[ -n $expected_archive ]] || fail "no archive sha256 for $name on $platform"
   asset=$(lock_value "$lock" "tools.$name.asset" "$platform")
