@@ -56,6 +56,9 @@ register_step "pre-push ci" go-vet "Go vet" "go-build" \
 register_step "pre-push ci" go-test "Go test" "go-build" \
   "$SCRIPT_DIR/steps/go-test.sh"
 
+register_step "pre-push ci" go-coverage "Go coverage" "go-test" \
+  "$SCRIPT_DIR/steps/go-coverage.sh"
+
 register_step "pre-push ci" go-lint "Go lint" "go-build" \
   "$SCRIPT_DIR/steps/go-lint.sh"
 
