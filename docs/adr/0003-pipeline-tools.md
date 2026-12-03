@@ -101,12 +101,18 @@ inside it [S9], so no separate vet step exists.
   [S11], BSD-3-Clause [S12]. It uses static analysis to report only
   vulnerabilities that the code can reach [S13]. It has no release asset,
   so it is built with
-  `go install golang.org/x/vuln/cmd/govulncheck@v1.10.0` under the pinned
-  Go toolchain, and `tools.lock` records the sha256 of the resulting
-  binary for each platform (R-029). The module checksum database verifies
-  the module source, not the compiled binary [S39]. This ADR does not
-  claim the build is reproducible: the step issue #18 must prove it with a
-  self-test that builds twice and compares the hashes.
+  `go install -trimpath golang.org/x/vuln/cmd/govulncheck@v1.10.0` and
+  `CGO_ENABLED=0` under the pinned Go toolchain (go1.27.4), and
+  `tools.lock` records the sha256 of the resulting binary for each
+  platform (R-029). The hashes belong to that toolchain version. The rule
+  for a tool with no release asset is: build it from its module with
+  `-trimpath` and pin the binary hash only. The module checksum database
+  verifies the module source, not the compiled binary [S39].
+  Reproducibility was checked in issue #134: two builds with different
+  build caches give equal hashes with `-trimpath`, while without it the
+  hash changes with the GOPATH. The proof lives in the installer
+  self-test of issue #134, which builds twice offline and compares; it
+  moved there from the step of issue #18.
 - (b) The OSV scan with `osv-scanner` v2.7.1, released 2026-11-09 [S15],
   Apache-2.0 [S16]. Release binaries for linux and macOS on amd64 and
   arm64, with checksums in `osv-scanner_SHA256SUMS` [S15].
