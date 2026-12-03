@@ -170,12 +170,27 @@ Issues cite these rules by id. They also live in `AGENTS.md`.
   two sha256 values per platform: one for the downloaded archive, taken from
   the publisher's checksum file or release asset digest, and one for the
   binary extracted from it. The installer checks the archive before it
-  extracts it and the binary before it installs it. GitHub Actions are
-  pinned by commit SHA with least privilege. The pipeline produces an SBOM
-  and runs a vulnerability scan.
+  extracts it and the binary before it installs it. A tool with no release
+  asset (`govulncheck`) is built with
+  `go install -trimpath <module>@v<version>` and `CGO_ENABLED=0` under the
+  Go toolchain version recorded in its lock entry, and the lock holds the
+  binary sha256 only; the hashes belong to that toolchain version. The build
+  of a tool from source runs with every variable that changes the compiler
+  or linker output set to its default (`GOAMD64`, `GOARM64`, `GOFLAGS`,
+  `GOEXPERIMENT`, `GOFIPS140`) and with `GOENV=off`, so the hash does not
+  depend on the machine environment; `GOPROXY` and `GOSUMDB` come from the
+  environment, not from `go env -w`. GitHub Actions are pinned by commit SHA
+  with least privilege. The pipeline produces an SBOM and runs a
+  vulnerability scan.
 - **Acceptance:** Given an archive with a different hash, then the install
   fails before extraction. Given a tool binary with a different hash, then
-  the install fails. Given an unpinned action, then a pipeline step fails.
+  the install fails. Given a tool built from source, then two builds with
+  the same toolchain and flags give equal sha256 values, a binary that
+  differs from the lock fails the install naming the tool and the platform,
+  and the build-twice self-test runs offline from the module cache. Given a
+  build environment that changes the compiler or linker output (for example
+  `GOAMD64` or `GOFLAGS`), then the binary still has the sha256 of the lock.
+  Given an unpinned action, then a pipeline step fails.
 
 ### R-030 — Dependency registry
 
