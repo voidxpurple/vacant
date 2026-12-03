@@ -44,5 +44,17 @@ register_step "pre-push ci" self-tests "Self-tests" "" \
 register_step "pre-commit pre-push ci" markdown "Markdown" "" \
   "$SCRIPT_DIR/steps/markdown.sh"
 
+register_step "pre-push ci" go-build "Go build" "" \
+  "$SCRIPT_DIR/steps/go-build.sh"
+
+register_step "pre-commit pre-push ci" go-format "Go format" "" \
+  "$SCRIPT_DIR/steps/go-format.sh"
+
+register_step "pre-push ci" go-vet "Go vet" "go-build" \
+  "$SCRIPT_DIR/steps/go-vet.sh"
+
+register_step "pre-push ci" go-lint "Go lint" "go-build" \
+  "$SCRIPT_DIR/steps/go-lint.sh"
+
 engine_run
 exit $?
