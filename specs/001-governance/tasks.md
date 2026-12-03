@@ -100,13 +100,14 @@ numbers are filled in when the issues are created on GitHub.
 - #114
   Design rules in AGENTS.md and the architecture-auditor role
   Size S. Milestone M0. Blocked by: #29.
-- #30
-  M0 architecture review
-  Size S. Milestone M0. Blocked by: #19, #20, #21,
-  #22, #23, #24, #25, #29, #28, #114.
 - #135
   Tool entries in the dependency registry, checked against tools.lock
   Size S. Milestone M0. Blocked by: #26, #17, #134.
+- #30
+  M0 architecture review
+  Size S. Milestone M0. Blocked by: #19, #20, #21,
+  #22, #23, #24, #25, #29, #28, #114,
+  #132, #135.
 - #136
   SBOM step in app mode
   Size XS. Milestone M1. Blocked by: #18, #44.
