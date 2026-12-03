@@ -1,0 +1,160 @@
+# Pinned third-party tools (R-029, ADR-003). Edited by hand: updating the
+# lock automatically is out of scope.
+#
+# Two sha256 values per tool and platform (linux-amd64, linux-arm64,
+# darwin-amd64, darwin-arm64):
+#   archive-sha256  the downloaded release archive. It is the publisher's
+#                   own value, copied from the checksum file or the release
+#                   asset digest named in `source`. The installer checks it
+#                   before extracting anything.
+#   sha256          the binary extracted from that archive. The installer
+#                   checks it again before installing.
+# Both must match or the install fails and nothing is installed.
+#
+# govulncheck is not listed: it has no release asset, and issue #18 must
+# prove that its build is reproducible before its hash can be pinned.
+version = 1
+
+[tools.golangci-lint]
+version = "2.15.0"
+repo = "golangci/golangci-lint"
+tag = "v2.15.0"
+source = "https://github.com/golangci/golangci-lint/releases/download/v2.15.0/golangci-lint-2.15.0-checksums.txt"
+
+[tools.golangci-lint.asset]
+linux-amd64 = "golangci-lint-2.15.0-linux-amd64.tar.gz"
+linux-arm64 = "golangci-lint-2.15.0-linux-arm64.tar.gz"
+darwin-amd64 = "golangci-lint-2.15.0-darwin-amd64.tar.gz"
+darwin-arm64 = "golangci-lint-2.15.0-darwin-arm64.tar.gz"
+
+[tools.golangci-lint.archive-sha256]
+linux-amd64 = "9b7fe6a6bf6334b98decf8d86b11415ea7889afdabdd1959fdce23af2a9ebcea"
+linux-arm64 = "b4d8f17068b35ee6060cc2f69a16fb48740d706fbba81661c318649c114a6998"
+darwin-amd64 = "767b899a28285e88ded2823d5dcc4bc5ef681173eb2d80f029a7b17ee4ece3b8"
+darwin-arm64 = "d1e409481a8ca846c4bc97e781eb5cb1bd5c23353a0b3977a1cbda1b1b6447d5"
+
+[tools.golangci-lint.sha256]
+linux-amd64 = "d9af4564c05beb2f5e130119aec45e5e89d28e5017d558d3ca382659f2427894"
+linux-arm64 = "14680d7674eb1fed0405446670e15dcffb74e979ef0dcd41f998c088fd6babfb"
+darwin-amd64 = "e04962742507a5f37a4002a7a8b2b549f6864f17807eb5d534d947f6311a051f"
+darwin-arm64 = "71b89744ef6dd92dad9026b70489d1ad660da79ef90dfb5aabe995d916bec8a9"
+
+[tools.cyclonedx-gomod]
+version = "1.12.0"
+repo = "CycloneDX/cyclonedx-gomod"
+tag = "v1.12.0"
+source = "https://github.com/CycloneDX/cyclonedx-gomod/releases/download/v1.12.0/cyclonedx-gomod_1.12.0_checksums.txt"
+
+[tools.cyclonedx-gomod.asset]
+linux-amd64 = "cyclonedx-gomod_1.12.0_linux_amd64.tar.gz"
+linux-arm64 = "cyclonedx-gomod_1.12.0_linux_arm64.tar.gz"
+darwin-amd64 = "cyclonedx-gomod_1.12.0_darwin_amd64.tar.gz"
+darwin-arm64 = "cyclonedx-gomod_1.12.0_darwin_arm64.tar.gz"
+
+[tools.cyclonedx-gomod.archive-sha256]
+linux-amd64 = "004b9f5cc595b797fb5423e2ae4c97bcf0f18c712ed2faee1640b09e5efd6d15"
+linux-arm64 = "b6dd6424755e61c0f7fcd36074fbb78798a33c52f1bd35dd177ba62eccadf404"
+darwin-amd64 = "94ab2d999341e4bc8d26767bffda2823ac4507c2f17c01af6d3738f5341b9e85"
+darwin-arm64 = "43dcd58b7a7ef9d84a2d21df9c6eeeb907d5b4ee2b1fe6c1330e5bc9b478281e"
+
+[tools.cyclonedx-gomod.sha256]
+linux-amd64 = "2238adac4b5e36926d388461e72ef1ae8caaf4ac11c221ac5fab4e76d7a29861"
+linux-arm64 = "896bd0edde78aa87e80a228aa5612950bae1ebfb1889b54e89f234c11bd2675b"
+darwin-amd64 = "e831af9438200f05bd444a74d7e97d1b5e8a689a3043eb251e944987c51947ac"
+darwin-arm64 = "3e9882931fac47e625b27715da2221521f488da6f86b6d146fff29f4e29e9716"
+
+[tools.gitleaks]
+version = "8.30.1"
+repo = "gitleaks/gitleaks"
+tag = "v8.30.1"
+source = "https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_checksums.txt"
+
+[tools.gitleaks.asset]
+linux-amd64 = "gitleaks_8.30.1_linux_x64.tar.gz"
+linux-arm64 = "gitleaks_8.30.1_linux_arm64.tar.gz"
+darwin-amd64 = "gitleaks_8.30.1_darwin_x64.tar.gz"
+darwin-arm64 = "gitleaks_8.30.1_darwin_arm64.tar.gz"
+
+[tools.gitleaks.archive-sha256]
+linux-amd64 = "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb"
+linux-arm64 = "e4a487ee7ccd7d3a7f7ec08657610aa3606637dab924210b3aee62570fb4b080"
+darwin-amd64 = "dfe101a4db2255fc85120ac7f3d25e4342c3c20cf749f2c20a18081af1952709"
+darwin-arm64 = "b40ab0ae55c505963e365f271a8d3846efbc170aa17f2607f13df610a9aeb6a5"
+
+[tools.gitleaks.sha256]
+linux-amd64 = "88f91962aa2f93ac6ab281d553b9e125f5197bbbce38f9f2437f7299c32e5509"
+linux-arm64 = "00e91bbe655bd7c47753e8cfe61cb76ea1a5d7e7702fe161ee40102b46b3823b"
+darwin-amd64 = "cee01fea7173f1b779dff188e1c26ecbcb4027d394acc573b23aaf0be260e291"
+darwin-arm64 = "ba52fb1bfabbcde42f032afad3d6e0b19dff8ed105229a16e7caa338bbc0e84f"
+
+[tools.ast-grep]
+version = "0.51.3"
+repo = "ast-grep/ast-grep"
+tag = "0.51.3"
+source = "GitHub release asset digest (no checksum file is published): GET https://api.github.com/repos/ast-grep/ast-grep/releases/tags/0.51.3, field assets[].digest"
+
+[tools.ast-grep.asset]
+linux-amd64 = "app-x86_64-unknown-linux-gnu.zip"
+linux-arm64 = "app-aarch64-unknown-linux-gnu.zip"
+darwin-amd64 = "app-x86_64-apple-darwin.zip"
+darwin-arm64 = "app-aarch64-apple-darwin.zip"
+
+[tools.ast-grep.archive-sha256]
+linux-amd64 = "22803eb0c5bf83164fb7fd76d4721d355ecf0c8466ef47342c1ec7d80897ca47"
+linux-arm64 = "5b44fd68e78744934b359b07badce347d4197ed50b341d50f1f99d056ecedb08"
+darwin-amd64 = "af04ed50179e51316a0139b8bb39502a3841d6c8e9fd9a4bac40987a8c7c3acd"
+darwin-arm64 = "7954eab1e2803d1485f263377be7f359db6d3915312b5d773cd575eb009330b1"
+
+[tools.ast-grep.sha256]
+linux-amd64 = "9abc33cdb0e75c909bead3cefb94deccb1e4d71751392ff5f5bff7d1d09d6861"
+linux-arm64 = "9993c283496aff4e1bddebb7daad08d2536ca333fee9ba3a506357d1fa89cab4"
+darwin-amd64 = "c1b27353b20ecddab8c7b980687e24eb37a89488117707725f8c377fe83396a5"
+darwin-arm64 = "692f48460b123f3abb00e86f85dcbf72ce963d91bd66e8e0372a2f6bf7089c60"
+
+[tools.rumdl]
+version = "0.3.10"
+repo = "rvben/rumdl"
+tag = "v0.3.10"
+source = "https://github.com/rvben/rumdl/releases/download/v0.3.10/<asset>.sha256, one file per asset"
+
+[tools.rumdl.asset]
+linux-amd64 = "rumdl-v0.3.10-x86_64-unknown-linux-gnu.tar.gz"
+linux-arm64 = "rumdl-v0.3.10-aarch64-unknown-linux-gnu.tar.gz"
+darwin-amd64 = "rumdl-v0.3.10-x86_64-apple-darwin.tar.gz"
+darwin-arm64 = "rumdl-v0.3.10-aarch64-apple-darwin.tar.gz"
+
+[tools.rumdl.archive-sha256]
+linux-amd64 = "21d03418add1dee37337fab0efd956db6797454c28626978d104219b946616fd"
+linux-arm64 = "6a2024ebd2841034e311e6447196a1a669ba089f1949fd3ae444305edd4b66c7"
+darwin-amd64 = "c454cfb398a05afd7485b6651040fbc92c1583b2a8c8f4f42b073aef7c4bc8f1"
+darwin-arm64 = "cc4980510625d9e676aa54608f0fdb3f50a157b7791cf4cef64994b11646bbe5"
+
+[tools.rumdl.sha256]
+linux-amd64 = "e78d9d4c761b5c724c6cb94b0249bccedfa4c6edaf3abb8bbc9abb12041e8e91"
+linux-arm64 = "41fd3009c7c45c31d244a6e1ce3d53299a133a98ebd82fb55229ac32bc99fcfd"
+darwin-amd64 = "3ce8f3a0b38c1e5939a8cf5d454922f6872626f5e2a2ca790ddaf0ff254243ab"
+darwin-arm64 = "8f83e83da95289220f03237358239e74f6a3dd2f3dc1cbc3c576dc2d36334e9a"
+
+[tools.vacuum]
+version = "0.43.0"
+repo = "daveshanley/vacuum"
+tag = "v0.43.0"
+source = "https://github.com/daveshanley/vacuum/releases/download/v0.43.0/checksums.txt"
+
+[tools.vacuum.asset]
+linux-amd64 = "vacuum_0.43.0_linux_x86_64.tar.gz"
+linux-arm64 = "vacuum_0.43.0_linux_arm64.tar.gz"
+darwin-amd64 = "vacuum_0.43.0_darwin_x86_64.tar.gz"
+darwin-arm64 = "vacuum_0.43.0_darwin_arm64.tar.gz"
+
+[tools.vacuum.archive-sha256]
+linux-amd64 = "dda7f381ad4429b0a788b888e646989554246c0116e93b7cf577b1ed1e8864c5"
+linux-arm64 = "28994fff7f72ddb9bc3db693ac02bd02bd10673d2d4bb5a1e11bf1a0a3c62feb"
+darwin-amd64 = "0bba67c8d4a213dbfd57c0355c3fe79eb0bf5eee059b781e9e515adc0c375851"
+darwin-arm64 = "f98de69865bcf87fa0f04635ed1e086e0a7f15e81a3d5117a2343a3cb592c262"
+
+[tools.vacuum.sha256]
+linux-amd64 = "7ec0c379e05add898b379bff231e8b8694c0622c539ec97834ce4ff305a04cd6"
+linux-arm64 = "7f5a72190699f0e7b2f4a91f06d021f914720919bf47ea15c68d31037265e7d3"
+darwin-amd64 = "eea46fb1fd5ad2fbc930d6b2c76489d1f463c2a62626e0724784c2979fef8a3e"
+darwin-arm64 = "4cf7314ca5f6e8fd54fb4d9d8b99378463ae3f8625b343b777ca0d03a7d7e217"

@@ -164,10 +164,15 @@ Issues cite these rules by id. They also live in `AGENTS.md`.
 ### R-029 — Supply chain and tool pinning
 
 - **Requirement:** Pipeline tools are pinned in `.devsecops/tools.lock` with
-  one sha256 per platform. GitHub Actions are pinned by commit SHA with least
-  privilege. The pipeline produces an SBOM and runs a vulnerability scan.
-- **Acceptance:** Given a tool binary with a different hash, then the install
-  fails. Given an unpinned action, then a pipeline step fails.
+  two sha256 values per platform: one for the downloaded archive, taken from
+  the publisher's checksum file or release asset digest, and one for the
+  binary extracted from it. The installer checks the archive before it
+  extracts it and the binary before it installs it. GitHub Actions are
+  pinned by commit SHA with least privilege. The pipeline produces an SBOM
+  and runs a vulnerability scan.
+- **Acceptance:** Given an archive with a different hash, then the install
+  fails before extraction. Given a tool binary with a different hash, then
+  the install fails. Given an unpinned action, then a pipeline step fails.
 
 ### R-030 — Dependency registry
 
