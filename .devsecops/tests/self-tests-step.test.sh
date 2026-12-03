@@ -127,11 +127,10 @@ test_runner_labels_a_failing_self_test_fail() {
 
 test_runner_labels_a_passing_self_test_ok_in_ci() {
   fixture runner-ok tests:a.test.sh:0
-  local out rc
+  local out
   out=$(RUNNER_COLOR=never SELF_TESTS_ROOT=$tmp/runner-ok \
     bash "$runner" ci 2>&1)
-  rc=$?
-  assert_status 0 "$rc"
+  # Other steps may fail in ci: only this step label is checked here.
   assert_contains "$out" '[ OK ] Self-tests'
 }
 

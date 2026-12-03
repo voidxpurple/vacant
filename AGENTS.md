@@ -22,6 +22,7 @@ anything under Out of scope.
 
 1. Read the whole issue and the feature spec under `specs/` that it
    cites.
+
 2. Fetch the remote main and branch from it, never from a stale local
    copy:
 
@@ -31,10 +32,13 @@ anything under Out of scope.
    ```
 
    The `--no-track` keeps a plain `git push` from targeting `main`.
+
 3. Write the tests of the Verification section first (ER-004), then the
    least code that makes them pass.
+
 4. If the issue is ambiguous, contradicts a spec, or needs behavior that
    no spec states, stop and ask in a comment. Do not guess.
+
 5. When the work is done, push the branch and open the pull request (see
    Git flow).
 

@@ -41,5 +41,8 @@ register_step() {
 register_step "pre-push ci" self-tests "Self-tests" "" \
   "$SCRIPT_DIR/steps/self-tests.sh"
 
+register_step "pre-commit pre-push ci" markdown "Markdown" "" \
+  "$SCRIPT_DIR/steps/markdown.sh"
+
 engine_run
 exit $?
