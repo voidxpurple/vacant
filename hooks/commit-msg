@@ -1,0 +1,78 @@
+#!/bin/sh
+# Enforce type(scope): description, at most 72 characters, no body or
+# trailers. The allowed scopes live in config/commit-scopes.txt.
+set -eu
+LC_ALL=C
+export LC_ALL
+
+fail() {
+  printf '[FAIL] commit-msg: %s\n' "$1" >&2
+  exit 1
+}
+
+[ "$#" -eq 1 ] || fail "usage: commit-msg <message-file>"
+[ -f "$1" ] || fail "message file not found: $1"
+
+if root=$(git rev-parse --show-toplevel 2>/dev/null); then
+  scopes_file=$root/config/commit-scopes.txt
+else
+  root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd) ||
+    fail "cannot find the repository root"
+  scopes_file=$root/config/commit-scopes.txt
+fi
+[ -f "$scopes_file" ] || fail "missing scope list: $scopes_file"
+
+message=$(git stripspace --strip-comments < "$1") ||
+  fail "cannot read the commit message"
+[ -n "$message" ] || fail "empty commit message"
+
+subject=$(printf '%s\n' "$message" | sed -n '1p')
+body=$(printf '%s\n' "$message" | sed -n '2,$p')
+[ -z "$body" ] || fail "commit message must have no body or trailers"
+
+case "$subject" in
+  *[![:print:]]*) fail "commit message must be English ASCII" ;;
+esac
+
+[ "${#subject}" -le 72 ] || fail "summary exceeds 72 characters"
+
+case "$subject" in
+  *': '*) ;;
+  *) fail "expected type(scope): description" ;;
+esac
+
+type_scope=${subject%%: *}
+description=${subject#*: }
+[ -n "$description" ] || fail "description is empty"
+
+case "$type_scope" in
+  *')') ;;
+  *) fail "expected type(scope): description" ;;
+esac
+
+type=${type_scope%%(*}
+scope=${type_scope#*(}
+scope=${scope%)}
+[ -n "$type" ] && [ -n "$scope" ] ||
+  fail "expected type(scope): description"
+
+case "$type" in
+  build|ci|chore|docs|feat|fix|hotfix|perf|refactor|revert|style|test) ;;
+  *) fail "unknown type: $type" ;;
+esac
+
+case "$scope" in
+  [a-z0-9]*) ;;
+  *) fail "invalid scope: $scope" ;;
+esac
+case "$scope" in
+  *[!a-z0-9._/-]*) fail "invalid scope: $scope" ;;
+esac
+
+case "$description" in
+  *[A-Za-z]*) ;;
+  *) fail "description must contain English text" ;;
+esac
+
+grep -qxF -- "$scope" "$scopes_file" ||
+  fail "scope not allowed: $scope"

@@ -1,0 +1,19 @@
+# Commit scopes allowed by hooks/commit-msg.
+# One scope per line. Lines starting with # are ignored.
+agents
+adr
+app
+adapters
+config
+contracts
+discord
+docs
+domain
+hooks
+infra
+pipeline
+sources
+spec
+storage
+testkit
+deps
