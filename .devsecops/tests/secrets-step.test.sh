@@ -197,7 +197,7 @@ test_missing_project_root_fails() {
 }
 
 test_runner_registers_the_step() {
-  grep -qE '^register_step "pre-commit pre-push ci" secrets ' "$runner"
+  grep -qE '^register_step "pre-commit ci" secrets ' "$runner"
 }
 
 run_case test_staged_token_fails_pre_commit

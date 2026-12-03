@@ -13,7 +13,7 @@ fail() {
   exit 1
 }
 
-config=${GOLANGCI_CONFIG:-${GO_ROOT:-${PROJECT_ROOT:-}}/.golangci.yml}
+config=${GOLANGCI_CONFIG:-$GO_TREE/.golangci.yml}
 bad=0
 while IFS= read -r file; do
   printf 'go-lint: relaxed config file found: %s\n' "$file" >&2

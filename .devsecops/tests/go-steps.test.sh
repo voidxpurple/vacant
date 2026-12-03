@@ -179,8 +179,201 @@ test_runner_registers_the_steps() {
   for id in go-build go-format go-vet go-lint; do
     grep -qE '^register_step "[^"]*\<ci\>[^"]*" '"$id " "$runner" || return 1
   done
-  grep -qE '^register_step "[^"]*\<pre-commit\>[^"]*" go-format ' "$runner" ||
-    return 1
+}
+
+# staged_module <name> <staged body> [<worktree body>]: a git fixture whose
+# index holds <staged body> as main.go; the working tree holds <worktree
+# body> when given.
+staged_module() {
+  module "$1" "$2"
+  git -C "$tmp/$1" init -q
+  git -C "$tmp/$1" add -A
+  if [ $# -ge 3 ]; then
+    printf '%s\n' "$3" >"$tmp/$1/main.go"
+  fi
+}
+
+# run_pre_commit <step> <module>
+run_pre_commit() {
+  GO_ROOT=$tmp/$2 PROJECT_ROOT=$tmp/$2 RUNNER_MODE=pre-commit \
+    GOLANGCI_CONFIG=$root/.golangci.yml bash "$steps/go-$1.sh" 2>&1
+}
+
+test_staged_build_break_fails_pre_commit() {
+  staged_module stagedbad "$(printf 'package main\n\nfunc main() { undefined() }\n')"
+  local step rc
+  for step in build vet; do
+    run_pre_commit "$step" stagedbad >/dev/null
+    rc=$?
+    assert_status 1 "$rc"
+  done
+}
+
+test_unstaged_build_break_passes_pre_commit() {
+  staged_module unstagedbad "$(clean_src)" \
+    "$(printf 'package main\n\nfunc main() { undefined() }\n')"
+  local step rc
+  for step in build format vet lint; do
+    run_pre_commit "$step" unstagedbad >/dev/null
+    rc=$?
+    assert_status 0 "$rc"
+  done
+}
+
+test_index_break_fails_even_with_clean_worktree() {
+  # The working tree is clean but the index is broken: the index wins.
+  staged_module stagedonly "$(printf 'package main\n\nfunc main() { undefined() }\n')" \
+    "$(clean_src)"
+  local rc
+  run_pre_commit build stagedonly >/dev/null
+  rc=$?
+  assert_status 1 "$rc"
+}
+
+test_untracked_file_is_not_judged_in_pre_commit() {
+  staged_module untracked "$(clean_src)"
+  printf 'package main\n\nfunc broken() { undefined() }\n' \
+    >"$tmp/untracked/extra.go"
+  local rc
+  run_pre_commit build untracked >/dev/null
+  rc=$?
+  assert_status 0 "$rc"
+}
+
+test_red_test_with_compiling_stub_passes_pre_commit() {
+  staged_module redtest "$(printf '// Package main is a fixture.\npackage main\n\nfunc main() {}\n\n// Double returns twice n; the stub is wrong on purpose.\nfunc Double(n int) int { return n }')"
+  printf '// Package main is a fixture.\npackage main\n\nimport "testing"\n\nfunc TestDouble(t *testing.T) {\n\tif Double(2) != 4 {\n\t\tt.Fatal("want 4")\n\t}\n}\n' \
+    >"$tmp/redtest/main_test.go"
+  git -C "$tmp/redtest" add -A
+  local step rc
+  for step in build format vet lint; do
+    run_pre_commit "$step" redtest >/dev/null
+    rc=$?
+    assert_status 0 "$rc"
+  done
+}
+
+test_pre_commit_skips_without_staged_go() {
+  mkdir -p "$tmp/nogo"
+  git -C "$tmp/nogo" init -q
+  printf 'x\n' >"$tmp/nogo/README.md"
+  git -C "$tmp/nogo" add -A
+  local rc
+  run_pre_commit build nogo >/dev/null
+  rc=$?
+  assert_status 10 "$rc"
+}
+
+test_pre_push_judges_the_working_tree() {
+  staged_module worktree "$(clean_src)" \
+    "$(printf 'package main\n\nfunc main() { undefined() }\n')"
+  local out rc
+  out=$(GO_ROOT=$tmp/worktree PROJECT_ROOT=$tmp/worktree RUNNER_MODE=pre-push \
+    bash "$steps/go-build.sh" 2>&1)
+  rc=$?
+  assert_status 1 "$rc"
+}
+
+# committed_module <name>: a fixture with a commit holding main.go (calls
+# helper) and helper.go, so that a later staged change is a real deletion.
+# The global and system git configuration is ignored, so no outside hook runs.
+committed_module() {
+  module "$1" "$(printf '// Package main is a fixture.\npackage main\n\nfunc main() { helper() }')"
+  printf 'package main\n\nfunc helper() {}\n' >"$tmp/$1/helper.go"
+  printf 'package main\n\nfunc unused() {}\n' >"$tmp/$1/unused.go"
+  printf 'readme\n' >"$tmp/$1/README.md"
+  git -C "$tmp/$1" init -q
+  git -C "$tmp/$1" add -A
+  GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null git -C "$tmp/$1" \
+    -c user.name=t -c user.email=t@example.test -c commit.gpgsign=false \
+    commit -q -m 'fixture'
+}
+
+test_staged_deletion_of_used_file_fails_build() {
+  committed_module delused
+  git -C "$tmp/delused" rm -q helper.go
+  local rc
+  run_pre_commit build delused >/dev/null
+  rc=$?
+  assert_status 1 "$rc"
+}
+
+test_staged_deletion_of_unused_file_passes_build() {
+  committed_module delunused
+  git -C "$tmp/delunused" rm -q unused.go
+  local rc
+  run_pre_commit build delunused >/dev/null
+  rc=$?
+  assert_status 0 "$rc"
+}
+
+test_staged_rename_away_from_go_is_not_skipped() {
+  committed_module renamed
+  git -C "$tmp/renamed" mv helper.go helper.txt
+  local rc
+  run_pre_commit build renamed >/dev/null
+  rc=$?
+  assert_status 1 "$rc"
+}
+
+test_staged_readme_deletion_skips_go_steps() {
+  committed_module delreadme
+  git -C "$tmp/delreadme" rm -q README.md
+  local step rc
+  for step in build format vet lint; do
+    run_pre_commit "$step" delreadme >/dev/null
+    rc=$?
+    assert_status 10 "$rc"
+  done
+}
+
+# run_default_config <mode> <module>: go-lint with GOLANGCI_CONFIG and
+# GO_ROOT unset, so the step finds the module at apps/bot and reads
+# .golangci.yml from the root of the tree it judges.
+run_default_config() {
+  env -u GOLANGCI_CONFIG -u GO_ROOT PROJECT_ROOT=$tmp/$2 \
+    RUNNER_MODE=$1 bash "$steps/go-lint.sh" 2>&1
+}
+
+# config_module <name>: a fixture in the project layout whose index holds the
+# project lint config at the root and a file that only errcheck rejects.
+config_module() {
+  mkdir -p "$tmp/$1/apps/bot"
+  printf 'module example.test/%s\n\ngo 1.21\n' "$1" >"$tmp/$1/apps/bot/go.mod"
+  printf '// Package main is a fixture.\npackage main\n\nimport "os"\n\nfunc main() {\n\tos.Remove("x")\n}\n' \
+    >"$tmp/$1/apps/bot/main.go"
+  cp "$root/.golangci.yml" "$tmp/$1/.golangci.yml"
+  git -C "$tmp/$1" init -q
+  git -C "$tmp/$1" add -A
+}
+
+test_lint_reads_the_staged_config_in_pre_commit() {
+  config_module cfgstaged
+  # The working tree has no config: only the index can supply one.
+  rm "$tmp/cfgstaged/.golangci.yml"
+  local out rc
+  out=$(run_default_config pre-commit cfgstaged)
+  rc=$?
+  assert_status 1 "$rc"
+  assert_contains "$out" 'errcheck'
+}
+
+test_lint_reads_the_worktree_config_in_pre_push() {
+  config_module cfgwork
+  # The index holds the strict config; the working tree has none, so
+  # pre-push must report the missing configuration.
+  rm "$tmp/cfgwork/.golangci.yml"
+  local out rc
+  out=$(run_default_config pre-push cfgwork)
+  rc=$?
+  assert_status 1 "$rc"
+  assert_contains "$out" 'configuration not found'
+  # With the config back in the working tree the finding appears.
+  cp "$root/.golangci.yml" "$tmp/cfgwork/.golangci.yml"
+  out=$(run_default_config pre-push cfgwork)
+  rc=$?
+  assert_status 1 "$rc"
+  assert_contains "$out" 'errcheck'
 }
 
 test_config_has_no_exclusions() {
@@ -200,6 +393,19 @@ run_case test_nolint_without_module_is_not_hidden
 run_case test_missing_project_root_fails
 run_case test_missing_lint_tool_fails
 run_case test_runner_registers_the_steps
+run_case test_staged_build_break_fails_pre_commit
+run_case test_unstaged_build_break_passes_pre_commit
+run_case test_index_break_fails_even_with_clean_worktree
+run_case test_untracked_file_is_not_judged_in_pre_commit
+run_case test_red_test_with_compiling_stub_passes_pre_commit
+run_case test_pre_commit_skips_without_staged_go
+run_case test_staged_deletion_of_used_file_fails_build
+run_case test_staged_deletion_of_unused_file_passes_build
+run_case test_staged_rename_away_from_go_is_not_skipped
+run_case test_staged_readme_deletion_skips_go_steps
+run_case test_lint_reads_the_staged_config_in_pre_commit
+run_case test_lint_reads_the_worktree_config_in_pre_push
+run_case test_pre_push_judges_the_working_tree
 run_case test_config_has_no_exclusions
 
 printf '%d/%d passed\n' "$((total - failures))" "$total"
