@@ -44,6 +44,9 @@ register_step() {
 register_step "pre-push ci" self-tests "Self-tests" "" \
   "$SCRIPT_DIR/steps/self-tests.sh"
 
+register_step "pre-push ci" guard "Guard" "" \
+  "$SCRIPT_DIR/steps/guard.sh"
+
 register_step "pre-commit ci" go-format "Go format" "" \
   "$SCRIPT_DIR/steps/go-format.sh"
 

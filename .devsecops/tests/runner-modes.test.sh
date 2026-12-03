@@ -47,7 +47,7 @@ test_pre_commit_steps() {
 }
 
 test_pre_push_steps() {
-  [[ $(joined pre-push) == 'self-tests go-test go-coverage' ]]
+  [[ $(joined pre-push) == 'self-tests guard go-test go-coverage' ]]
 }
 
 test_no_step_in_both_local_modes() {
