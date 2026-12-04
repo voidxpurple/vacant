@@ -1,0 +1,34 @@
+id: no-package-level-mutable-state
+valid:
+  - |
+    var _ Port = (*Adapter)(nil)
+  - |
+    var ErrNotFound = errors.New("not found")
+  - |
+    var (
+        ErrA = errors.New("a")
+        ErrB = errors.New("b")
+    )
+  - |
+    var pattern = regexp.MustCompile("x")
+  - |
+    func run() {
+        var count int
+        count++
+    }
+  - |
+    const limit = 10
+invalid:
+  - |
+    var cache = map[string]int{}
+  - |
+    var counter int
+  - |
+    var (
+        clients []Client
+    )
+  - |
+    var (
+        ErrA = errors.New("a")
+        counter int
+    )

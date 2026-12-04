@@ -1,0 +1,14 @@
+id: no-init-func
+valid:
+  - |
+    func (s *Store) init() {
+        s.items = nil
+    }
+  - |
+    func initialize() {
+    }
+invalid:
+  - |
+    func init() {
+        registry = map[string]int{}
+    }

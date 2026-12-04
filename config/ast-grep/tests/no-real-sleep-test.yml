@@ -1,0 +1,15 @@
+id: no-real-sleep
+valid:
+  - |
+    func wait(clock Clock) {
+        clock.Advance(time.Second)
+    }
+invalid:
+  - |
+    func wait() {
+        time.Sleep(time.Second)
+    }
+  - |
+    func TestRun(t *testing.T) {
+        time.Sleep(10 * time.Millisecond)
+    }
