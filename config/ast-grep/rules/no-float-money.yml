@@ -1,0 +1,21 @@
+id: no-float-money
+language: go
+severity: error
+message: 'No floating point for money (R-003). Store integer minor units.'
+files:
+  - apps/bot/internal/domain/**/*.go
+  - apps/bot/internal/app/**/*.go
+rule:
+  any:
+    - kind: field_declaration
+    - kind: parameter_declaration
+    - kind: var_spec
+    - kind: const_spec
+  all:
+    - has:
+        stopBy: end
+        kind: type_identifier
+        regex: '^float(32|64)$'
+    - has:
+        stopBy: end
+        regex: '(?i)(salary|money|amount|currency|minor)'

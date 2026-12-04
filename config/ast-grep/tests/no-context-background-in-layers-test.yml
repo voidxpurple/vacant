@@ -1,0 +1,15 @@
+id: no-context-background-in-layers
+valid:
+  - |
+    func run(ctx context.Context) error {
+        return step(ctx)
+    }
+invalid:
+  - |
+    func run() error {
+        return step(context.Background())
+    }
+  - |
+    func run() error {
+        return step(context.TODO())
+    }

@@ -1,0 +1,25 @@
+id: no-print-or-global-log-in-layers
+valid:
+  - |
+    func wrap(err error) error {
+        return fmt.Errorf("wrap: %w", err)
+    }
+  - |
+    func run(log Logger) {
+        log.Info("x")
+    }
+invalid:
+  - |
+    func show() {
+        fmt.Println("hello")
+    }
+  - |
+    import "log"
+
+    func show() {
+        log.Printf("hello")
+    }
+  - |
+    func show() {
+        slog.Info("x")
+    }

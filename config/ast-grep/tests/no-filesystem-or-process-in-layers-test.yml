@@ -1,0 +1,23 @@
+id: no-filesystem-or-process-in-layers
+valid:
+  - |
+    import "io"
+  - |
+    func read(r io.Reader) ([]byte, error) {
+        return io.ReadAll(r)
+    }
+invalid:
+  - |
+    import "io/ioutil"
+  - |
+    import (
+        "os/exec"
+    )
+  - |
+    func read() ([]byte, error) {
+        return os.ReadFile("jobs.json")
+    }
+  - |
+    func open() (*os.File, error) {
+        return os.Open("jobs.json")
+    }
