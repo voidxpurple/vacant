@@ -162,8 +162,15 @@ Issues cite these rules by id. They also live in `AGENTS.md`.
   has a failing and a passing test case. A rule without a failing case fails
   the step. `docs/AST-RULES.md` lists every rule with its reason, and a rule
   missing there fails the step.
+- **Shell strict mode:** Every shell script, whether run directly or
+  sourced, declares `set -u` (nounset), in any form: `-u`, `-eu`,
+  `-u -o pipefail` or `-euo pipefail`. A bash script should also set
+  `pipefail`; a POSIX `sh` script, such as a hook, cannot rely on it.
+  `set -e` is not required, because the pipeline steps and the self-tests
+  handle exit statuses explicitly.
 - **Acceptance:** Given code that violates a rule, then the ast-grep step
   fails. Given a rule file without a catalog entry, then the step fails.
+  Given a shell script without `set -u`, then the step fails.
 
 ### R-029 — Supply chain and tool pinning
 
