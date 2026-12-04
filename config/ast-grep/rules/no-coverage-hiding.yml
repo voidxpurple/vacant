@@ -1,0 +1,7 @@
+id: no-coverage-hiding
+language: go
+severity: error
+message: 'No build tags or generated-code markers to hide code from coverage (R-025).'
+rule:
+  kind: comment
+  regex: '^//\s*(go:build\b|\+build\b)|^//\s*Code generated .* DO NOT EDIT|^//\s*(cover|coverage):ignore'

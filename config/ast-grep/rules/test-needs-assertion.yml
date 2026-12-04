@@ -1,0 +1,30 @@
+id: test-needs-assertion
+language: go
+severity: error
+message: 'A test needs an assertion: call t.Error, t.Fatal, t.Run or a helper that takes t.'
+files:
+  - '**/*_test.go'
+rule:
+  kind: function_declaration
+  all:
+    - has:
+        field: name
+        regex: '^Test'
+    - has:
+        field: parameters
+        regex: '\*testing\.T\b'
+    - not:
+        has:
+          field: body
+          has:
+            stopBy: end
+            kind: call_expression
+            any:
+              - has:
+                  field: function
+                  regex: '^t\.(Error|Errorf|Fatal|Fatalf|Fail|FailNow|Run)$'
+              - has:
+                  field: arguments
+                  has:
+                    kind: identifier
+                    regex: '^t$'

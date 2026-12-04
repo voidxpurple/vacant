@@ -1,0 +1,7 @@
+id: no-lint-suppression
+language: go
+severity: error
+message: 'No lint suppression (ER-005). Fix the cause.'
+rule:
+  kind: comment
+  regex: '^//\s*#?\s*(nolint|nosec|lint:ignore|lint:file-ignore)'

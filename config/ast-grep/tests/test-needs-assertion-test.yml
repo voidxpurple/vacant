@@ -1,0 +1,17 @@
+id: test-needs-assertion
+valid:
+  - |
+    func TestRun(t *testing.T) {
+        if got := run(); got != want {
+            t.Fatalf("got %v", got)
+        }
+    }
+  - |
+    func TestRun(t *testing.T) {
+        mustEqual(t, run(), want)
+    }
+invalid:
+  - |
+    func TestRun(t *testing.T) {
+        run()
+    }

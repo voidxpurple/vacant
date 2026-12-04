@@ -1,0 +1,14 @@
+id: no-trivial-assertion
+language: go
+severity: error
+message: 'This assertion cannot fail. Assert on a value the code under test produced.'
+files:
+  - '**/*_test.go'
+rule:
+  any:
+    - pattern: if false { $$$BODY }
+    - pattern: if $A != $A { $$$BODY }
+    - pattern: $P.True($T, true)
+    - pattern: $P.False($T, false)
+    - pattern: $P.Equal($T, $X, $X)
+    - pattern: $P.NoError($T, nil)

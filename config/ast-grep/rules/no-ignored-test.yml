@@ -1,0 +1,10 @@
+id: no-ignored-test
+language: go
+severity: error
+message: 'No skipped tests (ER-005). Fix the test or delete it.'
+rule:
+  kind: call_expression
+  has:
+    field: function
+    kind: selector_expression
+    regex: '^(t|tb|b|f)\.(Skip|Skipf|SkipNow)$'
