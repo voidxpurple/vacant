@@ -1,0 +1,9 @@
+id: todo-needs-issue-reference
+language: go
+severity: error
+message: 'Reference an issue in the marker, for example TODO(#12).'
+rule:
+  kind: comment
+  regex: '\b(TODO|FIXME|XXX)\b'
+  not:
+    regex: '\b(TODO|FIXME|XXX)\(#[0-9]+\)'

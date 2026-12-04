@@ -1,0 +1,27 @@
+id: no-ignored-test
+valid:
+  - |
+    func TestRun(t *testing.T) {
+        t.Fatal("boom")
+    }
+  - |
+    func skip(reader *Reader) {
+        reader.Skip(1)
+    }
+invalid:
+  - |
+    func TestRun(t *testing.T) {
+        t.Skip("later")
+    }
+  - |
+    func TestRun(t *testing.T) {
+        t.Skipf("later %d", 1)
+    }
+  - |
+    func TestRun(t *testing.T) {
+        t.SkipNow()
+    }
+  - |
+    func helper(tb testing.TB) {
+        tb.Skip("x")
+    }

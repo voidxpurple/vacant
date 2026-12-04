@@ -1,0 +1,20 @@
+id: no-lint-suppression
+valid:
+  - |
+    // Run starts the loop.
+    func run() {}
+invalid:
+  - |
+    //nolint:errcheck
+    func run() {}
+  - |
+    func run() {
+        use() // nolint
+    }
+  - |
+    //lint:ignore SA1019 legacy
+    func run() {}
+  - |
+    func run() {
+        use() // #nosec G104
+    }

@@ -1,0 +1,23 @@
+id: no-commented-out-code
+valid:
+  - |
+    // Run starts the scheduler and blocks until ctx is done.
+    func Run() {}
+  - |
+    // Example:
+    //	client := NewClient(cfg)
+    func Run() {}
+  - |
+    // the default timeout = 30s
+    func Run() {}
+invalid:
+  - |
+    func run() {
+        // total := compute(a, b)
+        use()
+    }
+  - |
+    func run() {
+        // if err != nil {
+        use()
+    }

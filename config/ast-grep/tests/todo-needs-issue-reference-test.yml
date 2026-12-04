@@ -1,0 +1,12 @@
+id: todo-needs-issue-reference
+valid:
+  - |
+    // TODO(#12): support pagination.
+    func run() {}
+invalid:
+  - |
+    // TODO: support pagination.
+    func run() {}
+  - |
+    // FIXME(dan): broken.
+    func run() {}

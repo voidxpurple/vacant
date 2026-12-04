@@ -1,0 +1,7 @@
+id: no-commented-out-code
+language: go
+severity: error
+message: 'Delete commented-out code. Git keeps the history.'
+rule:
+  kind: comment
+  regex: '^// ?(if .*\{|for .*\{|func .*\{|switch .*\{|return|return [^ ]+(, [^ ]+)*|\}|[A-Za-z_][A-Za-z0-9_.]*\(.*\)|[A-Za-z_][A-Za-z0-9_.]*(, [A-Za-z_][A-Za-z0-9_.]*)* :?= .*)$'
