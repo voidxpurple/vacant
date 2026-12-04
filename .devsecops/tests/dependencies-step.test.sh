@@ -166,13 +166,109 @@ test_prose_section_is_ignored() {
   assert_status 0 "$rc"
 }
 
-test_tools_section_is_ignored() {
-  fixture tools "$gomod" "$(full; printf '## Tools\n\n'; \
-    entry example.com/tool '')"
+# lock <fixture> <tool>...: a tools.lock with one table per tool, plus the
+# sub-tables the real file has.
+lock() {
+  local name=$1 tool
+  shift
+  mkdir -p "$tmp/$name/.devsecops"
+  : >"$tmp/$name/.devsecops/tools.lock"
+  printf 'version = 1\n' >>"$tmp/$name/.devsecops/tools.lock"
+  for tool in "$@"; do
+    printf '\n[tools.%s]\nversion = "1.0.0"\n\n[tools.%s.sha256]\nlinux-amd64 = "x"\n' \
+      "$tool" "$tool" >>"$tmp/$name/.devsecops/tools.lock"
+  done
+}
+
+# tools_section <entry>...: the Tools section after the Go modules one.
+tools_section() {
+  printf '\n## Tools\n\n%s\n' "$*"
+}
+
+test_matching_tools_pass() {
+  fixture tools_ok "$gomod" "$(full; tools_section "$(entry alpha; entry beta)")"
+  lock tools_ok alpha beta
   local out rc
-  out=$(run_step tools)
+  out=$(run_step tools_ok)
   rc=$?
   assert_status 0 "$rc"
+  assert_contains "$out" '2 tool(s) registered'
+}
+
+test_locked_tool_without_entry_fails() {
+  fixture tools_missing "$gomod" "$(full; tools_section "$(entry alpha)")"
+  lock tools_missing alpha beta
+  local out rc
+  out=$(run_step tools_missing)
+  rc=$?
+  assert_status 1 "$rc"
+  assert_contains "$out" 'beta: tool has no entry'
+}
+
+test_entry_for_unlocked_tool_fails() {
+  fixture tools_stale "$gomod" "$(full; tools_section "$(entry alpha; entry gone)")"
+  lock tools_stale alpha
+  local out rc
+  out=$(run_step tools_stale)
+  rc=$?
+  assert_status 1 "$rc"
+  assert_contains "$out" 'gone: tool is not in .devsecops/tools.lock'
+}
+
+test_tool_entry_empty_field_fails() {
+  fixture tools_empty "$gomod" \
+    "$(full; tools_section "$(entry alpha 'Lints.' '' 'Low.')")"
+  lock tools_empty alpha
+  local out rc
+  out=$(run_step tools_empty)
+  rc=$?
+  assert_status 1 "$rc"
+  assert_contains "$out" 'alpha: empty field "Why not the standard library"'
+}
+
+test_tool_entry_absent_field_fails() {
+  fixture tools_absent "$gomod" \
+    "$(full; tools_section "$(printf '### alpha\n\n- **What it solves:** x\n')")"
+  lock tools_absent alpha
+  local out rc
+  out=$(run_step tools_absent)
+  rc=$?
+  assert_status 1 "$rc"
+  assert_contains "$out" 'alpha: empty field "Maintenance cost"'
+}
+
+test_tool_entry_under_go_modules_does_not_count() {
+  fixture tools_wrong "$gomod" "$(full; entry alpha)"
+  lock tools_wrong alpha
+  local out rc
+  out=$(run_step tools_wrong)
+  rc=$?
+  assert_status 1 "$rc"
+  assert_contains "$out" 'alpha: not in go.mod'
+  assert_contains "$out" 'alpha: tool has no entry'
+}
+
+test_tools_without_registry_fail() {
+  fixture tools_noreg 'module example.com/vacant
+
+go 1.25' ''
+  rm "$tmp/tools_noreg/docs/DEPENDENCIES.md"
+  lock tools_noreg alpha
+  local out rc
+  out=$(run_step tools_noreg)
+  rc=$?
+  assert_status 1 "$rc"
+  assert_contains "$out" 'docs/DEPENDENCIES.md not found'
+}
+
+test_modules_check_ignores_tools_state() {
+  fixture tools_gomod "$gomod" "$(entry example.com/a)"
+  lock tools_gomod
+  local out rc
+  out=$(run_step tools_gomod)
+  rc=$?
+  assert_status 1 "$rc"
+  assert_contains "$out" 'example.com/c: no entry'
 }
 
 test_indirect_only_module_needs_no_entry() {
@@ -220,7 +316,14 @@ run_case test_missing_registry_fails_when_modules_exist
 run_case test_missing_project_root_fails
 run_case test_fenced_example_heading_is_ignored
 run_case test_prose_section_is_ignored
-run_case test_tools_section_is_ignored
+run_case test_matching_tools_pass
+run_case test_locked_tool_without_entry_fails
+run_case test_entry_for_unlocked_tool_fails
+run_case test_tool_entry_empty_field_fails
+run_case test_tool_entry_absent_field_fails
+run_case test_tool_entry_under_go_modules_does_not_count
+run_case test_tools_without_registry_fail
+run_case test_modules_check_ignores_tools_state
 run_case test_indirect_only_module_needs_no_entry
 run_case test_entry_for_indirect_module_fails
 run_case test_single_line_indirect_is_ignored
