@@ -56,6 +56,9 @@ register_step "pre-commit ci" go-format "Go format" "" \
 register_step "pre-commit ci" markdown "Markdown" "" \
   "$SCRIPT_DIR/steps/markdown.sh"
 
+register_step "pre-commit ci" specs-structure "Specs structure" "" \
+  "$SCRIPT_DIR/steps/specs-structure.sh"
+
 register_step "pre-commit ci" secrets "Secrets" "" \
   "$SCRIPT_DIR/steps/secrets.sh"
 

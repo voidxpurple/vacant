@@ -43,7 +43,7 @@ joined() {
 
 test_pre_commit_steps() {
   [[ $(joined pre-commit) == \
-    'go-format markdown secrets astgrep go-build go-vet go-lint' ]]
+    'go-format markdown specs-structure secrets astgrep go-build go-vet go-lint' ]]
 }
 
 test_pre_push_steps() {
