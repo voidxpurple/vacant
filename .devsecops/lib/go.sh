@@ -8,6 +8,8 @@
 # a temporary tree and the step runs there. In pre-push and ci they judge the
 # working tree. GO_TREE holds the tree the step runs in.
 
+set -u
+
 # go_setup <step>: sets GO_MODULE_DIR and enters it. Exits 1 when no root
 # is known, 10 (SKIP) when there is no module or, in pre-commit, no staged
 # Go file.

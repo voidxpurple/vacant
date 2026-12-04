@@ -7,6 +7,8 @@
 # trust a local filter. Outside the runner (RUNNER_MODE unset) a step also
 # runs whole.
 
+set -u
+
 # _staged_skip <diff-filter> <what> <regex>...
 # In pre-commit, exits 10 (SKIP, reason "no staged <what>") when no staged
 # file matches any regular expression. The patterns are POSIX extended
