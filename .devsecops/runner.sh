@@ -65,6 +65,9 @@ register_step "pre-commit ci" secrets "Secrets" "" \
 register_step "pre-commit ci" astgrep "ast-grep" "" \
   "$SCRIPT_DIR/steps/astgrep.sh"
 
+register_step "pre-commit ci" ast-rules-catalog "AST rules catalog" "" \
+  "$SCRIPT_DIR/steps/ast-rules-catalog.sh"
+
 register_step "pre-commit ci" go-build "Go build" "" \
   "$SCRIPT_DIR/steps/go-build.sh"
 
