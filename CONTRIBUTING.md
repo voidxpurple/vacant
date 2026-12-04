@@ -99,6 +99,24 @@ Example: `feat(domain): add salary type`
 - Layering rules are tests and AST rules (`docs/AST-RULES.md`). If you see
   the same review comment twice, open a "New AST rule" issue.
 
+## New AST rules
+
+Layering and quality rules are ast-grep rules under `config/ast-grep/rules/`,
+and `docs/AST-RULES.md` lists each one with its reason. To propose a rule:
+
+1. Open a "New AST rule" issue. Name the review comment that came up twice
+   or the requirement it enforces, and give one failing and one passing
+   example.
+2. A maintainer triages it and marks it `sdd: ready`.
+3. The pull request adds three files: the rule `<id>.yml`, its test
+   `<id>-test.yml` with at least one `valid` and one `invalid` example, and
+   an entry in `docs/AST-RULES.md` with the id and the reason.
+
+The `ast-rules-catalog` step fails when a rule file has no entry in the
+catalog, or an entry has no rule file. The `ast-grep` step fails when a rule
+has no failing example. The rule files, the test files and the step are
+protected paths, so a maintainer commits them signed.
+
 ## Protected files
 
 Some files define the rules, so an unreviewed change could weaken them. They

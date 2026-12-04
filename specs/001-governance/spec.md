@@ -69,10 +69,10 @@ Issues cite these rules by id. They also live in `AGENTS.md`.
   can, and a later local mode does not repeat it. `pre-commit` holds the
   checks that keep a bad commit out of the history, because history rewrites
   are forbidden: format, Markdown lint, specs structure, secret scan,
-  ast-grep, build, vet and lint. The Go steps, the secret scan and the specs
-  structure step of `pre-commit` judge the staged content, not the working
-  tree. A red test commit must compile: a stub is enough, because
-  `pre-commit` does not run tests. `pre-push` holds the heavier ones:
+  ast-grep, AST rules catalog, build, vet and lint. The Go steps, the secret
+  scan and the specs structure step of `pre-commit` judge the staged content,
+  not the working tree. A red test commit must compile: a stub is enough,
+  because `pre-commit` does not run tests. `pre-push` holds the heavier ones:
   self-tests, tests, coverage, dependency registry and guard. `ci` runs every
   step plus SBOM, vulnerability scan and `tools.lock` verification, because
   local hooks can be skipped. A step that works on one kind of file is
@@ -160,8 +160,9 @@ Issues cite these rules by id. They also live in `AGENTS.md`.
 
 - **Requirement:** ast-grep rules enforce code quality and layering. Each rule
   has a failing and a passing test case. A rule without a failing case fails
-  the step. `docs/AST-RULES.md` lists every rule with its reason, and a rule
-  missing there fails the step.
+  the step. `docs/AST-RULES.md` lists every rule with its reason. The
+  `ast-rules-catalog` step fails when a rule file has no entry there, when an
+  entry has no rule file, and when an entry has no reason.
 - **Shell strict mode:** Every shell script, whether run directly or
   sourced, declares `set -u` (nounset), in any form: `-u`, `-eu`,
   `-u -o pipefail` or `-euo pipefail`. A bash script should also set
@@ -169,7 +170,9 @@ Issues cite these rules by id. They also live in `AGENTS.md`.
   `set -e` is not required, because the pipeline steps and the self-tests
   handle exit statuses explicitly.
 - **Acceptance:** Given code that violates a rule, then the ast-grep step
-  fails. Given a rule file without a catalog entry, then the step fails.
+  fails. Given a rule file without a catalog entry, then the
+  `ast-rules-catalog` step fails. Given a catalog entry without a rule file
+  or without a reason, then the step fails.
   Given a shell script without `set -u`, then the step fails.
 
 ### R-029 — Supply chain and tool pinning
