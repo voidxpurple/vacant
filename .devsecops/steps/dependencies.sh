@@ -5,7 +5,9 @@
 # "### <module>" heading under the "## Go modules" section, followed by the
 # bullets "What it solves", "Why not the standard library" and "Maintenance
 # cost". Other sections and fenced code blocks are ignored. Whether a reason
-# is good is a review task.
+# is good is a review task. The same holds for tools: every [tools.<name>] in
+# .devsecops/tools.lock has a "### <name>" entry under the "## Tools" section
+# with the same three fields, and every entry there names a locked tool.
 # DEPENDENCIES_ROOT overrides PROJECT_ROOT so the self-tests can use fixtures.
 set -u -o pipefail
 
@@ -17,6 +19,7 @@ fi
 
 gomod=$root/apps/bot/go.mod
 registry=$root/docs/DEPENDENCIES.md
+lockfile=$root/.devsecops/tools.lock
 fields=('What it solves' 'Why not the standard library' 'Maintenance cost')
 
 problems=0
@@ -49,24 +52,39 @@ if [[ -f $gomod ]]; then
   )
 fi
 
+# Tools locked in tools.lock: one "[tools.<name>]" table each. Sub-tables such
+# as [tools.<name>.sha256] are not tools of their own.
+tools=()
+if [[ -f $lockfile ]]; then
+  while IFS= read -r tool; do
+    [[ -n $tool ]] && tools+=("$tool")
+  done < <(
+    sed -n 's/^\[tools\.\([^].]*\)\][[:space:]]*$/\1/p' "$lockfile" |
+      LC_ALL=C sort -u
+  )
+fi
+
 if [[ ! -f $registry ]]; then
-  if ((${#modules[@]} == 0)); then
-    printf 'dependencies: no direct modules and no registry\n'
+  if ((${#modules[@]} == 0 && ${#tools[@]} == 0)); then
+    printf 'dependencies: no direct modules, no tools and no registry\n'
     exit 0
   fi
   printf 'dependencies: docs/DEPENDENCIES.md not found\n' >&2
   exit 1
 fi
 
-# Registry: one "module<TAB><TAB>" row per entry heading and one
-# "module<TAB>field<TAB>value" row per field. Only "### " headings inside
-# the "## Go modules" section count, and fenced code blocks are skipped.
-rows=$(
-  awk '
+# registry_rows <section>: one "name<TAB><TAB>" row per entry heading and one
+# "name<TAB>field<TAB>value" row per field. Only "### " headings inside the
+# "## <section>" section count, and fenced code blocks are skipped.
+registry_rows() {
+  awk -v want="$1" '
     /^[[:space:]]*(```|~~~)/ { fenced = !fenced; next }
     fenced { next }
     /^##[[:space:]]/ {
-      section = ($0 ~ /^##[[:space:]]+Go modules[[:space:]]*$/)
+      title = $0
+      sub(/^##[[:space:]]+/, "", title)
+      sub(/[[:space:]]+$/, "", title)
+      section = (title == want)
       module = ""
       next
     }
@@ -91,7 +109,10 @@ rows=$(
       printf "%s\t%s\t%s\n", module, name, value
     }
   ' "$registry"
-)
+}
+
+rows=$(registry_rows 'Go modules')
+tool_rows=$(registry_rows 'Tools')
 
 in_list() {
   local needle=$1
@@ -103,10 +124,30 @@ in_list() {
   return 1
 }
 
+# entry_names <rows>: the names that have a heading row.
+entry_names() {
+  local name field
+  while IFS=$'\t' read -r name field _; do
+    [[ -n $name && -z $field ]] && printf '%s\n' "$name"
+  done <<< "$1"
+}
+
+# check_fields <rows> <name>: a problem for each empty or absent field.
+check_fields() {
+  local name=$2 field value m n v
+  for field in "${fields[@]}"; do
+    value=''
+    while IFS=$'\t' read -r m n v; do
+      [[ $m == "$name" && $n == "$field" ]] && value=$v
+    done <<< "$1"
+    [[ -n $value ]] || problem "$name: empty field \"$field\""
+  done
+}
+
 entries=()
-while IFS=$'\t' read -r module name _; do
-  [[ -n $module && -z $name ]] && entries+=("$module")
-done <<< "$rows"
+while IFS= read -r name; do
+  entries+=("$name")
+done < <(entry_names "$rows")
 
 for module in ${modules[@]+"${modules[@]}"}; do
   in_list "$module" ${entries[@]+"${entries[@]}"} ||
@@ -122,14 +163,27 @@ for module in ${entries[@]+"${entries[@]}"}; do
     problem "$module: not in go.mod"
     continue
   fi
-  for field in "${fields[@]}"; do
-    value=''
-    while IFS=$'\t' read -r m n v; do
-      [[ $m == "$module" && $n == "$field" ]] && value=$v
-    done <<< "$rows"
-    [[ -n $value ]] || problem "$module: empty field \"$field\""
-  done
+  check_fields "$rows" "$module"
+done
+
+tool_entries=()
+while IFS= read -r name; do
+  tool_entries+=("$name")
+done < <(entry_names "$tool_rows")
+
+for tool in ${tools[@]+"${tools[@]}"}; do
+  in_list "$tool" ${tool_entries[@]+"${tool_entries[@]}"} ||
+    problem "$tool: tool has no entry in the Tools section of docs/DEPENDENCIES.md"
+done
+
+for tool in ${tool_entries[@]+"${tool_entries[@]}"}; do
+  if ! in_list "$tool" ${tools[@]+"${tools[@]}"}; then
+    problem "$tool: tool is not in .devsecops/tools.lock"
+    continue
+  fi
+  check_fields "$tool_rows" "$tool"
 done
 
 ((problems == 0)) || exit 1
-printf 'dependencies: %d direct module(s) registered\n' "${#modules[@]}"
+printf 'dependencies: %d direct module(s) and %d tool(s) registered\n' \
+  "${#modules[@]}" "${#tools[@]}"

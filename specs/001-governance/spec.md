@@ -195,9 +195,13 @@ Issues cite these rules by id. They also live in `AGENTS.md`.
 ### R-030 — Dependency registry
 
 - **Requirement:** Every direct module in `go.mod` (a `require` without
-  `// indirect`) has an entry in `docs/DEPENDENCIES.md` (ER-003).
+  `// indirect`) and every tool in `.devsecops/tools.lock` has an entry in
+  `docs/DEPENDENCIES.md` (ER-003). Modules are listed under `## Go modules`
+  and tools under `## Tools`.
 - **Acceptance:** Given a new direct module without an entry, then the
-  `dependencies` step fails.
+  `dependencies` step fails. Given a tool in `tools.lock` with no entry,
+  then the step fails and names the tool. Given an entry that names a tool
+  not in `tools.lock`, then the step fails.
 
 ### R-031 — Markdown and language
 

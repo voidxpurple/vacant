@@ -204,8 +204,8 @@ The repository also holds `docs/` (ADRs, reviews, runbooks), `infra/`,
 - No lint suppression of any kind. Warnings are errors.
 - All Markdown passes the default markdownlint rules with lines of at
   most 80 columns and no suppression (R-031).
-- Every direct module in `go.mod` has an entry in `docs/DEPENDENCIES.md`
-  (ER-003, R-030).
+- Every direct module in `go.mod` and every tool in `.devsecops/tools.lock`
+  has an entry in `docs/DEPENDENCIES.md` (ER-003, R-030).
 - No secrets or personal data anywhere.
 - While the pipeline does not exist yet, run the commands in the
   issue's Verification section. Afterwards, run the pipeline in
