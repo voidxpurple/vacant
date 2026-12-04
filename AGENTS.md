@@ -202,6 +202,8 @@ The repository also holds `docs/` (ADRs, reviews, runbooks), `infra/`,
   package, with no exclusion annotations or build-tag tricks (R-025).
 - A test step that finds no tests fails; it is never skipped (R-026).
 - No lint suppression of any kind. Warnings are errors.
+- Every shell script, run directly or sourced, declares `set -u`; bash
+  scripts should also set `pipefail`. `set -e` is not required (R-028).
 - All Markdown passes the default markdownlint rules with lines of at
   most 80 columns and no suppression (R-031).
 - Every direct module in `go.mod` and every tool in `.devsecops/tools.lock`

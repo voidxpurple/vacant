@@ -11,6 +11,8 @@
 # OK or SKIP; a FAIL or BLOCKED dependency blocks it and the step does not
 # run.
 
+set -u
+
 ENGINE_SKIP_CODE=10
 ENGINE_TAIL_LINES=25
 ENGINE_IDS=()

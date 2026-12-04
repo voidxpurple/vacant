@@ -9,6 +9,8 @@
 # A step prints exactly one label: [ OK ] green, [FAIL] red, [SKIP]
 # yellow and [BLOCKED] purple. Section headers are bold cyan.
 
+set -u
+
 case ${RUNNER_COLOR:-auto} in
   always) LOG_COLOR=1 ;;
   never) LOG_COLOR=0 ;;

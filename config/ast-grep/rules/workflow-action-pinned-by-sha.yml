@@ -1,0 +1,20 @@
+id: workflow-action-pinned-by-sha
+language: yaml
+severity: error
+message: 'Pin the action to a full 40-character commit SHA, not a tag or branch.'
+files:
+  - .github/workflows/*.yml
+  - .github/workflows/*.yaml
+rule:
+  kind: block_mapping_pair
+  has:
+    field: key
+    regex: '^uses$'
+  all:
+    - has:
+        field: value
+        regex: '^[^./\s][^\s@]*/[^\s@]+@'
+    - not:
+        has:
+          field: value
+          regex: '@[0-9a-f]{40}(\s|$)'

@@ -1,0 +1,21 @@
+id: workflow-least-privilege-permissions
+valid:
+  - |
+    on: push
+    permissions:
+      contents: read
+    jobs:
+      build:
+        runs-on: ubuntu-latest
+invalid:
+  - |
+    on: push
+    jobs:
+      build:
+        runs-on: ubuntu-latest
+  - |
+    on: push
+    permissions: write-all
+    jobs:
+      build:
+        runs-on: ubuntu-latest
