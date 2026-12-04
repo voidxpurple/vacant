@@ -1,0 +1,30 @@
+id: no-defer-in-loop
+valid:
+  - |
+    func run(items []Item) {
+        for _, it := range items {
+            func() {
+                defer it.Close()
+                use(it)
+            }()
+        }
+    }
+  - |
+    func run(f File) {
+        defer f.Close()
+    }
+invalid:
+  - |
+    func run(items []Item) {
+        for _, it := range items {
+            defer it.Close()
+        }
+    }
+  - |
+    func run(n int) {
+        for i := 0; i < n; i++ {
+            if i > 1 {
+                defer done()
+            }
+        }
+    }

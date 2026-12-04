@@ -1,0 +1,30 @@
+id: no-ignored-error
+valid:
+  - |
+    func run() error {
+        if err := doThing(); err != nil {
+            return fmt.Errorf("do thing: %w", err)
+        }
+        return nil
+    }
+  - |
+    func lookup(m map[string]int) int {
+        v, _ := m["a"]
+        return v
+    }
+invalid:
+  - |
+    func run() {
+        _ = doThing()
+    }
+  - |
+    func run() {
+        x, _ := parse("1")
+        use(x)
+    }
+  - |
+    func run() {
+        var x int
+        x, _ = parse("1")
+        use(x)
+    }

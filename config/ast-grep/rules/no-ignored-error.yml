@@ -1,0 +1,13 @@
+id: no-ignored-error
+language: go
+severity: error
+message: 'Do not discard an error with the blank identifier (AGENTS.md design rules). Check it, wrap it with %w or return it.'
+files:
+  - apps/bot/**/*.go
+ignores:
+  - '**/*_test.go'
+rule:
+  any:
+    - pattern: _ = $F($$$ARGS)
+    - pattern: $$$HEAD, _ = $F($$$ARGS)
+    - pattern: $$$HEAD, _ := $F($$$ARGS)
