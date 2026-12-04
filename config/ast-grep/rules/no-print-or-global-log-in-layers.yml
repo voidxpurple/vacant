@@ -1,0 +1,26 @@
+id: no-print-or-global-log-in-layers
+language: go
+severity: error
+message: 'No printing or global logging in the domain or app layers. Return the error or use an injected logger port.'
+files:
+  - apps/bot/internal/domain/**/*.go
+  - apps/bot/internal/app/**/*.go
+rule:
+  any:
+    - kind: call_expression
+      has:
+        field: function
+        kind: selector_expression
+        regex: '^(fmt\.(Print|Printf|Println)|slog\.(Debug|Info|Warn|Error|DebugContext|InfoContext|WarnContext|ErrorContext|Log|LogAttrs|Default|SetDefault))$'
+    - kind: call_expression
+      has:
+        field: function
+        kind: selector_expression
+        regex: '^log\.[A-Z]'
+      inside:
+        stopBy: end
+        kind: source_file
+        has:
+          stopBy: end
+          kind: interpreted_string_literal
+          regex: '^"log"$'

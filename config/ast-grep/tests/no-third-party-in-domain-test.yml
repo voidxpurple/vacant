@@ -1,0 +1,20 @@
+id: no-third-party-in-domain
+valid:
+  - |
+    import (
+        "errors"
+        "net/url"
+    )
+  - |
+    import (
+        "errors"
+        "github.com/voidxpurple/vacant/apps/bot/internal/domain/job"
+    )
+invalid:
+  - |
+    import "github.com/bwmarrin/discordgo"
+  - |
+    import (
+        "errors"
+        "golang.org/x/text/language"
+    )

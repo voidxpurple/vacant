@@ -1,0 +1,12 @@
+id: no-net-in-layers
+language: go
+severity: error
+message: 'No network in the domain or app layers (R-019). Use a port implemented by an adapter.'
+files:
+  - apps/bot/internal/domain/**/*.go
+  - apps/bot/internal/app/**/*.go
+rule:
+  kind: interpreted_string_literal
+  inside:
+    kind: import_spec
+  regex: '^"net(/http(/.*)?|/smtp|/rpc)?"$'

@@ -1,0 +1,25 @@
+id: no-net-in-layers
+valid:
+  - |
+    import "strings"
+  - |
+    import (
+        "context"
+        "errors"
+    )
+  - |
+    import "net/url"
+  - |
+    import "net/netip"
+invalid:
+  - |
+    import "net/http/httptest"
+  - |
+    import "net/smtp"
+  - |
+    import "net/http"
+  - |
+    import (
+        "context"
+        "net"
+    )

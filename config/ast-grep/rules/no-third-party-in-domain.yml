@@ -1,0 +1,13 @@
+id: no-third-party-in-domain
+language: go
+severity: error
+message: 'The domain imports only the standard library and this repository (ADR-001, R-027). Move the code to an adapter.'
+files:
+  - apps/bot/internal/domain/**/*.go
+rule:
+  kind: interpreted_string_literal
+  inside:
+    kind: import_spec
+  regex: '^"[^/"]*\.[^"]*"$'
+  not:
+    regex: '^"github\.com/voidxpurple/vacant/'

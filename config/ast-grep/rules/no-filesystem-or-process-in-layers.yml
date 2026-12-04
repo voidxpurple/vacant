@@ -1,0 +1,18 @@
+id: no-filesystem-or-process-in-layers
+language: go
+severity: error
+message: 'No file system or process access in the domain or app layers (R-019). Use a port implemented by an adapter.'
+files:
+  - apps/bot/internal/domain/**/*.go
+  - apps/bot/internal/app/**/*.go
+rule:
+  any:
+    - kind: interpreted_string_literal
+      inside:
+        kind: import_spec
+      regex: '^"(io/ioutil|os/exec)"$'
+    - kind: call_expression
+      has:
+        field: function
+        kind: selector_expression
+        regex: '^os\.(Open|OpenFile|Create|CreateTemp|ReadFile|WriteFile|ReadDir|Mkdir|MkdirAll|MkdirTemp|Remove|RemoveAll|Rename|Stat|Lstat|Chdir|Getwd|Truncate|Chmod|Chown|Symlink|Link|ReadLink|DirFS)$'

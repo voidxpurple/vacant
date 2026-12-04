@@ -1,0 +1,13 @@
+id: no-context-background-in-layers
+language: go
+severity: error
+message: 'No context.Background or context.TODO in the domain or app layers. Take the context from the caller.'
+files:
+  - apps/bot/internal/domain/**/*.go
+  - apps/bot/internal/app/**/*.go
+rule:
+  kind: call_expression
+  has:
+    field: function
+    kind: selector_expression
+    regex: '^context\.(Background|TODO)$'
