@@ -1,0 +1,43 @@
+id: no-system-clock-in-layers
+valid:
+  - |
+    func stamp(clock Clock) time.Time {
+        return clock.Now()
+    }
+  - |
+    func span() time.Duration {
+        return 3 * time.Second
+    }
+invalid:
+  - |
+    func stamp() time.Time {
+        return time.Now()
+    }
+  - |
+    func age(t time.Time) time.Duration {
+        return time.Since(t)
+    }
+  - |
+    func left(t time.Time) time.Duration {
+        return time.Until(t)
+    }
+  - |
+    func wait() {
+        <-time.After(time.Second)
+    }
+  - |
+    func ticks() {
+        <-time.Tick(time.Second)
+    }
+  - |
+    func timer() *time.Timer {
+        return time.NewTimer(time.Second)
+    }
+  - |
+    func ticker() *time.Ticker {
+        return time.NewTicker(time.Second)
+    }
+  - |
+    func later(f func()) *time.Timer {
+        return time.AfterFunc(time.Second, f)
+    }

@@ -1,0 +1,19 @@
+id: no-global-rand-in-layers
+valid:
+  - |
+    func pick(source Source) int {
+        return source.Intn(10)
+    }
+invalid:
+  - |
+    func pick() int {
+        return rand.Intn(10)
+    }
+  - |
+    func shuffle(items []string) {
+        rand.Shuffle(len(items), func(i, j int) {})
+    }
+  - |
+    func token(buf []byte) {
+        rand.Read(buf)
+    }

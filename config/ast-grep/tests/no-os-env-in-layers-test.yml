@@ -1,0 +1,19 @@
+id: no-os-env-in-layers
+valid:
+  - |
+    func region(cfg Config) string {
+        return cfg.Region
+    }
+invalid:
+  - |
+    func region() string {
+        return os.Getenv("REGION")
+    }
+  - |
+    func region() (string, bool) {
+        return os.LookupEnv("REGION")
+    }
+  - |
+    func all() []string {
+        return os.Environ()
+    }

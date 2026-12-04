@@ -1,0 +1,13 @@
+id: no-global-rand-in-layers
+language: go
+severity: error
+message: 'No random numbers in the domain or app layers (R-019). Take randomness from an injected port.'
+files:
+  - apps/bot/internal/domain/**/*.go
+  - apps/bot/internal/app/**/*.go
+rule:
+  kind: call_expression
+  has:
+    field: function
+    kind: selector_expression
+    regex: '^(rand|mrand|crand)\.[A-Z]'

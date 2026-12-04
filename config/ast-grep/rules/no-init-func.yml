@@ -1,0 +1,13 @@
+id: no-init-func
+language: go
+severity: error
+message: 'No init function (AGENTS.md design rules). Build state in the composition root.'
+files:
+  - apps/bot/**/*.go
+ignores:
+  - '**/*_test.go'
+rule:
+  kind: function_declaration
+  has:
+    field: name
+    regex: '^init$'
