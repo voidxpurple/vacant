@@ -2,9 +2,10 @@
 # Pipeline step: ast-grep rules (R-028, ER-010). Every rule needs a test
 # file with at least one passing and one failing example; a rule without a
 # failing example fails the step. The rule tests run first, then the rules
-# scan the working tree (Go and shell sources, whatever language a rule
-# declares) and each finding is printed with its file and line. Inline
-# ignore comments fail the step (ER-005).
+# scan the working tree, hidden directories included but not .git (Go,
+# shell and workflow sources, whatever language a rule declares), and each
+# finding is printed with its file and line. Inline ignore comments fail the
+# step (ER-005).
 # ASTGREP_ROOT overrides PROJECT_ROOT so the self-tests can use fixtures.
 set -u -o pipefail
 
@@ -82,5 +83,8 @@ if [[ -n $hits ]]; then
 fi
 
 "$tool" test --config "$config" --skip-snapshot-tests || exit 1
-"$tool" scan --config "$config" . || exit 1
+# Hidden directories (.devsecops, .github) hold shell and workflows that the
+# rules must see; only .git is left out.
+"$tool" scan --config "$config" --no-ignore hidden --globs '!.git' . ||
+  exit 1
 printf 'astgrep: rule tests and scan passed\n'

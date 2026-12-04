@@ -138,6 +138,23 @@ test_shell_violation_shows_file_and_line() {
   assert_contains "$out" 'no-eval'
 }
 
+test_hidden_workflow_violation_fails() {
+  fixture hidden
+  cp "$root/config/ast-grep/rules/workflow-action-pinned-by-sha.yml" \
+    "$tmp/hidden/config/ast-grep/rules/"
+  cp "$root/config/ast-grep/tests/workflow-action-pinned-by-sha-test.yml" \
+    "$tmp/hidden/config/ast-grep/tests/"
+  mkdir -p "$tmp/hidden/.github/workflows"
+  printf 'on: push\njobs:\n  a:\n    steps:\n      - uses: actions/checkout@v4\n' \
+    >"$tmp/hidden/.github/workflows/ci.yml"
+  local out rc
+  out=$(run_step hidden)
+  rc=$?
+  assert_status 1 "$rc"
+  assert_contains "$out" '.github/workflows/ci.yml:5'
+  assert_contains "$out" 'workflow-action-pinned-by-sha'
+}
+
 test_inline_ignore_fails() {
   fixture ignore
   printf 'package x\n\n// ast-grep-%s\nfunc Run() {}\n' 'ignore' \
@@ -158,7 +175,8 @@ test_shipped_rules_pass_on_repository() {
 
 for t in test_clean_tree_passes test_rule_without_failing_example_fails \
   test_rule_without_test_file_fails test_go_violation_shows_file_and_line \
-  test_shell_violation_shows_file_and_line test_inline_ignore_fails \
+  test_shell_violation_shows_file_and_line \
+  test_hidden_workflow_violation_fails test_inline_ignore_fails \
   test_shipped_rules_pass_on_repository; do
   run_case "$t"
 done
