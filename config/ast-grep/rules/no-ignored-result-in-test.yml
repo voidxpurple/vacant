@@ -1,0 +1,13 @@
+id: no-ignored-result-in-test
+language: go
+severity: error
+message: 'A test must check the result it gets. Do not discard it with the blank identifier.'
+files:
+  - '**/*_test.go'
+rule:
+  any:
+    - pattern: _ = $F($$$ARGS)
+    - pattern: _, _ = $F($$$ARGS)
+    - pattern: _, _ := $F($$$ARGS)
+    - pattern: $$$HEAD, _ = $F($$$ARGS)
+    - pattern: $$$HEAD, _ := $F($$$ARGS)

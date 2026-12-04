@@ -1,0 +1,19 @@
+id: no-ignored-result-in-test
+valid:
+  - |
+    func TestRun(t *testing.T) {
+        got, err := run()
+        if err != nil || got != 1 {
+            t.Fatal(err)
+        }
+    }
+invalid:
+  - |
+    func TestRun(t *testing.T) {
+        _ = run()
+    }
+  - |
+    func TestRun(t *testing.T) {
+        got, _ := run()
+        use(got)
+    }

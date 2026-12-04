@@ -1,0 +1,17 @@
+id: no-naked-goroutine
+valid:
+  - |
+    func run(ctx context.Context) error {
+        return work(ctx)
+    }
+invalid:
+  - |
+    func run() {
+        go work()
+    }
+  - |
+    func run() {
+        go func() {
+            work()
+        }()
+    }

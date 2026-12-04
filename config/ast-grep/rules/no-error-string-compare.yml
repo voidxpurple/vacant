@@ -1,0 +1,27 @@
+id: no-error-string-compare
+language: go
+severity: error
+message: 'Do not compare error text. Use errors.Is or errors.As with a sentinel or a typed error.'
+files:
+  - apps/bot/**/*.go
+rule:
+  any:
+    - kind: expression_switch_statement
+      has:
+        field: value
+        regex: '\.Error\(\)$'
+    - kind: binary_expression
+      regex: '\.Error\(\)'
+      has:
+        field: operator
+        regex: '^(==|!=)$'
+    - kind: call_expression
+      all:
+        - has:
+            field: function
+            regex: '^strings\.(Contains|HasPrefix|HasSuffix|EqualFold)$'
+        - has:
+            field: arguments
+            has:
+              kind: call_expression
+              regex: '^\w+\.Error\(\)$'

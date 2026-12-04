@@ -1,0 +1,13 @@
+id: no-naked-goroutine
+language: go
+severity: error
+message: 'Goroutines belong in adapters only, including internal/adapters/scheduler. Start them from internal/adapters and give the caller a way to stop and wait.'
+files:
+  - apps/bot/internal/domain/**/*.go
+  - apps/bot/internal/app/**/*.go
+  - apps/bot/internal/testkit/**/*.go
+  - apps/bot/cmd/**/*.go
+ignores:
+  - '**/*_test.go'
+rule:
+  kind: go_statement
