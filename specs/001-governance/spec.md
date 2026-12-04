@@ -68,9 +68,10 @@ Issues cite these rules by id. They also live in `AGENTS.md`.
   `ci`; there is no `verify` mode. A step runs in the earliest mode where it
   can, and a later local mode does not repeat it. `pre-commit` holds the
   checks that keep a bad commit out of the history, because history rewrites
-  are forbidden: format, Markdown lint, secret scan, ast-grep, build, vet and
-  lint. The Go steps of `pre-commit` judge the staged content, not the
-  working tree. A red test commit must compile: a stub is enough, because
+  are forbidden: format, Markdown lint, specs structure, secret scan,
+  ast-grep, build, vet and lint. The Go steps, the secret scan and the specs
+  structure step of `pre-commit` judge the staged content, not the working
+  tree. A red test commit must compile: a stub is enough, because
   `pre-commit` does not run tests. `pre-push` holds the heavier ones:
   self-tests, tests, coverage, dependency registry and guard. `ci` runs every
   step plus SBOM, vulnerability scan and `tools.lock` verification, because
@@ -238,7 +239,12 @@ Issues cite these rules by id. They also live in `AGENTS.md`.
   before its issues are ready. `specs/_template/` is the starting point and
   `specs/README.md` is the index.
 - **Acceptance:** Given a numbered folder under `specs/` without a
-  `spec.md` or a `tasks.md`, then the `specs-structure` step fails.
+  `spec.md`, a `tasks.md` or a `contracts/` folder holding at least one
+  file, then the `specs-structure` step fails and names the folder and
+  what is missing. `specs/_template/` is ignored. The step runs in
+  `pre-commit` when a file under `specs/` is staged, including a
+  deletion, and judges the staged content; it runs in `ci` on the working
+  tree.
 
 ## 4. Review plan
 
