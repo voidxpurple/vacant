@@ -1,0 +1,11 @@
+id: no-weak-crypto
+language: go
+severity: error
+message: 'No weak crypto: md5, sha1, des and rc4 are banned. Use sha256 or better.'
+files:
+  - apps/bot/**/*.go
+rule:
+  kind: interpreted_string_literal
+  inside:
+    kind: import_spec
+  regex: '^"crypto/(md5|sha1|des|rc4)"$'

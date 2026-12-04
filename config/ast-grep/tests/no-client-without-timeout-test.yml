@@ -1,0 +1,13 @@
+id: no-client-without-timeout
+valid:
+  - |
+    var c = &http.Client{Timeout: time.Second}
+  - |
+    var c = &http.Client{Transport: t, Timeout: time.Second}
+invalid:
+  - |
+    var c = &http.Client{}
+  - |
+    var c = &http.Client{Transport: t}
+  - |
+    var c = &http.Client{Transport: &http.Transport{DialContext: (&net.Dialer{Timeout: time.Second}).DialContext}}

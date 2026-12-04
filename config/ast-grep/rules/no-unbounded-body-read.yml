@@ -1,0 +1,20 @@
+id: no-unbounded-body-read
+language: go
+severity: error
+message: 'Do not read a response body without a limit. Wrap it with io.LimitReader.'
+files:
+  - apps/bot/**/*.go
+ignores:
+  - '**/*_test.go'
+rule:
+  kind: call_expression
+  all:
+    - has:
+        field: function
+        kind: selector_expression
+        regex: '^(io|ioutil)\.ReadAll$'
+    - has:
+        field: arguments
+        has:
+          kind: selector_expression
+          regex: '\.Body$'

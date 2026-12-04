@@ -1,0 +1,13 @@
+id: no-tls-skip-verify
+valid:
+  - |
+    var c = &tls.Config{MinVersion: tls.VersionTLS12}
+  - |
+    var c = &tls.Config{InsecureSkipVerify: false}
+invalid:
+  - |
+    var c = &tls.Config{InsecureSkipVerify: true}
+  - |
+    func f(c *tls.Config) {
+        c.InsecureSkipVerify = true
+    }

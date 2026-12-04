@@ -1,0 +1,15 @@
+id: no-real-hosts-in-tests
+language: go
+severity: error
+message: 'Tests use local hosts only (R-020, ER-004). Use httptest or a loopback address.'
+files:
+  - '**/*_test.go'
+rule:
+  any:
+    - kind: interpreted_string_literal
+    - kind: raw_string_literal
+  regex: 'https?://[^"\x60\s]'
+  not:
+    any:
+      - regex: 'https?://(localhost|127\.0\.0\.1|\[::1\])([:/"\x60]|$)'
+      - regex: 'https?://[A-Za-z0-9.-]+\.(test|invalid|example|localhost)([:/"\x60]|$)'

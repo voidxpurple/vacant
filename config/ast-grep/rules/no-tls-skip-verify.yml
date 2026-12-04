@@ -1,0 +1,11 @@
+id: no-tls-skip-verify
+language: go
+severity: error
+message: 'Never skip TLS verification.'
+files:
+  - apps/bot/**/*.go
+rule:
+  any:
+    - kind: keyed_element
+      regex: '^InsecureSkipVerify\s*:\s*true$'
+    - pattern: $X.InsecureSkipVerify = true

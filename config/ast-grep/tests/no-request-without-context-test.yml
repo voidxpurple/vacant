@@ -1,0 +1,11 @@
+id: no-request-without-context
+valid:
+  - |
+    func f(ctx context.Context) {
+        http.NewRequestWithContext(ctx, "GET", "u", nil)
+    }
+invalid:
+  - |
+    func f() {
+        http.NewRequest("GET", "u", nil)
+    }
