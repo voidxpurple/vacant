@@ -2,3 +2,9 @@ ruleDirs:
   - rules
 testConfigs:
   - testDir: tests
+languageGlobs:
+  bash:
+    - "**/commit-msg"
+    - "**/post-commit"
+    - "**/pre-commit"
+    - "**/pre-push"

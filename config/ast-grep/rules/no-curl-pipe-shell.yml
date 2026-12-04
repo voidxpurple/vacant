@@ -1,0 +1,17 @@
+id: no-curl-pipe-shell
+language: bash
+severity: error
+message: 'Do not pipe a download into a shell. Download, verify the checksum, then run.'
+files:
+  - '**/*.sh'
+rule:
+  kind: pipeline
+  all:
+    - has:
+        kind: command
+        regex: '^(curl|wget)\b'
+    - has:
+        kind: command
+        regex: '^(sudo\s+)?(ba|z|da|k)?sh\b'
+        nthChild:
+          position: 2

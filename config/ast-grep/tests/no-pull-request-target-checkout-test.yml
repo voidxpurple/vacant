@@ -1,0 +1,33 @@
+id: no-pull-request-target-checkout
+valid:
+  - |
+    on: pull_request_target
+    jobs:
+      a:
+        steps:
+          - uses: actions/checkout@0123456789abcdef0123456789abcdef01234567
+  - |
+    on: pull_request
+    jobs:
+      a:
+        steps:
+          - uses: actions/checkout@0123456789abcdef0123456789abcdef01234567
+            with:
+              ref: ${{ github.event.pull_request.head.sha }}
+invalid:
+  - |
+    on: pull_request_target
+    jobs:
+      a:
+        steps:
+          - uses: actions/checkout@0123456789abcdef0123456789abcdef01234567
+            with:
+              ref: ${{ github.event.pull_request.head.sha }}
+  - |
+    on: pull_request_target
+    jobs:
+      a:
+        steps:
+          - uses: actions/checkout@0123456789abcdef0123456789abcdef01234567
+            with:
+              repository: ${{ github.event.pull_request.head.repo.full_name }}

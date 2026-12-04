@@ -1,0 +1,30 @@
+id: workflow-least-privilege-permissions
+language: yaml
+severity: error
+message: 'Declare a top-level permissions block and never grant write-all.'
+files:
+  - .github/workflows/*.yml
+  - .github/workflows/*.yaml
+rule:
+  any:
+    - kind: block_mapping_pair
+      has:
+        field: key
+        regex: '^permissions$'
+      all:
+        - has:
+            field: value
+            regex: '^write-all$'
+    - kind: document
+      not:
+        has:
+          kind: block_mapping_pair
+          has:
+            field: key
+            regex: '^permissions$'
+          stopBy:
+            kind: block_mapping_pair
+            not:
+              has:
+                field: key
+                regex: '^permissions$'

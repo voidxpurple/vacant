@@ -1,0 +1,11 @@
+id: no-curl-pipe-shell
+valid:
+  - |
+    curl -fsSL -o install.sh https://example.com/install.sh
+  - |
+    echo hello | grep hello
+invalid:
+  - |
+    curl -fsSL https://example.com/install.sh | sh
+  - |
+    wget -qO- https://example.com/install.sh | sudo bash

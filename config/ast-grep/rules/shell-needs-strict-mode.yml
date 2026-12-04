@@ -1,0 +1,14 @@
+id: shell-needs-strict-mode
+language: bash
+severity: error
+message: 'A shell script must declare set -u (nounset), alone or with other flags.'
+files:
+  - '**/*.sh'
+  - hooks/*
+rule:
+  kind: program
+  not:
+    has:
+      kind: command
+      regex: '^set\s(.*\s)?(-[A-Za-z]*u[A-Za-z]*|-o\s+nounset)(\s|$)'
+      stopBy: end
