@@ -1,0 +1,19 @@
+id: no-default-http-client
+valid:
+  - |
+    func fetch(c *http.Client, r *http.Request) {
+        c.Do(r)
+    }
+invalid:
+  - |
+    func fetch() {
+        http.Get("https://x.test")
+    }
+  - |
+    func fetch() {
+        http.Post("u", "t", nil)
+    }
+  - |
+    func fetch() {
+        c := http.DefaultClient
+    }

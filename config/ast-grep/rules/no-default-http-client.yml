@@ -1,0 +1,11 @@
+id: no-default-http-client
+language: go
+severity: error
+message: 'No default HTTP client (ER-011). Build an http.Client with a timeout and an identifying User-Agent in an adapter.'
+files:
+  - apps/bot/**/*.go
+ignores:
+  - '**/*_test.go'
+rule:
+  kind: selector_expression
+  regex: '^http\.(Get|Head|Post|PostForm|DefaultClient)$'

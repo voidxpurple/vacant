@@ -1,0 +1,19 @@
+id: no-client-without-timeout
+language: go
+severity: error
+message: 'An http.Client needs a Timeout (ER-011).'
+files:
+  - apps/bot/**/*.go
+ignores:
+  - '**/*_test.go'
+rule:
+  kind: composite_literal
+  has:
+    field: type
+    regex: '^http\.Client$'
+  not:
+    has:
+      field: body
+      has:
+        kind: keyed_element
+        regex: '^Timeout\s*:'

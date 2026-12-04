@@ -1,0 +1,11 @@
+id: no-request-without-context
+language: go
+severity: error
+message: 'Build requests with http.NewRequestWithContext so the caller can cancel them.'
+files:
+  - apps/bot/**/*.go
+ignores:
+  - '**/*_test.go'
+rule:
+  kind: selector_expression
+  regex: '^http\.NewRequest$'

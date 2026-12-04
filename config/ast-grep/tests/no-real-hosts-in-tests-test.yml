@@ -1,0 +1,23 @@
+id: no-real-hosts-in-tests
+valid:
+  - |
+    var u = "http://127.0.0.1:8080/jobs"
+  - |
+    var u = "http://localhost/jobs"
+  - |
+    var u = "http://[::1]:9/jobs"
+  - |
+    var u = "not a url"
+  - |
+    var u = "https://jobs.example"
+  - |
+    var u = "https://x.test"
+  - |
+    var u = "https://"
+invalid:
+  - |
+    var u = "https://example.com/jobs"
+  - |
+    var u = "http://localhost.evil.com/jobs"
+  - |
+    var u = `https://boards.example.org`

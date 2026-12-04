@@ -1,0 +1,15 @@
+id: no-unbounded-body-read
+valid:
+  - |
+    func f(resp *http.Response) {
+        io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+    }
+invalid:
+  - |
+    func f(resp *http.Response) {
+        io.ReadAll(resp.Body)
+    }
+  - |
+    func f(resp *http.Response) {
+        ioutil.ReadAll(resp.Body)
+    }

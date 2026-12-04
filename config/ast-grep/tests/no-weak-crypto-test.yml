@@ -1,0 +1,18 @@
+id: no-weak-crypto
+valid:
+  - |
+    import "crypto/sha256"
+  - |
+    import "crypto/rand"
+invalid:
+  - |
+    import "crypto/md5"
+  - |
+    import "crypto/sha1"
+  - |
+    import "crypto/des"
+  - |
+    import (
+        "context"
+        "crypto/rc4"
+    )
