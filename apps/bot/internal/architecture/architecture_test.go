@@ -236,6 +236,10 @@ func TestForbiddenImportsFail(t *testing.T) {
 		{"app imports adapters", "internal/app", mod + "/internal/adapters/storage"},
 		{"app imports testkit", "internal/app", mod + "/internal/testkit"},
 		{"adapters import cmd", "internal/adapters/storage", mod + "/cmd/vacant"},
+		{"domain sub-package imports app", "internal/domain/job", mod + "/internal/app"},
+		{"domain sub-package imports third party", "internal/domain/job", "github.com/x/y"},
+		{"app sub-package imports adapters", "internal/app/usecase", mod + "/internal/adapters/storage"},
+		{"app imports testkit sub-package", "internal/app", mod + "/internal/testkit/fakes"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -247,6 +251,40 @@ func TestForbiddenImportsFail(t *testing.T) {
 				t.Fatalf("got %v, want one violation", v)
 			}
 		})
+	}
+}
+
+func TestAllowedSubPackageImportsPass(t *testing.T) {
+	const mod = "example.test/m"
+	cases := []struct {
+		name, dir, imp string
+	}{
+		{"app imports domain sub-package", "internal/app", mod + "/internal/domain/job"},
+		{"adapter imports app sub-package", "internal/adapters/storage", mod + "/internal/app/usecase"},
+		{"testkit sub-package imports app", "internal/testkit/fakes", mod + "/internal/app"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			root := t.TempDir()
+			writeFile(t, filepath.Join(root, "go.mod"), "module "+mod+"\n")
+			writeFile(t, filepath.Join(root, c.dir, "x.go"),
+				"package x\n\nimport _ \""+c.imp+"\"\n")
+			if v := violations(t, root, wantEdges); len(v) != 0 {
+				t.Fatalf("got %v, want none", v)
+			}
+		})
+	}
+}
+
+func TestPackageInNoLayerFails(t *testing.T) {
+	const mod = "example.test/m"
+	root := t.TempDir()
+	writeFile(t, filepath.Join(root, "go.mod"), "module "+mod+"\n")
+	writeFile(t, filepath.Join(root, "internal/util/x.go"), "package util\n")
+	writeFile(t, filepath.Join(root, "internal/architecture/x.go"), "package architecture\n")
+	v := violations(t, root, wantEdges)
+	if len(v) != 1 || !strings.Contains(v[0], "internal/util") {
+		t.Fatalf("got %v, want one violation naming internal/util", v)
 	}
 }
 
