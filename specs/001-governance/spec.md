@@ -280,11 +280,23 @@ Issues cite these rules by id. They also live in `AGENTS.md`.
 
 ### R-033 — Repository settings
 
-- **Requirement:** `main` is protected: pull requests only, required
-  `pipeline (ci mode)` and `commit messages` checks, code-owner review for
-  protected paths, no force push. The guard (R-023) enforces signed commits
-  for protected paths, not the ruleset. A runbook records the settings.
+- **Requirement:** The ruleset `protect-main` blocks deletion and
+  non-fast-forward updates of the default branch and requires a pull
+  request. It requires the checks `pipeline (ci mode)` and
+  `commit messages`, and requires the branch to be up to date before the
+  merge, because CI tests the head of the pull request, not the result of
+  the merge. It requires review conversations to be resolved. It allows
+  only the `merge` method; squash and rebase are never allowed. One
+  approval and code-owner review for protected paths are required once a
+  second maintainer contributes. While only one maintainer is active, both
+  are off, because they would block all work; the guard (R-023) still
+  enforces signed commits for protected paths. Signed commits are not a
+  ruleset rule. A runbook records the settings and the step that turns the
+  reviews on.
 - **Acceptance:** Given a direct push to `main`, then GitHub rejects it.
+  Given a pull request whose branch is behind `main`, then GitHub blocks
+  the merge until the branch is updated. Given a pull request with an
+  unresolved review conversation, then GitHub blocks the merge.
 
 ### R-036 — Feature specs
 
