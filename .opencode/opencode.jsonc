@@ -32,6 +32,17 @@
     { "action": "shell", "resource": "gh pr comment *", "effect": "deny" },
     { "action": "shell", "resource": "gh pr review *", "effect": "deny" },
     { "action": "shell", "resource": "gh api */comments*", "effect": "deny" },
-    { "action": "shell", "resource": "gh api */reviews*", "effect": "deny" }
+    { "action": "shell", "resource": "gh api */reviews*", "effect": "deny" },
+    { "action": "shell", "resource": "python *", "effect": "deny" },
+    { "action": "shell", "resource": "python3 *", "effect": "deny" },
+    { "action": "shell", "resource": "perl -e *", "effect": "deny" },
+    { "action": "shell", "resource": "perl -i*", "effect": "deny" },
+    { "action": "shell", "resource": "perl -pi*", "effect": "deny" },
+    { "action": "shell", "resource": "ruby -e *", "effect": "deny" },
+    { "action": "shell", "resource": "node -e *", "effect": "deny" },
+    { "action": "shell", "resource": "sed -i*", "effect": "deny" },
+    { "action": "shell", "resource": "sed * -i*", "effect": "deny" },
+    { "action": "shell", "resource": "sed --in-place*", "effect": "deny" },
+    { "action": "shell", "resource": "tee *", "effect": "deny" }
   ]
 }

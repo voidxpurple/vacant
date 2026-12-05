@@ -64,6 +64,21 @@ anything under Out of scope.
   spec, and a maintainer approves it in a signed commit before code
   follows (ER-001).
 
+## Editing files (R-024)
+
+- Change any file, protected or not, only through the edit tools of your
+  own tool.
+- Never write a file with a script, a heredoc, a redirection (`>`, `>>`),
+  an in-place flag (`sed -i`, `perl -i`) or `tee`.
+- The configs deny the inline interpreters, the in-place flags and `tee`.
+  Heredocs and redirections cannot be denied by pattern, so this rule
+  covers them.
+- Formatters and generators of the pipeline and of the language toolchain
+  (for example `gofmt -w` and `go mod tidy`) are allowed, because
+  rewriting files is their documented function. Run them; do not
+  reproduce their effect by hand. Writing a file with a command you wrote
+  yourself stays forbidden.
+
 ## Git flow
 
 - Never commit on `main` and never push to `main`.
