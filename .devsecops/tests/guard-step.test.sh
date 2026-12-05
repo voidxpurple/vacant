@@ -108,25 +108,15 @@ make_repo() {
   git -C "$dir" config user.email test@example.com || exit 1
   git -C "$dir" config user.name Test || exit 1
   printf '# Fixture\n\nBase.\n' > "$dir/README.md" || exit 1
-  git -C "$dir" add README.md || exit 1
-  GIT_CONFIG_GLOBAL=/dev/null git -C "$dir" commit -q -m 'chore(repo): base' \
-    || exit 1
-  bash "$step" --signer-key "$key_a.pub" > "$dir/allowed_signers" || exit 1
-  git -C "$dir" rev-parse HEAD
-}
-
-make_repo_with_signers() {
-  local dir=$1
-  mkdir -p "$dir" || exit 1
-  git init -q "$dir" || exit 1
-  git -C "$dir" config user.email test@example.com || exit 1
-  git -C "$dir" config user.name Test || exit 1
-  printf '# Fixture\n\nBase.\n' > "$dir/README.md" || exit 1
   bash "$step" --signer-key "$key_a.pub" > "$dir/allowed_signers" || exit 1
   git -C "$dir" add README.md allowed_signers || exit 1
   GIT_CONFIG_GLOBAL=/dev/null git -C "$dir" commit -q -m 'chore(repo): base' \
     || exit 1
   git -C "$dir" rev-parse HEAD
+}
+
+make_repo_with_signers() {
+  make_repo "$1"
 }
 
 commit_signer_change() {
@@ -204,12 +194,25 @@ run_guard "$trusted" "$trusted_base" "$tmp/trusted.log"
 check 'the first key can add a second signer' "$?" '0'
 
 bootstrap=$tmp/bootstrap
-bootstrap_base=$(make_repo "$bootstrap")
-commit_protected "$bootstrap" signed
+mkdir -p "$bootstrap" || exit 1
+git init -q "$bootstrap" || exit 1
+git -C "$bootstrap" config user.email test@example.com || exit 1
+git -C "$bootstrap" config user.name Test || exit 1
+printf '# Fixture\n' > "$bootstrap/README.md" || exit 1
+git -C "$bootstrap" add README.md || exit 1
+GIT_CONFIG_GLOBAL=/dev/null git -C "$bootstrap" commit -q \
+  -m 'chore(repo): base' || exit 1
+bootstrap_base=$(git -C "$bootstrap" rev-parse HEAD)
+bash "$step" --signer-key "$key_a.pub" > "$bootstrap/allowed_signers" || exit 1
+git -C "$bootstrap" add allowed_signers || exit 1
+GIT_CONFIG_GLOBAL=/dev/null git -C "$bootstrap" -c gpg.format=ssh \
+  -c user.signingkey="$key_a.pub" commit -q -S \
+  -m 'docs(agents): add the trust list' || exit 1
 run_guard "$bootstrap" "$bootstrap_base" "$tmp/bootstrap.log"
-check 'bootstrap uses the working-tree allowed_signers' "$?" '0'
-assert_contains 'bootstrap signer is accepted' \
-  "$(cat "$tmp/bootstrap.log")" 'protected changes are signed'
+rc=$?
+check_failure 'a branch cannot sign with its own allowed_signers' "$rc"
+assert_contains 'the self-added trust list is reported' \
+  "$(cat "$tmp/bootstrap.log")" 'missing at the base'
 
 tmpdir=$tmp/guard-tmp
 mkdir -p "$tmpdir" || exit 1
@@ -232,7 +235,7 @@ run_guard "$no_signers" "$no_signers_base" "$tmp/no-signers.log"
 rc=$?
 check_failure 'a missing allowed_signers fails the guard' "$rc"
 assert_contains 'missing allowed_signers is reported' \
-  "$(cat "$tmp/no-signers.log")" 'missing allowed_signers'
+  "$(cat "$tmp/no-signers.log")" 'missing at the base'
 
 make_clean_merge() {
   local dir=$1 branch=$2

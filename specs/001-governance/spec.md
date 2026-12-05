@@ -94,7 +94,11 @@ Issues cite these rules by id. They also live in `AGENTS.md`.
 
 - **Requirement:** A `guard` step rejects a change to a protected path unless
   every commit that touches it is signed by a key in `allowed_signers`, in
-  `pre-push` and in `ci`. A `post-commit` hook runs the same guard on the
+  `pre-push` and in `ci`. The trust list is read from the base commit only:
+  the guard never falls back to the file in the working tree, so a branch
+  cannot authorize its own key. When the base commit has no
+  `allowed_signers`, the guard fails and says that the trust list is missing
+  at the base. A `post-commit` hook runs the same guard on the
   commit that was just created, after every commit, and prints the failure
   together with the way to fix it. Git ignores the exit status of
   `post-commit`, so the hook cannot block the commit: it fails loudly, and
@@ -128,6 +132,11 @@ Issues cite these rules by id. They also live in `AGENTS.md`.
   key in `allowed_signers`, then it passes. Given three
   commits where only the second touches a protected file unsigned, then the
   failure appears right after the second commit, before the third exists.
+  Given a base commit without `allowed_signers`, then the guard fails and
+  says that the trust list is missing at the base. Given a branch that adds
+  `allowed_signers` and signs a protected change with a key from that file,
+  then the guard fails. Given a base commit with `allowed_signers` and a
+  change signed by one of its keys, then the guard passes.
 
 ### R-024 — Agent instructions and roles
 
