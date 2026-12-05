@@ -6,12 +6,19 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"go.yaml.in/yaml/v4"
 )
 
-// parseLists is the stub of the shared loader; the next commit replaces it
-// with a YAML library.
+// parseLists decodes a YAML document that maps keys to lists of strings.
+// A duplicate key, a scalar where a list is expected and a non-string item
+// are errors.
 func parseLists(data string) (map[string][]string, error) {
-	return parseTable(data)
+	out := map[string][]string{}
+	if err := yaml.Unmarshal([]byte(data), &out); err != nil {
+		return nil, fmt.Errorf("decode yaml: %w", err)
+	}
+	return out, nil
 }
 
 func readLists(path string) (map[string][]string, error) {
@@ -20,6 +27,16 @@ func readLists(path string) (map[string][]string, error) {
 		return nil, fmt.Errorf("read %s: %w", path, err)
 	}
 	return parseLists(string(data))
+}
+
+// loadLists reads the YAML file at path with the one parser of this module.
+func loadLists(t *testing.T, path string) map[string][]string {
+	t.Helper()
+	lists, err := readLists(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return lists
 }
 
 func TestParseListsReadsKeysAndLists(t *testing.T) {

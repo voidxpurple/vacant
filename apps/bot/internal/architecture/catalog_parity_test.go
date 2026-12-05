@@ -1,9 +1,7 @@
 package architecture_test
 
 import (
-	"bufio"
 	"fmt"
-	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -12,41 +10,6 @@ import (
 )
 
 const catalogsPath = "../../../../specs/003-job-model/contracts/catalogs.yaml"
-
-// parseCatalogs reads the flat YAML subset of catalogs.yaml: `key:` lines,
-// each followed by `  - value` lines.
-func parseCatalogs(data string) (map[string][]string, error) {
-	out := map[string][]string{}
-	current := ""
-	sc := bufio.NewScanner(strings.NewReader(data))
-	for n := 1; sc.Scan(); n++ {
-		line := sc.Text()
-		if i := strings.Index(line, "#"); i >= 0 {
-			line = line[:i]
-		}
-		if strings.TrimSpace(line) == "" {
-			continue
-		}
-		if strings.HasPrefix(line, " ") {
-			item, ok := strings.CutPrefix(strings.TrimSpace(line), "- ")
-			if !ok || current == "" {
-				return nil, fmt.Errorf("line %d: unexpected %q", n, line)
-			}
-			out[current] = append(out[current], strings.TrimSpace(item))
-			continue
-		}
-		name, rest, ok := strings.Cut(line, ":")
-		if !ok || strings.TrimSpace(rest) != "" {
-			return nil, fmt.Errorf("line %d: unexpected %q", n, line)
-		}
-		current = strings.TrimSpace(name)
-		out[current] = []string{}
-	}
-	if err := sc.Err(); err != nil {
-		return nil, fmt.Errorf("scan catalogs: %w", err)
-	}
-	return out, nil
-}
 
 func goCatalogs() map[string][]string {
 	conv := func(n int, f func(int) string) []string {
@@ -65,11 +28,31 @@ func goCatalogs() map[string][]string {
 	}
 }
 
-// compareCatalogs reports every value that only one side has.
+// repeated returns each value that appears more than once, once each.
+func repeated(values []string) []string {
+	seen := map[string]bool{}
+	var out []string
+	for _, v := range values {
+		if seen[v] && !slices.Contains(out, v) {
+			out = append(out, v)
+		}
+		seen[v] = true
+	}
+	return out
+}
+
+// compareCatalogs reports every value that only one side has and every
+// value that a side lists twice.
 func compareCatalogs(goSide, yamlSide map[string][]string) []string {
 	var diffs []string
 	for key, want := range goSide {
 		got := yamlSide[key]
+		for _, v := range repeated(want) {
+			diffs = append(diffs, fmt.Sprintf("%s: %q appears twice in Go", key, v))
+		}
+		for _, v := range repeated(got) {
+			diffs = append(diffs, fmt.Sprintf("%s: %q appears twice in YAML", key, v))
+		}
 		for _, v := range want {
 			if !slices.Contains(got, v) {
 				diffs = append(diffs, fmt.Sprintf("%s: %q is in Go and not in YAML", key, v))
@@ -91,21 +74,14 @@ func compareCatalogs(goSide, yamlSide map[string][]string) []string {
 }
 
 func TestCatalogParity(t *testing.T) {
-	data, err := os.ReadFile(catalogsPath)
-	if err != nil {
-		t.Fatalf("read catalogs.yaml: %v", err)
-	}
-	yamlSide, err := parseCatalogs(string(data))
-	if err != nil {
-		t.Fatalf("parse catalogs.yaml: %v", err)
-	}
+	yamlSide := loadLists(t, catalogsPath)
 	for _, d := range compareCatalogs(goCatalogs(), yamlSide) {
 		t.Error(d)
 	}
 }
 
 func TestCatalogParityFailsWhenGoHasExtraValue(t *testing.T) {
-	yamlSide, err := parseCatalogs("areas:\n  - backend\n")
+	yamlSide, err := parseLists("areas:\n  - backend\n")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -117,7 +93,7 @@ func TestCatalogParityFailsWhenGoHasExtraValue(t *testing.T) {
 }
 
 func TestCatalogParityFailsWhenYAMLHasExtraValue(t *testing.T) {
-	yamlSide, err := parseCatalogs("areas:\n  - backend\n  - extra\nother:\n  - x\n")
+	yamlSide, err := parseLists("areas:\n  - backend\n  - extra\nother:\n  - x\n")
 	if err != nil {
 		t.Fatal(err)
 	}

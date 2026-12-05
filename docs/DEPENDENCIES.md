@@ -22,7 +22,22 @@ same line as the label:
 
 ## Go modules
 
-There are no direct modules yet.
+### go.yaml.in/yaml/v4
+
+- **What it solves:** decodes YAML (v4.0.0, Apache-2.0). The architecture test
+  reads `config/architecture/dependencies.yaml` and the parity test reads
+  `specs/003-job-model/contracts/catalogs.yaml` with it, so the module has
+  one YAML parser. It rejects duplicate keys and a scalar where a list is
+  expected. Only `internal/architecture` tests import it; `internal/domain`
+  keeps the standard library only.
+- **Why not the standard library:** the standard library has no YAML decoder.
+  Two hand-written parsers accepted duplicate keys and nested values without
+  an error, and each had to be kept in step with the files it reads.
+- **Maintenance cost:** the module is the maintained successor of the
+  archived `gopkg.in/yaml.v3` and has no dependencies of its own (its
+  `go.mod` has no `require`). Tagged v4.0.0 on 2026-11-04; the tool is used
+  in tests only, so it adds nothing to the bot binary. Watch its release
+  cadence and advisories (`govulncheck`).
 
 ## Tools
 

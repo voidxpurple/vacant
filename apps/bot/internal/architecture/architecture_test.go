@@ -1,7 +1,6 @@
 package architecture_test
 
 import (
-	"bufio"
 	"fmt"
 	"go/parser"
 	"go/token"
@@ -37,42 +36,6 @@ var wantPackages = []string{
 	"internal/app",
 	"internal/domain",
 	"internal/testkit",
-}
-
-// parseTable reads the flat YAML subset of the table: `layer:` or
-// `layer: []` lines, each followed by `  - target` lines.
-func parseTable(data string) (map[string][]string, error) {
-	table := map[string][]string{}
-	current := ""
-	sc := bufio.NewScanner(strings.NewReader(data))
-	for n := 1; sc.Scan(); n++ {
-		line := sc.Text()
-		if i := strings.Index(line, "#"); i >= 0 {
-			line = line[:i]
-		}
-		if strings.TrimSpace(line) == "" {
-			continue
-		}
-		if strings.HasPrefix(line, " ") {
-			item, ok := strings.CutPrefix(strings.TrimSpace(line), "- ")
-			if !ok || current == "" {
-				return nil, fmt.Errorf("line %d: unexpected %q", n, line)
-			}
-			table[current] = append(table[current], strings.TrimSpace(item))
-			continue
-		}
-		name, rest, ok := strings.Cut(line, ":")
-		rest = strings.TrimSpace(rest)
-		if !ok || (rest != "" && rest != "[]") {
-			return nil, fmt.Errorf("line %d: unexpected %q", n, line)
-		}
-		current = strings.TrimSpace(name)
-		table[current] = []string{}
-	}
-	if err := sc.Err(); err != nil {
-		return nil, fmt.Errorf("scan table: %w", err)
-	}
-	return table, nil
 }
 
 func layerOf(rel string) string {
@@ -193,15 +156,7 @@ func violations(t *testing.T, root string, table map[string][]string) []string {
 
 func loadTable(t *testing.T) map[string][]string {
 	t.Helper()
-	data, err := os.ReadFile(tablePath)
-	if err != nil {
-		t.Fatal(err)
-	}
-	table, err := parseTable(string(data))
-	if err != nil {
-		t.Fatal(err)
-	}
-	return table
+	return loadLists(t, tablePath)
 }
 
 func TestTableHoldsOnlyTheEdgesOfR027(t *testing.T) {
