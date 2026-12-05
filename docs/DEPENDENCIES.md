@@ -77,8 +77,8 @@ version and the sha256 values.
 - **Why not the standard library:** no step of the standard library in ADR-003,
   Context, produces an SBOM. In its `app` mode `cyclonedx-gomod` lists only the
   modules compiled into the application, and it matches the language-native
-  SBOM step of `plinth` (ADR-003, SBOM). Until `cmd/vacant` exists, the step
-  runs its `mod` mode (`.devsecops/steps/sbom.sh`); #136 switches it to `app`.
+  SBOM step of `plinth` (ADR-003, SBOM). The step runs its `app` mode on
+  `cmd/vacant` (`.devsecops/steps/sbom.sh`, R-029).
 - **Maintenance cost:** a release binary verified against the checksum file or
   the asset digest; the lock records the hash of the extracted binary. Watch its
   release cadence (ADR-003, SBOM and Consequences).
