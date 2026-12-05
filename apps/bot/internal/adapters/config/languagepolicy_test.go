@@ -206,22 +206,34 @@ func TestLanguagePolicyFileMatchesTheDomain(t *testing.T) {
 	assertSamePolicy(t, got, referencePolicy(t))
 }
 
-// The priority list is data that must match the domain catalog, in any
-// order (R-005).
-func TestParseLanguagePolicyChecksThePriorityParity(t *testing.T) {
-	reordered := strings.Replace(validPolicy, "priority: [SQL, Rust,", "priority: [Rust, SQL,", 1)
-	if p, err := config.ParseLanguagePolicy([]byte(reordered)); err != nil {
-		t.Fatalf("a different order must pass: %+v, %v", p, err)
+// The priority list is ranking data (R-006): it must equal the priority
+// languages of the domain in the same order, and a failure names the first
+// position that differs.
+func TestParseLanguagePolicyChecksThePriorityOrder(t *testing.T) {
+	tests := []struct {
+		name string
+		in   string
+		pos  int
+	}{
+		{"first two swapped", strings.Replace(validPolicy, "[SQL, Rust,", "[Rust, SQL,", 1), 0},
+		{"last two swapped", strings.Replace(validPolicy, "Elixir, Lua]", "Lua, Elixir]", 1), 8},
+		{"missing last", strings.Replace(validPolicy, ", Lua]", "]", 1), 9},
+		{"missing first", strings.Replace(validPolicy, "[SQL, ", "[", 1), 0},
+		{"extra language", strings.Replace(validPolicy, ", Lua]", ", Lua, Python]", 1), 10},
+		{"duplicate", strings.Replace(validPolicy, "SQL, Rust", "SQL, SQL", 1), 1},
 	}
-	tests := map[string]string{
-		"missing language": strings.Replace(validPolicy, ", Lua]", "]", 1),
-		"extra language":   strings.Replace(validPolicy, ", Lua]", ", Lua, Python]", 1),
-	}
-	for name, in := range tests {
-		t.Run(name, func(t *testing.T) {
-			p, err := config.ParseLanguagePolicy([]byte(in))
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			p, err := config.ParseLanguagePolicy([]byte(tt.in))
 			if !errors.Is(err, domain.ErrInvalidLanguagePolicy) {
 				t.Fatalf("got %+v, %v; want ErrInvalidLanguagePolicy", p, err)
+			}
+			var order *config.PriorityOrderError
+			if !errors.As(err, &order) {
+				t.Fatalf("err = %v, want a PriorityOrderError", err)
+			}
+			if order.Position != tt.pos {
+				t.Fatalf("position = %d, want %d", order.Position, tt.pos)
 			}
 		})
 	}

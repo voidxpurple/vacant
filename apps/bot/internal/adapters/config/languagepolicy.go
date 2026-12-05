@@ -31,6 +31,23 @@ type ruleException struct {
 	Areas     []string `yaml:"areas"`
 }
 
+// PriorityOrderError reports the first position where the priority list of
+// the file differs from the priority languages of the domain. Got or Want is
+// empty when one list ends first. It matches ErrInvalidLanguagePolicy with
+// errors.Is.
+type PriorityOrderError struct {
+	Position int
+	Got      string
+	Want     string
+}
+
+func (e *PriorityOrderError) Error() string {
+	return fmt.Sprintf("priority[%d]: got %q, want %q", e.Position, e.Got, e.Want)
+}
+
+// Unwrap lets errors.Is match ErrInvalidLanguagePolicy.
+func (e *PriorityOrderError) Unwrap() error { return domain.ErrInvalidLanguagePolicy }
+
 // LoadLanguagePolicy reads the language policy contract at path and builds
 // the domain policy from it.
 func LoadLanguagePolicy(ctx context.Context, path string) (domain.LanguagePolicy, error) {
