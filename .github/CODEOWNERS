@@ -2,6 +2,12 @@
 # Owner: the team "Vacant Maintainers" of the voidxpurple organization.
 /AGENTS.md                              @voidxpurple/vacant-maintainers
 /CLAUDE.md                              @voidxpurple/vacant-maintainers
+**/AGENTS.md                            @voidxpurple/vacant-maintainers
+**/CLAUDE.md                            @voidxpurple/vacant-maintainers
+**/.claude/                             @voidxpurple/vacant-maintainers
+**/.opencode/                           @voidxpurple/vacant-maintainers
+# An ADR is not a protected path, but a maintainer reviews it.
+/docs/adr/                              @voidxpurple/vacant-maintainers
 /CONTRIBUTING.md                        @voidxpurple/vacant-maintainers
 /SECURITY.md                            @voidxpurple/vacant-maintainers
 /LICENSE                                @voidxpurple/vacant-maintainers

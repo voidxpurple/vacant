@@ -98,9 +98,9 @@ A protected file changes only in a commit signed by a key listed in
 `allowed_signers`. `CODEOWNERS` also requires a maintainer review. The
 protected paths are:
 
-- `AGENTS.md` and `CLAUDE.md`
+- `AGENTS.md` and `CLAUDE.md`, at any depth
 - `specs/*/spec.md`
-- `.claude/` and `.opencode/`
+- `.claude/` and `.opencode/`, at any depth
 - `.devsecops/`
 - `hooks/`
 - `config/`

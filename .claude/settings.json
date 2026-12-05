@@ -15,11 +15,11 @@
       "Bash(mv *hooks*)"
     ],
     "ask": [
-      "Edit(/AGENTS.md)",
-      "Edit(/CLAUDE.md)",
+      "Edit(**/AGENTS.md)",
+      "Edit(**/CLAUDE.md)",
       "Edit(/specs/*/spec.md)",
-      "Edit(/.claude/**)",
-      "Edit(/.opencode/**)",
+      "Edit(**/.claude/**)",
+      "Edit(**/.opencode/**)",
       "Edit(/.devsecops/**)",
       "Edit(/hooks/**)",
       "Edit(/config/**)",
