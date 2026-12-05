@@ -1,9 +1,0 @@
-id: no-panic-in-layers
-language: go
-severity: error
-message: 'No panic in the domain or app layers. Return an error wrapped with %w.'
-files:
-  - apps/bot/internal/domain/**/*.go
-  - apps/bot/internal/app/**/*.go
-rule:
-  pattern: panic($$$ARGS)

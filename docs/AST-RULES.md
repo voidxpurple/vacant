@@ -49,8 +49,6 @@ To propose a rule, see "New AST rules" in `CONTRIBUTING.md`.
   compiled regular expressions and interface checks are allowed.
 - `no-panic-in-internal`: No panic under internal/. Return an error wrapped
   with %w.
-- `no-panic-in-layers`: No panic in the domain or app layers. Return an error
-  wrapped with %w.
 - `no-print-or-global-log-in-layers`: No printing or global logging in the
   domain or app layers. Return the error or use an injected logger port.
 - `no-pull-request-target-checkout`: Do not check out pull request code in a
