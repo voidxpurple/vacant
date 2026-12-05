@@ -155,6 +155,10 @@ You may use an agent such as Claude Code or OpenCode. The agent reads
 for every line you submit. An agent never commits protected files and never
 disables a hook. It fixes failing hooks and checks by itself and keeps going.
 
+An agent posts no comments or reviews on issues or pull requests. Where this
+guide says to comment or ask, the agent does it in the session with you, and
+you post it if needed.
+
 ## Security
 
 Do not open a public issue for a vulnerability. Follow `SECURITY.md`.
