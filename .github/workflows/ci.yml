@@ -1,0 +1,81 @@
+# Runs the ci mode of the pipeline and checks every commit message of a
+# pull request (R-021, R-022, R-029). Actions are pinned by commit SHA and
+# the token is read-only. This file is a protected path (R-023).
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  pipeline:
+    name: pipeline (ci mode)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The guard needs the history and the base branch.
+          fetch-depth: 0
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+
+      - name: Read the Go toolchain pinned for govulncheck
+        id: toolchain
+        run: |
+          set -u -o pipefail
+          version=$(awk '
+            $0 == "[tools.govulncheck]" { inside = 1; next }
+            /^\[/ { inside = 0 }
+            inside && $1 == "go" && $2 == "=" { gsub(/"/, "", $3); print $3; exit }
+          ' .devsecops/tools.lock)
+          [[ -n $version ]] || { echo 'no go version in tools.lock' >&2; exit 1; }
+          echo "version=$version" >>"$GITHUB_OUTPUT"
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: ${{ steps.toolchain.outputs.version }}
+          cache: false
+
+      - name: Install the pinned tools
+        run: .devsecops/install-tools.sh
+
+      - name: Run the pipeline in ci mode
+        run: .devsecops/runner.sh ci
+
+  commit-messages:
+    name: commit messages
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+
+      - name: Check every commit message with the commit-msg hook
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -u -o pipefail
+          status=0
+          msg=$(mktemp)
+          while read -r sha; do
+            git log -n 1 --format=%B "$sha" >"$msg"
+            if ! hooks/commit-msg "$msg"; then
+              echo "::error::commit $sha has an invalid message"
+              status=1
+            fi
+          done < <(git rev-list --no-merges "$BASE_SHA..$HEAD_SHA")
+          exit "$status"
