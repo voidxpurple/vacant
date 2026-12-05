@@ -40,10 +40,7 @@ func (Secret) GoString() string {
 
 // Format implements fmt.Formatter, so no verb can print the value.
 func (Secret) Format(f fmt.State, _ rune) {
-	n, err := fmt.Fprint(f, redacted)
-	if err != nil || n != len(redacted) {
-		return // fmt.Formatter cannot report a write error
-	}
+	_, _ = fmt.Fprint(f, redacted) // Format cannot report a write error
 }
 
 // MarshalJSON implements json.Marshaler.

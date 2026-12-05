@@ -29,6 +29,21 @@ func TestSecretInUnexportedFieldIsRedacted(t *testing.T) {
 	}
 }
 
+func TestSecretHidesTheValueInEveryVerb(t *testing.T) {
+	s := NewSecret(testSecret)
+	for _, verb := range []string{
+		"%v", "%+v", "%#v", "%s", "%q", "%x", "%X", "%d", "%o", "%b",
+		"%c", "%U", "%e", "%f", "%t", "%p", "%T",
+	} {
+		for name, v := range map[string]any{"value": s, "pointer": &s} {
+			out := fmt.Sprintf(verb, v)
+			if strings.Contains(out, testSecret) {
+				t.Errorf("%s with %s leaks the secret: %q", name, verb, out)
+			}
+		}
+	}
+}
+
 func TestZeroSecretRevealsEmpty(t *testing.T) {
 	var s Secret
 	if got := s.Reveal(); got != "" {
