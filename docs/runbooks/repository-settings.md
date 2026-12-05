@@ -113,6 +113,8 @@ The push checks below change `main` when the ruleset is not active.
 
 Run the checks on a throwaway branch and delete it afterwards. Never use
 `--no-verify`: the checks below must fail on the server, not on the hook.
+Checks 1 and 4 push from a local branch, so the pre-push hook runs first
+and takes about a minute.
 
 1. Direct push. Commit on a throwaway branch, then push it to `main`:
 
@@ -123,43 +125,67 @@ Run the checks on a throwaway branch and delete it afterwards. Never use
    GitHub must reject it with a message that `main` is protected and
    changes must go through a pull request.
 
-2. Commit not signed by a maintainer. Create a throwaway branch and change
-   a protected path through the contents API, so that no local hook is
-   bypassed and the commit is not signed by a key in `allowed_signers`:
+2. Commit not signed by a maintainer. Create a throwaway branch and append
+   the line `probe` to `config/commit-scopes.txt`, a protected file that is
+   not Markdown, through the contents API. No local hook is bypassed, and
+   the commit is not signed by a key in `allowed_signers`. The new content
+   is built in a pipe, so no byte of the original is lost:
 
    ```bash
    branch=throwaway-unsigned-check
+   path=config/commit-scopes.txt
    sha=$(gh api "repos/$repo/git/ref/heads/main" --jq .object.sha)
    gh api -X POST "repos/$repo/git/refs" \
      -f ref="refs/heads/$branch" -f sha="$sha"
-   file_sha=$(gh api "repos/$repo/contents/CONTRIBUTING.md?ref=$branch" \
-     --jq .sha)
-   content=$(gh api "repos/$repo/contents/CONTRIBUTING.md?ref=$branch" \
-     --jq .content | tr -d '\n' | base64 -d; printf '\n')
-   gh api -X PUT "repos/$repo/contents/CONTRIBUTING.md" \
-     -f message="docs(docs): check the guard" -f branch="$branch" \
-     -f sha="$file_sha" -f content="$(printf '%s' "$content" | base64 -w0)"
+   file_sha=$(gh api "repos/$repo/contents/$path?ref=$branch" --jq .sha)
+   { gh api "repos/$repo/contents/$path?ref=$branch" --jq .content \
+       | tr -d '\n' | base64 -d; printf 'probe\n'; } | base64 -w0 \
+     > /tmp/probe.b64
+   gh api -X PUT "repos/$repo/contents/$path" \
+     -f message="chore(config): check the guard" -f branch="$branch" \
+     -f sha="$file_sha" -f content="$(cat /tmp/probe.b64)"
    gh pr create --repo "$repo" --base main --head "$branch" \
-     --title "docs(docs): check the guard" --body "Throwaway check."
-   gh pr checks "$branch" --repo "$repo"
+     --title "chore(config): check the guard" --body "Throwaway check."
    ```
 
-   The `pipeline (ci mode)` check must fail at the guard and the merge must
-   stay blocked:
+   Wait for the checks to start, then watch them:
+
+   ```bash
+   sleep 30
+   gh pr checks "$branch" --repo "$repo" --watch
+   ```
+
+   The command exits with a non-zero status when a check fails. That is
+   expected here: `pipeline (ci mode)` must fail.
+
+   Confirm that the guard is what failed. Get the run id, then show the
+   failed log:
+
+   ```bash
+   id=$(gh run list --branch "$branch" --repo "$repo" --limit 1 \
+     --json databaseId --jq '.[0].databaseId')
+   gh run view "$id" --repo "$repo" --log-failed
+   ```
+
+   The summary must list `guard` as FAIL. The merge must stay blocked:
 
    ```bash
    gh pr view "$branch" --repo "$repo" --json mergeStateStatus
    ```
 
-3. Protected path. Open a pull request that changes a file of
-   `CODEOWNERS`, for example `CONTRIBUTING.md`:
+3. Protected path. The pull request of check 2 touches a protected path:
 
    ```bash
-   gh pr view --json reviewDecision,reviewRequests
+   gh pr view "$branch" --repo "$repo" --json reviewDecision,reviewRequests
    ```
 
    The review decision must be `REVIEW_REQUIRED` and the maintainers team
-   must be requested.
+   must be requested. Then close the pull request and delete the branch:
+
+   ```bash
+   gh pr close "$branch" --repo "$repo" --delete-branch
+   rm -f /tmp/probe.b64
+   ```
 
 4. Force push and deletion. Both must be rejected:
 
@@ -167,9 +193,6 @@ Run the checks on a throwaway branch and delete it afterwards. Never use
    git push --force origin HEAD:main
    git push origin --delete main
    ```
-
-Close the pull requests and delete the throwaway branch when the checks
-are done.
 
 ## Sources
 
