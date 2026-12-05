@@ -116,6 +116,35 @@ unreached() {
   (cd "$tmp/$1" && go mod tidy >/dev/null 2>&1) || return 1
 }
 
+# app <name> [used|unused]: a module whose main package is cmd/vacant. With
+# "used" the application imports example.test/dep; with "unused" go.mod
+# requires it and no package imports it.
+app() {
+  mkdir -p "$tmp/$1/cmd/vacant"
+  if [ "${2:-}" = unused ]; then
+    printf 'module example.test/%s\n\ngo 1.21\n\nrequire example.test/dep v1.0.0\n' \
+      "$1" >"$tmp/$1/go.mod"
+    printf 'package main\n\nfunc main() {}\n' >"$tmp/$1/cmd/vacant/main.go"
+    (cd "$tmp/$1" && go mod download example.test/dep >/dev/null 2>&1) ||
+      return 1
+  elif [ "${2:-}" = used ]; then
+    printf 'module example.test/%s\n\ngo 1.21\n\nrequire example.test/dep v1.0.0\n' \
+      "$1" >"$tmp/$1/go.mod"
+    printf 'package main\n\nimport "example.test/dep"\n\nfunc main() { _ = dep.Good() }\n' \
+      >"$tmp/$1/cmd/vacant/main.go"
+    (cd "$tmp/$1" && go mod tidy >/dev/null 2>&1) || return 1
+  else
+    printf 'module example.test/%s\n\ngo 1.21\n' "$1" >"$tmp/$1/go.mod"
+    printf 'package main\n\nfunc main() {}\n' >"$tmp/$1/cmd/vacant/main.go"
+  fi
+  # cyclonedx-gomod app reads the version of the main module from git.
+  git -C "$tmp/$1" init -q &&
+    git -C "$tmp/$1" add -A &&
+    git -C "$tmp/$1" -c user.name=fixture -c user.email=fixture@example.test \
+      -c core.hooksPath=/dev/null -c commit.gpgsign=false \
+      commit -q -m fixture
+}
+
 run_vuln() {
   GO_ROOT=$tmp/$1 PROJECT_ROOT=$tmp/$1 RUNNER_MODE=ci \
     GOVULNCHECK_DB=file://$db bash "$vuln" 2>&1
@@ -126,7 +155,7 @@ run_sbom() {
 }
 
 test_sbom_is_written_to_the_build_output() {
-  clean sbomok
+  app sbomok || exit 1
   local out rc
   out=$(run_sbom sbomok)
   rc=$?
@@ -139,7 +168,7 @@ test_sbom_is_written_to_the_build_output() {
 }
 
 test_sbom_lists_the_dependencies() {
-  dirty sbomdep
+  app sbomdep used || exit 1
   local out rc
   out=$(run_sbom sbomdep)
   rc=$?
@@ -147,8 +176,30 @@ test_sbom_lists_the_dependencies() {
   assert_contains "$(cat "$tmp/sbomdep/bin/sbom.cdx.json")" example.test/dep
 }
 
+test_sbom_omits_a_required_module_no_package_imports() {
+  app sbomunused unused || exit 1
+  local out rc
+  out=$(run_sbom sbomunused)
+  rc=$?
+  assert_status 0 "$rc"
+  [ -s "$tmp/sbomunused/bin/sbom.cdx.json" ] || exit 1
+  if grep -q example.test/dep "$tmp/sbomunused/bin/sbom.cdx.json"; then
+    printf '  the SBOM lists a module the application does not import\n' >&2
+    exit 1
+  fi
+}
+
+test_sbom_without_the_main_package_fails() {
+  clean sbomnomain
+  local out rc
+  out=$(run_sbom sbomnomain)
+  rc=$?
+  assert_status 1 "$rc"
+  assert_contains "$out" 'cyclonedx-gomod failed'
+}
+
 test_sbom_out_overrides_the_path() {
-  clean sbomout
+  app sbomout || exit 1
   local out rc
   out=$(SBOM_OUT=$tmp/elsewhere/s.json run_sbom sbomout)
   rc=$?
