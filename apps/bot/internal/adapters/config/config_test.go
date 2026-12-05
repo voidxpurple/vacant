@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -96,6 +97,27 @@ func TestLoad(t *testing.T) {
 				t.Errorf("Reveal = %q, want %q", got, tt.wantRevealS)
 			}
 		})
+	}
+}
+
+func TestLoadErrorCarriesNoValue(t *testing.T) {
+	const raw = "maybe-raw-value"
+	cfg, err := Load(lookupFrom(map[string]string{
+		"DISCORD_TOKEN":  testSecret,
+		"REQUIRE_SALARY": raw,
+	}))
+	if err == nil {
+		t.Fatal("want an error, got nil")
+	}
+	if cfg != (Config{}) {
+		t.Errorf("Config on error = %+v, want zero", cfg)
+	}
+	if text := fmt.Sprint(err); strings.Contains(text, raw) {
+		t.Errorf("error text carries the raw value: %q", text)
+	}
+	var numErr *strconv.NumError
+	if errors.As(err, &numErr) {
+		t.Errorf("error exposes the strconv cause: %v", numErr)
 	}
 }
 
