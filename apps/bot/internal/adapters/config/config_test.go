@@ -121,6 +121,21 @@ func TestLoadErrorCarriesNoValue(t *testing.T) {
 	}
 }
 
+func TestConfigIsRedacted(t *testing.T) {
+	cfg := Config{DiscordToken: NewSecret(testSecret), RequireSalary: true}
+	for _, verb := range []string{"%v", "%+v", "%#v"} {
+		for name, v := range map[string]any{"value": cfg, "pointer": &cfg} {
+			out := fmt.Sprintf(verb, v)
+			if strings.Contains(out, testSecret) {
+				t.Errorf("%s with %s leaks the secret: %q", name, verb, out)
+			}
+			if !strings.Contains(out, redacted) {
+				t.Errorf("%s with %s = %q, want it redacted", name, verb, out)
+			}
+		}
+	}
+}
+
 func TestSecretIsRedacted(t *testing.T) {
 	s := NewSecret(testSecret)
 	var sink strings.Builder
