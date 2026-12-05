@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Pipeline step: protected files require a commit signed by an allowed key.
 # Signatures are checked against the allowed_signers snapshot in the guard
-# base, so a commit cannot authorize its own key. With --signer-key it prints
+# base, so a commit cannot authorize its own key. A base without
+# allowed_signers fails; the working tree is never used. With --signer-key it prints
 # the allowed_signers line for a public key file.
 # A merge commit is checked with the combined diff (`--cc`): only a path
 # whose result differs from every parent is attributed to the merge. A
@@ -69,11 +70,8 @@ trap 'rm -f "$allowed"' EXIT HUP INT TERM
 if git cat-file -e "$base_commit:allowed_signers" 2>/dev/null; then
   git show "$base_commit:allowed_signers" > "$allowed" ||
     fail 'cannot read allowed_signers from the guard base'
-elif [[ -f $root/allowed_signers ]]; then
-  cp "$root/allowed_signers" "$allowed" ||
-    fail 'cannot copy the working-tree allowed_signers'
 else
-  fail 'missing allowed_signers'
+  fail "the trust list (allowed_signers) is missing at the base ${base_commit:0:12}; it is read from the base commit only"
 fi
 
 protected=(
