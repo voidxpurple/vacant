@@ -115,6 +115,56 @@ func TestDenyListKeys(t *testing.T) {
 	}
 }
 
+func TestUserAttrsNamedTimeAndLevelAreRedacted(t *testing.T) {
+	for _, key := range []string{"time", "level"} {
+		values := map[string]slog.Value{
+			"string":    slog.StringValue("x " + canary),
+			"logvaluer": slog.AnyValue(valuer{}),
+		}
+		for name, v := range values {
+			t.Run(key+" "+name, func(t *testing.T) {
+				var buf bytes.Buffer
+				h := logging.NewHandler(&buf, slog.LevelInfo, canary)
+				emit(t, h, slog.LevelInfo, "m", slog.Attr{Key: key, Value: v})
+				if out := buf.String(); strings.Contains(out, canary) {
+					t.Fatalf("output leaks the secret: %s", out)
+				}
+			})
+		}
+	}
+}
+
+func TestDeniedKeysAreNormalized(t *testing.T) {
+	for _, key := range []string{"discord_token", "access_token", "client_secret", "X-Api-Key", "authToken", "db.password"} {
+		t.Run(key, func(t *testing.T) {
+			var buf bytes.Buffer
+			h := logging.NewHandler(&buf, slog.LevelInfo)
+			emit(t, h, slog.LevelInfo, "m", slog.String(key, "abc"))
+			if out := buf.String(); strings.Contains(out, "abc") {
+				t.Fatalf("key %q leaks: %s", key, out)
+			}
+		})
+	}
+	t.Run("group name", func(t *testing.T) {
+		var buf bytes.Buffer
+		h := logging.NewHandler(&buf, slog.LevelInfo)
+		emit(t, h, slog.LevelInfo, "m", slog.Group("discord_token", slog.String("a", "abc")))
+		if out := buf.String(); strings.Contains(out, "abc") {
+			t.Fatalf("group leaks: %s", out)
+		}
+	})
+	t.Run("visible keys", func(t *testing.T) {
+		var buf bytes.Buffer
+		h := logging.NewHandler(&buf, slog.LevelInfo)
+		emit(t, h, slog.LevelInfo, "m",
+			slog.String("user", "u1"), slog.String("channel", "c1"), slog.Int("count", 3))
+		m := decode(t, &buf)
+		if m["user"] != "u1" || m["channel"] != "c1" || m["count"] != float64(3) {
+			t.Fatalf("visible keys masked: %v", m)
+		}
+	})
+}
+
 func TestEmptySecretNeverRewritesOutput(t *testing.T) {
 	var buf bytes.Buffer
 	h := logging.NewHandler(&buf, slog.LevelInfo, "", "")
