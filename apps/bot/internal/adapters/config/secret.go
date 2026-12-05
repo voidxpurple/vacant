@@ -8,19 +8,24 @@ import (
 const redacted = "[REDACTED]"
 
 // Secret holds a sensitive value and prints as redacted in every format
-// (R-016). Only Reveal returns the value.
+// (R-016). Only Reveal returns the value. The value sits behind a pointer
+// so that fmt, which ignores methods on unexported fields, prints an
+// address instead of the content.
 type Secret struct {
-	value string
+	value *string
 }
 
 // NewSecret wraps a sensitive value.
 func NewSecret(value string) Secret {
-	return Secret{value: value}
+	return Secret{value: &value}
 }
 
-// Reveal returns the wrapped value.
+// Reveal returns the wrapped value, or "" for the zero Secret.
 func (s Secret) Reveal() string {
-	return s.value
+	if s.value == nil {
+		return ""
+	}
+	return *s.value
 }
 
 // String implements fmt.Stringer.
