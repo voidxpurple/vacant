@@ -239,7 +239,11 @@ Issues cite these rules by id. They also live in `AGENTS.md`.
   depend on the machine environment; `GOPROXY` and `GOSUMDB` come from the
   environment, not from `go env -w`. GitHub Actions are pinned by commit SHA
   with least privilege. The pipeline produces an SBOM and runs a
-  vulnerability scan.
+  vulnerability scan. The SBOM step runs `cyclonedx-gomod` in `app` mode on
+  the main package `cmd/vacant`, so it lists only the modules compiled into
+  the application. The SBOM does not include licenses (`-licenses=false`):
+  license detection is heuristic and reads module sources, and the SBOM
+  step does not need it.
 - **Acceptance:** Given an archive with a different hash, then the install
   fails before extraction. Given a tool binary with a different hash, then
   the install fails. Given a tool built from source, then two builds with
@@ -248,7 +252,10 @@ Issues cite these rules by id. They also live in `AGENTS.md`.
   and the build-twice self-test runs offline from the module cache. Given a
   build environment that changes the compiler or linker output (for example
   `GOAMD64` or `GOFLAGS`), then the binary still has the sha256 of the lock.
-  Given an unpinned action, then a pipeline step fails.
+  Given an unpinned action, then a pipeline step fails. Given a module
+  required in `go.mod` that no package of the application imports, then the
+  SBOM does not list it. Given the real module, then `ci` writes the SBOM in
+  `app` mode and the step passes.
 
 ### R-030 — Dependency registry
 
