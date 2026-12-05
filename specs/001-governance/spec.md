@@ -243,9 +243,10 @@ Issues cite these rules by id. They also live in `AGENTS.md`.
 
 ### R-033 — Repository settings
 
-- **Requirement:** `main` is protected: pull requests only, required `ci`
-  check, required signed commits, code-owner review for protected paths, no
-  force push. A runbook records the settings.
+- **Requirement:** `main` is protected: pull requests only, required
+  `pipeline (ci mode)` and `commit messages` checks, code-owner review for
+  protected paths, no force push. The guard (R-023) enforces signed commits
+  for protected paths, not the ruleset. A runbook records the settings.
 - **Acceptance:** Given a direct push to `main`, then GitHub rejects it.
 
 ### R-036 — Feature specs
