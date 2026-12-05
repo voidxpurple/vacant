@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"slices"
 
 	"go.yaml.in/yaml/v4"
 
@@ -67,8 +66,8 @@ func LoadLanguagePolicy(ctx context.Context, path string) (domain.LanguagePolicy
 
 // ParseLanguagePolicy builds the domain policy from the YAML of the
 // contract. A language, area or framework outside its catalog fails the
-// load and the error names the entry. The priority list must hold the
-// priority languages of the domain, in any order (R-005).
+// load and the error names the entry. The priority list must equal the
+// priority languages of the domain, in the same order (R-006).
 func ParseLanguagePolicy(data []byte) (domain.LanguagePolicy, error) {
 	var f languagePolicyFile
 	if err := yaml.Load(data, &f, yaml.WithKnownFields()); err != nil {
@@ -137,25 +136,26 @@ func parseRule(key string, r areaLimitedRule) (domain.LanguageRule, error) {
 	return rule, nil
 }
 
-// checkPriority verifies that the priority list names the priority
-// languages of the domain, each once, in any order.
+// checkPriority verifies that the priority list equals the priority
+// languages of the domain in the same order, because the order ranks them
+// (R-006). It fails with a PriorityOrderError at the first position that
+// differs.
 func checkPriority(in []string) error {
 	got, err := parseEntries("priority", in, domain.ParseProgrammingLanguage)
 	if err != nil {
 		return err
 	}
 	want := domain.PriorityLanguages()
-	for _, l := range want {
-		if !slices.Contains(got, l) {
-			return fmt.Errorf("%w: priority: %q is missing", domain.ErrInvalidLanguagePolicy, l)
+	for i := range max(len(got), len(want)) {
+		var g, w string
+		if i < len(got) {
+			g = string(got[i])
 		}
-	}
-	for i, l := range got {
-		if !slices.Contains(want, l) {
-			return fmt.Errorf("%w: priority[%d]: %q is not a priority language", domain.ErrInvalidLanguagePolicy, i, l)
+		if i < len(want) {
+			w = string(want[i])
 		}
-		if slices.Index(got, l) != i {
-			return fmt.Errorf("%w: priority[%d]: %q is listed twice", domain.ErrInvalidLanguagePolicy, i, l)
+		if g != w {
+			return &PriorityOrderError{Position: i, Got: g, Want: w}
 		}
 	}
 	return nil
