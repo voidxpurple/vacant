@@ -172,7 +172,7 @@ expect_fail 'CODEOWNERS without LICENSE' g-codeowners \
   'LICENSE is missing from: .github/CODEOWNERS'
 
 fixture g-agents
-grep -Fv '`LICENSE`' "$root/AGENTS.md" > "$tmp/g-agents/AGENTS.md"
+grep -Fv "\`LICENSE\`" "$root/AGENTS.md" > "$tmp/g-agents/AGENTS.md"
 expect_fail 'AGENTS.md without the protected paths of the guard' g-agents \
   'is missing from: AGENTS.md'
 
