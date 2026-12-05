@@ -1,9 +1,6 @@
 package config
 
-import (
-	"fmt"
-	"log/slog"
-)
+import "log/slog"
 
 const redacted = "[REDACTED]"
 
@@ -36,11 +33,6 @@ func (Secret) String() string {
 // GoString implements fmt.GoStringer, used by %#v.
 func (Secret) GoString() string {
 	return redacted
-}
-
-// Format implements fmt.Formatter, so no verb can print the value.
-func (Secret) Format(f fmt.State, _ rune) {
-	_, _ = fmt.Fprint(f, redacted) // Format cannot report a write error
 }
 
 // MarshalJSON implements json.Marshaler.
