@@ -1,3 +1,3 @@
-module github.com/voidxpurple/vacant/apps/bot
+module vacant
 
 go 1.27.4
