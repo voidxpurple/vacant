@@ -116,5 +116,22 @@ sed 's|"resource": ".devsecops/\*"|"resource": "**/.devsecops/*"|' \
 expect_fail 'OpenCode with a nested rule where only the root is allowed' \
   o-other-nested 'missing rule in'
 
+# Both tools deny the GitHub comment and review commands (R-024).
+for cmd in 'gh issue comment *' 'gh pr comment *' 'gh pr review *' \
+  'gh api */comments*' 'gh api */reviews*'; do
+  tag=$(printf '%s' "$cmd" | tr -c 'a-z\n' '-')
+  fixture "c-gh-$tag"
+  grep -Fv "\"Bash($cmd)\"" "$root/.claude/settings.json" \
+    > "$tmp/c-gh-$tag/.claude/settings.json"
+  expect_fail "Claude Code without the deny rule for $cmd" "c-gh-$tag" \
+    "missing Claude Code deny rule: \"Bash($cmd)\""
+
+  fixture "o-gh-$tag"
+  grep -Fv "\"resource\": \"$cmd\"" "$root/.opencode/opencode.jsonc" \
+    > "$tmp/o-gh-$tag/.opencode/opencode.jsonc"
+  expect_fail "OpenCode without the deny rule for $cmd" "o-gh-$tag" \
+    'missing rule in'
+done
+
 printf '\n%d test(s), %d failure(s)\n' "$total" "$failures"
 [ "$failures" -eq 0 ]
