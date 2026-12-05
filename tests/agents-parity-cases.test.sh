@@ -118,8 +118,10 @@ expect_fail 'OpenCode with a nested rule where only the root is allowed' \
 
 # Both tools deny the GitHub comment and review commands (R-024).
 for cmd in 'gh issue comment *' 'gh pr comment *' 'gh pr review *' \
-  'gh api */comments*' 'gh api */reviews*'; do
-  tag=$(printf '%s' "$cmd" | tr -c 'a-z\n' '-')
+  'gh api */comments*' 'gh api */reviews*' \
+  'python *' 'python3 *' 'perl -e *' 'perl -i*' 'perl -pi*' 'ruby -e *' \
+  'node -e *' 'sed -i*' 'sed * -i*' 'sed --in-place*' 'tee *'; do
+  tag=$(printf '%s' "$cmd" | od -An -tx1 | tr -d ' \n')
   fixture "c-gh-$tag"
   grep -Fv "\"Bash($cmd)\"" "$root/.claude/settings.json" \
     > "$tmp/c-gh-$tag/.claude/settings.json"

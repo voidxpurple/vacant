@@ -232,6 +232,17 @@ Bash(gh pr comment *)
 Bash(gh pr review *)
 Bash(gh api */comments*)
 Bash(gh api */reviews*)
+Bash(python *)
+Bash(python3 *)
+Bash(perl -e *)
+Bash(perl -i*)
+Bash(perl -pi*)
+Bash(ruby -e *)
+Bash(node -e *)
+Bash(sed -i*)
+Bash(sed * -i*)
+Bash(sed --in-place*)
+Bash(tee *)
 EOF
 
 while IFS= read -r resource; do
@@ -289,6 +300,17 @@ gh pr comment *
 gh pr review *
 gh api */comments*
 gh api */reviews*
+python *
+python3 *
+perl -e *
+perl -i*
+perl -pi*
+ruby -e *
+node -e *
+sed -i*
+sed * -i*
+sed --in-place*
+tee *
 EOF
 
 # Later rules win in OpenCode, so no edit rule may deny what must only ask.
