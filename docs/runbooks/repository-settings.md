@@ -14,15 +14,22 @@ actors.
 - Restrict deletions: on. `main` cannot be deleted.
 - Block force pushes: on. History is never rewritten.
 - Require a pull request: on. No direct push to `main`.
-- Required approvals: 1. A person reviews every change.
-- Require review from code owners: on. `CODEOWNERS` covers the protected
-  paths (R-023).
+- Required approvals: 0 while one maintainer is active, because the second
+  maintainer has not started and a required approval would block all work.
+  It becomes 1 when the second maintainer starts (see "When the second
+  maintainer starts").
+- Require review from code owners: off while one maintainer is active, and
+  on with the approval. `CODEOWNERS` covers the protected paths (R-023).
 - Dismiss stale approvals on new commits: on. A review matches the code
   that merges.
+- Require review conversations to be resolved: on.
+- Allowed merge methods: `merge` only. Squash and rebase are never allowed.
 - Require status checks: `pipeline (ci mode)` and `commit messages`. They
   are the jobs of the `ci` workflow (R-021).
-- Require branches to be up to date: off. A branch that is only behind
-  `main` is fine.
+- Require branches to be up to date: on. CI tests the head of the pull
+  request, not the result of the merge. A branch that is behind `main`
+  must be updated before it merges.
+- Do not enforce the checks on create: off.
 - Require linear history: off. The project merges with merge commits.
 
 The required status checks are the two jobs of
@@ -30,7 +37,8 @@ The required status checks are the two jobs of
 same pull request.
 
 The ruleset has no signed-commits rule. The guard of the `pipeline (ci mode)`
-check enforces signatures for protected paths (R-023), not the ruleset.
+check enforces signatures for protected paths (R-023), not the ruleset. This
+holds while the reviews are off.
 
 Do not add a bypass actor, not even for an admin. A change that needs a
 bypass goes through a pull request like any other.
@@ -88,9 +96,13 @@ gh api "repos/$repo/rulesets/$id" \
 
 The expected rule types are `deletion`, `non_fast_forward`,
 `pull_request` and `required_status_checks`.
-The pull request parameters show `require_code_owner_review` as `true` and
-`required_approving_review_count` as `1`. The status checks list
-`pipeline (ci mode)` and `commit messages`.
+The pull request parameters show `required_approving_review_count` as `0`,
+`require_code_owner_review` as `false`,
+`required_review_thread_resolution` as `true` and `allowed_merge_methods`
+as `["merge"]`. The status checks parameters show
+`strict_required_status_checks_policy` as `true` and
+`do_not_enforce_on_create` as `false`, and list `pipeline (ci mode)` and
+`commit messages`.
 
 The rules that apply to `main`, whatever their source:
 
@@ -98,7 +110,8 @@ The rules that apply to `main`, whatever their source:
 gh api "repos/$repo/rules/branches/main" --jq '.[].type'
 ```
 
-`CODEOWNERS` is valid, so the code-owner review can be required:
+`CODEOWNERS` is valid, so the code-owner review can be required when the
+second maintainer starts:
 
 ```bash
 gh api "repos/$repo/codeowners/errors" --jq '.errors'
@@ -173,14 +186,18 @@ and takes about a minute.
    gh pr view "$branch" --repo "$repo" --json mergeStateStatus
    ```
 
-3. Protected path. The pull request of check 2 touches a protected path:
+3. Protected path. The pull request of check 2 touches a protected path.
+   While approvals are off, no review is required, so this check does not
+   apply: the guard of check 2 is what blocks the merge. After the second
+   maintainer starts, run:
 
    ```bash
    gh pr view "$branch" --repo "$repo" --json reviewDecision,reviewRequests
    ```
 
    The review decision must be `REVIEW_REQUIRED` and the maintainers team
-   must be requested. Then close the pull request and delete the branch:
+   must be requested. In both cases, close the pull request and delete the
+   branch:
 
    ```bash
    gh pr close "$branch" --repo "$repo" --delete-branch
@@ -193,6 +210,28 @@ and takes about a minute.
    git push --force origin HEAD:main
    git push origin --delete main
    ```
+
+## When the second maintainer starts
+
+Turn the reviews on: one approval and code-owner review. Find the ruleset
+id, change the two values in the JSON file and `PUT` it:
+
+```bash
+repo=voidxpurple/vacant
+id=$(gh api "repos/$repo/rulesets" \
+  --jq '.[] | select(.name == "protect-main") | .id')
+jq '(.rules[] | select(.type == "pull_request") | .parameters)
+    |= (.required_approving_review_count = 1
+        | .require_code_owner_review = true)' \
+  docs/runbooks/protect-main.ruleset.json > /tmp/protect-main.json
+gh api -X PUT "repos/$repo/rulesets/$id" --input /tmp/protect-main.json
+rm -f /tmp/protect-main.json
+```
+
+Then run the Verify section: the approvals must be `1` and the code-owner
+review `true`. In the same pull request, set the same two values in
+`docs/runbooks/protect-main.ruleset.json`, and update R-033 and this
+runbook to say the reviews are on.
 
 ## Sources
 
