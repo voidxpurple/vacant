@@ -23,27 +23,42 @@ actors.
   are the jobs of the `ci` workflow (R-021).
 - Require branches to be up to date: off. A branch that is only behind
   `main` is fine.
-- Require signed commits: on (ER-007, R-023).
 - Require linear history: off. The project merges with merge commits.
 
 The required status checks are the two jobs of
 `.github/workflows/ci.yml`. If a job is renamed, change the ruleset in the
 same pull request.
 
+The ruleset has no signed-commits rule. The guard of the `pipeline (ci mode)`
+check enforces signatures for protected paths (R-023), not the ruleset.
+
 Do not add a bypass actor, not even for an admin. A change that needs a
 bypass goes through a pull request like any other.
 
 ## Apply
 
+Set the repository, then create the ruleset from the file next to this
+runbook:
+
+```bash
+repo=voidxpurple/vacant
+gh api -X POST "repos/$repo/rulesets" \
+  --input docs/runbooks/protect-main.ruleset.json
+```
+
+Alternative, in the web UI:
+
 1. Open Settings, Rules, Rulesets, New branch ruleset.
 2. Name it `protect-main`, set enforcement to Active and target the
    default branch.
-3. Turn on each setting of the table above.
-4. Save, then run the checks of the next section.
+3. Turn on each setting of the list above.
+4. Save.
+
+Then run the checks of the next section.
 
 ## Verify
 
-Set the repository once:
+Set the repository again if the shell is new:
 
 ```bash
 repo=voidxpurple/vacant
@@ -72,8 +87,8 @@ gh api "repos/$repo/rulesets/$id" \
 ```
 
 The expected rule types are `deletion`, `non_fast_forward`,
-`pull_request`, `required_signatures` and `required_status_checks`. The
-pull request parameters show `require_code_owner_review` as `true` and
+`pull_request` and `required_status_checks`.
+The pull request parameters show `require_code_owner_review` as `true` and
 `required_approving_review_count` as `1`. The status checks list
 `pipeline (ci mode)` and `commit messages`.
 
@@ -93,7 +108,10 @@ The expected result is `[]`.
 
 ## Behavior checks
 
-Run them on a throwaway branch and delete it afterwards. Never use
+Warning: run the Verify section first and stop if any rule type is missing.
+The push checks below change `main` when the ruleset is not active.
+
+Run the checks on a throwaway branch and delete it afterwards. Never use
 `--no-verify`: the checks below must fail on the server, not on the hook.
 
 1. Direct push. Commit on a throwaway branch, then push it to `main`:
@@ -105,15 +123,33 @@ Run them on a throwaway branch and delete it afterwards. Never use
    GitHub must reject it with a message that `main` is protected and
    changes must go through a pull request.
 
-2. Unsigned commit. Push a branch with a commit made with
-   `git -c commit.gpgsign=false commit`, open a pull request and read the
-   result:
+2. Commit not signed by a maintainer. Create a throwaway branch and change
+   a protected path through the contents API, so that no local hook is
+   bypassed and the commit is not signed by a key in `allowed_signers`:
 
    ```bash
-   gh pr view --json mergeStateStatus,statusCheckRollup
+   branch=throwaway-unsigned-check
+   sha=$(gh api "repos/$repo/git/ref/heads/main" --jq .object.sha)
+   gh api -X POST "repos/$repo/git/refs" \
+     -f ref="refs/heads/$branch" -f sha="$sha"
+   file_sha=$(gh api "repos/$repo/contents/CONTRIBUTING.md?ref=$branch" \
+     --jq .sha)
+   content=$(gh api "repos/$repo/contents/CONTRIBUTING.md?ref=$branch" \
+     --jq .content | tr -d '\n' | base64 -d; printf '\n')
+   gh api -X PUT "repos/$repo/contents/CONTRIBUTING.md" \
+     -f message="docs(docs): check the guard" -f branch="$branch" \
+     -f sha="$file_sha" -f content="$(printf '%s' "$content" | base64 -w0)"
+   gh pr create --repo "$repo" --base main --head "$branch" \
+     --title "docs(docs): check the guard" --body "Throwaway check."
+   gh pr checks "$branch" --repo "$repo"
    ```
 
-   The merge must stay blocked because of the unsigned commit.
+   The `pipeline (ci mode)` check must fail at the guard and the merge must
+   stay blocked:
+
+   ```bash
+   gh pr view "$branch" --repo "$repo" --json mergeStateStatus
+   ```
 
 3. Protected path. Open a pull request that changes a file of
    `CODEOWNERS`, for example `CONTRIBUTING.md`:
