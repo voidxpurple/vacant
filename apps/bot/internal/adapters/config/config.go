@@ -17,22 +17,16 @@ type Config struct {
 }
 
 // VariableError reports a missing or invalid environment variable. It
-// names the variable and never carries a value.
+// names the variable and the reason, and carries no value and no wrapped
+// cause, because a cause such as a parse error repeats the raw value.
 type VariableError struct {
 	Name   string
 	Reason string
-	Err    error
 }
 
 func (e *VariableError) Error() string {
-	msg := fmt.Sprintf("config: variable %s %s", e.Name, e.Reason)
-	if e.Err != nil {
-		msg += ": " + e.Err.Error()
-	}
-	return msg
+	return fmt.Sprintf("config: variable %s %s", e.Name, e.Reason)
 }
-
-func (e *VariableError) Unwrap() error { return e.Err }
 
 // Load reads and validates the settings through lookup, which has the
 // signature of os.LookupEnv. It fails on the first missing or invalid
@@ -49,7 +43,7 @@ func Load(lookup func(string) (string, bool)) (Config, error) {
 		v, err := strconv.ParseBool(raw)
 		if err != nil {
 			return Config{}, &VariableError{
-				Name: envRequireSalary, Reason: "must be a boolean", Err: err}
+				Name: envRequireSalary, Reason: "must be a boolean"}
 		}
 		requireSalary = v
 	}
