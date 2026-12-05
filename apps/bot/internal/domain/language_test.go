@@ -139,7 +139,7 @@ func TestEvaluateLanguages(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := domain.EvaluateLanguages(tt.area, tt.languages, tt.frameworks)
+			got := referencePolicy(t).Evaluate(tt.area, tt.languages, tt.frameworks)
 			if got.Reason != tt.reason {
 				t.Fatalf("reason = %q, want %q", got.Reason, tt.reason)
 			}
@@ -157,12 +157,12 @@ func TestEvaluateLanguagesIgnoresOrder(t *testing.T) {
 	all := domain.ProgrammingLanguages()
 	frameworks := []domain.Framework{domain.FrameworkNestJS}
 	for _, area := range domain.Areas() {
-		want := domain.EvaluateLanguages(area, all, frameworks)
+		want := referencePolicy(t).Evaluate(area, all, frameworks)
 		reversed := make(langs, len(all))
 		for i, l := range all {
 			reversed[len(all)-1-i] = l
 		}
-		if got := domain.EvaluateLanguages(area, reversed, frameworks); !reflect.DeepEqual(got, want) {
+		if got := referencePolicy(t).Evaluate(area, reversed, frameworks); !reflect.DeepEqual(got, want) {
 			t.Errorf("%s: reversed = %+v, want %+v", area, got, want)
 		}
 	}
@@ -170,7 +170,7 @@ func TestEvaluateLanguagesIgnoresOrder(t *testing.T) {
 
 func TestEvaluateLanguagesDoesNotChangeItsInput(t *testing.T) {
 	in := langs{py, java, php}
-	domain.EvaluateLanguages(domain.AreaBackend, in, nil)
+	referencePolicy(t).Evaluate(domain.AreaBackend, in, nil)
 	if !reflect.DeepEqual(in, langs{py, java, php}) {
 		t.Fatalf("input changed: %v", in)
 	}
