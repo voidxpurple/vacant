@@ -54,6 +54,8 @@ release. Milestones: M1 and M5.
 - **Requirement:** Configuration comes from environment variables, validated
   at start. Secrets use a type that prints as redacted. The bot fails fast on
   missing required settings.
+- **Variables:** `DISCORD_TOKEN` is required and is a secret.
+  `REQUIRE_SALARY` is optional and defaults to true (R-003).
 - **Acceptance:** Given a missing token, then the process exits non-zero with
   a message naming the variable and never printing a secret.
 
