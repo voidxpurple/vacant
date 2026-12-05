@@ -1,6 +1,6 @@
 # ADR-008: HTTP layer for the health endpoint
 
-Status: proposed
+Status: accepted
 Date: 2026-12-05
 
 ## Question
@@ -46,13 +46,13 @@ comes from memory. The benchmark touched no network at run time.
 | Last push | n/a | 2026-11-07 | 2026-11-28 | 2026-12-05 | 2026-11-20 |
 | `go` directive | n/a | 1.24 | 1.25.0 | 1.26.0 | 1.25.0 |
 | Engine | `net/http` | `net/http` | `net/http` | fasthttp | `net/http` |
-| Direct requires in `go.mod` | 0 | 0 | 15 | 11 | 3 |
+| Direct requires in `go.mod` | 0 | 0 | 15 | 14 | 3 |
 
 Release and push dates, license and archive status come from the
 GitHub API; direct requires are the `require` lines of each tag's
-`go.mod` [S1] to [S4]. Gin v1.12.0 and Echo v5.4.7 declare a module
-that needs a newer Go than chi; this repository builds with Go 1.27.4, so
-no candidate is blocked.
+`go.mod` without the `// indirect` comment [S1] to [S4]. Gin v1.12.0,
+Fiber v3.7.0 and Echo v5.4.7 declare a module that needs a newer Go than
+chi; this repository builds with Go 1.27.4, so no candidate is blocked.
 
 ### Measured cost of a one-route service
 
@@ -138,9 +138,11 @@ learn before changing a handler. For one route that cost has no return.
 ### What the route needs
 
 R-017 needs one route, a status code and a JSON body. None of the
-features that justify a framework (route groups, path parameters,
-binding, validation, content negotiation) is in the spec. With
-`ServeMux` the method check, the 405 and the pattern are already there.
+features that justify a framework (route groups, binding, validation,
+content negotiation) is in the spec. Path parameters are not one of them:
+`ServeMux` has had `{name}` wildcards and `Request.PathValue` since
+Go 1.22 [S6]. With `ServeMux` the method check, the 405 and the pattern
+are already there.
 The pieces the server adds by hand are a `Server` with
 `ReadHeaderTimeout`, `Shutdown` on a cancelled context, and a JSON
 encoder, all of them in the standard library and all needed whichever
@@ -176,12 +178,12 @@ middleware and from `httptest`.
   with any future router, because chi, Gin and Echo all serve
   `http.Handler`.
 - **What gets harder.** The code writes the JSON answer and the error
-  mapping by hand. If the HTTP surface grows (path parameters, groups,
-  many middleware), revisit this ADR with a new one. chi is the likely
+  mapping by hand. If the HTTP surface grows (groups, many middleware,
+  binding), revisit this ADR with a new one. chi is the likely
   next step: it is one module with no dependencies, it implements
   `http.Handler` and it keeps the same middleware, so the move would not
   change handlers or tests. The trigger to watch is a second route that
-  needs groups or path parameters not served by `ServeMux`.
+  needs groups or another feature that `ServeMux` lacks.
 - **Spec.** `specs/002-foundations/spec.md` lists ADR-008 as a planned
   decision and needs no change. This ADR proposes no edit to a protected
   file.
