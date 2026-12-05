@@ -76,12 +76,20 @@ func newRedactor(secrets []string) *redactor {
 }
 
 // denied reports whether key is a denied key: its value is always masked,
-// whatever it holds. The comparison ignores case.
+// whatever it holds. The key is normalized (lower case, without "_", "-"
+// and ".") and denied when it contains a sensitive word, so "access_token"
+// and "X-Api-Key" are masked. Over-masking is the safe side: a harmless key
+// that holds such a word is masked too.
 func denied(key string) bool {
-	switch strings.ToLower(key) {
-	case "token", "secret", "password", "passwd", "authorization",
-		"api_key", "apikey", "credential", "credentials", "cookie":
-		return true
+	k := strings.ToLower(key)
+	k = strings.NewReplacer("_", "", "-", "", ".", "").Replace(k)
+	for _, word := range []string{
+		"token", "secret", "password", "passwd", "authorization",
+		"apikey", "credential", "cookie",
+	} {
+		if strings.Contains(k, word) {
+			return true
+		}
 	}
 	return false
 }
@@ -89,12 +97,7 @@ func denied(key string) bool {
 // replaceAttr is the slog ReplaceAttr hook. The built-in handler resolves
 // LogValuer values before it calls this function.
 func (r *redactor) replaceAttr(groups []string, a slog.Attr) slog.Attr {
-	if len(groups) == 0 {
-		switch a.Key {
-		case slog.TimeKey, slog.LevelKey:
-			return a
-		}
-	}
+	a.Key = r.mask(a.Key)
 	if denied(a.Key) {
 		return slog.String(a.Key, redacted)
 	}
@@ -103,7 +106,6 @@ func (r *redactor) replaceAttr(groups []string, a slog.Attr) slog.Attr {
 			return slog.String(a.Key, redacted)
 		}
 	}
-	a.Key = r.mask(a.Key)
 	a.Value = a.Value.Resolve()
 	switch a.Value.Kind() {
 	case slog.KindString:
@@ -118,39 +120,22 @@ func (r *redactor) replaceAttr(groups []string, a slog.Attr) slog.Attr {
 	return a
 }
 
-// handler masks secrets before it hands a record to the JSON handler.
-type handler struct {
-	slog.Handler
-	r *redactor
-}
-
 // NewHandler returns a JSON slog.Handler that writes to w and drops records
 // below level. It never writes a value of secrets, nor the value of a denied
 // key such as "token" or "password". Empty secrets are ignored. Secrets are
 // plain strings, so this package does not depend on the configuration
 // adapter.
+//
+// Known limit: ReplaceAttr cannot rename groups, so a secret used as a group
+// name (slog.Group or WithGroup) is not masked.
 func NewHandler(w io.Writer, level slog.Leveler, secrets ...string) slog.Handler {
-	r := newRedactor(secrets)
-	return &handler{
-		Handler: slog.NewJSONHandler(w, &slog.HandlerOptions{
-			Level:       level,
-			ReplaceAttr: r.replaceAttr,
-		}),
-		r: r,
-	}
+	return slog.NewJSONHandler(w, &slog.HandlerOptions{
+		Level:       level,
+		ReplaceAttr: newRedactor(secrets).replaceAttr,
+	})
 }
 
 // New returns a Logger over NewHandler.
 func New(w io.Writer, level slog.Leveler, secrets ...string) *slog.Logger {
 	return slog.New(NewHandler(w, level, secrets...))
-}
-
-// WithAttrs implements slog.Handler.
-func (h *handler) WithAttrs(attrs []slog.Attr) slog.Handler {
-	return &handler{Handler: h.Handler.WithAttrs(attrs), r: h.r}
-}
-
-// WithGroup implements slog.Handler.
-func (h *handler) WithGroup(name string) slog.Handler {
-	return &handler{Handler: h.Handler.WithGroup(name), r: h.r}
 }
