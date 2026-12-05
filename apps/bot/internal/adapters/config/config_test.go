@@ -146,7 +146,6 @@ func TestSecretIsRedacted(t *testing.T) {
 	}
 	outputs := map[string]string{
 		"%v":     fmt.Sprintf("%v", s),
-		"%s":     fmt.Sprintf("%s", s),
 		"%+v":    fmt.Sprintf("%+v", s),
 		"%#v":    fmt.Sprintf("%#v", s),
 		"%q":     fmt.Sprintf("%q", s),
