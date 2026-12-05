@@ -29,6 +29,10 @@ fixture() {
   dir=$tmp/$1
   mkdir -p "$dir" || exit 1
   cp -R "$root/.claude" "$root/.opencode" "$dir/" || exit 1
+  mkdir -p "$dir/.devsecops/steps" "$dir/.github" || exit 1
+  cp "$root/.devsecops/steps/guard.sh" "$dir/.devsecops/steps/" || exit 1
+  cp "$root/AGENTS.md" "$dir/" || exit 1
+  cp "$root/.github/CODEOWNERS" "$dir/.github/" || exit 1
 }
 
 run() {
@@ -63,14 +67,14 @@ for path in AGENTS.md CLAUDE.md '.claude/**' '.opencode/**'; do
   grep -Fv "\"Edit(**/$path)\"" "$root/.claude/settings.json" \
     > "$tmp/c-gone-$name/.claude/settings.json"
   expect_fail "Claude Code without the any-depth rule for $path" \
-    "c-gone-$name" "any depth (**/ form): \"Edit(**/$path)\""
+    "c-gone-$name" "**/$name is missing from: .claude/settings.json"
 
   fixture "c-root-$name"
   sed "s|\"Edit(\*\*/$spath)\"|\"Edit(/$path)\"|" \
     "$root/.claude/settings.json" \
     > "$tmp/c-root-$name/.claude/settings.json"
   expect_fail "Claude Code with a root-only rule for $path" \
-    "c-root-$name" "any depth (**/ form): \"Edit(**/$path)\""
+    "c-root-$name" "**/$name is missing from: .claude/settings.json"
 
   # OpenCode: same two cases.
   res=${path%\*\*}
@@ -80,14 +84,14 @@ for path in AGENTS.md CLAUDE.md '.claude/**' '.opencode/**'; do
   grep -Fv "\"resource\": \"**/$res\"" "$root/.opencode/opencode.jsonc" \
     > "$tmp/o-gone-$name/.opencode/opencode.jsonc"
   expect_fail "OpenCode without the any-depth rule for $path" \
-    "o-gone-$name" "OpenCode ask rule at any depth (**/ form)"
+    "o-gone-$name" "**/$name is missing from: .opencode/opencode.jsonc"
 
   fixture "o-root-$name"
   sed "s|\"resource\": \"\*\*/$sres\"|\"resource\": \"$res\"|" \
     "$root/.opencode/opencode.jsonc" \
     > "$tmp/o-root-$name/.opencode/opencode.jsonc"
   expect_fail "OpenCode with a root-only rule for $path" \
-    "o-root-$name" "OpenCode ask rule at any depth (**/ form)"
+    "o-root-$name" "**/$name is missing from: .opencode/opencode.jsonc"
 done
 
 # Every other path stays strict.
@@ -95,26 +99,26 @@ fixture c-other
 grep -Fv '"Edit(/.devsecops/**)"' "$root/.claude/settings.json" \
   > "$tmp/c-other/.claude/settings.json"
 expect_fail 'Claude Code without the .devsecops rule' c-other \
-  'missing Claude Code ask rule: "Edit(/.devsecops/**)"'
+  '.devsecops is missing from: .claude/settings.json'
 
 fixture c-other-nested
 sed 's|"Edit(/.devsecops/\*\*)"|"Edit(**/.devsecops/**)"|' \
   "$root/.claude/settings.json" > "$tmp/c-other-nested/.claude/settings.json"
 expect_fail 'Claude Code with a nested rule where only the root is allowed' \
-  c-other-nested 'missing Claude Code ask rule: "Edit(/.devsecops/**)"'
+  c-other-nested '.devsecops is missing from: .claude/settings.json'
 
 fixture o-other
 grep -Fv '"resource": ".devsecops/*"' "$root/.opencode/opencode.jsonc" \
   > "$tmp/o-other/.opencode/opencode.jsonc"
 expect_fail 'OpenCode without the .devsecops rule' o-other \
-  'missing rule in'
+  '.devsecops is missing from: .opencode/opencode.jsonc'
 
 fixture o-other-nested
 sed 's|"resource": ".devsecops/\*"|"resource": "**/.devsecops/*"|' \
   "$root/.opencode/opencode.jsonc" \
   > "$tmp/o-other-nested/.opencode/opencode.jsonc"
 expect_fail 'OpenCode with a nested rule where only the root is allowed' \
-  o-other-nested 'missing rule in'
+  o-other-nested '.devsecops is missing from: .opencode/opencode.jsonc'
 
 # Both tools deny the GitHub comment and review commands (R-024).
 for cmd in 'gh issue comment *' 'gh pr comment *' 'gh pr review *' \
@@ -134,6 +138,43 @@ for cmd in 'gh issue comment *' 'gh pr comment *' 'gh pr review *' \
   expect_fail "OpenCode without the deny rule for $cmd" "o-gh-$tag" \
     'missing rule in'
 done
+
+# The protected list comes from the guard array, never from the test.
+if grep -Fq 'allowed_signers' "$parity"; then
+  miss 'the parity test holds a list of protected paths of its own'
+else
+  pass 'the parity test holds no list of protected paths of its own'
+fi
+
+# A path added to the guard array only: the test names it and every file
+# that lacks it.
+fixture g-added
+sed 's|^  allowed_signers$|&\n  new-protected/|' \
+  "$root/.devsecops/steps/guard.sh" \
+  > "$tmp/g-added/.devsecops/steps/guard.sh"
+expect_fail 'a path added to the guard array only' g-added \
+  'new-protected'
+for file in .claude/settings.json .opencode/opencode.jsonc AGENTS.md \
+  .github/CODEOWNERS; do
+  if grep -F 'new-protected' "$tmp/out" | grep -Fq -- "$file"; then
+    pass "the failure names $file"
+  else
+    miss "the failure names $file"
+    sed 's/^/    /' "$tmp/out"
+  fi
+done
+
+# A guard path that only one file lacks names that file alone.
+fixture g-codeowners
+grep -Fv '/LICENSE ' "$root/.github/CODEOWNERS" \
+  > "$tmp/g-codeowners/.github/CODEOWNERS"
+expect_fail 'CODEOWNERS without LICENSE' g-codeowners \
+  'LICENSE is missing from: .github/CODEOWNERS'
+
+fixture g-agents
+grep -Fv '`LICENSE`' "$root/AGENTS.md" > "$tmp/g-agents/AGENTS.md"
+expect_fail 'AGENTS.md without the protected paths of the guard' g-agents \
+  'is missing from: AGENTS.md'
 
 printf '\n%d test(s), %d failure(s)\n' "$total" "$failures"
 [ "$failures" -eq 0 ]

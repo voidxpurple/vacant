@@ -94,6 +94,65 @@ claude_list() {
   ' "$claude_settings"
 }
 
+# The entries of the protected array in the guard, one per line.
+guard_entries() {
+  awk '
+    /^protected=\(/ { in_list = 1; next }
+    in_list && /^\)/ { exit }
+    in_list { print }
+  ' "$guard" | sed -e "s/^[[:space:]]*//" -e "s/^'//" -e "s/'\$//"
+}
+
+# One key per protected path, so lists in different syntaxes compare:
+# no leading or trailing slash and no directory glob. A path that is also
+# listed at any depth ("**/X") keeps only the any-depth key.
+normalize() {
+  sed -e 's|^/||' -e 's|/\*\*$||' -e 's|/\*$||' -e 's|/$||' | sort -u |
+    awk '
+      { keys[NR] = $0; seen[$0] = 1 }
+      END {
+        for (i = 1; i <= NR; i++)
+          if (!(("**/" keys[i]) in seen)) print keys[i]
+      }
+    '
+}
+
+guard_keys() {
+  guard_entries | sed -e 's|^:(glob)\*\*/|**/|' | normalize
+}
+
+claude_keys() {
+  claude_list ask |
+    sed -n 's/^[[:space:]]*"Edit(\(.*\))".*/\1/p' | normalize
+}
+
+opencode_keys() {
+  grep -F '{ "action": "edit"' "$opencode_config" |
+    grep -F '"effect": "ask"' |
+    sed -n 's/.*"resource": "\([^"]*\)".*/\1/p' | normalize
+}
+
+# The bullets of the protected list in AGENTS.md: every backticked path;
+# a bullet that says "at any depth" protects its paths at any depth.
+agents_keys() {
+  awk '
+    /^protected paths are:/ { in_list = 1; next }
+    in_list && /^Rules:/ { exit }
+    in_list && /^- / {
+      depth = ($0 ~ /at any depth/) ? "**/" : ""
+      n = split($0, part, "`")
+      for (i = 2; i <= n; i += 2) print depth part[i]
+    }
+  ' "$root/AGENTS.md" | normalize
+}
+
+# CODEOWNERS may hold more paths than the guard (for example the ADRs),
+# so only the guard paths are required there.
+codeowners_keys() {
+  sed -n 's/^\([^#[:space:]][^[:space:]]*\)[[:space:]].*/\1/p' \
+    "$root/.github/CODEOWNERS" | normalize
+}
+
 printf '%s\n' \
   spec-architect \
   architecture-auditor \
@@ -167,50 +226,65 @@ require_deny() {
     fail "missing Claude Code deny rule: $1"
 }
 
-require_ask() {
-  grep -Fq -- "$1" "$tmp/claude-ask" ||
-    fail "missing Claude Code ask rule: $1"
-}
-
-# R-023 protects these four paths at any depth: both tools need the "**/"
-# form, and a root-only rule does not satisfy it.
-require_ask_any_depth() {
-  grep -Fq -- "$1" "$tmp/claude-ask" ||
-    fail "missing Claude Code ask rule at any depth (**/ form): $1"
-}
-
 # A deny rule beats an ask rule, so no edit rule may sit in the deny list.
 if grep -Fq 'Edit(' "$tmp/claude-deny"; then
   fail "Claude Code denies edits that must only ask"
 fi
 
-while IFS= read -r path; do
-  [ -n "$path" ] || continue
-  require_ask_any_depth "\"Edit(**/$path)\""
-done <<'EOF'
-AGENTS.md
-CLAUDE.md
-.claude/**
-.opencode/**
-EOF
+# The protected paths come from the protected array of the guard (R-023).
+# A ':(glob)**/' entry is protected at any depth and needs the "**/" rule
+# in both tools; every other entry stays exact at the repository root.
+guard=$root/.devsecops/steps/guard.sh
+[ -f "$guard" ] || fail "missing file: .devsecops/steps/guard.sh"
+[ -n "$(guard_entries)" ] ||
+  fail "no protected array in .devsecops/steps/guard.sh"
 
-while IFS= read -r path; do
-  [ -n "$path" ] || continue
-  require_ask "\"Edit(/$path)\""
-done <<'EOF'
-specs/*/spec.md
-.devsecops/**
-hooks/**
-config/**
-.github/**
-allowed_signers
-CONTRIBUTING.md
-SECURITY.md
-LICENSE
-.golangci.yml
-specs/003-job-model/contracts/catalogs.yaml
-specs/003-job-model/contracts/language-policy.yaml
-EOF
+[ -f "$root/AGENTS.md" ] || fail "missing file: AGENTS.md"
+[ -f "$root/.github/CODEOWNERS" ] || fail "missing file: .github/CODEOWNERS"
+
+guard_keys > "$tmp/keys-guard"
+claude_keys > "$tmp/keys-claude"
+opencode_keys > "$tmp/keys-opencode"
+agents_keys > "$tmp/keys-agents"
+codeowners_keys > "$tmp/keys-codeowners"
+
+# Every guard path must appear in every list; name the path and the files
+# that lack it.
+bad=0
+while IFS= read -r key; do
+  [ -n "$key" ] || continue
+  lacking=
+  for pair in \
+    '.claude/settings.json:claude' \
+    '.opencode/opencode.jsonc:opencode' \
+    'AGENTS.md:agents' \
+    '.github/CODEOWNERS:codeowners'; do
+    if ! grep -Fxq -- "$key" "$tmp/keys-${pair##*:}"; then
+      lacking="${lacking:+$lacking, }${pair%%:*}"
+    fi
+  done
+  if [ -n "$lacking" ]; then
+    printf '[FAIL] agents-parity: %s is missing from: %s\n' \
+      "$key" "$lacking" >&2
+    bad=1
+  fi
+done < "$tmp/keys-guard"
+
+# The agent files must not protect more than the guard does.
+for pair in \
+  '.claude/settings.json:claude' \
+  '.opencode/opencode.jsonc:opencode' \
+  'AGENTS.md:agents'; do
+  while IFS= read -r key; do
+    [ -n "$key" ] || continue
+    if ! grep -Fxq -- "$key" "$tmp/keys-guard"; then
+      printf '[FAIL] agents-parity: %s is in %s but not in the guard\n' \
+        "$key" "${pair%%:*}" >&2
+      bad=1
+    fi
+  done < "$tmp/keys-${pair##*:}"
+done
+[ "$bad" -eq 0 ] || exit 1
 
 while IFS= read -r rule; do
   [ -n "$rule" ] || continue
@@ -243,39 +317,6 @@ Bash(sed -i*)
 Bash(sed * -i*)
 Bash(sed --in-place*)
 Bash(tee *)
-EOF
-
-while IFS= read -r resource; do
-  [ -n "$resource" ] || continue
-  rule="{ \"action\": \"edit\", \"resource\": \"**/$resource\","
-  rule="$rule \"effect\": \"ask\" }"
-  grep -Fq -- "$rule" "$opencode_config" ||
-    fail "missing OpenCode ask rule at any depth (**/ form): $rule"
-done <<'EOF'
-AGENTS.md
-CLAUDE.md
-.claude/*
-.opencode/*
-EOF
-
-while IFS= read -r resource; do
-  [ -n "$resource" ] || continue
-  rule="{ \"action\": \"edit\", \"resource\": \"$resource\","
-  rule="$rule \"effect\": \"ask\" }"
-  require_line "$opencode_config" "$rule"
-done <<'EOF'
-specs/*/spec.md
-.devsecops/*
-hooks/*
-config/*
-.github/*
-allowed_signers
-CONTRIBUTING.md
-SECURITY.md
-LICENSE
-.golangci.yml
-specs/003-job-model/contracts/catalogs.yaml
-specs/003-job-model/contracts/language-policy.yaml
 EOF
 
 while IFS= read -r resource; do
@@ -318,26 +359,5 @@ if grep -F '"action": "edit"' "$opencode_config" |
   grep -Fq '"effect": "deny"'; then
   fail "OpenCode denies edits that must only ask"
 fi
-
-claude_ask_keys() {
-  claude_list ask |
-    sed -e 's/^[[:space:]]*"//' -e 's/",$//' -e 's/"$//' -e 's|^Edit(||' -e 's/)$//' -e 's|^/||' -e 's|/\*\*$|/*|' |
-    sort -u
-}
-
-opencode_ask_keys() {
-  grep -F '{ "action": "edit"' "$opencode_config" |
-    grep -F '"effect": "ask"' |
-    sed -n 's/.*"resource": "\([^"]*\)".*/\1/p' |
-    sed -e 's|/\*\*$|/*|' |
-    sort -u
-}
-
-claude_ask_keys > "$tmp/claude-ask-keys"
-opencode_ask_keys > "$tmp/opencode-ask-keys"
-diff -u "$tmp/claude-ask-keys" "$tmp/opencode-ask-keys" > "$tmp/ask.diff" || {
-  cat "$tmp/ask.diff" >&2
-  fail "Claude Code and OpenCode ask lists differ"
-}
 
 ok "roles and permission rules are in parity"
