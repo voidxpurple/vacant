@@ -37,10 +37,20 @@ anything under Out of scope.
    least code that makes them pass.
 
 4. If the issue is ambiguous, contradicts a spec, or needs behavior that
-   no spec states, stop and ask in a comment. Do not guess.
+   no spec states, stop and ask in the session. Do not guess.
 
 5. When the work is done, push the branch and open the pull request (see
    Git flow).
+
+## Reporting (R-024)
+
+- Write nothing to GitHub except commits, pushes and the body of a pull
+  request you were asked to open.
+- Never post a comment or a review on an issue or a pull request, by any
+  command or API call. Report, ask and show proposed diffs to the
+  maintainer in the session.
+- A protected change stays uncommitted in the working tree, and its diff
+  is shown in the session (ER-007).
 
 ## Feature specs (R-036)
 

@@ -227,6 +227,11 @@ Bash(git -c core.hookspath=* *)
 Bash(chmod *hooks*)
 Bash(rm *hooks*)
 Bash(mv *hooks*)
+Bash(gh issue comment *)
+Bash(gh pr comment *)
+Bash(gh pr review *)
+Bash(gh api */comments*)
+Bash(gh api */reviews*)
 EOF
 
 while IFS= read -r resource; do
@@ -279,6 +284,11 @@ git -c core.hookspath=* *
 chmod *hooks*
 rm *hooks*
 mv *hooks*
+gh issue comment *
+gh pr comment *
+gh pr review *
+gh api */comments*
+gh api */reviews*
 EOF
 
 # Later rules win in OpenCode, so no edit rule may deny what must only ask.

@@ -27,6 +27,11 @@
     { "action": "shell", "resource": "git -c core.hookspath=* *", "effect": "deny" },
     { "action": "shell", "resource": "chmod *hooks*", "effect": "deny" },
     { "action": "shell", "resource": "rm *hooks*", "effect": "deny" },
-    { "action": "shell", "resource": "mv *hooks*", "effect": "deny" }
+    { "action": "shell", "resource": "mv *hooks*", "effect": "deny" },
+    { "action": "shell", "resource": "gh issue comment *", "effect": "deny" },
+    { "action": "shell", "resource": "gh pr comment *", "effect": "deny" },
+    { "action": "shell", "resource": "gh pr review *", "effect": "deny" },
+    { "action": "shell", "resource": "gh api */comments*", "effect": "deny" },
+    { "action": "shell", "resource": "gh api */reviews*", "effect": "deny" }
   ]
 }

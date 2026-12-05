@@ -143,7 +143,14 @@ Issues cite these rules by id. They also live in `AGENTS.md`.
     guard requires.
   - **Deny.** `git commit` and `git push` with `--no-verify` or `-n`;
     changing `core.hooksPath` with `git config` or `git -c`; `chmod`, `rm` and
-    `mv` on `hooks/`.
+    `mv` on `hooks/`; `gh issue comment`, `gh pr comment`, `gh pr review`
+    and `gh api` calls on a `/comments` or `/reviews` path.
+  - **Report in the session.** The agent writes nothing to GitHub except
+    commits, pushes and the body of a pull request it was asked to open.
+    It posts no comments or reviews on issues or pull requests. Every
+    report, question and proposed diff goes to the maintainer in the
+    session, and a protected change stays uncommitted in the working
+    tree with its diff shown there (ER-007).
   - **Never, by instruction.** Rebase, amend, force push, merge commits and
     commit trailers (written in `AGENTS.md`). Dropping its own unpushed
     commit with `git reset` is allowed (R-023).
@@ -151,8 +158,9 @@ Issues cite these rules by id. They also live in `AGENTS.md`.
     failing hooks and steps and continues (ER-012).
 - **Acceptance:** Given the two role folders and the two rule files, then a
   parity test fails when a role exists on one side only, when a role
-  differs, when the ask or deny lists differ between the tools, or when a
-  protected path is missing from the ask list.
+  differs, when the ask or deny lists differ between the tools, when one
+  tool lacks a comment or review denial, or when a protected path is
+  missing from the ask list.
 
 ### R-025 — Coverage
 
