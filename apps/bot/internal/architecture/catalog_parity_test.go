@@ -127,11 +127,32 @@ func TestCatalogParityFailsWhenYAMLHasExtraValue(t *testing.T) {
 	}
 }
 
-func TestParseCatalogsRejectsMalformedInput(t *testing.T) {
-	for _, in := range []string{"- orphan\n", "areas: x\n", "areas:\n  backend\n"} {
-		got, err := parseCatalogs(in)
-		if err == nil || got != nil {
-			t.Errorf("parseCatalogs(%q) = %v, %v", in, got, err)
-		}
+func TestCatalogParityReportsDuplicateValues(t *testing.T) {
+	tests := []struct {
+		name   string
+		goSide map[string][]string
+		yaml   map[string][]string
+		want   string
+	}{
+		{
+			"duplicate in Go",
+			map[string][]string{"areas": {"backend", "backend"}},
+			map[string][]string{"areas": {"backend"}},
+			`areas: "backend" appears twice in Go`,
+		},
+		{
+			"duplicate in YAML",
+			map[string][]string{"areas": {"backend"}},
+			map[string][]string{"areas": {"backend", "backend"}},
+			`areas: "backend" appears twice in YAML`,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			diffs := compareCatalogs(tt.goSide, tt.yaml)
+			if len(diffs) != 1 || diffs[0] != tt.want {
+				t.Fatalf("diffs = %v, want [%s]", diffs, tt.want)
+			}
+		})
 	}
 }

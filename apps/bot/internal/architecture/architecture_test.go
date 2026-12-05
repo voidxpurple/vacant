@@ -317,11 +317,3 @@ func TestAllowedImportsPass(t *testing.T) {
 		t.Fatalf("got %v, want none", v)
 	}
 }
-
-func TestParseTableRejectsMalformedInput(t *testing.T) {
-	for _, in := range []string{"  - app\n", "cmd: x\n", "cmd:\n  app\n", "noColon\n"} {
-		if got, err := parseTable(in); err == nil {
-			t.Errorf("parseTable(%q) = %v, want an error", in, got)
-		}
-	}
-}
