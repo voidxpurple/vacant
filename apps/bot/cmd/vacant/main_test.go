@@ -38,8 +38,14 @@ func TestRunCancelledContext(t *testing.T) {
 	if code := run(ctx, nil, env, &out); code != 0 {
 		t.Fatalf("code = %d, want 0; output %q", code, out.String())
 	}
-	if strings.Contains(out.String(), token) {
-		t.Errorf("output leaks the secret: %q", out.String())
+	got := out.String()
+	for _, msg := range []string{"bot starting", "bot stopped"} {
+		if !strings.Contains(got, msg) {
+			t.Errorf("output %q lacks message %q", got, msg)
+		}
+	}
+	if strings.Contains(got, token) {
+		t.Errorf("output leaks the secret: %q", got)
 	}
 }
 

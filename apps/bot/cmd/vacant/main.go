@@ -29,9 +29,9 @@ func runWithSignals(
 	return run(ctx, args, lookup, stdout)
 }
 
-// newLogger is a temporary stub without redaction.
-func newLogger(w io.Writer, level slog.Leveler, _ config.Config) *slog.Logger {
-	return slog.New(slog.NewJSONHandler(w, &slog.HandlerOptions{Level: level}))
+// newLogger builds the redacting logger with the Discord token as a secret.
+func newLogger(w io.Writer, level slog.Leveler, cfg config.Config) *slog.Logger {
+	return logging.New(w, level, cfg.DiscordToken.Reveal())
 }
 
 // run loads the configuration, builds the logger and blocks until ctx is
@@ -50,7 +50,7 @@ func run(
 		return 1
 	}
 
-	log := logging.New(stdout, slog.LevelInfo, cfg.DiscordToken.Reveal())
+	log := newLogger(stdout, slog.LevelInfo, cfg)
 	log.InfoContext(ctx, "bot starting")
 	<-ctx.Done()
 	log.Info("bot stopped")
