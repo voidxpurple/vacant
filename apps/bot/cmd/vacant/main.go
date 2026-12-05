@@ -29,6 +29,11 @@ func runWithSignals(
 	return run(ctx, args, lookup, stdout)
 }
 
+// newLogger is a temporary stub without redaction.
+func newLogger(w io.Writer, level slog.Leveler, _ config.Config) *slog.Logger {
+	return slog.New(slog.NewJSONHandler(w, &slog.HandlerOptions{Level: level}))
+}
+
 // run loads the configuration, builds the logger and blocks until ctx is
 // done. It returns the process exit code: zero after a clean shutdown,
 // non-zero when the configuration is invalid.

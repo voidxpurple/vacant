@@ -3,8 +3,12 @@ package main
 import (
 	"bytes"
 	"context"
+	"errors"
+	"log/slog"
 	"strings"
 	"testing"
+
+	"vacant/internal/adapters/config"
 )
 
 func lookupFrom(m map[string]string) func(string) (string, bool) {
@@ -36,6 +40,25 @@ func TestRunCancelledContext(t *testing.T) {
 	}
 	if strings.Contains(out.String(), token) {
 		t.Errorf("output leaks the secret: %q", out.String())
+	}
+}
+
+func TestNewLoggerRedactsToken(t *testing.T) {
+	const canary = "canary-token-0123456789"
+	cfg := config.Config{DiscordToken: config.NewSecret(canary)}
+	var out bytes.Buffer
+	log := newLogger(&out, slog.LevelInfo, cfg)
+
+	log.Info(canary)
+	log.Info("plain attr", "value", canary)
+	log.Info("error attr", "err", errors.New("failed with "+canary))
+
+	got := out.String()
+	if strings.Contains(got, canary) {
+		t.Errorf("output leaks the token: %q", got)
+	}
+	if !strings.Contains(got, "[REDACTED]") {
+		t.Errorf("output has no [REDACTED] marker: %q", got)
 	}
 }
 
