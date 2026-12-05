@@ -81,10 +81,21 @@ func layerOf(rel string) string {
 		return "cmd"
 	case strings.HasPrefix(rel, "internal/adapters/"):
 		return "adapters"
-	case rel == "internal/app", rel == "internal/domain", rel == "internal/testkit":
-		return strings.TrimPrefix(rel, "internal/")
+	}
+	for _, layer := range []string{"app", "domain", "testkit"} {
+		root := "internal/" + layer
+		if rel == root || strings.HasPrefix(rel, root+"/") {
+			return layer
+		}
 	}
 	return ""
+}
+
+// exempt reports whether a package under internal/ may belong to no
+// layer: the package that holds this test.
+func exempt(rel string) bool {
+	return rel == "internal/architecture" ||
+		strings.HasPrefix(rel, "internal/architecture/")
 }
 
 func modulePath(t *testing.T, root string) string {
@@ -117,6 +128,7 @@ func violations(t *testing.T, root string, table map[string][]string) []string {
 	t.Helper()
 	mod := modulePath(t, root)
 	var out []string
+	reported := map[string]bool{}
 	fset := token.NewFileSet()
 	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() || !strings.HasSuffix(path, ".go") ||
@@ -128,8 +140,13 @@ func violations(t *testing.T, root string, table map[string][]string) []string {
 			return fmt.Errorf("relative path of %s: %w", path, err)
 		}
 		relFile = filepath.ToSlash(relFile)
-		from := layerOf(filepath.ToSlash(filepath.Dir(relFile)))
+		pkg := filepath.ToSlash(filepath.Dir(relFile))
+		from := layerOf(pkg)
 		if from == "" {
+			if strings.HasPrefix(pkg, "internal/") && !exempt(pkg) && !reported[pkg] {
+				reported[pkg] = true
+				out = append(out, fmt.Sprintf("package %s belongs to no layer", pkg))
+			}
 			return nil
 		}
 		f, err := parser.ParseFile(fset, path, nil, parser.ImportsOnly)
