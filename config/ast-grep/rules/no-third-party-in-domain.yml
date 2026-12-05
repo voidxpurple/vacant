@@ -9,5 +9,3 @@ rule:
   inside:
     kind: import_spec
   regex: '^"[^/"]*\.[^"]*"$'
-  not:
-    regex: '^"github\.com/voidxpurple/vacant/'
