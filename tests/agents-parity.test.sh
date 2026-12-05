@@ -15,8 +15,12 @@ ok() {
   printf '[ OK ] agents-parity: %s\n' "$1"
 }
 
-root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd) ||
-  fail "cannot find the repository root"
+# AGENTS_PARITY_ROOT lets the case tests run this check on a fixture.
+root=${AGENTS_PARITY_ROOT:-}
+if [ -z "$root" ]; then
+  root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd) ||
+    fail "cannot find the repository root"
+fi
 claude_dir=$root/.claude/agents
 opencode_dir=$root/.opencode/agents
 claude_settings=$root/.claude/settings.json
@@ -168,6 +172,13 @@ require_ask() {
     fail "missing Claude Code ask rule: $1"
 }
 
+# R-023 protects these four paths at any depth: both tools need the "**/"
+# form, and a root-only rule does not satisfy it.
+require_ask_any_depth() {
+  grep -Fq -- "$1" "$tmp/claude-ask" ||
+    fail "missing Claude Code ask rule at any depth (**/ form): $1"
+}
+
 # A deny rule beats an ask rule, so no edit rule may sit in the deny list.
 if grep -Fq 'Edit(' "$tmp/claude-deny"; then
   fail "Claude Code denies edits that must only ask"
@@ -175,13 +186,19 @@ fi
 
 while IFS= read -r path; do
   [ -n "$path" ] || continue
-  require_ask "\"Edit(/$path)\""
+  require_ask_any_depth "\"Edit(**/$path)\""
 done <<'EOF'
 AGENTS.md
 CLAUDE.md
-specs/*/spec.md
 .claude/**
 .opencode/**
+EOF
+
+while IFS= read -r path; do
+  [ -n "$path" ] || continue
+  require_ask "\"Edit(/$path)\""
+done <<'EOF'
+specs/*/spec.md
 .devsecops/**
 hooks/**
 config/**
@@ -214,15 +231,24 @@ EOF
 
 while IFS= read -r resource; do
   [ -n "$resource" ] || continue
+  rule="{ \"action\": \"edit\", \"resource\": \"**/$resource\","
+  rule="$rule \"effect\": \"ask\" }"
+  grep -Fq -- "$rule" "$opencode_config" ||
+    fail "missing OpenCode ask rule at any depth (**/ form): $rule"
+done <<'EOF'
+AGENTS.md
+CLAUDE.md
+.claude/*
+.opencode/*
+EOF
+
+while IFS= read -r resource; do
+  [ -n "$resource" ] || continue
   rule="{ \"action\": \"edit\", \"resource\": \"$resource\","
   rule="$rule \"effect\": \"ask\" }"
   require_line "$opencode_config" "$rule"
 done <<'EOF'
-AGENTS.md
-CLAUDE.md
 specs/*/spec.md
-.claude/*
-.opencode/*
 .devsecops/*
 hooks/*
 config/*
@@ -263,7 +289,7 @@ fi
 
 claude_ask_keys() {
   claude_list ask |
-    sed -e 's/^[[:space:]]*"//' -e 's/",$//' -e 's/"$//' -e 's|^Edit(/||' -e 's/)$//' -e 's|^/||' -e 's|/\*\*$|/*|' |
+    sed -e 's/^[[:space:]]*"//' -e 's/",$//' -e 's/"$//' -e 's|^Edit(||' -e 's/)$//' -e 's|^/||' -e 's|/\*\*$|/*|' |
     sort -u
 }
 
