@@ -106,16 +106,26 @@ Issues cite these rules by id. They also live in `AGENTS.md`.
   file that the issue truly needs is not something to work around: the agent
   leaves that change uncommitted in the working tree, finishes the rest and
   lists the paths in the pull request (ER-007).
-  Protected paths: `AGENTS.md`, `CLAUDE.md`, `specs/*/spec.md`, `.claude/`,
-  `.opencode/`, `.devsecops/`, `hooks/`, `config/`, `.github/`,
+  Protected paths: `AGENTS.md` and `CLAUDE.md` at any depth, `specs/*/spec.md`,
+  `.claude/` and `.opencode/` at any depth, `.devsecops/`, `hooks/`,
+  `config/`, `.github/`,
   `allowed_signers`, `CONTRIBUTING.md`, `SECURITY.md`, `LICENSE`,
   `.golangci.yml`, and the two policy files
   `specs/003-job-model/contracts/catalogs.yaml` and
   `specs/003-job-model/contracts/language-policy.yaml`.
-  `CODEOWNERS` requires a maintainer review on them.
+  `CODEOWNERS` requires a maintainer review on them, and also on `docs/adr/`,
+  which is not a protected path: the guard does not change for it.
+  The agent tools load instruction files and configuration found in
+  subdirectories (Claude Code reads nested `CLAUDE.md` and
+  `.claude/agents/`; OpenCode reads nested `AGENTS.md`, `.opencode/` and
+  `opencode.jsonc`), so a root-only list would let an unsigned commit plant
+  instructions there.
 - **Acceptance:** Given an unsigned commit that touches a protected file,
   then `post-commit` prints the failure right after that commit, naming the
-  commit, the paths and the fix, and `pre-push` and `ci` fail. Given three
+  commit, the paths and the fix, and `pre-push` and `ci` fail. Given an
+  unsigned commit that adds `apps/bot/AGENTS.md` or `apps/bot/CLAUDE.md`,
+  then the guard fails and names the path; given the same commit signed by a
+  key in `allowed_signers`, then it passes. Given three
   commits where only the second touches a protected file unsigned, then the
   failure appears right after the second commit, before the third exists.
 
