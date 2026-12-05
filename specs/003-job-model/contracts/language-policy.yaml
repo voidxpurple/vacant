@@ -8,7 +8,9 @@
 #   allowed. Each exception lifts an allowed_in rule in its areas when the
 #   job names its framework. A rule sets exactly one of banned_in and
 #   allowed_in.
-# priority: the priority languages; the order does not matter.
+# priority: the priority languages, in rank order (R-006); the loader
+#   requires the same order as the domain and names the first position that
+#   differs.
 banned_everywhere:
   - PHP
   - Ruby
