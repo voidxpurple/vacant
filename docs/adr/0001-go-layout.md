@@ -13,10 +13,11 @@ by convention, and what format and parser does that enforcement need?
 
 `specs/002-foundations/spec.md` proposes a hexagonal Go module at
 `apps/bot`; R-027 fixes the allowed package edges, names
-`config/architecture/dependencies.toml`, and requires a Go test to
-enforce the edges. The issue asks for at least three candidates
-compared on testability, enforcement strength, onboarding cost and
-tooling support, plus a decision on the formats of the dependency
+`config/architecture/dependencies.yaml`, and requires a Go test to
+enforce the edges. The first draft of R-027 named the file
+`dependencies.toml`; the spec now says `.yaml`. The issue asks for at
+least three candidates compared on testability, enforcement strength,
+onboarding cost and tooling support, plus a decision on the formats of the dependency
 table, `catalogs.yaml` and `language-policy.yaml`.
 
 The project has one deployable, a small maintainer group and open
@@ -139,9 +140,7 @@ below is shorthand for `MODULE/internal/...`. `cmd/vacant` is the only
 exactly; every layer edge not listed is forbidden. External modules are
 governed by `docs/DEPENDENCIES.md`, except that `domain` may use only the
 standard library. The dependency table lives at
-`config/architecture/dependencies.yaml`; R-027 currently calls it
-`dependencies.toml`, so this change needs a maintainer edit to protected
-`specs/002-foundations/spec.md`. The adapter packages are
+`config/architecture/dependencies.yaml`, as R-027 says. The adapter packages are
 `internal/adapters/discord`, `internal/adapters/sources/<name>`,
 `internal/adapters/storage`, `internal/adapters/scheduler`,
 `internal/adapters/config`, `internal/adapters/logging` and
@@ -264,10 +263,9 @@ runtime data. Three formats are credible.
 Use (b). It keeps one parser in the dependency graph, one syntax for
 the table and the contracts, and comments next to each edge. The cost
 is that YAML's larger syntax and tag resolution (S18) need a typed
-decode with known fields and unique keys, and the file name changes
-from R-027's `dependencies.toml` to `dependencies.yaml`, which needs a
-maintainer edit to protected `specs/002-foundations/spec.md`. If the
-maintainer keeps the TOML name, use (a); it costs one extra module and
+decode with known fields and unique keys, and the file is
+`dependencies.yaml`, as R-027 now says. If the maintainer
+prefers TOML, use (a); it costs one extra module and
 a second parser. The test logic is unchanged; only the decoder changes.
 `BurntSushi/toml` v1.6.0 (MIT, TOML v1.1.0) is an acceptable fallback
 for (a) if the strict decoder causes trouble (S10, S11).
@@ -305,8 +303,8 @@ lands in CI; the architecture test must be kept fast and must handle
 `go list` output changes across Go versions; the `testkit` exception and
 the longest-prefix rule need tests of their own. Adding a layer or an
 edge means changing the protected table with a maintainer, which is
-intentional friction. Renaming the table from `.toml` to `.yaml` also
-needs a protected spec edit before implementation starts.
+intentional friction. The file format changed from the first draft:
+the table is `dependencies.yaml`, not `dependencies.toml`.
 
 Watch: `domain` staying free of third-party imports; `app` staying free
 of adapter types; adapter packages importing each other; `testkit`
