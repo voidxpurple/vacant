@@ -144,7 +144,21 @@ Issues cite these rules by id. They also live in `AGENTS.md`.
   - **Deny.** `git commit` and `git push` with `--no-verify` or `-n`;
     changing `core.hooksPath` with `git config` or `git -c`; `chmod`, `rm` and
     `mv` on `hooks/`; `gh issue comment`, `gh pr comment`, `gh pr review`
-    and `gh api` calls on a `/comments` or `/reviews` path.
+    and `gh api` calls on a `/comments` or `/reviews` path; the inline
+    interpreters `python`, `python3` and the `-e` forms of `perl`, `ruby`
+    and `node`; the in-place flags `sed -i`, `sed --in-place`, `perl -i` and
+    `perl -pi`; and `tee`.
+  - **Edit tools only.** The agent changes any file, protected or not,
+    only through the edit tools of its own tool. It never writes a file
+    with a script, a heredoc, a redirection, an in-place flag or `tee`.
+    The deny list stops the forms its patterns can express. Heredocs and
+    redirections stay open, so this rule covers them and the signed-commit
+    guard of R-023 remains the control. Formatters and generators of the
+    pipeline and of the language toolchain (for example `gofmt -w` and
+    `go mod tidy`) are allowed, because rewriting files is their
+    documented function; the agent runs them and does not reproduce their
+    effect by hand. Writing a file with a command the agent wrote itself
+    stays forbidden.
   - **Report in the session.** The agent writes nothing to GitHub except
     commits, pushes and the body of a pull request it was asked to open.
     It posts no comments or reviews on issues or pull requests. Every
@@ -159,8 +173,8 @@ Issues cite these rules by id. They also live in `AGENTS.md`.
 - **Acceptance:** Given the two role folders and the two rule files, then a
   parity test fails when a role exists on one side only, when a role
   differs, when the ask or deny lists differ between the tools, when one
-  tool lacks a comment or review denial, or when a protected path is
-  missing from the ask list.
+  tool lacks a comment, review or file-writing denial, or when a
+  protected path is missing from the ask list.
 
 ### R-025 — Coverage
 

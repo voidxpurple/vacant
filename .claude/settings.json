@@ -17,7 +17,18 @@
       "Bash(gh pr comment *)",
       "Bash(gh pr review *)",
       "Bash(gh api */comments*)",
-      "Bash(gh api */reviews*)"
+      "Bash(gh api */reviews*)",
+      "Bash(python *)",
+      "Bash(python3 *)",
+      "Bash(perl -e *)",
+      "Bash(perl -i*)",
+      "Bash(perl -pi*)",
+      "Bash(ruby -e *)",
+      "Bash(node -e *)",
+      "Bash(sed -i*)",
+      "Bash(sed * -i*)",
+      "Bash(sed --in-place*)",
+      "Bash(tee *)"
     ],
     "ask": [
       "Edit(**/AGENTS.md)",
