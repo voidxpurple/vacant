@@ -1,6 +1,6 @@
 # 002: Foundations: architecture, runtime and release
 
-> Status: v0 (draft, owner approval pending) | Date: 2026-11-30
+> Status: v0 (ADR-001 accepted, owner approval pending) | Date: 2026-11-30
 > Protected file: changes only in a commit signed by a maintainer.
 > Paths that start with `contracts/` are relative to this folder.
 
@@ -12,7 +12,7 @@ release. Milestones: M1 and M5.
 
 ## 2. Architecture
 
-- **Style (proposed in ADR-001):** hexagonal, inside one Go module at
+- **Style (accepted in ADR-001):** hexagonal, inside one Go module at
   `apps/bot`. The dependency table is in
   `config/architecture/dependencies.yaml` (protected) and a test enforces it
   (R-027).
