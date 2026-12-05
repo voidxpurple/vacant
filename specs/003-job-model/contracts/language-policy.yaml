@@ -1,0 +1,35 @@
+# Language policy of R-005 (protected). The loader in
+# internal/adapters/config builds the domain policy from this file and fails
+# when a language, area or framework is outside the Go catalogs.
+#
+# banned_everywhere: banned in every area.
+# area_limited: one rule per group of languages. banned_in lists the areas
+#   where they are banned. allowed_in lists the only areas where they are
+#   allowed. Each exception lifts an allowed_in rule in its areas when the
+#   job names its framework. A rule sets exactly one of banned_in and
+#   allowed_in.
+# priority: the priority languages, in rank order (R-006); the loader
+#   requires the same order as the domain and names the first position that
+#   differs.
+banned_everywhere:
+  - PHP
+  - Ruby
+area_limited:
+  - languages: [Python]
+    banned_in: [backend, frontend, fullstack, mobile]
+  - languages: [TypeScript, JavaScript]
+    allowed_in: [frontend]
+    exceptions:
+      - framework: Nest.js
+        areas: [backend, fullstack]
+priority:
+  - SQL
+  - Rust
+  - C
+  - C++
+  - C#
+  - Java
+  - Kotlin
+  - Go
+  - Elixir
+  - Lua
