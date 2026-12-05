@@ -182,8 +182,14 @@ Issues cite these rules by id. They also live in `AGENTS.md`.
 - **Acceptance:** Given the two role folders and the two rule files, then a
   parity test fails when a role exists on one side only, when a role
   differs, when the ask or deny lists differ between the tools, when one
-  tool lacks a comment, review or file-writing denial, or when a
-  protected path is missing from the ask list.
+  tool lacks a comment, review or file-writing denial, or when the
+  protected list is not met. The protected list is the `protected` array
+  of the guard (`.devsecops/steps/guard.sh`). The test compares it with
+  four files: the Claude Code rules, the OpenCode rules, `AGENTS.md` and
+  `CODEOWNERS`. It fails when a guard path is missing from any of the
+  four, and when a tool or `AGENTS.md` protects a path the guard does
+  not. `CODEOWNERS` may list more paths than the guard (for example
+  `docs/adr/`).
 
 ### R-025 — Coverage
 

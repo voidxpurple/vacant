@@ -30,7 +30,9 @@ Tick one and delete the section that does not apply.
       (or this pull request adds none)
 - [ ] Behavior changed: the spec was updated first (or nothing changed)
 - [ ] I did **not** commit protected files. If the issue needs one, the
-      exact diff is in a comment for a maintainer to commit signed
+      exact diff is listed in this pull request (an agent also shows it
+      in the session; a person may put it in a comment) for a maintainer
+      to commit signed
 
 ## Internal only
 
