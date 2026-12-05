@@ -7,6 +7,11 @@ numbers are filled in when the issues are created on GitHub.
 - #1
   ADR-001: Go layout that enforces the hexagon
   Size S. Milestone M0. Blocked by: none.
+- #30
+  M0 architecture review
+  Size S. Milestone M0. Blocked by: #19, #20, #21,
+  #22, #23, #24, #25, #29, #28, #114,
+  #132, #135.
 - #32
   Go module skeleton, dependency table and architecture test
   Size M. Milestone M1. Blocked by: #1, #10, #12,
