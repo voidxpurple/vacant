@@ -1,0 +1,17 @@
+# Allowed import edges between layers (R-027, ADR-001).
+# A layer may import itself, the standard library and, except for domain,
+# external modules listed in docs/DEPENDENCIES.md.
+# Every edge not listed is forbidden; domain imports nothing else.
+cmd:
+  - adapters
+  - app
+  - domain
+adapters:
+  - app
+  - domain
+app:
+  - domain
+testkit:
+  - app
+  - domain
+domain: []

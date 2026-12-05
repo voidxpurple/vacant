@@ -8,9 +8,11 @@ valid:
   - |
     import (
         "errors"
-        "github.com/voidxpurple/vacant/apps/bot/internal/domain/job"
+        "vacant/internal/domain/job"
     )
 invalid:
+  - |
+    import "github.com/voidxpurple/vacant/other"
   - |
     import "github.com/bwmarrin/discordgo"
   - |
