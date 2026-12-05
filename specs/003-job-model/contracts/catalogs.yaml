@@ -1,0 +1,31 @@
+# Catalogs of R-002 (protected). The Go enums in internal/domain must match
+# these lists; a parity test fails when one side has a value the other lacks.
+contract_types:
+  - CLT
+  - PJ
+work_models:
+  - remote
+  - hybrid
+  - onsite
+levels:
+  - intern
+  - trainee
+  - junior
+  - mid
+  - senior
+  - specialist
+areas:
+  - backend
+  - frontend
+  - fullstack
+  - gamedev
+  - mobile
+  - devops
+  - cloud
+  - infra-sre
+  - security
+  - qa
+  - low-level
+  - crypto-web3
+  - architect
+  - software-engineer
