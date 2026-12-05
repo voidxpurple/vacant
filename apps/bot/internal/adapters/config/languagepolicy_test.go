@@ -152,9 +152,12 @@ func TestParseLanguagePolicyNamesTheBrokenEntry(t *testing.T) {
 
 func TestParseLanguagePolicyRejectsBrokenFiles(t *testing.T) {
 	tests := map[string]string{
-		"not yaml":            "banned_everywhere: [PHP",
-		"unknown key":         validPolicy + "extra: [x]\n",
-		"duplicate key":       validPolicy + "priority: [SQL]\n",
+		"not yaml":    "banned_everywhere: [PHP",
+		"unknown key": validPolicy + "extra: [x]\n",
+		// If the last key won, Ruby would leave the banned list and the
+		// policy would build, so only a parser that rejects duplicate keys
+		// fails this input.
+		"duplicate key":       validPolicy + "banned_everywhere: [PHP]\n",
 		"wrong type":          "banned_everywhere: PHP\n",
 		"missing priority":    strings.Replace(validPolicy, "priority:", "other:", 1),
 		"duplicate priority":  strings.Replace(validPolicy, "SQL, Rust", "SQL, SQL", 1),
