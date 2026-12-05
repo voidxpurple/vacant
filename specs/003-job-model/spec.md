@@ -61,7 +61,10 @@ fields; the policy is a pure function.
 - **Requirement:** The policy is data in `contracts/language-policy.yaml`
   (protected). Banned everywhere: PHP, Ruby. Banned in the areas backend,
   frontend, fullstack and mobile: Python. TypeScript and JavaScript follow
-  one rule: allowed only in the area frontend, banned in every other area.
+  one rule: allowed in the area frontend, banned in every other area. Their
+  only exception is the framework Nest.js: when the job names Nest.js, they
+  are also allowed in backend and fullstack. Nest.js lifts no other ban and
+  changes nothing in any other area.
   Priority languages: SQL, Rust, C, C++, C#, Java, Kotlin, Go, Elixir, Lua.
   The order in which languages appear does not matter. Decision: reject with
   `language-banned` when every detected language is banned for the job area.
@@ -73,19 +76,28 @@ fields; the policy is a pure function.
   is rejected with `language-banned`. Given the backend titles "Java or
   Python" and "Python and Java", then both are published with the same
   warning that names Python. Given a backend job in Java and TypeScript,
-  then it is published with a warning that names TypeScript. Given a backend
-  job whose only language is TypeScript, then it is rejected. Given a
-  frontend job in TypeScript or in JavaScript, then it passes with no
-  warning. Given a job in Java and PHP, then it is published with a warning
-  that names PHP.
+  then it is published with a warning that names TypeScript, and with no
+  warning when it names Nest.js. Given a backend or fullstack job whose only
+  language is TypeScript or JavaScript, then it is rejected unless it names
+  Nest.js, and then it passes. Given a frontend job in TypeScript or in
+  JavaScript, then it passes with no warning. Given a job in Java and PHP,
+  then it is published with a warning that names PHP. Given TypeScript and
+  Nest.js in mobile or devops, or Python and Nest.js in backend, then the
+  job is rejected: Nest.js lifts only the JavaScript and TypeScript ban, and
+  only in backend and fullstack.
 
 ### R-006 — Stack languages in title and description
 
 - **Requirement:** Programming languages are not tags. The title lists up to
   three languages, priority languages first; the body lists all of them.
+  The framework Nest.js is also detected in the title and description, as
+  "NestJS", "Nest.js", "Nest JS" or an "@nestjs/" package. The bare word
+  "Nest" alone, "nested" and "nest egg" are not Nest.js.
 - **Acceptance:** Given a job with Java, SQL, Docker and Kotlin, then the
   title contains the three highest-priority languages and the body contains
-  all detected languages.
+  all detected languages. Given the texts "NestJS", "Nest.js", "Nest JS" and
+  "@nestjs/core", then each names Nest.js; given "Nest", "nested" and "nest
+  egg", then none does.
 
 ### R-009 — Deduplication
 
@@ -104,6 +116,8 @@ Decided on 2026-11-30 by the owner:
   a warning for the banned ones; the order of languages does not matter
   (R-005).
 - Q3: JavaScript follows the same rule as TypeScript (R-005).
+- Q4: Nest.js is the only exception to the TypeScript and JavaScript ban,
+  and it applies in backend and fullstack only (R-005).
 
 ## 5. Contracts
 
