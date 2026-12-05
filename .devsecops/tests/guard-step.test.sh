@@ -359,24 +359,46 @@ check 'the protected array was read' \
   "$([[ ${#protected_entries[@]} -gt 0 ]] && printf yes || printf no)" yes
 index=0
 for entry in "${protected_entries[@]}"; do
-  index=$((index + 1))
+  # A pathspec entry is exercised at the root and nested, never as a name.
+  concretes=()
   case $entry in
-    */) concrete=${entry}probe.txt ;;
-    specs/\*/spec.md) concrete=specs/001-governance/spec.md ;;
-    *) concrete=$entry ;;
+    :\(glob\)\*\*/*/\*\*)
+      name=${entry#:(glob)**/}
+      name=${name%/\*\*}
+      concretes=("$name/probe.txt" "apps/bot/$name/probe.txt") ;;
+    :\(glob\)\*\*/*)
+      name=${entry#:(glob)**/}
+      concretes=("$name" "apps/bot/$name") ;;
+    */) concretes=("${entry}probe.txt") ;;
+    specs/\*/spec.md) concretes=(specs/001-governance/spec.md) ;;
+    *) concretes=("$entry") ;;
   esac
-  dir=$tmp/table-$index
-  table_base=$(make_repo "$dir")
-  mkdir -p "$dir/$(dirname "$concrete")" || exit 1
-  printf 'changed\n' >> "$dir/$concrete" || exit 1
-  git -C "$dir" add -f -- "$concrete" || exit 1
-  GIT_CONFIG_GLOBAL=/dev/null git -C "$dir" -c commit.gpgsign=false \
-    commit -q -m 'docs(repo): unsigned' || exit 1
-  run_guard "$dir" "$table_base" "$tmp/table-$index.log"
-  check_failure "unsigned change to $concrete fails the guard" "$?"
-  assert_contains "guard names $concrete" \
-    "$(cat "$tmp/table-$index.log")" "  $concrete"
+  for concrete in "${concretes[@]}"; do
+    index=$((index + 1))
+    dir=$tmp/table-$index
+    table_base=$(make_repo "$dir")
+    mkdir -p "$dir/$(dirname "$concrete")" || exit 1
+    printf 'changed\n' >> "$dir/$concrete" || exit 1
+    git -C "$dir" add -f -- "$concrete" || exit 1
+    GIT_CONFIG_GLOBAL=/dev/null git -C "$dir" -c commit.gpgsign=false \
+      commit -q -m 'docs(repo): unsigned' || exit 1
+    run_guard "$dir" "$table_base" "$tmp/table-$index.log"
+    check_failure "unsigned change to $concrete fails the guard" "$?"
+    assert_contains "guard names $concrete" \
+      "$(cat "$tmp/table-$index.log")" "  $concrete"
+  done
 done
+
+nested=$tmp/nested-signed
+nested_base=$(make_repo "$nested")
+mkdir -p "$nested/apps/bot" || exit 1
+printf 'x\n' > "$nested/apps/bot/CLAUDE.md" || exit 1
+git -C "$nested" add apps/bot/CLAUDE.md || exit 1
+GIT_CONFIG_GLOBAL=/dev/null git -C "$nested" -c gpg.format=ssh \
+  -c user.signingkey="$key_a.pub" commit -q -S \
+  -m 'docs(agents): nested signed' || exit 1
+run_guard "$nested" "$nested_base" "$tmp/nested-signed.log"
+check 'a signed nested CLAUDE.md passes the guard' "$?" '0'
 
 setup_runner() {
   local dir=$1 file
