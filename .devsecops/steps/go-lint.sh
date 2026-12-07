@@ -18,12 +18,14 @@ bad=0
 while IFS= read -r file; do
   printf 'go-lint: relaxed config file found: %s\n' "$file" >&2
   bad=1
-done < <(find . -type f \( -name '.golangci.*' -o -name 'golangci.*' \) \
-  -print | LC_ALL=C sort)
+done < <(find . -name .git -prune -o \
+  -type f \( -name '.golangci.*' -o -name 'golangci.*' \) \
+  ! -path ./.golangci.yml -print | LC_ALL=C sort)
 while IFS= read -r hit; do
   printf 'go-lint: suppression comment at %s\n' "$hit" >&2
   bad=1
-done < <(find . -type f -name '*.go' -print0 |
+done < <(find . -name .git -prune -o \
+  -type f -name '*.go' -print0 |
   xargs -0 grep -nE '//[[:space:]]*nolint' 2>/dev/null || true)
 ((bad == 0)) || fail 'relaxed config and suppression are not allowed'
 

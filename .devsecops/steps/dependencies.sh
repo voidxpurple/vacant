@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Pipeline step: every direct module in apps/bot/go.mod (a require without
+# Pipeline step: every direct module in go.mod (a require without
 # "// indirect") has an entry in docs/DEPENDENCIES.md with its three fields,
 # and every entry names a direct requirement (ER-003, R-030). An entry is a
 # "### <module>" heading under the "## Go modules" section, followed by the
@@ -17,7 +17,7 @@ if [[ -z $root ]]; then
   exit 1
 fi
 
-gomod=$root/apps/bot/go.mod
+gomod=$root/go.mod
 registry=$root/docs/DEPENDENCIES.md
 lockfile=$root/.devsecops/tools.lock
 fields=('What it solves' 'Why not the standard library' 'Maintenance cost')

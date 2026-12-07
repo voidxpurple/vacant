@@ -3,7 +3,8 @@ language: go
 severity: error
 message: 'No weak crypto: md5, sha1, des and rc4 are banned. Use sha256 or better.'
 files:
-  - apps/bot/**/*.go
+  - cmd/**/*.go
+  - internal/**/*.go
 rule:
   kind: interpreted_string_literal
   inside:

@@ -154,7 +154,7 @@ Rules:
 
 ## Architecture
 
-Hexagonal, in one Go module at `apps/bot`, decided in ADR-001 and
+Hexagonal, in one Go module at the repository root, decided in ADR-001 and
 `specs/002-foundations/spec.md`:
 
 - `cmd/vacant`: the composition root. It is the only `main` package.

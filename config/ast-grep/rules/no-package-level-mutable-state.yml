@@ -3,7 +3,8 @@ language: go
 severity: error
 message: 'No package-level mutable state (AGENTS.md design rules). Keep the value in a struct or pass it in. Sentinel errors, compiled regular expressions and interface checks are allowed.'
 files:
-  - apps/bot/**/*.go
+  - cmd/**/*.go
+  - internal/**/*.go
 ignores:
   - '**/*_test.go'
 rule:

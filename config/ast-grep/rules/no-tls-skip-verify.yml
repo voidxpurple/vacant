@@ -3,7 +3,8 @@ language: go
 severity: error
 message: 'Never skip TLS verification.'
 files:
-  - apps/bot/**/*.go
+  - cmd/**/*.go
+  - internal/**/*.go
 rule:
   any:
     - kind: keyed_element

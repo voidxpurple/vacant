@@ -127,7 +127,7 @@ Issues cite these rules by id. They also live in `AGENTS.md`.
 - **Acceptance:** Given an unsigned commit that touches a protected file,
   then `post-commit` prints the failure right after that commit, naming the
   commit, the paths and the fix, and `pre-push` and `ci` fail. Given an
-  unsigned commit that adds `apps/bot/AGENTS.md` or `apps/bot/CLAUDE.md`,
+  unsigned commit that adds `internal/app/AGENTS.md` or `internal/app/CLAUDE.md`,
   then the guard fails and names the path; given the same commit signed by a
   key in `allowed_signers`, then it passes. Given three
   commits where only the second touches a protected file unsigned, then the

@@ -50,8 +50,8 @@ entry() {
 
 # fixture <name> <go.mod body> <registry body>
 fixture() {
-  mkdir -p "$tmp/$1/apps/bot" "$tmp/$1/docs"
-  printf '%s\n' "$2" >"$tmp/$1/apps/bot/go.mod"
+  mkdir -p "$tmp/$1/docs"
+  printf '%s\n' "$2" >"$tmp/$1/go.mod"
   printf '# Dependencies\n\n## Go modules\n\n%s\n' "$3" >"$tmp/$1/docs/DEPENDENCIES.md"
 }
 

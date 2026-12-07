@@ -3,8 +3,8 @@ language: go
 severity: error
 message: 'No file system or process access in the domain or app layers (R-019). Use a port implemented by an adapter.'
 files:
-  - apps/bot/internal/domain/**/*.go
-  - apps/bot/internal/app/**/*.go
+  - internal/domain/**/*.go
+  - internal/app/**/*.go
 rule:
   any:
     - kind: interpreted_string_literal

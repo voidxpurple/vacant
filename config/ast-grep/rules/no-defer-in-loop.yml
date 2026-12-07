@@ -3,7 +3,8 @@ language: go
 severity: error
 message: 'No defer inside a loop: it runs when the function returns, not at the end of the iteration. Move the body into a function.'
 files:
-  - apps/bot/**/*.go
+  - cmd/**/*.go
+  - internal/**/*.go
 rule:
   kind: defer_statement
   inside:

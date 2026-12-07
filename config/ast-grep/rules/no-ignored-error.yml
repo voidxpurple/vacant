@@ -3,7 +3,8 @@ language: go
 severity: error
 message: 'Do not discard an error with the blank identifier (AGENTS.md design rules). Check it, wrap it with %w or return it.'
 files:
-  - apps/bot/**/*.go
+  - cmd/**/*.go
+  - internal/**/*.go
 ignores:
   - '**/*_test.go'
 rule:

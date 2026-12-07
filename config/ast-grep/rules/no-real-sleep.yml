@@ -3,8 +3,8 @@ language: go
 severity: error
 message: 'No real sleep in the domain or app layers or in tests (R-019, ER-004). Use an injected clock or a channel.'
 files:
-  - apps/bot/internal/domain/**/*.go
-  - apps/bot/internal/app/**/*.go
+  - internal/domain/**/*.go
+  - internal/app/**/*.go
   - '**/*_test.go'
 rule:
   kind: call_expression
