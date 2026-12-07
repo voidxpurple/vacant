@@ -3,7 +3,8 @@ language: go
 severity: error
 message: 'An http.Client needs a Timeout (ER-011).'
 files:
-  - apps/bot/**/*.go
+  - cmd/**/*.go
+  - internal/**/*.go
 ignores:
   - '**/*_test.go'
 rule:

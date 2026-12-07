@@ -3,7 +3,8 @@ language: go
 severity: error
 message: 'Do not compare error text. Use errors.Is or errors.As with a sentinel or a typed error.'
 files:
-  - apps/bot/**/*.go
+  - cmd/**/*.go
+  - internal/**/*.go
 rule:
   any:
     - kind: expression_switch_statement

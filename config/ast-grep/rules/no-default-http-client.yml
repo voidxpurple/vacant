@@ -3,7 +3,8 @@ language: go
 severity: error
 message: 'No default HTTP client (ER-011). Build an http.Client with a timeout and an identifying User-Agent in an adapter.'
 files:
-  - apps/bot/**/*.go
+  - cmd/**/*.go
+  - internal/**/*.go
 ignores:
   - '**/*_test.go'
 rule:

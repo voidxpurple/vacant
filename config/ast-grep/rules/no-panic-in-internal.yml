@@ -3,6 +3,6 @@ language: go
 severity: error
 message: 'No panic under internal/. Return an error wrapped with %w.'
 files:
-  - 'apps/bot/internal/**/*.go'
+  - 'internal/**/*.go'
 rule:
   pattern: panic($$$ARGS)

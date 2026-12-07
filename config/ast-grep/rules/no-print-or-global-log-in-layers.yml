@@ -3,8 +3,8 @@ language: go
 severity: error
 message: 'No printing or global logging in the domain or app layers. Return the error or use an injected logger port.'
 files:
-  - apps/bot/internal/domain/**/*.go
-  - apps/bot/internal/app/**/*.go
+  - internal/domain/**/*.go
+  - internal/app/**/*.go
 rule:
   any:
     - kind: call_expression

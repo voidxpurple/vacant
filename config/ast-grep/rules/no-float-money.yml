@@ -3,8 +3,8 @@ language: go
 severity: error
 message: 'No floating point for money (R-003). Store integer minor units.'
 files:
-  - apps/bot/internal/domain/**/*.go
-  - apps/bot/internal/app/**/*.go
+  - internal/domain/**/*.go
+  - internal/app/**/*.go
 rule:
   any:
     - kind: field_declaration

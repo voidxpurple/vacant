@@ -9,7 +9,7 @@ import (
 	"vacant/internal/domain"
 )
 
-const catalogsPath = "../../../../specs/003-job-model/contracts/catalogs.yaml"
+const catalogsPath = "../../specs/003-job-model/contracts/catalogs.yaml"
 
 func goCatalogs() map[string][]string {
 	conv := func(n int, f func(int) string) []string {

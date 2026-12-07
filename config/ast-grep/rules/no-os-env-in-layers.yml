@@ -3,8 +3,8 @@ language: go
 severity: error
 message: 'No environment access in the domain or app layers (R-019). Pass the value in from the composition root.'
 files:
-  - apps/bot/internal/domain/**/*.go
-  - apps/bot/internal/app/**/*.go
+  - internal/domain/**/*.go
+  - internal/app/**/*.go
 rule:
   kind: call_expression
   has:

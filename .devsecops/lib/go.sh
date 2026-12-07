@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Helpers for the Go steps (build, format, vet, lint). Sourced, never run.
 # GO_ROOT overrides PROJECT_ROOT so the self-tests can use fixtures. The Go
-# module lives in apps/bot (ADR-001). While it does not exist the step is
+# module lives at the repository root (ADR-001). While it does not exist the step is
 # skipped; once go.mod exists, every problem is a failure.
 #
 # In pre-commit the steps judge the staged content: the index is exported to
@@ -35,8 +35,7 @@ go_setup() {
     root=$GO_STAGED_TMP
   fi
   GO_TREE=$root
-  GO_MODULE_DIR=$root/apps/bot
-  [[ -n ${GO_ROOT:-} ]] && GO_MODULE_DIR=$root
+  GO_MODULE_DIR=$root
   if [[ ! -f $GO_MODULE_DIR/go.mod ]]; then
     # Skip only while the repository holds no Go at all. Any Go file or
     # module file without a module is a failure, in every mode, so a wrong

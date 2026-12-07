@@ -13,7 +13,7 @@ import (
 	"testing"
 )
 
-const tablePath = "../../../../config/architecture/dependencies.yaml"
+const tablePath = "../../config/architecture/dependencies.yaml"
 
 // wantEdges holds the edges of R-027, written out independently of the
 // table so that a change to the table is caught.

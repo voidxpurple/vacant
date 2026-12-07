@@ -368,10 +368,10 @@ for entry in "${protected_entries[@]}"; do
     :\(glob\)\*\*/*/\*\*)
       name=${entry#:(glob)**/}
       name=${name%/\*\*}
-      concretes=("$name/probe.txt" "apps/bot/$name/probe.txt") ;;
+      concretes=("$name/probe.txt" "internal/app/$name/probe.txt") ;;
     :\(glob\)\*\*/*)
       name=${entry#:(glob)**/}
-      concretes=("$name" "apps/bot/$name") ;;
+      concretes=("$name" "internal/app/$name") ;;
     */) concretes=("${entry}probe.txt") ;;
     specs/\*/spec.md) concretes=(specs/001-governance/spec.md) ;;
     *) concretes=("$entry") ;;
@@ -394,9 +394,9 @@ done
 
 nested=$tmp/nested-signed
 nested_base=$(make_repo "$nested")
-mkdir -p "$nested/apps/bot" || exit 1
-printf 'x\n' > "$nested/apps/bot/CLAUDE.md" || exit 1
-git -C "$nested" add apps/bot/CLAUDE.md || exit 1
+mkdir -p "$nested/internal/app" || exit 1
+printf 'x\n' > "$nested/internal/app/CLAUDE.md" || exit 1
+git -C "$nested" add internal/app/CLAUDE.md || exit 1
 GIT_CONFIG_GLOBAL=/dev/null git -C "$nested" -c gpg.format=ssh \
   -c user.signingkey="$key_a.pub" commit -q -S \
   -m 'docs(agents): nested signed' || exit 1

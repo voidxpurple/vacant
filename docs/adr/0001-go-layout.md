@@ -3,6 +3,11 @@
 Status: accepted
 Date: 2026-12-01
 
+Note, 2026-12-07: the module moved from `apps/bot` to the repository root,
+because the project has one deployable and `apps/bot/cmd/vacant` named the
+same thing three times. Only the path changed; the decision did not. The
+module path, the layers, the table and the test are as decided below.
+
 ## Question
 
 How should the Go code be laid out so that the dependency direction
@@ -12,7 +17,7 @@ by convention, and what format and parser does that enforcement need?
 ## Context
 
 `specs/002-foundations/spec.md` proposes a hexagonal Go module at
-`apps/bot`; R-027 fixes the allowed package edges, names
+the repository root; R-027 fixes the allowed package edges, names
 `config/architecture/dependencies.yaml`, and requires a Go test to
 enforce the edges. The first draft of R-027 named the file
 `dependencies.toml`; the spec now says `.yaml`. The issue asks for at
@@ -32,7 +37,7 @@ library where possible; every new dependency needs an entry in
 ### (a) One module with `internal/` layers
 
 ```text
-apps/bot/
+./
   go.mod
   cmd/vacant/
   internal/domain/
@@ -61,7 +66,7 @@ at build time, and the table is another file to keep current.
 ### (b) Vertical slices, one package per feature
 
 ```text
-apps/bot/
+./
   internal/collectjobs/
   internal/publishjob/
   internal/searchjobs/
@@ -84,7 +89,7 @@ names. Tooling is the ordinary `go test ./...`; no new tool is needed.
 ### (c) Go workspace with one module per layer
 
 ```text
-apps/bot/
+./
   go.work
   domain/go.mod
   app/go.mod
@@ -133,8 +138,8 @@ invariant the ADR exists to protect.
 
 ## Decision
 
-Adopt option (a): one Go module at `apps/bot`, with the layers below.
-The module path is whatever `apps/bot/go.mod` declares; `internal/...`
+Adopt option (a): one Go module at the repository root, with the layers
+below. The module path is whatever `go.mod` declares; `internal/...`
 below is shorthand for `MODULE/internal/...`. `cmd/vacant` is the only
 `main` package. Production imports between layers must follow the table
 exactly; every layer edge not listed is forbidden. External modules are
@@ -183,13 +188,13 @@ allowed:
   domain: []
 ```
 
-The test itself lives in `apps/bot/internal/architecture`. That package
+The test itself lives in `internal/architecture`. That package
 is tooling, not a layer: the checker skips it, but fails any other
 package under the module that has non-test `.go` files and no layer.
 
 The test does this:
 
-1. Run `go list -deps -json -test ./...` from `apps/bot`. The `Package`
+1. Run `go list -deps -json -test ./...` from the repository root. The `Package`
    struct exposes `ImportPath`, `Imports`, `TestImports`, `XTestImports`
    and `Standard` (S3). Decode the stream with `encoding/json` (S6).
 2. Build a prefix map from `layers`. Longest prefix wins, so

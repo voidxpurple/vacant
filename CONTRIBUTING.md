@@ -49,7 +49,7 @@ The pipeline, the git hooks and the tool installer are built in milestone M0
 commands that your issue lists under Verification. Once they exist, the
 README lists the exact commands, and these steps apply:
 
-1. Install Go (the version is in `apps/bot/go.mod`), Git and Bash.
+1. Install Go (the version is in `go.mod`), Git and Bash.
 2. Enable the hooks once per clone, as the README says.
 3. Install the pinned tools with the installer from the README. It checks
    every download against `tools.lock`.

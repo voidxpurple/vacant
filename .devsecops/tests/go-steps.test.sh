@@ -116,12 +116,35 @@ test_nolint_comment_fails_lint() {
 
 test_relaxed_lint_config_fails_lint() {
   module relaxed "$(clean_src)"
-  printf 'version: "2"\n' >"$tmp/relaxed/.golangci.yml"
+  printf 'version: "2"\n' >"$tmp/relaxed/.golangci.yaml"
   local out rc
   out=$(run_step lint relaxed)
   rc=$?
   assert_status 1 "$rc"
   assert_contains "$out" 'relaxed config file found'
+}
+
+test_nolint_under_node_modules_fails_lint() {
+  module nmnolint "$(clean_src)"
+  mkdir -p "$tmp/nmnolint/node_modules/x"
+  printf 'package x\n\n// F is a fixture.\nfunc F() {} //nolint:all\n' \
+    >"$tmp/nmnolint/node_modules/x/x.go"
+  local out rc
+  out=$(run_step lint nmnolint)
+  rc=$?
+  assert_status 1 "$rc"
+  assert_contains "$out" 'suppression comment'
+}
+
+test_nested_lint_config_fails_lint() {
+  module nestedcfg "$(clean_src)"
+  mkdir -p "$tmp/nestedcfg/sub"
+  printf 'version: "2"\n' >"$tmp/nestedcfg/sub/.golangci.yml"
+  local out rc
+  out=$(run_step lint nestedcfg)
+  rc=$?
+  assert_status 1 "$rc"
+  assert_contains "$out" 'relaxed config file found: ./sub/.golangci.yml'
 }
 
 test_missing_module_skips() {
@@ -135,8 +158,8 @@ test_missing_module_skips() {
 }
 
 test_go_files_without_module_fail() {
-  mkdir -p "$tmp/nomod/apps/bot"
-  printf 'package main\n' >"$tmp/nomod/apps/bot/main.go"
+  mkdir -p "$tmp/nomod"
+  printf 'package main\n' >"$tmp/nomod/main.go"
   local step out rc
   for step in build format vet lint; do
     out=$(run_step "$step" nomod)
@@ -328,7 +351,7 @@ test_staged_readme_deletion_skips_go_steps() {
 }
 
 # run_default_config <mode> <module>: go-lint with GOLANGCI_CONFIG and
-# GO_ROOT unset, so the step finds the module at apps/bot and reads
+# GO_ROOT unset, so the step finds the module at the root and reads
 # .golangci.yml from the root of the tree it judges.
 run_default_config() {
   env -u GOLANGCI_CONFIG -u GO_ROOT PROJECT_ROOT=$tmp/$2 \
@@ -338,10 +361,10 @@ run_default_config() {
 # config_module <name>: a fixture in the project layout whose index holds the
 # project lint config at the root and a file that only errcheck rejects.
 config_module() {
-  mkdir -p "$tmp/$1/apps/bot"
-  printf 'module example.test/%s\n\ngo 1.21\n' "$1" >"$tmp/$1/apps/bot/go.mod"
+  mkdir -p "$tmp/$1"
+  printf 'module example.test/%s\n\ngo 1.21\n' "$1" >"$tmp/$1/go.mod"
   printf '// Package main is a fixture.\npackage main\n\nimport "os"\n\nfunc main() {\n\tos.Remove("x")\n}\n' \
-    >"$tmp/$1/apps/bot/main.go"
+    >"$tmp/$1/main.go"
   cp "$root/.golangci.yml" "$tmp/$1/.golangci.yml"
   git -C "$tmp/$1" init -q
   git -C "$tmp/$1" add -A
@@ -387,6 +410,8 @@ run_case test_vet_finding_fails_vet
 run_case test_lint_finding_fails_lint
 run_case test_nolint_comment_fails_lint
 run_case test_relaxed_lint_config_fails_lint
+run_case test_nolint_under_node_modules_fails_lint
+run_case test_nested_lint_config_fails_lint
 run_case test_missing_module_skips
 run_case test_go_files_without_module_fail
 run_case test_nolint_without_module_is_not_hidden

@@ -47,7 +47,7 @@ run_case() {
 fixture() {
   local dir=$tmp/$1
   mkdir -p "$dir/config/ast-grep/rules" "$dir/config/ast-grep/tests" \
-    "$dir/apps/bot/internal/x" "$dir/scripts"
+    "$dir/internal/x" "$dir/scripts"
   cp "$root/config/ast-grep/sgconfig.yml" "$dir/config/ast-grep/"
   cp "$root/config/ast-grep/rules/no-panic-in-internal.yml" \
     "$dir/config/ast-grep/rules/"
@@ -71,7 +71,7 @@ invalid:
     eval "$cmd"
 YML
   printf 'package x\n\nfunc Run() error { return nil }\n' \
-    >"$dir/apps/bot/internal/x/x.go"
+    >"$dir/internal/x/x.go"
   printf '#!/usr/bin/env bash\necho hi\n' >"$dir/scripts/ok.sh"
 }
 
@@ -117,12 +117,12 @@ test_rule_without_test_file_fails() {
 test_go_violation_shows_file_and_line() {
   fixture gobad
   printf 'package x\n\nfunc Run() {\n\tpanic("boom")\n}\n' \
-    >"$tmp/gobad/apps/bot/internal/x/x.go"
+    >"$tmp/gobad/internal/x/x.go"
   local out rc
   out=$(run_step gobad)
   rc=$?
   assert_status 1 "$rc"
-  assert_contains "$out" 'apps/bot/internal/x/x.go:4'
+  assert_contains "$out" 'internal/x/x.go:4'
   assert_contains "$out" 'no-panic-in-internal'
 }
 
@@ -158,7 +158,7 @@ test_hidden_workflow_violation_fails() {
 test_inline_ignore_fails() {
   fixture ignore
   printf 'package x\n\n// ast-grep-%s\nfunc Run() {}\n' 'ignore' \
-    >"$tmp/ignore/apps/bot/internal/x/x.go"
+    >"$tmp/ignore/internal/x/x.go"
   local out rc
   out=$(run_step ignore)
   rc=$?

@@ -14,7 +14,7 @@ import (
 	"vacant/internal/domain"
 )
 
-const policyPath = "../../../../../specs/003-job-model/contracts/language-policy.yaml"
+const policyPath = "../../../specs/003-job-model/contracts/language-policy.yaml"
 
 const validPolicy = `
 banned_everywhere:

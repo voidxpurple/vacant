@@ -3,7 +3,8 @@ language: go
 severity: error
 message: 'Do not read a response body without a limit. Wrap it with io.LimitReader.'
 files:
-  - apps/bot/**/*.go
+  - cmd/**/*.go
+  - internal/**/*.go
 ignores:
   - '**/*_test.go'
 rule:

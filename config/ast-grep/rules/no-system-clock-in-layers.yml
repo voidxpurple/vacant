@@ -3,8 +3,8 @@ language: go
 severity: error
 message: 'No system clock in the domain or app layers (R-019). Take the time from the injected clock port.'
 files:
-  - apps/bot/internal/domain/**/*.go
-  - apps/bot/internal/app/**/*.go
+  - internal/domain/**/*.go
+  - internal/app/**/*.go
 rule:
   kind: call_expression
   has:

@@ -1,6 +1,6 @@
 # Dependencies
 
-Every direct module in `apps/bot/go.mod` (a `require` without
+Every direct module in `go.mod` (a `require` without
 `// indirect`) and every tool pinned in `.devsecops/tools.lock` has an entry
 here (ER-003, R-030, ADR-003). The `dependencies` step fails when a module or
 tool has no entry, when a field is empty, or when an entry names a module
