@@ -13,9 +13,9 @@ release. Milestones: M1 and M5.
 ## 2. Architecture
 
 - **Style (accepted in ADR-001):** hexagonal, inside one Go module at
-  `apps/bot`. The dependency table is in
-  `config/architecture/dependencies.yaml` (protected) and a test enforces it
-  (R-027).
+  the repository root (`go.mod`, `cmd/` and `internal/`). The dependency
+  table is in `config/architecture/dependencies.yaml` (protected) and a test
+  enforces it (R-027).
   - `internal/domain`: job, salary, catalogs, language policy, fingerprint.
     Standard library only; no I/O, no clock, no randomness.
   - `internal/app`: use cases (`CollectJobs`, `PublishJob`, `SearchJobs`,
@@ -25,7 +25,8 @@ release. Milestones: M1 and M5.
     `scheduler`, `config`, `logging`, `httpserver`.
   - `internal/testkit`: fakes and fixture helpers; imported by tests only.
   - `cmd/vacant`: the composition root with a testable `run()`.
-- **Repository layout:** `apps/bot`, `docs/` (adr, reviews, runbooks),
+- **Repository layout:** `cmd/` and `internal/` (the Go module is at the
+  root, with `go.mod` and `go.sum`), `docs/` (adr, reviews, runbooks),
   `infra/`, `specs/` (one folder per feature, each with its own
   `contracts/`), and the pipeline files at the root (`.devsecops/`,
   `hooks/`, `config/`, `.github/`).
