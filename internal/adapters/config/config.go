@@ -10,17 +10,14 @@ const (
 	envRequireSalary = "REQUIRE_SALARY"
 )
 
-// Config holds the settings read from the environment (R-016).
 type Config struct {
 	DiscordToken  Secret
 	RequireSalary bool
 }
 
-// VariableError reports a missing or invalid environment variable. It
-// names the variable and the reason, and carries no value and no wrapped
-// cause, because a cause such as a parse error repeats the raw value.
 type VariableError struct {
-	Name   string
+	Name string
+	// why: no wrapped cause, because a parse error repeats the raw value
 	Reason string
 }
 
@@ -28,9 +25,6 @@ func (e *VariableError) Error() string {
 	return fmt.Sprintf("config: variable %s %s", e.Name, e.Reason)
 }
 
-// Load reads and validates the settings through lookup, which has the
-// signature of os.LookupEnv. It fails on the first missing or invalid
-// variable and names it; it never includes a value in the error.
 func Load(lookup func(string) (string, bool)) (Config, error) {
 	token, ok := lookup(envDiscordToken)
 	if !ok || token == "" {

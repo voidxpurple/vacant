@@ -11,7 +11,6 @@ import (
 	"vacant/internal/domain"
 )
 
-// languagePolicyFile is the structure of language-policy.yaml (R-005).
 type languagePolicyFile struct {
 	BannedEverywhere []string          `yaml:"banned_everywhere"`
 	AreaLimited      []areaLimitedRule `yaml:"area_limited"`
@@ -30,10 +29,6 @@ type ruleException struct {
 	Areas     []string `yaml:"areas"`
 }
 
-// PriorityOrderError reports the first position where the priority list of
-// the file differs from the priority languages of the domain. Got or Want is
-// empty when one list ends first. It matches ErrInvalidLanguagePolicy with
-// errors.Is.
 type PriorityOrderError struct {
 	Position int
 	Got      string
@@ -44,11 +39,8 @@ func (e *PriorityOrderError) Error() string {
 	return fmt.Sprintf("priority[%d]: got %q, want %q", e.Position, e.Got, e.Want)
 }
 
-// Unwrap lets errors.Is match ErrInvalidLanguagePolicy.
 func (e *PriorityOrderError) Unwrap() error { return domain.ErrInvalidLanguagePolicy }
 
-// LoadLanguagePolicy reads the language policy contract at path and builds
-// the domain policy from it.
 func LoadLanguagePolicy(ctx context.Context, path string) (domain.LanguagePolicy, error) {
 	if err := ctx.Err(); err != nil {
 		return domain.LanguagePolicy{}, fmt.Errorf("load language policy: %w", err)
@@ -64,10 +56,6 @@ func LoadLanguagePolicy(ctx context.Context, path string) (domain.LanguagePolicy
 	return p, nil
 }
 
-// ParseLanguagePolicy builds the domain policy from the YAML of the
-// contract. A language, area or framework outside its catalog fails the
-// load and the error names the entry. The priority list must equal the
-// priority languages of the domain, in the same order (R-006).
 func ParseLanguagePolicy(data []byte) (domain.LanguagePolicy, error) {
 	var f languagePolicyFile
 	if err := yaml.Load(data, &f, yaml.WithKnownFields()); err != nil {
@@ -136,10 +124,6 @@ func parseRule(key string, r areaLimitedRule) (domain.LanguageRule, error) {
 	return rule, nil
 }
 
-// checkPriority verifies that the priority list equals the priority
-// languages of the domain in the same order, because the order ranks them
-// (R-006). It fails with a PriorityOrderError at the first position that
-// differs.
 func checkPriority(in []string) error {
 	got, err := parseEntries("priority", in, domain.ParseProgrammingLanguage)
 	if err != nil {
