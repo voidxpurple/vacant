@@ -52,6 +52,19 @@ func layerOf(rel string) string {
 	return ""
 }
 
+func ignoredByGoTool(folder string) bool {
+	return folder == "testdata" || strings.HasPrefix(folder, ".") || strings.HasPrefix(folder, "_")
+}
+
+func inAllowedFolder(pkg string) bool {
+	for _, folder := range []string{"cmd", "internal"} {
+		if pkg == folder || strings.HasPrefix(pkg, folder+"/") {
+			return true
+		}
+	}
+	return false
+}
+
 func exempt(rel string) bool {
 	return rel == "internal/architecture" ||
 		strings.HasPrefix(rel, "internal/architecture/")
@@ -88,9 +101,17 @@ func violations(t *testing.T, root string, table map[string][]string) []string {
 	reported := map[string]bool{}
 	fset := token.NewFileSet()
 	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
-		if err != nil || d.IsDir() || !strings.HasSuffix(path, ".go") ||
-			strings.HasSuffix(path, "_test.go") {
+		if err != nil {
 			return err
+		}
+		if d.IsDir() {
+			if path != root && ignoredByGoTool(d.Name()) {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if !strings.HasSuffix(path, ".go") {
+			return nil
 		}
 		relFile, err := filepath.Rel(root, path)
 		if err != nil {
@@ -98,6 +119,19 @@ func violations(t *testing.T, root string, table map[string][]string) []string {
 		}
 		relFile = filepath.ToSlash(relFile)
 		pkg := filepath.ToSlash(filepath.Dir(relFile))
+		if !inAllowedFolder(pkg) {
+			if !reported[pkg] {
+				reported[pkg] = true
+				out = append(out, fmt.Sprintf(
+					"package %s is outside cmd/ and internal/, the only folders for Go packages: "+
+						"the path globs of the ast-grep rules cover only those two folders, "+
+						"so a package elsewhere escapes them", pkg))
+			}
+			return nil
+		}
+		if strings.HasSuffix(path, "_test.go") {
+			return nil
+		}
 		from := layerOf(pkg)
 		if from == "" {
 			if strings.HasPrefix(pkg, "internal/") && !exempt(pkg) && !reported[pkg] {
@@ -251,6 +285,78 @@ func TestPackageInNoLayerFails(t *testing.T) {
 	v := violations(t, root, wantEdges)
 	if len(v) != 1 || !strings.Contains(v[0], "internal/util") {
 		t.Fatalf("got %v, want one violation naming internal/util", v)
+	}
+}
+
+func TestPackageOutsideCmdAndInternalFails(t *testing.T) {
+	cases := []struct {
+		name, file, pkg string
+	}{
+		{"pkg folder", "pkg/x/x.go", "pkg/x"},
+		{"tools folder", "tools/gen/main.go", "tools/gen"},
+		{"module root", "main.go", "."},
+		{"test-only package", "lib/x_test.go", "lib"},
+		{"folder named like internal", "internals/x.go", "internals"},
+		{"nested under an ignored name", "pkg/testdata/x/y.go", ""},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			root := t.TempDir()
+			writeFile(t, filepath.Join(root, "go.mod"), "module example.test/m\n")
+			writeFile(t, filepath.Join(root, c.file), "package x\n")
+			v := violations(t, root, wantEdges)
+			if c.pkg == "" {
+				if len(v) != 0 {
+					t.Fatalf("got %v, want none", v)
+				}
+				return
+			}
+			if len(v) != 1 {
+				t.Fatalf("got %v, want one violation", v)
+			}
+			for _, want := range []string{
+				"package " + c.pkg + " ",
+				"cmd/",
+				"internal/",
+				"path globs of the ast-grep rules",
+			} {
+				if !strings.Contains(v[0], want) {
+					t.Errorf("message %q lacks %q", v[0], want)
+				}
+			}
+		})
+	}
+}
+
+func TestPackageOutsideCmdAndInternalIsReportedOnce(t *testing.T) {
+	root := t.TempDir()
+	writeFile(t, filepath.Join(root, "go.mod"), "module example.test/m\n")
+	writeFile(t, filepath.Join(root, "pkg/x/a.go"), "package x\n")
+	writeFile(t, filepath.Join(root, "pkg/x/b.go"), "package x\n")
+	writeFile(t, filepath.Join(root, "pkg/x/b_test.go"), "package x\n")
+	if v := violations(t, root, wantEdges); len(v) != 1 {
+		t.Fatalf("got %v, want one violation", v)
+	}
+}
+
+func TestFoldersTheGoToolIgnoresAreIgnored(t *testing.T) {
+	files := []string{
+		"testdata/x.go",
+		"pkg/testdata/x.go",
+		"internal/domain/testdata/x.go",
+		".hidden/x.go",
+		"tools/.cache/x.go",
+		"_scratch/x.go",
+		"tools/_gen/x.go",
+		"internal/_old/x.go",
+	}
+	root := t.TempDir()
+	writeFile(t, filepath.Join(root, "go.mod"), "module example.test/m\n")
+	for _, f := range files {
+		writeFile(t, filepath.Join(root, f), "package x\n\nimport _ \"example.test/m/cmd/vacant\"\n")
+	}
+	if v := violations(t, root, wantEdges); len(v) != 0 {
+		t.Fatalf("got %v, want none", v)
 	}
 }
 
