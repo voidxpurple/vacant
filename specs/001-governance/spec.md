@@ -27,6 +27,9 @@ Issues cite these rules by id. They also live in `AGENTS.md`.
   Tests never use the network or the real clock.
 - **ER-005 No suppression.** No lint suppression, skipped tests, coverage
   exclusions or relaxed configuration. A violation is fixed by a real change.
+  One exception: the revive rules `exported` and `package-comments` are off
+  because the rule `no-comments` (R-028) bans the comments they demand. Every
+  other linter and revive rule stays at its default.
 - **ER-006 Commits.** Atomic Conventional Commits in English: summary line
   only, at most 72 characters, no body, no trailers. The scope comes from
   `config/commit-scopes.txt`.
