@@ -1,0 +1,12 @@
+post.field.company: Company
+post.field.level: Level
+post.field.area: Area
+post.field.contract: Contract
+post.field.work_model: Work model
+post.field.salary: Salary
+post.field.country_language: Country and language
+post.field.stack: Stack
+post.field.source_date: Source and date
+post.field.apply_link: Apply link
+post.field.summary: Summary
+post.warning.language: "Warning: the job also names languages outside the community policy: {languages}"

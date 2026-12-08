@@ -1,0 +1,87 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Job",
+  "description": "An accepted job (R-001). The required fields equal the required fields of the Job type in internal/domain; a test compares them.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "title",
+    "company",
+    "source_name",
+    "source_url",
+    "contract_type",
+    "work_model",
+    "area",
+    "level",
+    "salary",
+    "country",
+    "language",
+    "published_at"
+  ],
+  "properties": {
+    "title": { "type": "string", "minLength": 1 },
+    "company": { "type": "string", "minLength": 1 },
+    "source_name": { "type": "string", "minLength": 1 },
+    "source_url": { "type": "string", "format": "uri", "pattern": "^https?://" },
+    "contract_type": { "enum": ["CLT", "PJ"] },
+    "work_model": { "enum": ["remote", "hybrid", "onsite"] },
+    "area": {
+      "enum": [
+        "backend",
+        "frontend",
+        "fullstack",
+        "gamedev",
+        "mobile",
+        "devops",
+        "cloud",
+        "infra-sre",
+        "security",
+        "qa",
+        "low-level",
+        "crypto-web3",
+        "architect",
+        "software-engineer"
+      ]
+    },
+    "level": {
+      "enum": ["intern", "trainee", "junior", "mid", "senior", "specialist"]
+    },
+    "salary": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["min", "max", "currency", "period"],
+      "properties": {
+        "min": { "type": "integer", "minimum": 0 },
+        "max": { "type": "integer", "minimum": 0 },
+        "currency": { "type": "string", "pattern": "^[A-Z]{3}$" },
+        "period": { "enum": ["hour", "month", "year"] }
+      }
+    },
+    "country": { "type": "string", "pattern": "^[A-Z]{2}$" },
+    "language": { "type": "string", "pattern": "^[a-z]{2}$" },
+    "stack_languages": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "enum": [
+          "SQL",
+          "Rust",
+          "C",
+          "C++",
+          "C#",
+          "Java",
+          "Kotlin",
+          "Go",
+          "Elixir",
+          "Lua",
+          "Python",
+          "TypeScript",
+          "JavaScript",
+          "PHP",
+          "Ruby"
+        ]
+      }
+    },
+    "published_at": { "type": "string", "format": "date-time" }
+  }
+}
