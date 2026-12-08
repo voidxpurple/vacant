@@ -266,7 +266,6 @@ and a body of at most 2000 characters, with and without truncation.
 - Watch: Discord can change a limit. Re-read the sources when the library
   or the API version changes. The unit of "characters" is not defined by the
   documentation; the UTF-16 count is the conservative choice.
-- The maintainer sets the status to `accepted` in the pull request.
 
 ## Sources
 
