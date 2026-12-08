@@ -146,18 +146,107 @@ R-008 of `specs/004-publish-jobs/spec.md`:
 - The stack: each language comes from a catalog, but the spec states
   neither the size of the catalog nor a maximum number of items per job.
 
-The worst case of the template, with its labels, therefore cannot be
-proven to fit in 2000 characters: at least the company, the source URL and
-the apply link have no bound, and the labels are not written yet (R-018).
-The bounded fields alone use far less than 2000 characters, so the room is
-decided by the unbounded ones.
+With the specs as they are, the worst case of the template cannot be
+proven to fit in 2000 characters. The section "Field bounds" proposes the
+maximum lengths that close this gap.
+
+### Field bounds
+
+This section is a proposal for the specs. It does not edit them. The unit
+is the UTF-16 code unit, as above. Links count in their stored form, which
+must be ASCII (non-ASCII characters percent-encoded), so one character is
+one unit.
+
+#### Assumed labels
+
+The locale bundle does not exist yet (R-018), so the budget assumes the
+longest label foreseeable for each field:
+
+- Every field of R-007 is one line: a label of at most 20 units, a colon
+  and a space (2 units), the value and a line break (1 unit). That is 23
+  fixed units per field, for 11 fields (company, level, area, contract, work model,
+  salary, country and language, stack, source and date, apply link,
+  summary): 11 x 23 = 253.
+- The `language-warning` line (R-005) is at most 80 units plus a line
+  break: 81.
+- Fixed part: 253 + 81 = 334.
+
+The bundle parity test (R-018) must also assert these label lengths: at
+most 20 units per label and at most 80 for the warning line.
+
+#### Bounded fields at their maximum
+
+- Level 10 (`specialist`), area 17 (`software-engineer`), contract type 3,
+  work model 6: 36.
+- Salary: currency 3, a space, two amounts of the widest integer (19 digits
+  each, 38), the range separator (3), the period word (5) and its separator
+  (3) make 53. Thousands separators and decimals are not counted by the
+  integer width, so the budget takes 60.
+- Country 2 plus posting language of at most 3 letters, with separators:
+  8. Published date `YYYY-MM-DD`: 10.
+- Stack at its maximum: 12 items, each with a name of at most 12 units
+  and a comma plus a space (14): 168. The longest known name is `JavaScript` or
+  `TypeScript` (10); 12 leaves room for catalog growth.
+- Sum: 36 + 60 + 8 + 10 + 168 = 282.
+
+Fixed part and bounded fields: 334 + 282 = 616. The room left for the
+unbounded fields is 2000 - 616 = 1384.
+
+#### Proposed maximum per field
+
+- Company: 100. It is also the longest part of the title that can be
+  cut (see the title rules), so 100 matches the Discord title limit.
+- Source name: 40. It is a short name such as a board or a repository.
+  The specs do not bound it either, so this ADR adds it to the list.
+- Source URL: 300. It is the page of the listing, usually short.
+- Apply link: 400. It is never cut, so it gets the largest share of the
+  links; many job links carry an id or a slug and some a long token.
+- Short summary: 300 at most. Its minimum after truncation is 100.
+- Job title: 150. It is stored and used in the fingerprint (R-009) but
+  the post does not show it, so it costs nothing in the 2000. The bound
+  only keeps the record sane.
+
+Sum of the five fields shown in the post: 100 + 40 + 300 + 400 + 300 =
+1140. Check: 616 + 1140 = 1756, which is at most 2000, with a reserve of
+244. The reserve covers longer labels, markup such as bold around labels
+(about 4 units per field, 44 in all) and growth of the catalogs. The
+summary can also shrink to its minimum of 100, which frees 200 more, so
+the truncation rule has room to work before anything else is cut.
+
+#### The apply link and tracking parameters
+
+R-009 of `specs/003-job-model/spec.md` hashes the canonical URL. In the
+repository, `internal/domain/fingerprint.go` strips tracking parameters
+(the `utm_` family and click or campaign ids) for the fingerprint. The
+spec does not say whether the stored link keeps them. The bound applies to
+the link as posted. If the stored link keeps tracking parameters and the
+post shows the stored link, the bound applies to the stored link, tracking
+parameters included; if the renderer posts the canonical link, the bound
+applies to that. The proposal is to store and post the link without
+tracking parameters, so the two are the same and the post stays short. A
+spec change must state which.
+
+The URL bounds are provisional. The only URLs in the repository are
+synthetic test values on `jobs.example`; the longest is 53 units
+(`https://jobs.example/jobs/1?utm_source=x&utm_medium=y`), far below 300
+and 400. Real links from the sources of `specs/005-collect-jobs/spec.md`
+would confirm them: the 99th percentile and the maximum of the apply link
+and source URL lengths over the fixtures of each adapter.
+
+#### Effect on `post-too-long`
+
+Once the spec carries these bounds and the `Job` enforces them (a job over
+a bound is rejected with a reason naming the field, as R-001 asks for a
+missing field), `post-too-long` is unreachable for any valid `Job`. It
+stays only as a defensive error.
 
 ### Failure
 
 "The renderer fails" means this: the renderer returns a typed error, the
 job is not posted, and the use case records a rejection with a reason
 code. As a proposal only, the code is `post-too-long`. The `RejectionReason`
-type is built later (M1-07); this ADR writes no code.
+type is built later (M1-07); this ADR writes no code. With the bounds
+above this error is defensive only.
 
 ### Golden tests
 
@@ -171,12 +260,9 @@ and a body of at most 2000 characters, with and without truncation.
   fixed rules.
 - Harder: the summary is the only part that shrinks, so very long stacks
   and company names reduce its room. The golden tests cover this.
-- Gap: the company, the source URL and the apply link have no length bound
-  in the specs, so a very long value can make a post fail with
-  `post-too-long`. A spec change is needed: R-001 of
-  `specs/003-job-model/spec.md` or R-007 of
-  `specs/004-publish-jobs/spec.md` must state a maximum length for these
-  fields. This ADR does not edit a spec; a maintainer decides.
+- The bounds of "Field bounds" need a spec change (R-001 of
+  `specs/003-job-model/spec.md`) and a `Job` change that enforces them,
+  tracked by the backlog issue M1-19. This ADR edits no spec.
 - Watch: Discord can change a limit. Re-read the sources when the library
   or the API version changes. The unit of "characters" is not defined by the
   documentation; the UTF-16 count is the conservative choice.
@@ -186,9 +272,11 @@ and a body of at most 2000 characters, with and without truncation.
 
 Read on 2026-12-07.
 
-The old `discord.com/developers/docs/...` addresses redirect (301) to
-`docs.discord.com/developers/...`. The links below are the final addresses,
-and each anchor was checked on the fetched page on 2026-12-07.
+The old `discord.com/developers/docs/...` addresses redirect to
+`docs.discord.com/developers/...`. `curl -sI` on 2026-12-07 shows
+`HTTP/2 301` with a `location` header that points to
+`https://docs.discord.com/developers/resources/channel`. The links below
+are the final addresses, and each anchor was checked on the fetched page on 2026-12-07.
 
 - [S1]: <https://docs.discord.com/developers/resources/channel#modify-channel>
   (`available_tags` limited to 20; `applied_tags` limited to 5, in the
