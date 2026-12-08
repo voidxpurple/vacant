@@ -19,7 +19,7 @@ repository (the source of the developer site). The last commit that touched
 ### Limits
 
 - Tags per forum channel (`available_tags`): 20 [S1].
-- Tags per post (`applied_tags`): 5 [S1] [S2].
+- Tags per post (`applied_tags`): 5 [S1].
 - Tag name: 0-20 characters [S3].
 - Tag emoji: at most one of `emoji_id` and `emoji_name` [S3].
 - Post title (`name`): 1-100 characters [S2].
@@ -74,7 +74,10 @@ Use option B and put the whole post in the first message `content`.
 Names are the catalog values of
 `specs/003-job-model/contracts/catalogs.yaml`, and the longest is 17
 characters, below the limit of 20. The display form comes from the locale
-bundle (R-018) and must also stay at 20 characters or fewer.
+bundle (R-018) and must also stay at 20 characters or fewer. The locale
+bundle parity test (R-018) must also assert that every tag display name is
+at most 20 UTF-16 code units, because a pt-BR name can be longer than the
+catalog value.
 
 - Areas (14): `backend`, `frontend`, `fullstack`, `gamedev`, `mobile`,
   `devops`, `cloud`, `infra-sre`, `security`, `qa`, `low-level`,
@@ -103,6 +106,15 @@ bundle (R-018) and must also stay at 20 characters or fewer.
 - A truncated part ends with `…`, which counts as one character. A part is
   never cut to fewer than one character plus `…`.
 - The title is never empty, so the minimum of 1 is met.
+- Proof that the level and the area never need cutting. No bundle with
+  display names exists yet, so the catalog values of R-002 are used. The
+  longest level is `specialist` (10), the longest area is
+  `software-engineer` (17), and the fixed characters of the template are
+  `[`, `]` and a space (3), ` · ` (3) and ` — ` (3), 9 in all. The two
+  other parts at their minimum are one character plus `…`, twice (4).
+  10 + 17 + 9 + 4 = 40, which is at most 100, so 60 characters remain.
+  Display names of at most 20 code units would still fit (20 + 20 + 9 + 4
+  = 53).
 
 ### Body rules (R-007)
 
@@ -111,11 +123,41 @@ bundle (R-018) and must also stay at 20 characters or fewer.
 - Fields keep the order of R-007. Labels come from the locale bundle.
 - When the body is too long, cut only the short summary, the last field,
   and end it with `…`. If it is still too long without the summary, cut the
-  stack list, keeping whole items, and then fail with an error: the other
-  fields are bounded by the job model and must fit.
+  stack list, keeping whole items. If the body still exceeds 2000
+  characters, the renderer fails (see "Failure" below).
 - The apply link is never truncated: a cut link is a broken link.
 - Mentions are not parsed: the message sets `allowed_mentions` to none, so
   source text cannot ping anyone.
+
+### Which fields have a length bound
+
+Read from R-001 to R-006 of `specs/003-job-model/spec.md` and R-007 and
+R-008 of `specs/004-publish-jobs/spec.md`:
+
+- Bounded by a catalog or a format: contract type (at most 3), work model
+  (at most 6), level (at most 10), area (at most 17), country (ISO 3166-1
+  alpha-2, 2), posting language (BCP 47 primary tag, a few letters),
+  currency (ISO 4217, 3), period (`hour`, `month` or `year`) and the
+  published date. Salary amounts are integers in minor units, so their
+  width is bounded by the integer type.
+- Not bounded by any spec: the company, the job title, the source name,
+  the source URL, the apply link and the short summary. R-001 and R-007
+  state no maximum length for them.
+- The stack: each language comes from a catalog, but the spec states
+  neither the size of the catalog nor a maximum number of items per job.
+
+The worst case of the template, with its labels, therefore cannot be
+proven to fit in 2000 characters: at least the company, the source URL and
+the apply link have no bound, and the labels are not written yet (R-018).
+The bounded fields alone use far less than 2000 characters, so the room is
+decided by the unbounded ones.
+
+### Failure
+
+"The renderer fails" means this: the renderer returns a typed error, the
+job is not posted, and the use case records a rejection with a reason
+code. As a proposal only, the code is `post-too-long`. The `RejectionReason`
+type is built later (M1-07); this ADR writes no code.
 
 ### Golden tests
 
@@ -129,6 +171,12 @@ and a body of at most 2000 characters, with and without truncation.
   fixed rules.
 - Harder: the summary is the only part that shrinks, so very long stacks
   and company names reduce its room. The golden tests cover this.
+- Gap: the company, the source URL and the apply link have no length bound
+  in the specs, so a very long value can make a post fail with
+  `post-too-long`. A spec change is needed: R-001 of
+  `specs/003-job-model/spec.md` or R-007 of
+  `specs/004-publish-jobs/spec.md` must state a maximum length for these
+  fields. This ADR does not edit a spec; a maintainer decides.
 - Watch: Discord can change a limit. Re-read the sources when the library
   or the API version changes. The unit of "characters" is not defined by the
   documentation; the UTF-16 count is the conservative choice.
@@ -138,13 +186,18 @@ and a body of at most 2000 characters, with and without truncation.
 
 Read on 2026-12-07.
 
-- [S1]: <https://discord.com/developers/docs/resources/channel#modify-channel>
-  (`available_tags` limited to 20; `applied_tags` limited to 5).
-- [S2]: <https://discord.com/developers/docs/resources/channel#start-thread-in-forum-or-media-channel>
+The old `discord.com/developers/docs/...` addresses redirect (301) to
+`docs.discord.com/developers/...`. The links below are the final addresses,
+and each anchor was checked on the fetched page on 2026-12-07.
+
+- [S1]: <https://docs.discord.com/developers/resources/channel#modify-channel>
+  (`available_tags` limited to 20; `applied_tags` limited to 5, in the
+  thread parameters).
+- [S2]: <https://docs.discord.com/developers/resources/channel#start-thread-in-forum-or-media-channel>
   (name 1-100, `content` 2000, `embeds` 10 and 6000, 25 MiB).
-- [S3]: <https://discord.com/developers/docs/resources/channel#forum-tag-object>
+- [S3]: <https://docs.discord.com/developers/resources/channel#forum-tag-object>
   (tag name 0-20 characters, emoji fields).
-- [S4]: <https://discord.com/developers/docs/resources/message#embed-object-embed-limits>
+- [S4]: <https://docs.discord.com/developers/resources/message#embed-object-embed-limits>
   (embed limits).
-- [S5]: <https://discord.com/developers/docs/resources/message#create-message>
+- [S5]: <https://docs.discord.com/developers/resources/message#create-message>
   (`IS_COMPONENTS_V2` allows only `components`).
