@@ -1,0 +1,35 @@
+id: no-comments
+language: go
+severity: error
+message: 'No comments (R-028). Rename or extract until the code says it. Keep only a //go: directive, an Example output block or a one-line // why: comment of at most 100 characters.'
+files:
+  - 'cmd/**/*.go'
+  - 'internal/**/*.go'
+rule:
+  kind: comment
+  not:
+    any:
+      - regex: '^//go:[a-z]'
+      - all:
+          - regex: '^// why: \S[^\n]{0,91}$'
+          - not:
+              follows:
+                kind: comment
+                stopBy: neighbor
+          - not:
+              precedes:
+                kind: comment
+                stopBy: neighbor
+      - all:
+          - inside:
+              kind: function_declaration
+              has:
+                field: name
+                regex: '^Example'
+              stopBy: end
+          - any:
+              - regex: '^// (Output|Unordered output):'
+              - follows:
+                  kind: comment
+                  regex: '^// (Output|Unordered output):'
+                  stopBy: end

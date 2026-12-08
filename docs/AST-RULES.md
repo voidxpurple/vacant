@@ -11,6 +11,10 @@ To propose a rule, see "New AST rules" in `CONTRIBUTING.md`.
 
 - `no-client-without-timeout`: An http.Client needs a Timeout (ER-011).
 - `no-commented-out-code`: Delete commented-out code. Git keeps the history.
+- `no-comments`: No comments in Go code under cmd/ and internal/, tests
+  included (R-028). Rename or extract until the code says it. Only a //go:
+  directive, an Example output block and a one-line // why: comment of at
+  most 100 characters are allowed.
 - `no-context-background-in-layers`: No context.Background or context.TODO in
   the domain or app layers. Take the context from the caller.
 - `no-coverage-hiding`: No build tags or generated-code markers to hide code
