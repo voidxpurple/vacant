@@ -1,0 +1,12 @@
+post.field.company: Empresa
+post.field.level: Nível
+post.field.area: Área
+post.field.contract: Contrato
+post.field.work_model: Modelo de trabalho
+post.field.salary: Salário
+post.field.country_language: País e idioma
+post.field.stack: Stack
+post.field.source_date: Fonte e data
+post.field.apply_link: Link para se candidatar
+post.field.summary: Resumo
+post.warning.language: "Atenção: a vaga também cita linguagens fora da política da comunidade: {languages}"
