@@ -11,12 +11,8 @@ import (
 	"testing"
 )
 
-// testdataDir is the folder, relative to the package under test, that holds
-// fixtures and golden files.
 const testdataDir = "testdata"
 
-// LoadFixture returns the content of testdata/<name>. It fails the test,
-// naming the path, when the file cannot be read.
 func LoadFixture(tb testing.TB, name string) []byte {
 	tb.Helper()
 	path := filepath.Join(testdataDir, name)
@@ -27,10 +23,6 @@ func LoadFixture(tb testing.TB, name string) []byte {
 	return data
 }
 
-// AssertGolden compares got with testdata/<name>.golden. It fails the test
-// with a line diff when they differ, and when the golden file is missing.
-// It never writes a golden file: a maintainer edits one by hand, so a
-// change of output is always a reviewed change.
 func AssertGolden(tb testing.TB, name string, got []byte) {
 	tb.Helper()
 	path := filepath.Join(testdataDir, name+".golden")
@@ -45,8 +37,6 @@ func AssertGolden(tb testing.TB, name string, got []byte) {
 		path, lineDiff(string(want), string(got)))
 }
 
-// NewServer starts a test HTTP server on a loopback address and closes it
-// when the test ends. Tests use it instead of a real host (R-020).
 func NewServer(tb testing.TB, handler http.Handler) *httptest.Server {
 	tb.Helper()
 	srv := httptest.NewServer(handler)
@@ -54,17 +44,13 @@ func NewServer(tb testing.TB, handler http.Handler) *httptest.Server {
 	return srv
 }
 
-// lineDiff returns the lines of want and got in order, prefixed with two
-// spaces when both have the line, "- " when only want has it and "+ " when
-// only got has it. It is built on the longest common subsequence of lines.
 func lineDiff(want, got string) string {
 	a := strings.SplitAfter(want, "\n")
 	b := strings.SplitAfter(got, "\n")
-	// The trailing empty element of SplitAfter is not a line.
 	a = trimEmpty(a)
 	b = trimEmpty(b)
 
-	// lcs[i][j] is the length of the common subsequence of a[i:] and b[j:].
+	// why: lcs[i][j] is the length of the common subsequence of a[i:] and b[j:]
 	lcs := make([][]int, len(a)+1)
 	for i := range lcs {
 		lcs[i] = make([]int, len(b)+1)
