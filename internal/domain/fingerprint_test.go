@@ -89,9 +89,7 @@ func TestNewFingerprintIsAStableSHA256(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewFingerprint: %v", err)
 	}
-	// sha256 of "acme\ndev\nhttps://jobs.example/jobs/1", computed with
-	// sha256sum: the normalized company, title and canonical URL joined by
-	// newlines.
+	// why: sha256sum of "acme\ndev\nhttps://jobs.example/jobs/1", joined by newlines
 	const want = "9002056dbde50b2aa45f56ca911e7a01f0b64c7d680a8ea21286c219e74d4e86"
 	if string(got) != want {
 		t.Fatalf("fingerprint = %s, want %s", got, want)

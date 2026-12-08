@@ -6,18 +6,10 @@ import (
 	"strings"
 )
 
-// ErrInvalidCountry is returned when a country is not valid. Every such
-// error is a *CountryError that carries a reason code.
 var ErrInvalidCountry = errors.New("invalid country")
 
-// ErrInvalidContentLanguage is returned when a posting language is not
-// valid. Every such error is a *ContentLanguageError that carries a reason
-// code.
 var ErrInvalidContentLanguage = errors.New("invalid content language")
 
-// Reasons of an invalid country or posting language (R-004). The missing
-// reasons are the ones the spec names; the unknown reasons cover a value
-// that is present but not in the embedded list.
 const (
 	ReasonCountryMissing         = "country-missing"
 	ReasonCountryUnknown         = "country-unknown"
@@ -25,8 +17,6 @@ const (
 	ReasonContentLanguageUnknown = "language-unknown"
 )
 
-// CountryError reports why a country is invalid. It matches
-// ErrInvalidCountry with errors.Is.
 type CountryError struct {
 	Reason string
 }
@@ -35,11 +25,8 @@ func (e *CountryError) Error() string {
 	return fmt.Sprintf("%s: %s", ErrInvalidCountry, e.Reason)
 }
 
-// Unwrap lets errors.Is match ErrInvalidCountry.
 func (e *CountryError) Unwrap() error { return ErrInvalidCountry }
 
-// ContentLanguageError reports why a posting language is invalid. It
-// matches ErrInvalidContentLanguage with errors.Is.
 type ContentLanguageError struct {
 	Reason string
 }
@@ -48,15 +35,10 @@ func (e *ContentLanguageError) Error() string {
 	return fmt.Sprintf("%s: %s", ErrInvalidContentLanguage, e.Reason)
 }
 
-// Unwrap lets errors.Is match ErrInvalidContentLanguage.
 func (e *ContentLanguageError) Unwrap() error { return ErrInvalidContentLanguage }
 
-// isCountryCode reports whether code is an officially assigned ISO 3166-1
-// alpha-2 code. Source: the IANA time zone database, file iso3166.tab
-// (public domain), release 2026f, current as of ISO/TC 46 N1127
-// (2024-02-29), accessed 2026-12-07. The table is local so that the package
-// keeps no mutable state.
 func isCountryCode(code string) bool {
+	// why: source is IANA tz iso3166.tab, release 2026f, accessed 2026-12-07
 	const codes = "AD AE AF AG AI AL AM AO AQ AR AS AT AU AW AX AZ " +
 		"BA BB BD BE BF BG BH BI BJ BL BM BN BO BQ BR BS BT BV BW BY BZ " +
 		"CA CC CD CF CG CH CI CK CL CM CN CO CR CU CV CW CX CY CZ " +
@@ -81,12 +63,8 @@ func isCountryCode(code string) bool {
 	return false
 }
 
-// isLanguageCode reports whether code is an ISO 639-1 two-letter language
-// code, which is the primary language tag of BCP 47 for these languages.
-// Source: Debian iso-codes 4.16.0, file iso_639-2.json (field alpha_2),
-// accessed 2026-12-07. The table is local so that the package keeps no
-// mutable state.
 func isLanguageCode(code string) bool {
+	// why: source is Debian iso-codes 4.16.0 iso_639-2.json, accessed 2026-12-07
 	const codes = "aa ab ae af ak am an ar as av ay az ba be bg bh bi bm bn bo " +
 		"br bs ca ce ch co cr cs cu cv cy da de dv dz ee el en eo es et eu " +
 		"fa ff fi fj fo fr fy ga gd gl gn gu gv ha he hi ho hr ht hu hy hz " +
@@ -107,15 +85,10 @@ func isLanguageCode(code string) bool {
 	return false
 }
 
-// Country is the country of a job, an ISO 3166-1 alpha-2 code in upper
-// case. The zero value is not a valid country; use NewCountry.
 type Country struct {
 	code string
 }
 
-// NewCountry returns the country with the given alpha-2 code. The code must
-// match the list exactly, so "br" and "ZZ" fail. It fails with a
-// *CountryError when the code is empty or unknown.
 func NewCountry(code string) (Country, error) {
 	if code == "" {
 		return Country{}, &CountryError{Reason: ReasonCountryMissing}
@@ -126,19 +99,12 @@ func NewCountry(code string) (Country, error) {
 	return Country{code: code}, nil
 }
 
-// Code returns the alpha-2 code.
 func (c Country) Code() string { return c.code }
 
-// ContentLanguage is the language of a posting, kept as the BCP 47 primary
-// tag in lower case. The zero value is not valid; use NewContentLanguage.
 type ContentLanguage struct {
 	primary string
 }
 
-// NewContentLanguage returns the language of a BCP 47 tag such as "pt-BR".
-// Only the primary tag is kept. Tags are case-insensitive. It fails with a
-// *ContentLanguageError when the tag is empty, malformed or its primary tag
-// is not in the list.
 func NewContentLanguage(tag string) (ContentLanguage, error) {
 	if tag == "" {
 		return ContentLanguage{}, &ContentLanguageError{Reason: ReasonLanguageMissing}
@@ -155,8 +121,6 @@ func NewContentLanguage(tag string) (ContentLanguage, error) {
 	return ContentLanguage{primary: parts[0]}, nil
 }
 
-// isSubtag reports whether s has the shape of a BCP 47 subtag: one to eight
-// ASCII letters or digits.
 func isSubtag(s string) bool {
 	if len(s) < 1 || len(s) > 8 {
 		return false
@@ -169,5 +133,4 @@ func isSubtag(s string) bool {
 	return true
 }
 
-// Primary returns the primary language tag, such as "pt".
 func (l ContentLanguage) Primary() string { return l.primary }

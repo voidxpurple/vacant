@@ -68,8 +68,6 @@ func validCandidate(t *testing.T) domain.JobCandidate {
 	}
 }
 
-// reject builds a job from a candidate that must fail and returns the error.
-// It checks that no job came out with the error.
 func reject(t *testing.T, c domain.JobCandidate) error {
 	t.Helper()
 	job, err := domain.NewJob(c)
