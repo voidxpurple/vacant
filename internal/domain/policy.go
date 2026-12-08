@@ -6,20 +6,13 @@ import (
 	"slices"
 )
 
-// ErrInvalidLanguagePolicy is returned when the data of a language policy is
-// not consistent.
 var ErrInvalidLanguagePolicy = errors.New("invalid language policy")
 
-// FrameworkException lifts the area limit of a rule in Areas when the job
-// names Framework (R-005).
 type FrameworkException struct {
 	Framework Framework
 	Areas     []Area
 }
 
-// LanguageRule limits the Languages it lists to areas. Exactly one of
-// BannedIn (the languages are banned in those areas) and AllowedIn (banned
-// in every other area) is set. Exceptions apply to AllowedIn rules only.
 type LanguageRule struct {
 	Languages  []ProgrammingLanguage
 	BannedIn   []Area
@@ -27,17 +20,11 @@ type LanguageRule struct {
 	Exceptions []FrameworkException
 }
 
-// LanguagePolicy is the language policy of R-005. Build it with
-// NewLanguagePolicy; the zero value bans nothing.
 type LanguagePolicy struct {
 	banned []ProgrammingLanguage
 	rules  []LanguageRule
 }
 
-// NewLanguagePolicy builds the policy from the languages banned everywhere
-// and the area-limited rules. It fails with ErrInvalidLanguagePolicy when a
-// value is outside its catalog, a rule is inconsistent, or a language is
-// listed twice. The policy keeps its own copy of the data.
 func NewLanguagePolicy(
 	banned []ProgrammingLanguage, rules []LanguageRule,
 ) (LanguagePolicy, error) {
@@ -127,9 +114,6 @@ func cloneRule(r LanguageRule) LanguageRule {
 	return out
 }
 
-// Evaluate applies the policy. It rejects only when every detected language
-// is banned for the area, and warns about the banned ones otherwise. A job
-// with no language is never rejected.
 func (p LanguagePolicy) Evaluate(
 	area Area, languages []ProgrammingLanguage, frameworks []Framework,
 ) LanguageEvaluation {

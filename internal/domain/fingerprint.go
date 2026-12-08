@@ -8,15 +8,8 @@ import (
 	"strings"
 )
 
-// Fingerprint identifies a job across collection runs and sources (R-009):
-// the hex sha256 of the normalized company, the normalized title and the
-// canonical URL, joined by newlines.
 type Fingerprint string
 
-// NewFingerprint returns the fingerprint of a job. Company and title are
-// lower-cased and their white space is collapsed. The URL is canonical: see
-// canonicalURL. It fails with a *JobError when the URL is not an absolute
-// http or https URL.
 func NewFingerprint(company, title, rawURL string) (Fingerprint, error) {
 	canonical, ok := canonicalURL(rawURL)
 	if !ok {
@@ -27,14 +20,10 @@ func NewFingerprint(company, title, rawURL string) (Fingerprint, error) {
 	return Fingerprint(hex.EncodeToString(sum[:])), nil
 }
 
-// normalizeText lower-cases s and collapses every run of white space into
-// one space.
 func normalizeText(s string) string {
 	return strings.Join(strings.Fields(strings.ToLower(s)), " ")
 }
 
-// isTrackingParameter reports whether a query parameter only tracks where a
-// visitor came from: the utm_ family and the usual click and campaign ids.
 func isTrackingParameter(name string) bool {
 	if strings.HasPrefix(name, "utm_") {
 		return true
@@ -46,12 +35,6 @@ func isTrackingParameter(name string) bool {
 	return false
 }
 
-// canonicalURL returns the URL in canonical form, and false when raw is not
-// an absolute http or https URL with a host. The canonical form has a lower
-// case scheme and host, no user information, no default port, no fragment,
-// no trailing slash on the path, and a sorted query without tracking
-// parameters. The case of the path and of the values is kept, because
-// servers treat them as significant.
 func canonicalURL(raw string) (string, bool) {
 	u, err := url.Parse(strings.TrimSpace(raw))
 	if err != nil {
@@ -82,6 +65,7 @@ func canonicalURL(raw string) (string, bool) {
 
 	var b strings.Builder
 	b.WriteString(scheme + "://" + host)
+	// why: servers treat the case of the path and of the values as significant
 	b.WriteString(strings.TrimRight(u.EscapedPath(), "/"))
 	if len(names) > 0 {
 		b.WriteString("?" + query.Encode())

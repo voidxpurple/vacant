@@ -12,8 +12,6 @@ import (
 	"vacant/internal/testkit"
 )
 
-// recorder stands in for *testing.T: it records the failure message and
-// stops the goroutine the way FailNow does.
 type recorder struct {
 	testing.TB
 	failed  bool
@@ -28,8 +26,6 @@ func (r *recorder) Fatalf(format string, args ...any) {
 	runtime.Goexit()
 }
 
-// run calls fn with a recorder in its own goroutine and returns the recorder
-// once fn finished or failed.
 func run(fn func(tb testing.TB)) *recorder {
 	r := &recorder{}
 	done := make(chan struct{})
@@ -110,7 +106,6 @@ func TestAssertGoldenMissingFailsAndWritesNothing(t *testing.T) {
 	if !strings.Contains(r.message, "testdata/absent.golden") {
 		t.Fatalf("message %q does not name the path", r.message)
 	}
-	// A second call fails the same way: the first one created nothing.
 	again := run(func(tb testing.TB) {
 		testkit.AssertGolden(tb, "absent", []byte("anything"))
 	})

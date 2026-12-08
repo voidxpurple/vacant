@@ -188,6 +188,10 @@ The repository also holds `docs/` (ADRs, reviews, runbooks), `infra/`,
 - No package-level mutable state and no `init` with side effects. Time
   and randomness enter through ports.
 - Wrap errors with `%w` and add context. No `panic` under `internal/`.
+- Write no comments in Go code, tests included: rename or extract instead.
+  Only a `//go:` directive, an `Example` output block and a one-line
+  `// why:` comment (at most 100 characters) that records a constraint the
+  code cannot show are allowed. Open an issue instead of a TODO (R-028).
 - Functions that do I/O take `context.Context` as the first parameter.
 - No abstraction for a caller that does not exist yet.
 
@@ -203,7 +207,10 @@ The repository also holds `docs/` (ADRs, reviews, runbooks), `infra/`,
 - **ER-004 Tests first.** Acceptance criteria become tests before the
   code. Tests never use the network or the real clock.
 - **ER-005 No suppression.** No lint suppression, skipped tests,
-  coverage exclusions or relaxed configuration. Fix the cause.
+  coverage exclusions or relaxed configuration. Fix the cause. One
+  exception: the revive rules `exported` and `package-comments` are off
+  because the rule `no-comments` (R-028) bans the comments they demand.
+  Every other linter and revive rule stays at its default.
 - **ER-006 Commits.** Atomic Conventional Commits in English: summary
   line only, at most 72 characters, no body and no trailers.
 - **ER-007 Protected files.** They change only in a commit signed by a

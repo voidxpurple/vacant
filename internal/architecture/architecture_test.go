@@ -15,8 +15,6 @@ import (
 
 const tablePath = "../../config/architecture/dependencies.yaml"
 
-// wantEdges holds the edges of R-027, written out independently of the
-// table so that a change to the table is caught.
 var wantEdges = map[string][]string{
 	"cmd":      {"adapters", "app", "domain"},
 	"adapters": {"app", "domain"},
@@ -54,8 +52,6 @@ func layerOf(rel string) string {
 	return ""
 }
 
-// exempt reports whether a package under internal/ may belong to no
-// layer: the package that holds this test.
 func exempt(rel string) bool {
 	return rel == "internal/architecture" ||
 		strings.HasPrefix(rel, "internal/architecture/")
@@ -85,8 +81,6 @@ func modulePath(t *testing.T, root string) string {
 	return ""
 }
 
-// violations lists every production import under root that crosses an
-// edge missing from the table.
 func violations(t *testing.T, root string, table map[string][]string) []string {
 	t.Helper()
 	mod := modulePath(t, root)

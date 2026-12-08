@@ -1,6 +1,8 @@
 # Strict golangci-lint configuration (ADR-003, ER-005). Nothing may hide
 # a finding: no presets and no per-linter relaxations. The go-lint step
-# rejects suppression comments and extra configuration files.
+# rejects suppression comments and extra configuration files. revive keeps
+# its default rules except exported and package-comments, which demand the
+# comments that the no-comments AST rule bans (R-028).
 version: "2"
 linters:
   default: standard
@@ -17,6 +19,30 @@ linters:
     - unconvert
     - unparam
     - wrapcheck
+  settings:
+    revive:
+      rules:
+        - name: blank-imports
+        - name: context-as-argument
+        - name: context-keys-type
+        - name: dot-imports
+        - name: empty-block
+        - name: error-naming
+        - name: error-return
+        - name: error-strings
+        - name: errorf
+        - name: increment-decrement
+        - name: indent-error-flow
+        - name: range
+        - name: receiver-naming
+        - name: redefines-builtin-id
+        - name: superfluous-else
+        - name: time-naming
+        - name: unexported-return
+        - name: unreachable-code
+        - name: unused-parameter
+        - name: var-declaration
+        - name: var-naming
 issues:
   max-issues-per-linter: 0
   max-same-issues: 0

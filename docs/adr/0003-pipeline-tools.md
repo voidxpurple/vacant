@@ -3,6 +3,11 @@
 Status: accepted
 Date: 2026-12-01
 
+Note, 2026-12-07: `.golangci.yml` turns off exactly two revive rules,
+`exported` and `package-comments`, because the rule `no-comments` (R-028)
+bans the comments they demand. Every other linter and revive rule stays at
+its default, and nothing else may be relaxed. The decision is as below.
+
 ## Question
 
 Which tools run the Go pipeline with the smallest dependency cost?

@@ -21,7 +21,6 @@ const (
 
 var fixedTime = time.Date(2026, time.January, 2, 3, 4, 5, 0, time.UTC)
 
-// emit sends one record with a fixed time through the handler.
 func emit(t *testing.T, h slog.Handler, level slog.Level, msg string, attrs ...slog.Attr) {
 	t.Helper()
 	r := slog.NewRecord(fixedTime, level, msg, 0)

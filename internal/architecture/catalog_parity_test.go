@@ -28,7 +28,6 @@ func goCatalogs() map[string][]string {
 	}
 }
 
-// repeated returns each value that appears more than once, once each.
 func repeated(values []string) []string {
 	seen := map[string]bool{}
 	var out []string
@@ -41,8 +40,6 @@ func repeated(values []string) []string {
 	return out
 }
 
-// compareCatalogs reports every value that only one side has and every
-// value that a side lists twice.
 func compareCatalogs(goSide, yamlSide map[string][]string) []string {
 	var diffs []string
 	for key, want := range goSide {

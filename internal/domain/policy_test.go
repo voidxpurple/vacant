@@ -7,7 +7,6 @@ import (
 	"vacant/internal/domain"
 )
 
-// referenceRules holds the data of R-005, as language-policy.yaml does.
 func referenceRules() ([]domain.ProgrammingLanguage, []domain.LanguageRule) {
 	banned := []domain.ProgrammingLanguage{domain.LanguagePHP, domain.LanguageRuby}
 	rules := []domain.LanguageRule{

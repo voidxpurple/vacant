@@ -27,6 +27,9 @@ Issues cite these rules by id. They also live in `AGENTS.md`.
   Tests never use the network or the real clock.
 - **ER-005 No suppression.** No lint suppression, skipped tests, coverage
   exclusions or relaxed configuration. A violation is fixed by a real change.
+  One exception: the revive rules `exported` and `package-comments` are off
+  because the rule `no-comments` (R-028) bans the comments they demand. Every
+  other linter and revive rule stays at its default.
 - **ER-006 Commits.** Atomic Conventional Commits in English: summary line
   only, at most 72 characters, no body, no trailers. The scope comes from
   `config/commit-scopes.txt`.
@@ -216,8 +219,21 @@ Issues cite these rules by id. They also live in `AGENTS.md`.
   `pipefail`; a POSIX `sh` script, such as a hook, cannot rely on it.
   `set -e` is not required, because the pipeline steps and the self-tests
   handle exit statuses explicitly.
+- **Go comments:** Go code carries no comments, in production and in test
+  files. A comment signals that a name or a structure failed. Three forms
+  are allowed: a `//go:` directive, the `// Output:` or `// Unordered
+  output:` comment block of an `Example` test, which `go test` reads, and a
+  one-line `// why: <text>` comment of at most 100 characters that records
+  a constraint the code cannot show. A TODO comment is not allowed: open an
+  issue. The rule `no-comments` enforces this over `cmd/` and `internal/`,
+  and the rules `no-commented-out-code`, `todo-needs-issue-reference` and
+  `no-lint-suppression` stay as they are.
 - **Acceptance:** Given code that violates a rule, then the ast-grep step
-  fails. Given a rule file without a catalog entry, then the
+  fails. Given a Go file with a `//` or `/* */` comment, then the step
+  fails; given a `//go:` directive, an `Example` output comment or a valid
+  one-line `why:` comment, then it passes; given a `why:` comment that is
+  longer than 100 characters, continues on a second comment line or has no
+  text, then it fails. Given a rule file without a catalog entry, then the
   `ast-rules-catalog` step fails. Given a catalog entry without a rule file
   or without a reason, then the step fails.
   Given a shell script without `set -u`, then the step fails.

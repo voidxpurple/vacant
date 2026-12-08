@@ -5,11 +5,8 @@ import (
 	"fmt"
 )
 
-// ErrInvalidSalary is returned when a currency, money amount or salary is
-// not valid. Every such error is a *SalaryError that carries a reason code.
 var ErrInvalidSalary = errors.New("invalid salary")
 
-// Reasons of an invalid salary (R-003).
 const (
 	ReasonSalaryCurrencyMissing = "salary-currency-missing"
 	ReasonSalaryCurrencyUnknown = "salary-currency-unknown"
@@ -18,8 +15,6 @@ const (
 	ReasonSalaryPeriodMissing   = "salary-period-missing"
 )
 
-// SalaryError reports why a currency, money amount or salary is invalid.
-// It matches ErrInvalidSalary with errors.Is.
 type SalaryError struct {
 	Reason string
 }
@@ -28,15 +23,10 @@ func (e *SalaryError) Error() string {
 	return fmt.Sprintf("%s: %s", ErrInvalidSalary, e.Reason)
 }
 
-// Unwrap lets errors.Is match ErrInvalidSalary.
 func (e *SalaryError) Unwrap() error { return ErrInvalidSalary }
 
-// currencyExponent returns the minor unit exponent of an ISO 4217
-// alphabetic code. Source: SIX Group, ISO 4217 "List One" (list-one.xml),
-// published 2026-09-17, accessed 2026-12-07. Entries without a minor unit
-// (metals, the SDR and the test and no-currency codes) are left out on
-// purpose. The table is local so that the package keeps no mutable state.
 func currencyExponent(code string) (int, bool) {
+	// why: source is SIX ISO 4217 list-one.xml of 2026-09-17; codes without minor unit left out
 	exp, ok := map[string]int{
 		"AED": 2, "AFN": 2, "ALL": 2, "AMD": 2, "AOA": 2, "ARS": 2, "AUD": 2,
 		"AWG": 2, "AZN": 2, "BAM": 2, "BBD": 2, "BDT": 2, "BHD": 3, "BIF": 0,
@@ -66,16 +56,11 @@ func currencyExponent(code string) (int, bool) {
 	return exp, ok
 }
 
-// Currency is an ISO 4217 currency and its minor unit exponent. Build it
-// with NewCurrency; the zero value is a missing currency.
 type Currency struct {
 	code     string
 	exponent int
 }
 
-// NewCurrency returns the currency of an ISO 4217 alphabetic code, written
-// in upper case. It fails with a *SalaryError when the code is empty or is
-// not a currency with a minor unit.
 func NewCurrency(code string) (Currency, error) {
 	if code == "" {
 		return Currency{}, &SalaryError{Reason: ReasonSalaryCurrencyMissing}
@@ -87,21 +72,15 @@ func NewCurrency(code string) (Currency, error) {
 	return Currency{code: code, exponent: exp}, nil
 }
 
-// Code returns the ISO 4217 alphabetic code.
 func (c Currency) Code() string { return c.code }
 
-// Exponent returns the number of decimal digits of the minor unit.
 func (c Currency) Exponent() int { return c.exponent }
 
-// Money is an amount of a currency in integer minor units, for example
-// 900000 BRL is R$ 9.000,00. Build it with NewMoney.
 type Money struct {
 	amount   int64
 	currency Currency
 }
 
-// NewMoney returns an amount in minor units. It fails with a *SalaryError
-// when the amount is negative or the currency is missing.
 func NewMoney(amount int64, currency Currency) (Money, error) {
 	if currency.code == "" {
 		return Money{}, &SalaryError{Reason: ReasonSalaryCurrencyMissing}
@@ -112,43 +91,32 @@ func NewMoney(amount int64, currency Currency) (Money, error) {
 	return Money{amount: amount, currency: currency}, nil
 }
 
-// Amount returns the amount in minor units.
 func (m Money) Amount() int64 { return m.amount }
 
-// Currency returns the currency of the amount.
 func (m Money) Currency() Currency { return m.currency }
 
-// Period is the time unit a salary is paid for (R-003).
 type Period string
 
-// The periods of R-003.
 const (
 	PeriodHour  Period = "hour"
 	PeriodMonth Period = "month"
 	PeriodYear  Period = "year"
 )
 
-// Periods returns the periods in spec order.
 func Periods() []Period {
 	return []Period{PeriodHour, PeriodMonth, PeriodYear}
 }
 
-// ParsePeriod returns the Period named exactly s.
 func ParsePeriod(s string) (Period, error) {
 	return parseCatalog("period", Periods(), s)
 }
 
-// Salary is a fixed amount or a range of money for a period (R-003). Build
-// it with NewSalary or NewFixedSalary.
 type Salary struct {
 	min    Money
 	max    Money
 	period Period
 }
 
-// NewSalary returns the range from lower to upper for period. It fails with
-// a *SalaryError when a currency or the period is missing, or when the
-// currencies differ or lower is above upper.
 func NewSalary(lower, upper Money, period Period) (Salary, error) {
 	if lower.currency.code == "" || upper.currency.code == "" {
 		return Salary{}, &SalaryError{Reason: ReasonSalaryCurrencyMissing}
@@ -162,19 +130,14 @@ func NewSalary(lower, upper Money, period Period) (Salary, error) {
 	return Salary{min: lower, max: upper, period: period}, nil
 }
 
-// NewFixedSalary returns a salary of exactly amount for period.
 func NewFixedSalary(amount Money, period Period) (Salary, error) {
 	return NewSalary(amount, amount, period)
 }
 
-// Min returns the lower bound; for a fixed salary it equals Max.
 func (s Salary) Min() Money { return s.min }
 
-// Max returns the upper bound; for a fixed salary it equals Min.
 func (s Salary) Max() Money { return s.max }
 
-// Period returns the period the salary is paid for.
 func (s Salary) Period() Period { return s.period }
 
-// IsFixed reports whether the salary is a single amount.
 func (s Salary) IsFixed() bool { return s.min == s.max }

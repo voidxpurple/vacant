@@ -1,0 +1,51 @@
+id: no-comments
+valid:
+  - |
+    //go:generate stringer -type=Kind
+    func run() {}
+  - |
+    func run() {
+        // why: the source rejects requests faster than one per second
+        wait()
+    }
+  - |
+    func ExampleRun() {
+        run()
+        // Output:
+        // done
+    }
+invalid:
+  - |
+    // Run starts the scheduler.
+    func Run() {}
+  - |
+    func run() {
+        /* start */
+        start()
+    }
+  - |
+    func run() {
+        // TODO(#12) handle the error
+        start()
+    }
+  - |
+    func run() {
+        // why:
+        start()
+    }
+  - |
+    func run() {
+        // why: the source rejects requests faster than one per second, so the loop waits between calls to it
+        wait()
+    }
+  - |
+    func run() {
+        // why: the source rejects requests
+        // faster than one per second
+        wait()
+    }
+  - |
+    func run() {
+        // Output: not an example
+        start()
+    }

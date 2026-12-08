@@ -61,8 +61,6 @@ func referencePolicy(t *testing.T) domain.LanguagePolicy {
 	return p
 }
 
-// assertSamePolicy compares two policies on every language alone, in every
-// area, with and without every framework.
 func assertSamePolicy(t *testing.T, got, want domain.LanguagePolicy) {
 	t.Helper()
 	frameworkSets := [][]domain.Framework{nil, domain.Frameworks()}
@@ -154,10 +152,7 @@ func TestParseLanguagePolicyRejectsBrokenFiles(t *testing.T) {
 	tests := map[string]string{
 		"not yaml":    "banned_everywhere: [PHP",
 		"unknown key": validPolicy + "extra: [x]\n",
-		// If the last key won, Ruby would leave the banned list and the
-		// policy would build, so only a parser that rejects duplicate keys
-		// fails this input.
-		"duplicate key":       validPolicy + "banned_everywhere: [PHP]\n",
+		"duplicate key, last key wins would drop Ruby from banned": validPolicy + "banned_everywhere: [PHP]\n",
 		"wrong type":          "banned_everywhere: PHP\n",
 		"missing priority":    strings.Replace(validPolicy, "priority:", "other:", 1),
 		"duplicate priority":  strings.Replace(validPolicy, "SQL, Rust", "SQL, SQL", 1),
@@ -199,8 +194,6 @@ func TestLoadLanguagePolicyReportsMissingFileAndCancel(t *testing.T) {
 	}
 }
 
-// The contract file loads, and the policy it builds gives the same
-// verdicts as the rules of R-005.
 func TestLanguagePolicyFileMatchesTheDomain(t *testing.T) {
 	got, err := config.LoadLanguagePolicy(context.Background(), policyPath)
 	if err != nil {
@@ -209,9 +202,6 @@ func TestLanguagePolicyFileMatchesTheDomain(t *testing.T) {
 	assertSamePolicy(t, got, referencePolicy(t))
 }
 
-// The priority list is ranking data (R-006): it must equal the priority
-// languages of the domain in the same order, and a failure names the first
-// position that differs.
 func TestParseLanguagePolicyChecksThePriorityOrder(t *testing.T) {
 	tests := []struct {
 		name string

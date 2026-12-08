@@ -5,10 +5,8 @@ import (
 	"strings"
 )
 
-// ProgrammingLanguage is a language the policy of R-005 knows.
 type ProgrammingLanguage string
 
-// The programming languages of R-005, priority languages first.
 const (
 	LanguageSQL        ProgrammingLanguage = "SQL"
 	LanguageRust       ProgrammingLanguage = "Rust"
@@ -27,20 +25,15 @@ const (
 	LanguageRuby       ProgrammingLanguage = "Ruby"
 )
 
-// Framework is a framework that changes the language policy (R-005).
 type Framework string
 
-// FrameworkNestJS is the only framework for now: it lifts the ban on
-// TypeScript and JavaScript in backend and fullstack.
 const FrameworkNestJS Framework = "Nest.js"
 
-// Reasons of the language policy (R-005).
 const (
 	ReasonLanguageBanned  = "language-banned"
 	ReasonLanguageWarning = "language-warning"
 )
 
-// ProgrammingLanguages returns the languages in catalog order.
 func ProgrammingLanguages() []ProgrammingLanguage {
 	return []ProgrammingLanguage{
 		LanguageSQL, LanguageRust, LanguageC, LanguageCPP, LanguageCSharp,
@@ -50,13 +43,10 @@ func ProgrammingLanguages() []ProgrammingLanguage {
 	}
 }
 
-// PriorityLanguages returns the priority languages of R-005, in priority
-// order.
 func PriorityLanguages() []ProgrammingLanguage {
 	return ProgrammingLanguages()[:10]
 }
 
-// Frameworks returns the frameworks in catalog order.
 func Frameworks() []Framework {
 	return []Framework{FrameworkNestJS}
 }
@@ -81,8 +71,6 @@ func languageAlias(key string) (ProgrammingLanguage, bool) {
 	return "", false
 }
 
-// ParseProgrammingLanguage returns the language named by s, ignoring case
-// and surrounding spaces and accepting the usual aliases.
 func ParseProgrammingLanguage(s string) (ProgrammingLanguage, error) {
 	key := strings.ToLower(strings.TrimSpace(s))
 	for _, l := range ProgrammingLanguages() {
@@ -96,8 +84,6 @@ func ParseProgrammingLanguage(s string) (ProgrammingLanguage, error) {
 	return "", &UnknownCatalogValueError{Catalog: "programming language", Value: s}
 }
 
-// ParseFramework returns the framework named by s, ignoring case and
-// surrounding spaces and accepting the usual aliases.
 func ParseFramework(s string) (Framework, error) {
 	key := strings.ToLower(strings.TrimSpace(s))
 	switch key {
@@ -107,9 +93,6 @@ func ParseFramework(s string) (Framework, error) {
 	return "", &UnknownCatalogValueError{Catalog: "framework", Value: s}
 }
 
-// OrderLanguages returns the distinct languages with the priority languages
-// first, in priority order, then the others in catalog order. The order of
-// the input never matters (R-005, R-006).
 func OrderLanguages(languages []ProgrammingLanguage) []ProgrammingLanguage {
 	out := make([]ProgrammingLanguage, 0, len(languages))
 	for _, l := range ProgrammingLanguages() {
@@ -120,14 +103,9 @@ func OrderLanguages(languages []ProgrammingLanguage) []ProgrammingLanguage {
 	return out
 }
 
-// LanguageEvaluation is the outcome of the language policy. Reason is empty
-// when the languages raise nothing, ReasonLanguageWarning when the job is
-// published with a warning, and ReasonLanguageBanned when it is rejected.
-// Banned lists the languages banned for the area, in OrderLanguages order.
 type LanguageEvaluation struct {
 	Reason string
 	Banned []ProgrammingLanguage
 }
 
-// Rejected reports whether the policy rejects the job.
 func (e LanguageEvaluation) Rejected() bool { return e.Reason == ReasonLanguageBanned }

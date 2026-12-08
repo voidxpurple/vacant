@@ -96,6 +96,10 @@ Example: `feat(domain): add salary type`
   solves, why the standard library is not enough, and what it costs to
   maintain. "Use no library" is often the right answer.
 - No secrets or personal data anywhere.
+- No comments in Go code, tests included. Rename or extract until the code
+  says it. Only a `//go:` directive, an `Example` output block and a
+  one-line `// why:` comment of at most 100 characters are allowed
+  (`no-comments`, R-028). Open an issue instead of a TODO.
 - Layering rules are tests and AST rules (`docs/AST-RULES.md`). If you see
   the same review comment twice, open a "New AST rule" issue.
 
