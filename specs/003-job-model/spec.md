@@ -26,8 +26,24 @@ fields; the policy is a pure function.
 - **Requirement:** An accepted job has: title, company, source name, source
   URL, contract type, work model, area, level, salary (R-003), country and
   posting language (R-004), stack languages (R-006) and a published date.
-- **Acceptance:** Given a candidate missing any of these, then it is
-  rejected with a reason code naming the field, and it is never published.
+  It may also have an apply link and a short summary.
+- **Bounds:** Length is counted in UTF-16 code units, after trimming. Title
+  at most 150, company 100, source name 40, source URL 300, apply link 400,
+  short summary 300. A longer value is never cut: the job is rejected. The
+  extractor shortens the short summary to its bound, counting the ellipsis,
+  before it builds the Job; the Job never cuts. The stack holds distinct
+  catalog values, so it needs no bound and a job is never rejected for its
+  number of languages. The bounds keep the post of R-007 inside the Discord
+  limit recorded in ADR-005.
+- **Links:** The source URL and the apply link are stored in ASCII, with
+  every non-ASCII character percent-encoded. The stored apply link has no
+  tracking parameters, the same ones the fingerprint ignores (R-009), and
+  keeps every other parameter. The bound applies to the stored form.
+- **Acceptance:** Given a candidate missing any of the required fields, then
+  it is rejected with a reason code naming the field, and it is never
+  published. Given a value one unit over its bound, then it is rejected with
+  a reason code naming the field (`<field>-too-long`). Given a value exactly
+  at its bound, then it is accepted.
 
 ### R-002 — Catalogs
 

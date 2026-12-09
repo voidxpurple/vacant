@@ -24,6 +24,13 @@ const (
 	ReasonLevelMissing         = "level-missing"
 	ReasonSalaryMissing        = "salary-missing"
 	ReasonPublishedDateMissing = "published-date-missing"
+	ReasonTitleTooLong         = "title-too-long"
+	ReasonCompanyTooLong       = "company-too-long"
+	ReasonSourceNameTooLong    = "source-name-too-long"
+	ReasonSourceURLTooLong     = "source-url-too-long"
+	ReasonApplyLinkTooLong     = "apply-link-too-long"
+	ReasonApplyLinkInvalid     = "apply-link-invalid"
+	ReasonSummaryTooLong       = "summary-too-long"
 )
 
 func RejectionReasons() []RejectionReason {
@@ -41,6 +48,13 @@ func RejectionReasons() []RejectionReason {
 		ReasonCountryMissing,
 		ReasonLanguageMissing,
 		ReasonPublishedDateMissing,
+		ReasonTitleTooLong,
+		ReasonCompanyTooLong,
+		ReasonSourceNameTooLong,
+		ReasonSourceURLTooLong,
+		ReasonApplyLinkTooLong,
+		ReasonApplyLinkInvalid,
+		ReasonSummaryTooLong,
 		ReasonLanguageBanned,
 		ReasonLanguageWarning,
 	}
@@ -61,6 +75,8 @@ type JobCandidate struct {
 	Company        string
 	SourceName     string
 	SourceURL      string
+	ApplyLink      string
+	Summary        string
 	ContractType   ContractType
 	WorkModel      WorkModel
 	Area           Area
@@ -77,6 +93,8 @@ type Job struct {
 	company        string
 	sourceName     string
 	sourceURL      string
+	applyLink      string
+	summary        string
 	contractType   ContractType
 	workModel      WorkModel
 	area           Area
@@ -96,7 +114,15 @@ func NewJob(c JobCandidate) (Job, error) {
 	if err := checkCatalogs(c); err != nil {
 		return Job{}, err
 	}
-	fp, err := NewFingerprint(c.Company, c.Title, c.SourceURL)
+	sourceURL := asciiLink(strings.TrimSpace(c.SourceURL))
+	applyLink, err := storedApplyLink(c.ApplyLink)
+	if err != nil {
+		return Job{}, err
+	}
+	if err := checkBounds(c, sourceURL, applyLink); err != nil {
+		return Job{}, err
+	}
+	fp, err := NewFingerprint(c.Company, c.Title, sourceURL)
 	if err != nil {
 		return Job{}, err
 	}
@@ -104,7 +130,9 @@ func NewJob(c JobCandidate) (Job, error) {
 		title:          strings.TrimSpace(c.Title),
 		company:        strings.TrimSpace(c.Company),
 		sourceName:     strings.TrimSpace(c.SourceName),
-		sourceURL:      strings.TrimSpace(c.SourceURL),
+		sourceURL:      sourceURL,
+		applyLink:      applyLink,
+		summary:        strings.TrimSpace(c.Summary),
 		contractType:   c.ContractType,
 		workModel:      c.WorkModel,
 		area:           c.Area,
@@ -116,6 +144,17 @@ func NewJob(c JobCandidate) (Job, error) {
 		publishedAt:    c.PublishedAt,
 		fingerprint:    fp,
 	}, nil
+}
+
+func storedApplyLink(raw string) (string, error) {
+	link := strings.TrimSpace(raw)
+	if link == "" {
+		return "", nil
+	}
+	if canonical, ok := canonicalURL(link); !ok || canonical == "" {
+		return "", &JobError{Reason: ReasonApplyLinkInvalid}
+	}
+	return withoutTrackingParameters(asciiLink(link)), nil
 }
 
 func checkRequired(c JobCandidate) error {
@@ -174,6 +213,10 @@ func (j Job) Company() string { return j.company }
 func (j Job) SourceName() string { return j.sourceName }
 
 func (j Job) SourceURL() string { return j.sourceURL }
+
+func (j Job) ApplyLink() string { return j.applyLink }
+
+func (j Job) Summary() string { return j.summary }
 
 func (j Job) ContractType() ContractType { return j.contractType }
 
