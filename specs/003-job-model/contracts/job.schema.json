@@ -23,6 +23,12 @@
     "company": { "type": "string", "minLength": 1 },
     "source_name": { "type": "string", "minLength": 1 },
     "source_url": { "type": "string", "format": "uri", "pattern": "^https?://" },
+    "apply_link": {
+      "type": "string",
+      "maxLength": 400,
+      "pattern": "^https?://[\\x21-\\x7e]+$"
+    },
+    "summary": { "type": "string", "maxLength": 300 },
     "contract_type": { "enum": ["CLT", "PJ"] },
     "work_model": { "enum": ["remote", "hybrid", "onsite"] },
     "area": {
