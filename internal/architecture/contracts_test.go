@@ -29,8 +29,10 @@ const (
 var accentedLetter = regexp.MustCompile(`[\x{00C0}-\x{00D6}\x{00D8}-\x{00F6}\x{00F8}-\x{024F}]`)
 
 type schemaProperty struct {
-	Enum  []string `json:"enum"`
-	Items struct {
+	Type      string   `json:"type"`
+	MaxLength *int     `json:"maxLength"`
+	Enum      []string `json:"enum"`
+	Items     struct {
 		Enum []string `json:"enum"`
 	} `json:"items"`
 }
@@ -231,6 +233,41 @@ func TestJobSchemaEnumsEqualTheCatalogs(t *testing.T) {
 		t.Run(tt.property, func(t *testing.T) {
 			if got := sorted(tt.got); !slices.Equal(got, tt.want) {
 				t.Fatalf("schema enum = %v, Go catalog = %v", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestJobSchemaOptionalTextPropertiesAreStrings(t *testing.T) {
+	schema := loadSchema(t)
+	for _, name := range []string{"apply_link", "summary"} {
+		if got := schema.Properties[name].Type; got != "string" {
+			t.Errorf("%s type = %q, want string", name, got)
+		}
+		if slices.Contains(schema.Required, name) {
+			t.Errorf("%s must not be required", name)
+		}
+	}
+}
+
+func TestJobSchemaMaxLengthsEqualTheDomainBounds(t *testing.T) {
+	schema := loadSchema(t)
+	tests := map[string]int{
+		"title":       domain.MaxTitleLength,
+		"company":     domain.MaxCompanyLength,
+		"source_name": domain.MaxSourceNameLength,
+		"source_url":  domain.MaxSourceURLLength,
+		"apply_link":  domain.MaxApplyLinkLength,
+		"summary":     domain.MaxSummaryLength,
+	}
+	for property, want := range tests {
+		t.Run(property, func(t *testing.T) {
+			got := schema.Properties[property].MaxLength
+			if got == nil {
+				t.Fatalf("%s has no maxLength, want %d", property, want)
+			}
+			if *got != want {
+				t.Fatalf("%s maxLength = %d, domain bound = %d", property, *got, want)
 			}
 		})
 	}

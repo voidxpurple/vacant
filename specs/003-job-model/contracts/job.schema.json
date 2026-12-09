@@ -19,10 +19,15 @@
     "published_at"
   ],
   "properties": {
-    "title": { "type": "string", "minLength": 1 },
-    "company": { "type": "string", "minLength": 1 },
-    "source_name": { "type": "string", "minLength": 1 },
-    "source_url": { "type": "string", "format": "uri", "pattern": "^https?://" },
+    "title": { "type": "string", "minLength": 1, "maxLength": 150 },
+    "company": { "type": "string", "minLength": 1, "maxLength": 100 },
+    "source_name": { "type": "string", "minLength": 1, "maxLength": 40 },
+    "source_url": {
+      "type": "string",
+      "format": "uri",
+      "pattern": "^https?://",
+      "maxLength": 300
+    },
     "apply_link": {
       "type": "string",
       "maxLength": 400,
