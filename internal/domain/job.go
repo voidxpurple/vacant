@@ -31,7 +31,6 @@ const (
 	ReasonApplyLinkTooLong     = "apply-link-too-long"
 	ReasonApplyLinkInvalid     = "apply-link-invalid"
 	ReasonSummaryTooLong       = "summary-too-long"
-	ReasonStackTooMany         = "stack-too-many"
 )
 
 func RejectionReasons() []RejectionReason {
@@ -56,7 +55,6 @@ func RejectionReasons() []RejectionReason {
 		ReasonApplyLinkTooLong,
 		ReasonApplyLinkInvalid,
 		ReasonSummaryTooLong,
-		ReasonStackTooMany,
 		ReasonLanguageBanned,
 		ReasonLanguageWarning,
 	}

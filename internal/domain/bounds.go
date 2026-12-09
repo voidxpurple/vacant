@@ -13,7 +13,6 @@ const (
 	MaxSourceURLLength  = 300
 	MaxApplyLinkLength  = 400
 	MaxSummaryLength    = 300
-	MaxStackLanguages   = 12
 )
 
 func utf16Length(s string) int {
@@ -84,9 +83,6 @@ func checkBounds(c JobCandidate, sourceURL, applyLink string) error {
 		if err := tooLong(strings.TrimSpace(check.value), check.max, check.reason); err != nil {
 			return err
 		}
-	}
-	if len(c.StackLanguages) > MaxStackLanguages {
-		return &JobError{Reason: ReasonStackTooMany}
 	}
 	return nil
 }

@@ -10,7 +10,7 @@ import (
 
 const postBudget = 2000
 
-const fixedPartAndCatalogFields = 616
+const fixedPartAndCatalogFieldsWithoutStack = 448
 
 type boundedField struct {
 	name   string
@@ -114,18 +114,6 @@ func TestLinksAcceptTheirMaximumAndRejectOneUnitOver(t *testing.T) {
 	}
 }
 
-func TestStackAcceptsItsMaximumAndRejectsOneOver(t *testing.T) {
-	all := domain.ProgrammingLanguages()
-	if len(all) <= domain.MaxStackLanguages {
-		t.Fatalf("the catalog has %d languages, too few to test the bound", len(all))
-	}
-	c := validCandidate(t)
-	c.StackLanguages = all[:domain.MaxStackLanguages]
-	build(t, c)
-	c.StackLanguages = all[:domain.MaxStackLanguages+1]
-	rejectWith(t, c, domain.ReasonStackTooMany)
-}
-
 func TestLengthIsCountedInUTF16CodeUnits(t *testing.T) {
 	emoji := "😀"
 	c := validCandidate(t)
@@ -218,10 +206,16 @@ func TestApplyLinkAndSummaryAreOptional(t *testing.T) {
 }
 
 func TestMaximumsFitTheBudgetOfThePost(t *testing.T) {
+	stack := 0
+	for _, l := range domain.ProgrammingLanguages() {
+		stack += len(string(l)) + 2
+	}
 	shown := domain.MaxCompanyLength + domain.MaxSourceNameLength +
 		domain.MaxSourceURLLength + domain.MaxApplyLinkLength + domain.MaxSummaryLength
-	if total := fixedPartAndCatalogFields + shown; total > postBudget {
-		t.Fatalf("fixed part and maximums = %d, budget = %d", total, postBudget)
+	total := fixedPartAndCatalogFieldsWithoutStack + stack + shown
+	if total > postBudget {
+		t.Fatalf("fixed part and catalog fields without the stack (%d) + every language of the catalog with its separator (%d) + the five unbounded fields at their maximum (%d) = %d, budget = %d",
+			fixedPartAndCatalogFieldsWithoutStack, stack, shown, total, postBudget)
 	}
 }
 
@@ -234,7 +228,7 @@ func TestNewReasonsAreListed(t *testing.T) {
 		domain.ReasonTitleTooLong, domain.ReasonCompanyTooLong,
 		domain.ReasonSourceNameTooLong, domain.ReasonSourceURLTooLong,
 		domain.ReasonApplyLinkTooLong, domain.ReasonApplyLinkInvalid,
-		domain.ReasonSummaryTooLong, domain.ReasonStackTooMany,
+		domain.ReasonSummaryTooLong,
 	} {
 		if !listed[want] {
 			t.Fatalf("RejectionReasons lacks %q", want)
