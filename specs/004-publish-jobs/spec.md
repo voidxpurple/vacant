@@ -20,7 +20,9 @@ template and a small, stable set of tags. Milestone: M2.
   language, stack, source and date, apply link, then a short summary. The
   field labels come from the locale bundle (R-018). A job with a
   `language-warning` (R-005) shows a warning line, from the bundle, right
-  after the stack field.
+  after the stack field. The length of each field is bounded by R-001 of
+  `specs/003-job-model/spec.md`. When the job has no apply link, the apply
+  link field shows the source URL.
 - **Acceptance:** Given any accepted job, then a golden test shows the same
   structure, a title of at most 100 characters and a body inside the limit
   that ADR-005 records for Discord.
