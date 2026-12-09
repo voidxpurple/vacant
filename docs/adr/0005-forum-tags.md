@@ -3,6 +3,14 @@
 Status: accepted
 Date: 2026-12-07
 
+Note, 2026-12-09: the Job does not bound the stack. The stack holds
+distinct values of the programming language catalog, so the budget uses
+the whole catalog and not 12 items. The catalog has 15 languages and the
+longest name has 10 units (`TypeScript`, `JavaScript`). The worst case of
+the stack is the sum of every name plus 2 units each: 67 + 30 = 97 units,
+instead of 168. The total is 448 + 97 + 1140 = 1685, at most 2000. The
+decision is as below.
+
 ## Question
 
 What are the exact Discord limits for forum channels and posts, does the
