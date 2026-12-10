@@ -113,16 +113,17 @@ through the configuration that issue defines.
 ## 6. Check the result
 
 Run this checklist in the throwaway server and tell a maintainer about
-any gap:
+any gap. The last two items can only be checked once the `/vacant setup`
+command exists; the first four are checked now.
 
 - [ ] The bot appears in the member list and is offline until it runs.
 - [ ] The bot role has exactly the five permissions above and no others.
 - [ ] The forum channel exists and everyone else cannot create posts.
+- [ ] `git grep` finds no token, no client secret and no real id in the
+  repository.
 - [ ] After the bot starts, `/vacant setup` creates 19 tags; a second run
   creates none.
 - [ ] A member without the maintainer role is refused by `/vacant setup`.
-- [ ] `git grep` finds no token, no client secret and no real id in the
-  repository.
 
 ## Sources
 
