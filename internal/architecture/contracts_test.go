@@ -17,6 +17,7 @@ import (
 
 	"go.yaml.in/yaml/v4"
 
+	"vacant/internal/app"
 	"vacant/internal/domain"
 )
 
@@ -352,19 +353,18 @@ func TestMessageBundlesHaveNoEmptyMessage(t *testing.T) {
 }
 
 func TestMessageBundlesCoverThePostTemplate(t *testing.T) {
-	want := []string{
-		"post.field.company", "post.field.level", "post.field.area",
-		"post.field.contract", "post.field.work_model", "post.field.salary",
-		"post.field.country_language", "post.field.stack",
-		"post.field.source_date", "post.field.apply_link",
-		"post.field.summary", "post.warning.language",
-	}
 	for _, locale := range []string{"pt-BR", "en"} {
 		bundle := loadBundle(t, locale)
-		for _, key := range want {
+		for _, key := range app.PostMessageKeys() {
 			if _, ok := bundle[key]; !ok {
 				t.Errorf("%s lacks %q (R-007)", locale, key)
 			}
+		}
+		renderer, err := app.NewPostRenderer(bundle)
+		if err != nil {
+			t.Errorf("%s bundle cannot build a PostRenderer: %v", locale, err)
+		} else if reflect.ValueOf(renderer).IsZero() {
+			t.Errorf("%s bundle built an empty PostRenderer", locale)
 		}
 	}
 }
