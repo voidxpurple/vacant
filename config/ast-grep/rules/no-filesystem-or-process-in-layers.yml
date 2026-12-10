@@ -15,4 +15,6 @@ rule:
       has:
         field: function
         kind: selector_expression
-        regex: '^os\.(Open|OpenFile|Create|CreateTemp|ReadFile|WriteFile|ReadDir|Mkdir|MkdirAll|MkdirTemp|Remove|RemoveAll|Rename|Stat|Lstat|Chdir|Getwd|Truncate|Chmod|Chown|Symlink|Link|ReadLink|DirFS)$'
+        regex: '^os\.(Open|OpenFile|Create|CreateTemp|ReadFile|WriteFile|ReadDir|Mkdir|MkdirAll|MkdirTemp|Remove|RemoveAll|Rename|Stat|Lstat|Chdir|Getwd|Truncate|Chmod|Chown|Symlink|Link|ReadLink|DirFS|OpenRoot|Exit)$'
+    - kind: selector_expression
+      regex: '^os\.(Stdin|Stdout|Stderr)$'
