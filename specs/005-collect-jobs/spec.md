@@ -20,9 +20,9 @@ sources, politely and without breaking any terms. Milestone: M3.
 ## 3. Collection flow
 
 A source adapter returns `RawJob` values, extractors build a `Candidate`, the
-policy (feature 003) accepts or rejects it, the repository drops duplicates,
-the publisher (feature 004) posts it, and the repository records the thread
-id.
+policy (feature 003) accepts or rejects it, the repository drops duplicates
+(jobs already published), `PublishJob` (feature 004) saves the job as
+pending, posts it and records the thread id, which makes it published.
 
 ## 4. Requirements
 
@@ -34,6 +34,34 @@ id.
   Every rejection is stored with its reason code.
 - **Acceptance:** Given three fake sources where one fails, then the other two
   are processed and the failure is logged and counted.
+- **Order of saving and publishing:** `PublishJob` (feature 004) owns the
+  order; `CollectJobs` only decides whether an accepted job is a duplicate,
+  then hands it over. For a job that is not `published` (R-009 of
+  `specs/003-job-model/spec.md`), `PublishJob` runs three steps in this
+  order: save the job as `pending` (saving a job that is already `pending`
+  changes nothing and succeeds), publish it, then record the thread id with
+  `RecordThread`, the one operation that moves a job from `pending` to
+  `published`.
+- **Failure:** When the publish fails, the job stays `pending`, the error is
+  returned and counted as a publish failure, separate from the failures of
+  the source (fetch or extraction), so a Discord outage never counts against
+  the source or triggers its backoff, and no other job or source stops. When
+  recording the thread id fails after a publish, the job also stays
+  `pending`, and the log names the thread id so a maintainer can remove the
+  extra post. A `pending` job is published again when a later run collects
+  it again from a source; there is no retry loop inside a run. Limitation: a
+  job that no source lists any more stays `pending`, and republishing such
+  jobs from the repository is out of scope. A run that finds a `pending` job
+  logs one line at level info with the fingerprint and the source name, and
+  no text of the posting.
+- **Discarded:** Publish first and save after: a failed save leaves a post
+  with no record, so every run posts the job again. One transaction around
+  both: Discord is not transactional, so a transaction cannot undo a post.
+- **Acceptance of the order:** Given a job whose first publish fails, then
+  the first run reports a failure and the job is `pending`. Given the next
+  run, with the publisher working, then it publishes the job, records the
+  thread id and counts it as published, not as a duplicate. Given a third
+  run, then it reports the job as a duplicate and publishes nothing.
 
 ### R-011 — Source etiquette
 
