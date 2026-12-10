@@ -129,12 +129,13 @@ func violations(t *testing.T, root string, table map[string][]string) []string {
 			}
 			return nil
 		}
-		if strings.HasSuffix(path, "_test.go") {
+		if exempt(pkg) {
 			return nil
 		}
+		isTest := strings.HasSuffix(path, "_test.go")
 		from := layerOf(pkg)
 		if from == "" {
-			if strings.HasPrefix(pkg, "internal/") && !exempt(pkg) && !reported[pkg] {
+			if strings.HasPrefix(pkg, "internal/") && !reported[pkg] {
 				reported[pkg] = true
 				out = append(out, fmt.Sprintf("package %s belongs to no layer", pkg))
 			}
@@ -144,6 +145,18 @@ func violations(t *testing.T, root string, table map[string][]string) []string {
 		if err != nil {
 			return fmt.Errorf("parse %s: %w", path, err)
 		}
+		if !isTest {
+			isMain := f.Name.Name == "main"
+			if isMain && pkg != "cmd/vacant" {
+				out = append(out, fmt.Sprintf(
+					"%s declares package main, but cmd/vacant is the only main package", relFile))
+			}
+			if !isMain && pkg == "cmd/vacant" {
+				out = append(out, fmt.Sprintf(
+					"%s declares package %s, but cmd/vacant must be package main", relFile, f.Name.Name))
+			}
+		}
+		externalTest := isTest && strings.HasSuffix(f.Name.Name, "_test")
 		for _, imp := range f.Imports {
 			p, err := strconv.Unquote(imp.Path.Value)
 			if err != nil {
@@ -166,7 +179,7 @@ func violations(t *testing.T, root string, table map[string][]string) []string {
 			if to == from {
 				continue
 			}
-			allowed := false
+			allowed := externalTest && to == "testkit" && from != "domain"
 			for _, a := range table[from] {
 				allowed = allowed || a == to
 			}
@@ -370,5 +383,88 @@ func TestAllowedImportsPass(t *testing.T) {
 		"package x\n\nimport _ \"github.com/x/y\"\nimport _ \""+mod+"/internal/app\"\n")
 	if v := violations(t, root, wantEdges); len(v) != 0 {
 		t.Fatalf("got %v, want none", v)
+	}
+}
+
+func runCase(t *testing.T, files map[string]string) []string {
+	t.Helper()
+	root := t.TempDir()
+	writeFile(t, filepath.Join(root, "go.mod"), "module example.test/m\n")
+	for name, content := range files {
+		writeFile(t, filepath.Join(root, name), content)
+	}
+	return violations(t, root, wantEdges)
+}
+
+func TestTestFilesFollowTheTable(t *testing.T) {
+	const mod = "example.test/m"
+	cases := []struct {
+		name, file, pkg, imp string
+	}{
+		{"domain test imports app", "internal/domain/x_test.go", "domain_test", mod + "/internal/app"},
+		{"domain test imports adapter", "internal/domain/x_test.go", "domain_test", mod + "/internal/adapters/storage"},
+		{"domain test imports testkit", "internal/domain/x_test.go", "domain_test", mod + "/internal/testkit"},
+		{"app test imports testkit in same package", "internal/app/x_test.go", "app", mod + "/internal/testkit"},
+		{"app test imports adapter", "internal/app/x_test.go", "app_test", mod + "/internal/adapters/storage"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			v := runCase(t, map[string]string{
+				c.file: "package " + c.pkg + "\n\nimport _ \"" + c.imp + "\"\n",
+			})
+			if len(v) != 1 || !strings.Contains(v[0], c.file) || !strings.Contains(v[0], c.imp) {
+				t.Fatalf("got %v, want one violation naming %s and %s", v, c.file, c.imp)
+			}
+		})
+	}
+}
+
+func TestExternalTestPackagesMayImportTestkit(t *testing.T) {
+	const mod = "example.test/m"
+	v := runCase(t, map[string]string{
+		"internal/app/x_test.go": "package app_test\n\nimport _ \"" + mod + "/internal/testkit\"\n",
+		"internal/adapters/storage/x_test.go": "package storage_test\n\nimport _ \"" +
+			mod + "/internal/testkit\"\n",
+		"internal/testkit/x_test.go": "package testkit_test\n\nimport _ \"" + mod + "/internal/testkit\"\n",
+	})
+	if len(v) != 0 {
+		t.Fatalf("got %v, want none", v)
+	}
+}
+
+func TestArchitectureFilesStayExempt(t *testing.T) {
+	v := runCase(t, map[string]string{
+		"internal/architecture/x_test.go": "package architecture\n\nimport _ \"example.test/m/internal/app\"\n",
+	})
+	if len(v) != 0 {
+		t.Fatalf("got %v, want none", v)
+	}
+}
+
+func TestMainPackageOnlyInCmdVacant(t *testing.T) {
+	cases := []struct {
+		name, file, pkg string
+		want            bool
+	}{
+		{"main in internal", "internal/app/m.go", "main", true},
+		{"main in other cmd folder", "cmd/other/m.go", "main", true},
+		{"non-main in cmd/vacant", "cmd/vacant/m.go", "vacant", true},
+		{"main in cmd/vacant", "cmd/vacant/m.go", "main", false},
+		{"main test in cmd/vacant", "cmd/vacant/m_test.go", "main", false},
+		{"external main test in cmd/vacant", "cmd/vacant/m_test.go", "main_test", false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			v := runCase(t, map[string]string{c.file: "package " + c.pkg + "\n"})
+			if !c.want {
+				if len(v) != 0 {
+					t.Fatalf("got %v, want none", v)
+				}
+				return
+			}
+			if len(v) != 1 || !strings.Contains(v[0], c.file) {
+				t.Fatalf("got %v, want one violation naming %s", v, c.file)
+			}
+		})
 	}
 }
