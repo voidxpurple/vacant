@@ -70,6 +70,16 @@ func exempt(rel string) bool {
 		strings.HasPrefix(rel, "internal/architecture/")
 }
 
+func testkitHint(isTest bool, from string) string {
+	switch {
+	case !isTest:
+		return "no production package imports testkit"
+	case from == "domain":
+		return "domain tests do not use testkit; use local fakes (ADR-001)"
+	}
+	return "testkit may be imported only from an external test package (name ends in _test)"
+}
+
 func modulePath(t *testing.T, root string) string {
 	t.Helper()
 	r, err := os.OpenRoot(root)
@@ -129,12 +139,13 @@ func violations(t *testing.T, root string, table map[string][]string) []string {
 			}
 			return nil
 		}
-		if strings.HasSuffix(path, "_test.go") {
+		if exempt(pkg) {
 			return nil
 		}
+		isTest := strings.HasSuffix(path, "_test.go")
 		from := layerOf(pkg)
 		if from == "" {
-			if strings.HasPrefix(pkg, "internal/") && !exempt(pkg) && !reported[pkg] {
+			if strings.HasPrefix(pkg, "internal/") && !reported[pkg] {
 				reported[pkg] = true
 				out = append(out, fmt.Sprintf("package %s belongs to no layer", pkg))
 			}
@@ -144,6 +155,18 @@ func violations(t *testing.T, root string, table map[string][]string) []string {
 		if err != nil {
 			return fmt.Errorf("parse %s: %w", path, err)
 		}
+		if !isTest {
+			isMain := f.Name.Name == "main"
+			if isMain && pkg != "cmd/vacant" {
+				out = append(out, fmt.Sprintf(
+					"%s declares package main, but cmd/vacant is the only main package", relFile))
+			}
+			if !isMain && pkg == "cmd/vacant" {
+				out = append(out, fmt.Sprintf(
+					"%s declares package %s, but cmd/vacant must be package main", relFile, f.Name.Name))
+			}
+		}
+		externalTest := isTest && strings.HasSuffix(f.Name.Name, "_test")
 		for _, imp := range f.Imports {
 			p, err := strconv.Unquote(imp.Path.Value)
 			if err != nil {
@@ -166,12 +189,16 @@ func violations(t *testing.T, root string, table map[string][]string) []string {
 			if to == from {
 				continue
 			}
-			allowed := false
+			allowed := externalTest && to == "testkit" && from != "domain"
 			for _, a := range table[from] {
 				allowed = allowed || a == to
 			}
 			if !allowed {
-				out = append(out, fmt.Sprintf("%s (%s) imports %s (%s)", relFile, from, p, to))
+				msg := fmt.Sprintf("%s (%s) imports %s (%s)", relFile, from, p, to)
+				if to == "testkit" {
+					msg += "; " + testkitHint(isTest, from)
+				}
+				out = append(out, msg)
 			}
 		}
 		return nil
@@ -370,5 +397,138 @@ func TestAllowedImportsPass(t *testing.T) {
 		"package x\n\nimport _ \"github.com/x/y\"\nimport _ \""+mod+"/internal/app\"\n")
 	if v := violations(t, root, wantEdges); len(v) != 0 {
 		t.Fatalf("got %v, want none", v)
+	}
+}
+
+func runCase(t *testing.T, files map[string]string) []string {
+	t.Helper()
+	root := t.TempDir()
+	writeFile(t, filepath.Join(root, "go.mod"), "module example.test/m\n")
+	for name, content := range files {
+		writeFile(t, filepath.Join(root, name), content)
+	}
+	return violations(t, root, wantEdges)
+}
+
+func TestTestFilesFollowTheTable(t *testing.T) {
+	const mod = "example.test/m"
+	cases := []struct {
+		name, file, pkg, imp string
+	}{
+		{"domain test imports app", "internal/domain/x_test.go", "domain_test", mod + "/internal/app"},
+		{"domain test imports adapter", "internal/domain/x_test.go", "domain_test", mod + "/internal/adapters/storage"},
+		{"domain test imports testkit", "internal/domain/x_test.go", "domain_test", mod + "/internal/testkit"},
+		{"app test imports testkit in same package", "internal/app/x_test.go", "app", mod + "/internal/testkit"},
+		{"app test imports adapter", "internal/app/x_test.go", "app_test", mod + "/internal/adapters/storage"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			v := runCase(t, map[string]string{
+				c.file: "package " + c.pkg + "\n\nimport _ \"" + c.imp + "\"\n",
+			})
+			if len(v) != 1 || !strings.Contains(v[0], c.file) || !strings.Contains(v[0], c.imp) {
+				t.Fatalf("got %v, want one violation naming %s and %s", v, c.file, c.imp)
+			}
+		})
+	}
+}
+
+func TestExternalTestPackagesMayImportTestkit(t *testing.T) {
+	const mod = "example.test/m"
+	v := runCase(t, map[string]string{
+		"internal/app/x_test.go": "package app_test\n\nimport _ \"" + mod + "/internal/testkit\"\n",
+		"internal/adapters/storage/x_test.go": "package storage_test\n\nimport _ \"" +
+			mod + "/internal/testkit\"\n",
+		"internal/testkit/x_test.go": "package testkit_test\n\nimport _ \"" + mod + "/internal/testkit\"\n",
+	})
+	if len(v) != 0 {
+		t.Fatalf("got %v, want none", v)
+	}
+}
+
+func TestTestkitViolationsCarryAHint(t *testing.T) {
+	const imp = "example.test/m/internal/testkit"
+	cases := []struct {
+		name, file, pkg, hint string
+	}{
+		{
+			"internal test package", "internal/app/x_test.go", "app",
+			"; testkit may be imported only from an external test package (name ends in _test)",
+		},
+		{
+			"adapter internal test package", "internal/adapters/storage/x_test.go", "storage",
+			"; testkit may be imported only from an external test package (name ends in _test)",
+		},
+		{
+			"domain external test", "internal/domain/x_test.go", "domain_test",
+			"; domain tests do not use testkit; use local fakes (ADR-001)",
+		},
+		{
+			"domain internal test", "internal/domain/x_test.go", "domain",
+			"; domain tests do not use testkit; use local fakes (ADR-001)",
+		},
+		{
+			"production file", "internal/app/x.go", "app",
+			"; no production package imports testkit",
+		},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			v := runCase(t, map[string]string{
+				c.file: "package " + c.pkg + "\n\nimport _ \"" + imp + "\"\n",
+			})
+			if len(v) != 1 || !strings.HasSuffix(v[0], c.hint) {
+				t.Fatalf("got %v, want one violation ending with %q", v, c.hint)
+			}
+			if !strings.Contains(v[0], c.file+" (") || !strings.Contains(v[0], " imports "+imp+" (testkit)") {
+				t.Errorf("message %q lost its existing text", v[0])
+			}
+		})
+	}
+}
+
+func TestOtherViolationsCarryNoHint(t *testing.T) {
+	v := runCase(t, map[string]string{
+		"internal/domain/x.go": "package domain\n\nimport _ \"example.test/m/internal/app\"\n",
+	})
+	if len(v) != 1 || strings.Contains(v[0], "; ") {
+		t.Fatalf("got %v, want one violation without a hint", v)
+	}
+}
+
+func TestArchitectureFilesStayExempt(t *testing.T) {
+	v := runCase(t, map[string]string{
+		"internal/architecture/x_test.go": "package architecture\n\nimport _ \"example.test/m/internal/app\"\n",
+	})
+	if len(v) != 0 {
+		t.Fatalf("got %v, want none", v)
+	}
+}
+
+func TestMainPackageOnlyInCmdVacant(t *testing.T) {
+	cases := []struct {
+		name, file, pkg string
+		want            bool
+	}{
+		{"main in internal", "internal/app/m.go", "main", true},
+		{"main in other cmd folder", "cmd/other/m.go", "main", true},
+		{"non-main in cmd/vacant", "cmd/vacant/m.go", "vacant", true},
+		{"main in cmd/vacant", "cmd/vacant/m.go", "main", false},
+		{"main test in cmd/vacant", "cmd/vacant/m_test.go", "main", false},
+		{"external main test in cmd/vacant", "cmd/vacant/m_test.go", "main_test", false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			v := runCase(t, map[string]string{c.file: "package " + c.pkg + "\n"})
+			if !c.want {
+				if len(v) != 0 {
+					t.Fatalf("got %v, want none", v)
+				}
+				return
+			}
+			if len(v) != 1 || !strings.Contains(v[0], c.file) {
+				t.Fatalf("got %v, want one violation naming %s", v, c.file)
+			}
+		})
 	}
 }
