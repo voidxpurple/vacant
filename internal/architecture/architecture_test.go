@@ -39,10 +39,10 @@ var wantPackages = []string{
 var deniedStdlib = map[string]string{
 	"os":           "the file system, process and environment enter through a port (R-019)",
 	"io/fs":        "the file system enters through a port (R-019)",
-	"syscall":      "system calls belong to an adapter (R-019)",
-	"os/signal":    "signals belong to the composition root (R-019)",
-	"log":          "logging goes through a port (R-019)",
-	"database/sql": "storage belongs to an adapter (R-019)",
+	"syscall":      "system calls reach the clock, the environment and the file system (R-019)",
+	"os/signal":    "domain and app do not handle process signals",
+	"log":          "logging is an adapter in the layout (ADR-001)",
+	"database/sql": "storage is an adapter in the layout (ADR-001)",
 	"math/rand":    "randomness enters through a port (R-019)",
 	"crypto/rand":  "randomness enters through a port (R-019)",
 }
