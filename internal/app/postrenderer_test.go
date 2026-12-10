@@ -1,0 +1,569 @@
+package app_test
+
+import (
+	"errors"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+	"unicode/utf16"
+	"unicode/utf8"
+
+	"vacant/internal/app"
+	"vacant/internal/domain"
+	"vacant/internal/testkit"
+)
+
+const (
+	maxTitleUnits = 100
+	maxBodyUnits  = 2000
+)
+
+func units(s string) int { return len(utf16.Encode([]rune(s))) }
+
+func englishMessages() app.Messages {
+	return app.Messages{
+		app.MessageCompany:         "Company",
+		app.MessageLevel:           "Level",
+		app.MessageArea:            "Area",
+		app.MessageContract:        "Contract",
+		app.MessageWorkModel:       "Work model",
+		app.MessageSalary:          "Salary",
+		app.MessageCountryLanguage: "Country and language",
+		app.MessageStack:           "Stack",
+		app.MessageSourceDate:      "Source and date",
+		app.MessageApplyLink:       "Apply link",
+		app.MessageSummary:         "Summary",
+		app.MessageLanguageWarning: "Warning: the job also names languages outside the community policy: {languages}",
+	}
+}
+
+func messagesWithLabelsOf(length int) app.Messages {
+	messages := englishMessages()
+	for _, key := range app.PostMessageKeys() {
+		if key != app.MessageLanguageWarning {
+			messages[key] = strings.Repeat("x", length)
+		}
+	}
+	return messages
+}
+
+func rendererFor(t *testing.T, messages app.Messages) app.PostRenderer {
+	t.Helper()
+	renderer, err := app.NewPostRenderer(messages)
+	if err != nil {
+		t.Fatalf("NewPostRenderer: %v", err)
+	}
+	return renderer
+}
+
+func salaryOf(t *testing.T, code string, lower, upper int64, period domain.Period) domain.Salary {
+	t.Helper()
+	currency, err := domain.NewCurrency(code)
+	if err != nil {
+		t.Fatalf("NewCurrency(%q): %v", code, err)
+	}
+	low, err := domain.NewMoney(lower, currency)
+	if err != nil {
+		t.Fatalf("NewMoney: %v", err)
+	}
+	high, err := domain.NewMoney(upper, currency)
+	if err != nil {
+		t.Fatalf("NewMoney: %v", err)
+	}
+	salary, err := domain.NewSalary(low, high, period)
+	if err != nil {
+		t.Fatalf("NewSalary: %v", err)
+	}
+	return salary
+}
+
+func countryAndLanguage(t *testing.T, country, tag string) (domain.Country, domain.ContentLanguage) {
+	t.Helper()
+	c, err := domain.NewCountry(country)
+	if err != nil {
+		t.Fatalf("NewCountry: %v", err)
+	}
+	l, err := domain.NewContentLanguage(tag)
+	if err != nil {
+		t.Fatalf("NewContentLanguage: %v", err)
+	}
+	return c, l
+}
+
+func jobWith(t *testing.T, mutate func(c *domain.JobCandidate)) domain.Job {
+	t.Helper()
+	candidate := candidateFor(t, "https://jobs.example/jobs/1", domain.LanguageJava).JobCandidate
+	mutate(&candidate)
+	job, err := domain.NewJob(candidate)
+	if err != nil {
+		t.Fatalf("NewJob: %v", err)
+	}
+	return job
+}
+
+func render(t *testing.T, renderer app.PostRenderer, job domain.Job, evaluation domain.LanguageEvaluation) app.Post {
+	t.Helper()
+	post, err := renderer.Render(job, evaluation)
+	if err != nil {
+		t.Fatalf("Render: %v", err)
+	}
+	return post
+}
+
+func snapshot(post app.Post) []byte {
+	return []byte("title: " + post.Title + "\ntags: " + strings.Join(post.Tags, ", ") + "\n---\n" + post.Body + "\n")
+}
+
+type goldenJob struct {
+	name       string
+	mutate     func(t *testing.T, c *domain.JobCandidate)
+	evaluation domain.LanguageEvaluation
+}
+
+func goldenJobs() []goldenJob {
+	return []goldenJob{
+		{
+			name: "post_backend_senior_brl",
+			mutate: func(t *testing.T, c *domain.JobCandidate) {
+				c.Company, c.Level, c.Area = "Acme", domain.LevelSenior, domain.AreaBackend
+				c.ContractType, c.WorkModel = domain.ContractCLT, domain.WorkModelRemote
+				c.Salary = salaryOf(t, "BRL", 900000, 1200000, domain.PeriodMonth)
+				c.Country, c.Language = countryAndLanguage(t, "BR", "pt-BR")
+				c.StackLanguages = []domain.ProgrammingLanguage{domain.LanguagePHP, domain.LanguageJava}
+				c.SourceName, c.SourceURL = "tabnews", "https://jobs.example/jobs/1"
+				c.ApplyLink = "https://jobs.example/apply/1"
+				c.Summary = "Build and run the payments API."
+				c.PublishedAt = time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
+			},
+			evaluation: domain.LanguageEvaluation{
+				Reason: domain.ReasonLanguageWarning,
+				Banned: []domain.ProgrammingLanguage{domain.LanguagePHP},
+			},
+		},
+		{
+			name: "post_frontend_junior_usd",
+			mutate: func(t *testing.T, c *domain.JobCandidate) {
+				c.Company, c.Level, c.Area = "Globex", domain.LevelJunior, domain.AreaFrontend
+				c.ContractType, c.WorkModel = domain.ContractPJ, domain.WorkModelRemote
+				c.Salary = salaryOf(t, "USD", 5000, 5000, domain.PeriodHour)
+				c.Country, c.Language = countryAndLanguage(t, "US", "en-US")
+				c.StackLanguages = []domain.ProgrammingLanguage{domain.LanguageJavaScript, domain.LanguageTypeScript}
+				c.SourceName, c.SourceURL = "github", "https://jobs.example/gh/7"
+				c.ApplyLink, c.Summary = "", ""
+				c.PublishedAt = time.Date(2026, 11, 30, 8, 0, 0, 0, time.UTC)
+			},
+		},
+		{
+			name: "post_mobile_mid_eur",
+			mutate: func(t *testing.T, c *domain.JobCandidate) {
+				c.Company, c.Level, c.Area = "Initech", domain.LevelMid, domain.AreaMobile
+				c.ContractType, c.WorkModel = domain.ContractCLT, domain.WorkModelHybrid
+				c.Salary = salaryOf(t, "EUR", 4500000, 6000000, domain.PeriodYear)
+				c.Country, c.Language = countryAndLanguage(t, "DE", "de")
+				c.StackLanguages = []domain.ProgrammingLanguage{domain.LanguageKotlin, domain.LanguageJava}
+				c.SourceName, c.SourceURL = "gitlab", "https://jobs.example/gl/3"
+				c.ApplyLink = "https://jobs.example/gl/3/apply"
+				c.Summary = "Ship the Android app."
+				c.PublishedAt = time.Date(2026, 12, 2, 9, 30, 0, 0, time.UTC)
+			},
+		},
+		{
+			name: "post_devops_specialist_jpy",
+			mutate: func(t *testing.T, c *domain.JobCandidate) {
+				c.Company, c.Level, c.Area = "Umbrella", domain.LevelSpecialist, domain.AreaDevops
+				c.ContractType, c.WorkModel = domain.ContractPJ, domain.WorkModelOnsite
+				c.Salary = salaryOf(t, "JPY", 600000, 900000, domain.PeriodMonth)
+				c.Country, c.Language = countryAndLanguage(t, "JP", "ja")
+				c.StackLanguages = nil
+				c.SourceName, c.SourceURL = "apinfo", "https://jobs.example/ap/9"
+				c.ApplyLink, c.Summary = "", ""
+				c.PublishedAt = time.Date(2026, 12, 3, 0, 0, 0, 0, time.UTC)
+			},
+		},
+		{
+			name: "post_security_trainee_kwd",
+			mutate: func(t *testing.T, c *domain.JobCandidate) {
+				c.Company, c.Level, c.Area = "Wayne", domain.LevelTrainee, domain.AreaSecurity
+				c.ContractType, c.WorkModel = domain.ContractCLT, domain.WorkModelRemote
+				c.Salary = salaryOf(t, "KWD", 1500500, 1500500, domain.PeriodMonth)
+				c.Country, c.Language = countryAndLanguage(t, "KW", "ar")
+				c.StackLanguages = []domain.ProgrammingLanguage{
+					domain.LanguageGo, domain.LanguageCPP, domain.LanguageC, domain.LanguageRust,
+				}
+				c.SourceName, c.SourceURL = "tabnews", "https://jobs.example/jobs/55"
+				c.ApplyLink = "https://jobs.example/apply/55"
+				c.Summary = "Harden the build pipeline."
+				c.PublishedAt = time.Date(2026, 12, 4, 23, 59, 0, 0, time.UTC)
+			},
+		},
+	}
+}
+
+func TestPostRendererMatchesTheGoldenFiles(t *testing.T) {
+	renderer := rendererFor(t, englishMessages())
+	for _, g := range goldenJobs() {
+		t.Run(g.name, func(t *testing.T) {
+			job := jobWith(t, func(c *domain.JobCandidate) { g.mutate(t, c) })
+			testkit.AssertGolden(t, g.name, snapshot(render(t, renderer, job, g.evaluation)))
+		})
+	}
+}
+
+func TestPostRendererIsDeterministic(t *testing.T) {
+	renderer := rendererFor(t, englishMessages())
+	for _, g := range goldenJobs() {
+		t.Run(g.name, func(t *testing.T) {
+			job := jobWith(t, func(c *domain.JobCandidate) { g.mutate(t, c) })
+			first := snapshot(render(t, renderer, job, g.evaluation))
+			second := snapshot(render(t, renderer, job, g.evaluation))
+			if string(first) != string(second) {
+				t.Fatalf("two renders differ:\n%s\n%s", first, second)
+			}
+		})
+	}
+}
+
+func TestPostRendererTitleAndBodyStayInsideTheLimits(t *testing.T) {
+	renderer := rendererFor(t, englishMessages())
+	for _, g := range goldenJobs() {
+		t.Run(g.name, func(t *testing.T) {
+			job := jobWith(t, func(c *domain.JobCandidate) { g.mutate(t, c) })
+			post := render(t, renderer, job, g.evaluation)
+			if got := units(post.Title); got < 1 || got > maxTitleUnits {
+				t.Fatalf("title has %d units: %q", got, post.Title)
+			}
+			if got := units(post.Body); got > maxBodyUnits {
+				t.Fatalf("body has %d units", got)
+			}
+		})
+	}
+}
+
+func TestPostRendererTitleListsTheThreeHighestPriorityLanguages(t *testing.T) {
+	renderer := rendererFor(t, englishMessages())
+	job := jobWith(t, func(c *domain.JobCandidate) {
+		c.StackLanguages = []domain.ProgrammingLanguage{
+			domain.LanguageJava, domain.LanguageSQL, domain.LanguageKotlin, domain.LanguageGo,
+		}
+	})
+	post := render(t, renderer, job, domain.LanguageEvaluation{})
+	if want := "[senior] backend · SQL, Java, Kotlin — Acme"; post.Title != want {
+		t.Fatalf("title = %q, want %q", post.Title, want)
+	}
+	if !strings.Contains(post.Body, "Stack: SQL, Java, Kotlin, Go\n") {
+		t.Fatalf("body does not list all four languages:\n%s", post.Body)
+	}
+}
+
+func TestPostRendererTitleWithoutLanguages(t *testing.T) {
+	renderer := rendererFor(t, englishMessages())
+	job := jobWith(t, func(c *domain.JobCandidate) { c.StackLanguages = nil })
+	post := render(t, renderer, job, domain.LanguageEvaluation{})
+	if want := "[senior] backend — Acme"; post.Title != want {
+		t.Fatalf("title = %q, want %q", post.Title, want)
+	}
+	if strings.Contains(post.Body, "Stack:") {
+		t.Fatalf("a job without languages shows a stack field:\n%s", post.Body)
+	}
+}
+
+func TestPostRendererTruncatesTheCompanyBeforeAnythingElse(t *testing.T) {
+	renderer := rendererFor(t, englishMessages())
+	job := jobWith(t, func(c *domain.JobCandidate) {
+		c.Company = strings.Repeat("C", domain.MaxCompanyLength)
+		c.Level, c.Area = domain.LevelSpecialist, domain.AreaSoftwareEngineer
+		c.StackLanguages = []domain.ProgrammingLanguage{
+			domain.LanguageSQL, domain.LanguageJava, domain.LanguageKotlin,
+		}
+	})
+	post := render(t, renderer, job, domain.LanguageEvaluation{})
+	want := "[specialist] software-engineer · SQL, Java, Kotlin — " + strings.Repeat("C", 46) + "…"
+	if post.Title != want {
+		t.Fatalf("title = %q, want %q", post.Title, want)
+	}
+	if units(post.Title) != maxTitleUnits {
+		t.Fatalf("title has %d units, want %d", units(post.Title), maxTitleUnits)
+	}
+}
+
+func TestPostRendererNeverSplitsASurrogatePairInTheTitle(t *testing.T) {
+	renderer := rendererFor(t, englishMessages())
+	emoji := string(rune(0x1F600))
+	job := jobWith(t, func(c *domain.JobCandidate) {
+		c.Company = strings.Repeat(emoji, 50)
+		c.Level, c.Area = domain.LevelIntern, domain.AreaQA
+		c.StackLanguages = []domain.ProgrammingLanguage{domain.LanguageGo}
+	})
+	post := render(t, renderer, job, domain.LanguageEvaluation{})
+	if !utf8.ValidString(post.Title) {
+		t.Fatalf("title is not valid UTF-8: %q", post.Title)
+	}
+	if units(post.Title) > maxTitleUnits {
+		t.Fatalf("title has %d units", units(post.Title))
+	}
+	if !strings.HasSuffix(post.Title, strings.Repeat(emoji, 40)+"…") {
+		t.Fatalf("title = %q", post.Title)
+	}
+}
+
+func TestPostRendererGivesAtMostFourTags(t *testing.T) {
+	renderer := rendererFor(t, englishMessages())
+	for _, g := range goldenJobs() {
+		t.Run(g.name, func(t *testing.T) {
+			job := jobWith(t, func(c *domain.JobCandidate) { g.mutate(t, c) })
+			post := render(t, renderer, job, g.evaluation)
+			want := []string{string(job.Area()), string(job.WorkModel()), string(job.ContractType())}
+			if !slices.Equal(post.Tags, want) {
+				t.Fatalf("tags = %v, want %v", post.Tags, want)
+			}
+			if len(post.Tags) > 4 {
+				t.Fatalf("%d tags, want at most 4", len(post.Tags))
+			}
+		})
+	}
+}
+
+func TestPostRendererShowsTheSourceURLWhenThereIsNoApplyLink(t *testing.T) {
+	renderer := rendererFor(t, englishMessages())
+	t.Run("without", func(t *testing.T) {
+		job := jobWith(t, func(c *domain.JobCandidate) { c.ApplyLink = "" })
+		post := render(t, renderer, job, domain.LanguageEvaluation{})
+		if !strings.Contains(post.Body, "Apply link: https://jobs.example/jobs/1\n") &&
+			!strings.HasSuffix(post.Body, "Apply link: https://jobs.example/jobs/1") {
+			t.Fatalf("apply link field does not show the source URL:\n%s", post.Body)
+		}
+	})
+	t.Run("with", func(t *testing.T) {
+		job := jobWith(t, func(c *domain.JobCandidate) { c.ApplyLink = "https://jobs.example/apply/9" })
+		post := render(t, renderer, job, domain.LanguageEvaluation{})
+		if !strings.Contains(post.Body, "Apply link: https://jobs.example/apply/9") {
+			t.Fatalf("apply link field does not show the apply link:\n%s", post.Body)
+		}
+	})
+}
+
+func TestPostRendererShowsTheWarningAfterTheStackOnly(t *testing.T) {
+	renderer := rendererFor(t, englishMessages())
+	job := jobWith(t, func(c *domain.JobCandidate) {
+		c.StackLanguages = []domain.ProgrammingLanguage{domain.LanguageJava, domain.LanguagePHP, domain.LanguageRuby}
+	})
+	warning := domain.LanguageEvaluation{
+		Reason: domain.ReasonLanguageWarning,
+		Banned: []domain.ProgrammingLanguage{domain.LanguagePHP, domain.LanguageRuby},
+	}
+	lines := strings.Split(render(t, renderer, job, warning).Body, "\n")
+	stackAt := slices.IndexFunc(lines, func(l string) bool { return strings.HasPrefix(l, "Stack:") })
+	if stackAt < 0 || stackAt+1 >= len(lines) {
+		t.Fatalf("no stack line in %v", lines)
+	}
+	wantLine := "Warning: the job also names languages outside the community policy: PHP, Ruby"
+	if lines[stackAt+1] != wantLine {
+		t.Fatalf("line after the stack = %q, want %q", lines[stackAt+1], wantLine)
+	}
+	for _, evaluation := range []domain.LanguageEvaluation{{}, {Reason: domain.ReasonLanguageBanned}} {
+		if body := render(t, renderer, job, evaluation).Body; strings.Contains(body, "Warning:") {
+			t.Fatalf("a job without a language warning shows one:\n%s", body)
+		}
+	}
+}
+
+func TestPostRendererFormatsSalariesWithoutFloats(t *testing.T) {
+	tests := []struct {
+		name     string
+		code     string
+		lower    int64
+		upper    int64
+		period   domain.Period
+		wantLine string
+	}{
+		{"two digits range", "BRL", 900000, 1200000, domain.PeriodMonth, "Salary: BRL 9000.00 - 12000.00 / month\n"},
+		{"fixed", "USD", 5000, 5000, domain.PeriodHour, "Salary: USD 50.00 / hour\n"},
+		{"no minor digits", "JPY", 600000, 900000, domain.PeriodMonth, "Salary: JPY 600000 - 900000 / month\n"},
+		{"three digits", "KWD", 1500500, 1500500, domain.PeriodYear, "Salary: KWD 1500.500 / year\n"},
+		{"cents below one", "EUR", 5, 99, domain.PeriodHour, "Salary: EUR 0.05 - 0.99 / hour\n"},
+		{"zero", "USD", 0, 0, domain.PeriodMonth, "Salary: USD 0.00 / month\n"},
+		{"widest amount", "USD", 9223372036854775806, 9223372036854775807, domain.PeriodYear,
+			"Salary: USD 92233720368547758.06 - 92233720368547758.07 / year\n"},
+	}
+	renderer := rendererFor(t, englishMessages())
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			job := jobWith(t, func(c *domain.JobCandidate) {
+				c.Salary = salaryOf(t, tt.code, tt.lower, tt.upper, tt.period)
+			})
+			body := render(t, renderer, job, domain.LanguageEvaluation{}).Body
+			if !strings.Contains(body, tt.wantLine) {
+				t.Fatalf("body lacks %q:\n%s", tt.wantLine, body)
+			}
+		})
+	}
+}
+
+func maximumJob(t *testing.T) (domain.Job, domain.LanguageEvaluation) {
+	t.Helper()
+	link := func(prefix string, length int) string {
+		return prefix + strings.Repeat("a", length-len(prefix))
+	}
+	job := jobWith(t, func(c *domain.JobCandidate) {
+		c.Title = strings.Repeat("T", domain.MaxTitleLength)
+		c.Company = strings.Repeat("C", domain.MaxCompanyLength)
+		c.SourceName = strings.Repeat("S", domain.MaxSourceNameLength)
+		c.SourceURL = link("https://jobs.example/", domain.MaxSourceURLLength)
+		c.ApplyLink = link("https://jobs.example/apply/", domain.MaxApplyLinkLength)
+		c.Summary = strings.Repeat("M", domain.MaxSummaryLength)
+		c.Level, c.Area = domain.LevelSpecialist, domain.AreaSoftwareEngineer
+		c.ContractType, c.WorkModel = domain.ContractCLT, domain.WorkModelHybrid
+		c.Salary = salaryOf(t, "USD", 9223372036854775806, 9223372036854775807, domain.PeriodMonth)
+		c.StackLanguages = domain.ProgrammingLanguages()
+	})
+	evaluation := domain.LanguageEvaluation{
+		Reason: domain.ReasonLanguageWarning,
+		Banned: []domain.ProgrammingLanguage{domain.LanguagePHP, domain.LanguageRuby},
+	}
+	return job, evaluation
+}
+
+func longestLabels() app.Messages {
+	messages := messagesWithLabelsOf(20)
+	messages[app.MessageLanguageWarning] = strings.Repeat("w", 69) + "{languages}"
+	return messages
+}
+
+func TestPostRendererFitsTheLargestJobWithTheLongestLabels(t *testing.T) {
+	job, evaluation := maximumJob(t)
+	post := render(t, rendererFor(t, longestLabels()), job, evaluation)
+	if got := units(post.Body); got > maxBodyUnits {
+		t.Fatalf("body has %d units, want at most %d", got, maxBodyUnits)
+	}
+	if units(post.Title) > maxTitleUnits {
+		t.Fatalf("title has %d units", units(post.Title))
+	}
+	if !strings.Contains(post.Body, job.ApplyLink()) {
+		t.Fatal("the apply link is not whole")
+	}
+	if !strings.Contains(post.Body, job.Summary()) {
+		t.Fatal("the summary was cut although the body fits")
+	}
+	if strings.Contains(post.Body, "…") {
+		t.Fatalf("the body was truncated although it fits:\n%s", post.Body)
+	}
+	for _, language := range domain.ProgrammingLanguages() {
+		if !strings.Contains(post.Body, string(language)) {
+			t.Fatalf("the body lacks %s", language)
+		}
+	}
+}
+
+func TestPostRendererCutsOnlyTheSummaryFirst(t *testing.T) {
+	job, evaluation := maximumJob(t)
+	post := render(t, rendererFor(t, messagesWithLabelsOf(50)), job, evaluation)
+	if got := units(post.Body); got > maxBodyUnits {
+		t.Fatalf("body has %d units", got)
+	}
+	lines := strings.Split(post.Body, "\n")
+	last := lines[len(lines)-1]
+	if !strings.HasPrefix(last, strings.Repeat("x", 50)+": M") || !strings.HasSuffix(last, "…") {
+		t.Fatalf("last line = %q, want a cut summary ending with an ellipsis", last)
+	}
+	if len(last) >= len(strings.Repeat("x", 50)+": "+job.Summary()) {
+		t.Fatal("the summary was not shortened")
+	}
+	if !strings.Contains(post.Body, job.ApplyLink()) {
+		t.Fatal("the apply link is not whole")
+	}
+	if !strings.Contains(post.Body, "Ruby") || strings.Contains(post.Body, "…\n") {
+		t.Fatalf("something other than the summary was cut:\n%s", post.Body)
+	}
+}
+
+func TestPostRendererCutsTheStackWhenTheSummaryIsNotEnough(t *testing.T) {
+	job, evaluation := maximumJob(t)
+	post := render(t, rendererFor(t, messagesWithLabelsOf(85)), job, evaluation)
+	if got := units(post.Body); got > maxBodyUnits {
+		t.Fatalf("body has %d units", got)
+	}
+	if strings.Contains(post.Body, "MMMM") {
+		t.Fatal("the summary is still in the body")
+	}
+	if !strings.Contains(post.Body, job.ApplyLink()) {
+		t.Fatal("the apply link is not whole")
+	}
+	var stackLine string
+	for _, line := range strings.Split(post.Body, "\n") {
+		if strings.HasPrefix(line, strings.Repeat("x", 85)+": SQL") {
+			stackLine = line
+		}
+	}
+	if !strings.HasSuffix(stackLine, ", …") {
+		t.Fatalf("stack line = %q, want a list cut after a whole item", stackLine)
+	}
+	items := strings.Split(strings.TrimPrefix(stackLine, strings.Repeat("x", 85)+": "), ", ")
+	kept := items[:len(items)-1]
+	if !slices.Equal(kept, stackNames(domain.ProgrammingLanguages()[:len(kept)])) {
+		t.Fatalf("kept items = %v are not a prefix of the catalog", kept)
+	}
+}
+
+func stackNames(languages []domain.ProgrammingLanguage) []string {
+	names := make([]string, len(languages))
+	for i, l := range languages {
+		names[i] = string(l)
+	}
+	return names
+}
+
+func TestPostRendererFailsWhenNothingLeftToCutFits(t *testing.T) {
+	job, evaluation := maximumJob(t)
+	renderer := rendererFor(t, messagesWithLabelsOf(200))
+	post, err := renderer.Render(job, evaluation)
+	if !errors.Is(err, app.ErrPostTooLong) {
+		t.Fatalf("Render error = %v, want ErrPostTooLong", err)
+	}
+	if post.Title != "" || post.Body != "" || post.Tags != nil {
+		t.Fatalf("a failed render returned %+v", post)
+	}
+}
+
+func TestNewPostRendererRequiresEveryMessage(t *testing.T) {
+	for _, key := range app.PostMessageKeys() {
+		t.Run(key, func(t *testing.T) {
+			missing := englishMessages()
+			delete(missing, key)
+			renderer, err := app.NewPostRenderer(missing)
+			if !errors.Is(err, app.ErrMissingMessage) {
+				t.Fatalf("missing key: renderer %+v, error = %v, want ErrMissingMessage", renderer, err)
+			}
+			blank := englishMessages()
+			blank[key] = "  "
+			renderer, err = app.NewPostRenderer(blank)
+			if !errors.Is(err, app.ErrMissingMessage) {
+				t.Fatalf("blank message: renderer %+v, error = %v, want ErrMissingMessage", renderer, err)
+			}
+		})
+	}
+}
+
+func TestPostMessageKeysAreDistinctAndPrefixed(t *testing.T) {
+	keys := app.PostMessageKeys()
+	if len(keys) != 12 {
+		t.Fatalf("%d keys, want 12 (11 fields and the warning)", len(keys))
+	}
+	seen := map[string]bool{}
+	for _, key := range keys {
+		if seen[key] || !strings.HasPrefix(key, "post.") {
+			t.Fatalf("key %q is repeated or not under post.", key)
+		}
+		seen[key] = true
+	}
+}
+
+func TestPostRendererKeepsItsOwnCopyOfTheMessages(t *testing.T) {
+	messages := englishMessages()
+	renderer := rendererFor(t, messages)
+	messages[app.MessageCompany] = "Changed"
+	job := jobWith(t, func(*domain.JobCandidate) {})
+	if body := render(t, renderer, job, domain.LanguageEvaluation{}).Body; !strings.HasPrefix(body, "Company: ") {
+		t.Fatalf("the renderer follows later changes of the map:\n%s", body)
+	}
+}
