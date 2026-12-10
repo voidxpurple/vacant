@@ -40,6 +40,30 @@ same line as the label:
   `language-policy.yaml` links it into the bot binary. Watch its release
   cadence and advisories (`govulncheck`).
 
+### github.com/disgoorg/disgo
+
+- **What it solves:** the Discord gateway client (v0.20.0, Apache-2.0,
+  released 2026-11-06), chosen in ADR-004. `internal/adapters/discord` uses
+  its `gateway` package to connect, identify, resume, heartbeat and
+  reconnect, and to read the connection state for the readiness probe
+  (R-017). The same module is meant to carry slash commands, forum posts with
+  applied tags and the REST rate limits in later issues.
+- **Why not the standard library:** the standard library has no WebSocket
+  client, and `golang.org/x/net/websocket` says it lacks features. Writing
+  the heartbeat, Identify, Resume, close-code rules and the gateway send limit
+  in the project is the most code for needs that the module already covers,
+  and a bug there shows up as a ban (ADR-004).
+- **Maintenance cost:** the module is v0.x, so its API may break between
+  releases, and the adapter keeps the use of it behind `app.Probe`. The
+  `gateway` package compiles in six more modules: `disgoorg/json/v2`,
+  `disgoorg/omit`, `disgoorg/snowflake/v2`, `gorilla/websocket`,
+  `klauspost/compress` and `sasha-s/go-csync`. They are indirect and are
+  covered by `govulncheck` and the SBOM. `gorilla/websocket` and
+  `klauspost/compress` are pinned above the versions disgo asks for, because
+  those versions carry known advisories (GO-2026-6278, GO-2026-6865); the
+  pin moves up with `golang.org/x/net`. Watch its releases and advisories,
+  and re-read the Discord limits when it is upgraded.
+
 ## Tools
 
 Each entry is named as in `.devsecops/tools.lock`, which holds the pinned
