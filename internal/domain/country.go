@@ -11,14 +11,14 @@ var ErrInvalidCountry = errors.New("invalid country")
 var ErrInvalidContentLanguage = errors.New("invalid content language")
 
 const (
-	ReasonCountryMissing         = "country-missing"
-	ReasonCountryUnknown         = "country-unknown"
-	ReasonLanguageMissing        = "language-missing"
-	ReasonContentLanguageUnknown = "language-unknown"
+	ReasonCountryMissing         RejectionReason = "country-missing"
+	ReasonCountryUnknown         RejectionReason = "country-unknown"
+	ReasonLanguageMissing        RejectionReason = "language-missing"
+	ReasonContentLanguageUnknown RejectionReason = "language-unknown"
 )
 
 type CountryError struct {
-	Reason string
+	Reason RejectionReason
 }
 
 func (e *CountryError) Error() string {
@@ -28,7 +28,7 @@ func (e *CountryError) Error() string {
 func (e *CountryError) Unwrap() error { return ErrInvalidCountry }
 
 type ContentLanguageError struct {
-	Reason string
+	Reason RejectionReason
 }
 
 func (e *ContentLanguageError) Error() string {

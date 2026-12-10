@@ -110,7 +110,7 @@ func (c *CollectJobs) process(ctx context.Context, raw RawJob) (outcome, error) 
 	}
 	evaluation := c.policy.Evaluate(job.Area(), job.StackLanguages(), candidate.Frameworks)
 	if evaluation.Rejected() {
-		return c.reject(ctx, raw, domain.RejectionReason(evaluation.Reason))
+		return c.reject(ctx, raw, evaluation.Reason)
 	}
 	known, err := c.repository.Exists(ctx, job.Fingerprint())
 	if err != nil {

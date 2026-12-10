@@ -13,24 +13,24 @@ var ErrInvalidJob = errors.New("invalid job")
 type RejectionReason string
 
 const (
-	ReasonTitleMissing         = "title-missing"
-	ReasonCompanyMissing       = "company-missing"
-	ReasonSourceNameMissing    = "source-name-missing"
-	ReasonSourceURLMissing     = "source-url-missing"
-	ReasonSourceURLInvalid     = "source-url-invalid"
-	ReasonContractTypeMissing  = "contract-type-missing"
-	ReasonWorkModelMissing     = "work-model-missing"
-	ReasonAreaMissing          = "area-missing"
-	ReasonLevelMissing         = "level-missing"
-	ReasonSalaryMissing        = "salary-missing"
-	ReasonPublishedDateMissing = "published-date-missing"
-	ReasonTitleTooLong         = "title-too-long"
-	ReasonCompanyTooLong       = "company-too-long"
-	ReasonSourceNameTooLong    = "source-name-too-long"
-	ReasonSourceURLTooLong     = "source-url-too-long"
-	ReasonApplyLinkTooLong     = "apply-link-too-long"
-	ReasonApplyLinkInvalid     = "apply-link-invalid"
-	ReasonSummaryTooLong       = "summary-too-long"
+	ReasonTitleMissing         RejectionReason = "title-missing"
+	ReasonCompanyMissing       RejectionReason = "company-missing"
+	ReasonSourceNameMissing    RejectionReason = "source-name-missing"
+	ReasonSourceURLMissing     RejectionReason = "source-url-missing"
+	ReasonSourceURLInvalid     RejectionReason = "source-url-invalid"
+	ReasonContractTypeMissing  RejectionReason = "contract-type-missing"
+	ReasonWorkModelMissing     RejectionReason = "work-model-missing"
+	ReasonAreaMissing          RejectionReason = "area-missing"
+	ReasonLevelMissing         RejectionReason = "level-missing"
+	ReasonSalaryMissing        RejectionReason = "salary-missing"
+	ReasonPublishedDateMissing RejectionReason = "published-date-missing"
+	ReasonTitleTooLong         RejectionReason = "title-too-long"
+	ReasonCompanyTooLong       RejectionReason = "company-too-long"
+	ReasonSourceNameTooLong    RejectionReason = "source-name-too-long"
+	ReasonSourceURLTooLong     RejectionReason = "source-url-too-long"
+	ReasonApplyLinkTooLong     RejectionReason = "apply-link-too-long"
+	ReasonApplyLinkInvalid     RejectionReason = "apply-link-invalid"
+	ReasonSummaryTooLong       RejectionReason = "summary-too-long"
 )
 
 func RejectionReasons() []RejectionReason {
@@ -45,8 +45,16 @@ func RejectionReasons() []RejectionReason {
 		ReasonAreaMissing,
 		ReasonLevelMissing,
 		ReasonSalaryMissing,
+		ReasonSalaryCurrencyMissing,
+		ReasonSalaryCurrencyUnknown,
+		ReasonSalaryAmountNegative,
+		ReasonSalaryRangeInvalid,
+		ReasonSalaryPeriodMissing,
+		ReasonSalaryPeriodUnknown,
 		ReasonCountryMissing,
+		ReasonCountryUnknown,
 		ReasonLanguageMissing,
+		ReasonContentLanguageUnknown,
 		ReasonPublishedDateMissing,
 		ReasonTitleTooLong,
 		ReasonCompanyTooLong,
