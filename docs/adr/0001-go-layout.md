@@ -374,3 +374,18 @@ All sources accessed 2026-12-01.
   <https://github.com/yaml/go-yaml/releases/tag/v4.0.0>.
 - S26: Go specification, "Package initialization":
   <https://go.dev/ref/spec#Package_initialization>.
+
+Note, 2026-12-09: the architecture test as built differs from the
+description above in several ways; the decision (one module, the layers and
+the allowed edges) did not change. The table
+`config/architecture/dependencies.yaml` is a flat map from a layer to the
+layers it may import, with no `layers:` or `allowed:` keys. The test does
+not run `go list -deps -json -test`: it walks the repository and reads the
+imports of each `.go` file with `go/parser` (`parser.ImportsOnly`). The
+failure message names the importing file and its layer, the import and its
+layer, as in `FILE (from) imports PATH (to)`; it does not list the allowed
+edges. The `testkit` rule is applied by package name: a test file may import
+`testkit` only when its package name ends in `_test`, and a failure for a
+`testkit` import ends with a hint that says so. The test also checks that
+`cmd/vacant` is the only `main` package and denies a list of standard-library
+imports in `domain` and `app`.

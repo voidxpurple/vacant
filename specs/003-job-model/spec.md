@@ -1,6 +1,6 @@
 # 003: Job model and language policy
 
-> Status: v0 (draft, owner approval pending) | Date: 2026-11-30
+> Status: v0 (approved by the maintainers) | Date: 2026-11-30
 > Protected file: changes only in a commit signed by a maintainer.
 > Paths that start with `contracts/` are relative to this folder.
 
@@ -18,6 +18,23 @@ period), `Area`, `Level`, `ContractType`, `WorkModel`, `Country`,
 `ContentLanguage`, `ProgrammingLanguage`, `Fingerprint`,
 `RejectionReason`. Invariants: a `Job` cannot be built without the required
 fields; the policy is a pure function.
+
+These types complete the sketch:
+
+- `Money`: an amount in minor units with its `Currency`; the bounds of a
+  `Salary` are two `Money` values.
+- `Currency`: an ISO 4217 code with its number of minor-unit digits.
+- `Period`: the unit a `Salary` covers: `hour`, `month` or `year`.
+- `Framework`: a framework name, such as `Nest.js`, that a language rule
+  can except.
+- `LanguageEvaluation`: the result of the language policy for one candidate:
+  the reason and the banned languages found.
+- `LanguageRule`: one rule of the language policy: languages, the areas
+  where they are banned or allowed, and their framework exceptions.
+- `FrameworkException`: a `Framework` and the areas where it is an
+  exception to its `LanguageRule`.
+- `JobCandidate`: the unvalidated fields of a `Job`; `NewJob` builds a
+  `Job` from it or returns an error.
 
 ## 3. Requirements
 

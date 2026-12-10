@@ -1,6 +1,6 @@
 # 002: Foundations: architecture, runtime and release
 
-> Status: v0 (ADR-001 accepted, owner approval pending) | Date: 2026-11-30
+> Status: v0 (ADR-001 accepted, approved by the maintainers) | Date: 2026-11-30
 > Protected file: changes only in a commit signed by a maintainer.
 > Paths that start with `contracts/` are relative to this folder.
 
