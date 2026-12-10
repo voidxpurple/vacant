@@ -21,3 +21,23 @@ invalid:
     func open() (*os.File, error) {
         return os.Open("jobs.json")
     }
+  - |
+    func root() (*os.Root, error) {
+        return os.OpenRoot("data")
+    }
+  - |
+    func stop() {
+        os.Exit(1)
+    }
+  - |
+    func in() *os.File {
+        return os.Stdin
+    }
+  - |
+    func out() *os.File {
+        return os.Stdout
+    }
+  - |
+    func errs() *os.File {
+        return os.Stderr
+    }

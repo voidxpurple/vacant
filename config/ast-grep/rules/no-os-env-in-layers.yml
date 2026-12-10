@@ -6,8 +6,11 @@ files:
   - internal/domain/**/*.go
   - internal/app/**/*.go
 rule:
-  kind: call_expression
-  has:
-    field: function
-    kind: selector_expression
-    regex: '^os\.(Getenv|LookupEnv|Environ|Setenv|Unsetenv|Clearenv|ExpandEnv)$'
+  any:
+    - kind: call_expression
+      has:
+        field: function
+        kind: selector_expression
+        regex: '^os\.(Getenv|LookupEnv|Environ|Setenv|Unsetenv|Clearenv|ExpandEnv|Hostname)$'
+    - kind: selector_expression
+      regex: '^os\.Args$'

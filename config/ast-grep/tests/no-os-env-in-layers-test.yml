@@ -17,3 +17,11 @@ invalid:
     func all() []string {
         return os.Environ()
     }
+  - |
+    func args() []string {
+        return os.Args
+    }
+  - |
+    func host() (string, error) {
+        return os.Hostname()
+    }
