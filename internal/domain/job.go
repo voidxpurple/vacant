@@ -50,6 +50,7 @@ func RejectionReasons() []RejectionReason {
 		ReasonSalaryAmountNegative,
 		ReasonSalaryRangeInvalid,
 		ReasonSalaryPeriodMissing,
+		ReasonSalaryPeriodUnknown,
 		ReasonCountryMissing,
 		ReasonCountryUnknown,
 		ReasonLanguageMissing,

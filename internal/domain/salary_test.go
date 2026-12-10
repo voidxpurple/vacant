@@ -136,6 +136,63 @@ func TestNewSalary(t *testing.T) {
 	}
 }
 
+func TestNewSalaryChecksThePeriod(t *testing.T) {
+	brl := mustCurrency(t, "BRL")
+	lower, err := domain.NewMoney(900000, brl)
+	if err != nil {
+		t.Fatalf("NewMoney: %v", err)
+	}
+	upper, err := domain.NewMoney(1200000, brl)
+	if err != nil {
+		t.Fatalf("NewMoney: %v", err)
+	}
+	tests := []struct {
+		name   string
+		period domain.Period
+		reason domain.RejectionReason
+	}{
+		{"hour", domain.PeriodHour, ""},
+		{"month", domain.PeriodMonth, ""},
+		{"year", domain.PeriodYear, ""},
+		{"empty", "", domain.ReasonSalaryPeriodMissing},
+		{"week", domain.Period("week"), domain.ReasonSalaryPeriodUnknown},
+		{"day", domain.Period("day"), domain.ReasonSalaryPeriodUnknown},
+		{"upper case", domain.Period("Month"), domain.ReasonSalaryPeriodUnknown},
+		{"surrounding space", domain.Period(" month"), domain.ReasonSalaryPeriodUnknown},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			s, err := domain.NewSalary(lower, upper, tt.period)
+			if tt.reason != "" {
+				assertReason(t, err, tt.reason)
+				if s != (domain.Salary{}) {
+					t.Fatalf("got %+v, want the zero salary", s)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("NewSalary: %v", err)
+			}
+			if s.Period() != tt.period {
+				t.Fatalf("Period = %q, want %q", s.Period(), tt.period)
+			}
+		})
+	}
+}
+
+func TestNewFixedSalaryChecksThePeriod(t *testing.T) {
+	brl := mustCurrency(t, "BRL")
+	amount, err := domain.NewMoney(700000, brl)
+	if err != nil {
+		t.Fatalf("NewMoney: %v", err)
+	}
+	s, err := domain.NewFixedSalary(amount, domain.Period("week"))
+	assertReason(t, err, domain.ReasonSalaryPeriodUnknown)
+	if s != (domain.Salary{}) {
+		t.Fatalf("got %+v, want the zero salary", s)
+	}
+}
+
 func TestNewFixedSalary(t *testing.T) {
 	brl := mustCurrency(t, "BRL")
 	m, err := domain.NewMoney(700000, brl)

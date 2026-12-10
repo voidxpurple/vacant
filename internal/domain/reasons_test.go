@@ -33,6 +33,7 @@ func allReasons() []any {
 		domain.ReasonSalaryAmountNegative,
 		domain.ReasonSalaryRangeInvalid,
 		domain.ReasonSalaryPeriodMissing,
+		domain.ReasonSalaryPeriodUnknown,
 		domain.ReasonCountryMissing,
 		domain.ReasonCountryUnknown,
 		domain.ReasonLanguageMissing,

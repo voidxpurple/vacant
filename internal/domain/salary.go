@@ -3,6 +3,7 @@ package domain
 import (
 	"errors"
 	"fmt"
+	"slices"
 )
 
 var ErrInvalidSalary = errors.New("invalid salary")
@@ -13,6 +14,7 @@ const (
 	ReasonSalaryAmountNegative  RejectionReason = "salary-amount-negative"
 	ReasonSalaryRangeInvalid    RejectionReason = "salary-range-invalid"
 	ReasonSalaryPeriodMissing   RejectionReason = "salary-period-missing"
+	ReasonSalaryPeriodUnknown   RejectionReason = "salary-period-unknown"
 )
 
 type SalaryError struct {
@@ -123,6 +125,9 @@ func NewSalary(lower, upper Money, period Period) (Salary, error) {
 	}
 	if period == "" {
 		return Salary{}, &SalaryError{Reason: ReasonSalaryPeriodMissing}
+	}
+	if !slices.Contains(Periods(), period) {
+		return Salary{}, &SalaryError{Reason: ReasonSalaryPeriodUnknown}
 	}
 	if lower.currency != upper.currency || lower.amount > upper.amount {
 		return Salary{}, &SalaryError{Reason: ReasonSalaryRangeInvalid}
