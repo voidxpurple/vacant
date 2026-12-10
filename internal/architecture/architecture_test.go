@@ -37,7 +37,7 @@ var wantPackages = []string{
 }
 
 var deniedStdlib = map[string]string{
-	"os":           "the file system, process and environment enter through a port (R-019)",
+	"os":           "the file system and the environment enter through a port (R-019)",
 	"io/fs":        "the file system enters through a port (R-019)",
 	"syscall":      "system calls reach the clock, the environment and the file system (R-019)",
 	"os/signal":    "domain and app do not handle process signals",
