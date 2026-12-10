@@ -36,6 +36,21 @@ var wantPackages = []string{
 	"internal/testkit",
 }
 
+var deniedStdlib = map[string]string{
+	"os":           "the file system, process and environment enter through a port (R-019)",
+	"io/fs":        "the file system enters through a port (R-019)",
+	"syscall":      "system calls belong to an adapter (R-019)",
+	"os/signal":    "signals belong to the composition root (R-019)",
+	"log":          "logging goes through a port (R-019)",
+	"database/sql": "storage belongs to an adapter (R-019)",
+	"math/rand":    "randomness enters through a port (R-019)",
+	"crypto/rand":  "randomness enters through a port (R-019)",
+}
+
+func isPureLayer(layer string) bool {
+	return layer == "domain" || layer == "app"
+}
+
 func layerOf(rel string) string {
 	switch {
 	case strings.HasPrefix(rel, "cmd/"):
@@ -178,6 +193,9 @@ func violations(t *testing.T, root string, table map[string][]string) []string {
 				if to == "" {
 					to = "?" + rel
 				}
+			} else if why, denied := deniedStdlib[p]; denied && !isTest && isPureLayer(from) {
+				out = append(out, fmt.Sprintf("%s (%s) imports %q: %s", relFile, from, p, why))
+				continue
 			} else if strings.Contains(strings.SplitN(p, "/", 2)[0], ".") {
 				if from == "domain" {
 					out = append(out, fmt.Sprintf("%s imports third-party %s", relFile, p))
@@ -278,6 +296,65 @@ func TestForbiddenImportsFail(t *testing.T) {
 				t.Fatalf("got %v, want one violation", v)
 			}
 		})
+	}
+}
+
+func TestDeniedStdlibImportsFail(t *testing.T) {
+	for _, layer := range []string{"domain", "app"} {
+		for imp := range deniedStdlib {
+			t.Run(layer+" imports "+imp, func(t *testing.T) {
+				file := "internal/" + layer + "/x.go"
+				v := runCase(t, map[string]string{
+					file: "package x\n\nimport _ \"" + imp + "\"\n",
+				})
+				if len(v) != 1 {
+					t.Fatalf("got %v, want one violation", v)
+				}
+				for _, want := range []string{file, "(" + layer + ")", "\"" + imp + "\"", deniedStdlib[imp]} {
+					if !strings.Contains(v[0], want) {
+						t.Errorf("message %q lacks %q", v[0], want)
+					}
+				}
+			})
+		}
+	}
+}
+
+func TestDeniedStdlibListCoversThePurityPackages(t *testing.T) {
+	for _, imp := range []string{
+		"os", "io/fs", "syscall", "os/signal", "log",
+		"database/sql", "math/rand", "crypto/rand",
+	} {
+		if deniedStdlib[imp] == "" {
+			t.Errorf("deny list lacks %s", imp)
+		}
+	}
+}
+
+func TestRenamedDeniedImportFails(t *testing.T) {
+	v := runCase(t, map[string]string{
+		"internal/app/x.go": "package x\n\nimport r \"math/rand\"\n\nvar _ = r.Int\n",
+	})
+	if len(v) != 1 || !strings.Contains(v[0], "\"math/rand\"") {
+		t.Fatalf("got %v, want one violation naming math/rand", v)
+	}
+}
+
+func TestDeniedStdlibImportsAreAllowedElsewhere(t *testing.T) {
+	v := runCase(t, map[string]string{
+		"internal/adapters/storage/x.go":       "package x\n\nimport _ \"os\"\n",
+		"cmd/vacant/main.go":                   "package main\n\nimport _ \"os\"\n",
+		"internal/testkit/x.go":                "package x\n\nimport _ \"math/rand\"\n",
+		"internal/app/x_test.go":               "package app\n\nimport _ \"os\"\n",
+		"internal/domain/x_test.go":            "package domain_test\n\nimport _ \"log\"\n",
+		"internal/domain/ok.go":                "package x\n\nimport _ \"io\"\n",
+		"internal/app/ok.go":                   "package x\n\nimport _ \"math\"\n",
+		"internal/app/usecase/ok.go":           "package x\n\nimport _ \"crypto/sha256\"\n",
+		"internal/architecture/exempt_x.go":    "package architecture\n\nimport _ \"os\"\n",
+		"internal/adapters/discord/ok_test.go": "package x\n\nimport _ \"log\"\n",
+	})
+	if len(v) != 0 {
+		t.Fatalf("got %v, want none", v)
 	}
 }
 
