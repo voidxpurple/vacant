@@ -19,7 +19,8 @@ in angle brackets.
 
 ## 1. Create the application and the bot
 
-1. Open the [Developer Portal][portal] and choose New Application. Name it
+1. Open the [Developer Portal][portal] and choose Create, at the top
+   right next to your avatar. Name it
    `Vacant` (or `Vacant Dev` for the throwaway server) and accept the terms.
 2. Open the Bot page. The bot user is created with the application.
 3. Choose Reset Token and copy the token once. Store it only in the secret
@@ -41,8 +42,9 @@ Leave all three privileged intents off: Presence, Server Members and Message
 Content. Vacant publishes posts and answers slash commands. Slash commands
 arrive as interactions, which need no intent, and the bot never reads
 messages or member lists. A privileged intent that the bot passes without
-being enabled in the portal closes the connection, and one that is enabled
-without need breaks the Developer Policy ([gateway intents][intents]).
+being enabled in the portal closes the connection. Discord says to enable a
+privileged intent only if the app requires it to function, and the bot does
+not ([gateway intents][intents]).
 
 Non-privileged intents have no switch in the portal.
 
@@ -73,7 +75,8 @@ tags unmoderated to avoid that.
 
 Open the generated URL, choose the server and confirm. Manage Channels is a
 permission that Discord guards with two-factor authentication when the
-server requires it, so the person who invites the bot must have it on.
+server requires it, so the account that owns the application must have it
+on.
 
 To limit where the bot acts, uncheck the permissions above in the invite and
 grant them again only in the permission list of the forum channel (step 4).
@@ -126,17 +129,17 @@ any gap:
 Accessed 2026-12-10.
 
 - Discord developer documentation, Gateway and intents:
-  <https://discord.com/developers/docs/events/gateway>
+  <https://docs.discord.com/developers/events/gateway>
 - OAuth2 and permissions:
-  <https://discord.com/developers/docs/platform/oauth2-and-permissions>
+  <https://docs.discord.com/developers/platform/oauth2-and-permissions>
 - Permissions:
-  <https://discord.com/developers/docs/topics/permissions>
+  <https://docs.discord.com/developers/topics/permissions>
 - Channel resource (forum, tags, start thread, modify channel):
-  <https://discord.com/developers/docs/resources/channel>
+  <https://docs.discord.com/developers/resources/channel>
 
 [portal]: https://discord.com/developers/applications
-[intents]: https://discord.com/developers/docs/events/gateway#privileged-intents
-[oauth]: https://discord.com/developers/docs/platform/oauth2-and-permissions
-[perms]: https://discord.com/developers/docs/topics/permissions
-[forum]: https://discord.com/developers/docs/resources/channel#start-thread-in-forum-or-media-channel
-[modchan]: https://discord.com/developers/docs/resources/channel#modify-channel
+[intents]: https://docs.discord.com/developers/events/gateway#privileged-intents
+[oauth]: https://docs.discord.com/developers/platform/oauth2-and-permissions
+[perms]: https://docs.discord.com/developers/topics/permissions
+[forum]: https://docs.discord.com/developers/resources/channel#start-thread-in-forum-or-media-channel
+[modchan]: https://docs.discord.com/developers/resources/channel#modify-channel
