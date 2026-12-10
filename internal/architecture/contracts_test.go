@@ -31,6 +31,7 @@ var accentedLetter = regexp.MustCompile(`[\x{00C0}-\x{00D6}\x{00D8}-\x{00F6}\x{0
 type schemaProperty struct {
 	Type      string   `json:"type"`
 	MaxLength *int     `json:"maxLength"`
+	Pattern   string   `json:"pattern"`
 	Enum      []string `json:"enum"`
 	Items     struct {
 		Enum []string `json:"enum"`
@@ -270,6 +271,25 @@ func TestJobSchemaMaxLengthsEqualTheDomainBounds(t *testing.T) {
 				t.Fatalf("%s maxLength = %d, domain bound = %d", property, *got, want)
 			}
 		})
+	}
+}
+
+func TestJobSchemaLinkPatternsAreAsciiAndEqual(t *testing.T) {
+	schema := loadSchema(t)
+	source := schema.Properties["source_url"].Pattern
+	apply := schema.Properties["apply_link"].Pattern
+	if source != apply {
+		t.Fatalf("source_url pattern = %q, apply_link pattern = %q, want equal", source, apply)
+	}
+	pattern, err := regexp.Compile(source)
+	if err != nil {
+		t.Fatalf("compile %q: %v", source, err)
+	}
+	if !pattern.MatchString("https://127.0.0.1/jobs/1") {
+		t.Errorf("pattern %q rejects an ASCII URL", source)
+	}
+	if pattern.MatchString("https://127.0.0.1/vagas/caf\xc3\xa9") {
+		t.Errorf("pattern %q accepts a non-ASCII URL", source)
 	}
 }
 
