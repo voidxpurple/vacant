@@ -21,7 +21,7 @@ func TestNewCurrency(t *testing.T) {
 	tests := []struct {
 		code     string
 		exponent int
-		reason   string
+		reason   domain.RejectionReason
 	}{
 		{code: "BRL", exponent: 2},
 		{code: "USD", exponent: 2},
@@ -57,7 +57,7 @@ func TestNewMoney(t *testing.T) {
 		name     string
 		amount   int64
 		currency domain.Currency
-		reason   string
+		reason   domain.RejectionReason
 	}{
 		{name: "positive", amount: 900000, currency: brl},
 		{name: "zero", amount: 0, currency: brl},
@@ -110,7 +110,7 @@ func TestNewSalary(t *testing.T) {
 		max    domain.Money
 		period domain.Period
 		fixed  bool
-		reason string
+		reason domain.RejectionReason
 	}{
 		{name: "range BRL per month", min: money(900000, brl), max: money(1200000, brl), period: domain.PeriodMonth},
 		{name: "fixed", min: money(500000, usd), max: money(500000, usd), period: domain.PeriodYear, fixed: true},
@@ -175,7 +175,7 @@ func TestMoneyAndSalaryHaveNoFloat(t *testing.T) {
 	}
 }
 
-func assertReason(t *testing.T, err error, reason string) {
+func assertReason(t *testing.T, err error, reason domain.RejectionReason) {
 	t.Helper()
 	var se *domain.SalaryError
 	if !errors.As(err, &se) {

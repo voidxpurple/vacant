@@ -8,15 +8,15 @@ import (
 var ErrInvalidSalary = errors.New("invalid salary")
 
 const (
-	ReasonSalaryCurrencyMissing = "salary-currency-missing"
-	ReasonSalaryCurrencyUnknown = "salary-currency-unknown"
-	ReasonSalaryAmountNegative  = "salary-amount-negative"
-	ReasonSalaryRangeInvalid    = "salary-range-invalid"
-	ReasonSalaryPeriodMissing   = "salary-period-missing"
+	ReasonSalaryCurrencyMissing RejectionReason = "salary-currency-missing"
+	ReasonSalaryCurrencyUnknown RejectionReason = "salary-currency-unknown"
+	ReasonSalaryAmountNegative  RejectionReason = "salary-amount-negative"
+	ReasonSalaryRangeInvalid    RejectionReason = "salary-range-invalid"
+	ReasonSalaryPeriodMissing   RejectionReason = "salary-period-missing"
 )
 
 type SalaryError struct {
-	Reason string
+	Reason RejectionReason
 }
 
 func (e *SalaryError) Error() string {

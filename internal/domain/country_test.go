@@ -12,7 +12,7 @@ func TestNewCountry(t *testing.T) {
 		name       string
 		in         string
 		want       string
-		wantReason string
+		wantReason domain.RejectionReason
 	}{
 		{"brazil", "BR", "BR", ""},
 		{"united states", "US", "US", ""},
@@ -60,7 +60,7 @@ func TestNewContentLanguage(t *testing.T) {
 		name       string
 		in         string
 		want       string
-		wantReason string
+		wantReason domain.RejectionReason
 	}{
 		{"primary only", "pt", "pt", ""},
 		{"with region", "pt-BR", "pt", ""},

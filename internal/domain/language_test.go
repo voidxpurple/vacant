@@ -92,7 +92,7 @@ func TestEvaluateLanguages(t *testing.T) {
 		area       domain.Area
 		languages  langs
 		frameworks []domain.Framework
-		reason     string
+		reason     domain.RejectionReason
 		named      langs
 	}{
 		{"php alone backend", domain.AreaBackend, langs{php}, nil, banned, langs{php}},

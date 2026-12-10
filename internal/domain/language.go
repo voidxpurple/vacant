@@ -30,8 +30,8 @@ type Framework string
 const FrameworkNestJS Framework = "Nest.js"
 
 const (
-	ReasonLanguageBanned  = "language-banned"
-	ReasonLanguageWarning = "language-warning"
+	ReasonLanguageBanned  RejectionReason = "language-banned"
+	ReasonLanguageWarning RejectionReason = "language-warning"
 )
 
 func ProgrammingLanguages() []ProgrammingLanguage {
@@ -104,7 +104,7 @@ func OrderLanguages(languages []ProgrammingLanguage) []ProgrammingLanguage {
 }
 
 type LanguageEvaluation struct {
-	Reason string
+	Reason RejectionReason
 	Banned []ProgrammingLanguage
 }
 
