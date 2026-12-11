@@ -107,7 +107,7 @@ inside it [S9], so no separate vet step exists.
   vulnerabilities that the code can reach [S13]. It has no release asset,
   so it is built with
   `go install -trimpath golang.org/x/vuln/cmd/govulncheck@v1.10.0` and
-  `CGO_ENABLED=0` under the pinned Go toolchain (go1.27.4), and
+  `CGO_ENABLED=0` under the pinned Go toolchain (go1.27.5), and
   `tools.lock` records the sha256 of the resulting binary for each
   platform (R-029). The hashes belong to that toolchain version. The rule
   for a tool with no release asset is: build it from its module with
@@ -118,6 +118,12 @@ inside it [S9], so no separate vet step exists.
   hash changes with the GOPATH. The proof lives in the installer
   self-test of issue #134, which builds twice offline and compares; it
   moved there from the step of issue #18.
+  Note, 2026-12-11: the pin moved from go1.27.4 to go1.27.5 (issue #215).
+  Under go1.27.4 `govulncheck` reported two vulnerabilities in the
+  standard library: GO-2026-7038 in `encoding/json`, fixed in go1.27.5,
+  and one in the HTTP/2 code of `net/http`. Under go1.27.5 it reports
+  nothing. The four binary hashes in `tools.lock` were built again under
+  go1.27.5, and `go.mod` requires go 1.27.5.
 - (b) The OSV scan with `osv-scanner` v2.7.1, released 2026-11-09 [S15],
   Apache-2.0 [S16]. Release binaries for linux and macOS on amd64 and
   arm64, with checksums in `osv-scanner_SHA256SUMS` [S15].
