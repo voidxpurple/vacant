@@ -298,10 +298,10 @@ test_vulnerability_without_module_is_skipped() {
   assert_status 10 "$rc"
 }
 
-test_only_ci_registers_both_steps() {
+test_pre_push_and_ci_register_both_steps() {
   local id
   for id in sbom vulnerability; do
-    assert_contains "$(cat "$runner")" "register_step \"ci\" $id "
+    assert_contains "$(cat "$runner")" "register_step \"pre-push ci\" $id "
   done
 }
 
