@@ -76,12 +76,27 @@ Issues cite these rules by id. They also live in `AGENTS.md`.
   scan and the specs structure step of `pre-commit` judge the staged content,
   not the working tree. A red test commit must compile: a stub is enough,
   because `pre-commit` does not run tests. `pre-push` holds the heavier ones:
-  self-tests, tests, coverage, dependency registry and guard. `ci` runs every
-  step plus SBOM, vulnerability scan and `tools.lock` verification, because
-  local hooks can be skipped. A step that works on one kind of file is
-  skipped in `pre-commit` when no staged file is of that kind.
+  self-tests, tests, coverage, dependency registry, guard, SBOM and
+  vulnerability scan. `ci` runs every step, because local hooks can be
+  skipped; `pre-commit` and `pre-push` split those same steps between them
+  and no step is registered in both. No step is registered for `ci` alone:
+  every step runs locally. The verification of `tools.lock` is not a step of
+  the runner. It is the check that `.devsecops/install-tools.sh` makes
+  against the sha256 values of the lock whenever it installs the tools, in
+  `ci` and on a developer machine alike, and its self-tests run in
+  `pre-push`. The vulnerability scan keeps the rule of R-029: a finding, a
+  scan error and a missing scanner are failures. A finding of any local
+  step, including one that the issue did not introduce (a new advisory on the
+  standard library, for example), is fixed on the branch of the issue and
+  counts as part of delivering it, not as a change outside its scope
+  (ER-012); a protected file stays uncommitted for a maintainer to sign. A
+  step that works on one kind of file is skipped in `pre-commit` when no
+  staged file is of that kind.
 - **Acceptance:** Given the runner, then it rejects a `verify` mode, and `ci`
-  registers every step. Each step prints exactly one of `[ OK ]`, `[FAIL]`,
+  registers every step. Given a step registered for `ci` alone, or registered
+  in both `pre-commit` and `pre-push`, then a self-test fails. Given the
+  vulnerability scan or the SBOM, then they run in `pre-push` and a failing
+  scan fails the push. Each step prints exactly one of `[ OK ]`, `[FAIL]`,
   `[SKIP]` or `[BLOCKED]`.
 
 ### R-022 — Commit message hook
