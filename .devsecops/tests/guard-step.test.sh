@@ -67,8 +67,13 @@ if [[ -f $allowed ]]; then
   check 'allowed_signers uses the owner principal' \
     "$(awk 'NR == 1 { print $1 }' "$allowed")" \
     '22007659+danpamine@users.noreply.github.com'
-  check 'allowed_signers has one line' \
-    "$(wc -l < "$allowed" | tr -d ' ')" '1'
+  check 'allowed_signers lists the second signer' \
+    "$(awk 'NR == 2 { print $1 }' "$allowed")" \
+    '175569928+laporeon@users.noreply.github.com'
+  check 'allowed_signers has one line per signer' \
+    "$(wc -l < "$allowed" | tr -d ' ')" '2'
+  check 'allowed_signers has no blank line' \
+    "$(grep -c '^$' "$allowed")" '0'
   assert_not_contains 'allowed_signers has no private key marker' \
     "$(cat "$allowed")" 'PRIVATE KEY'
 fi
