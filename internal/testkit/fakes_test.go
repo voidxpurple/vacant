@@ -109,19 +109,32 @@ func TestFakeRepositoryRemembersJobsAndThreads(t *testing.T) {
 	job := newJob(t)
 	fp := job.Fingerprint()
 
-	known, err := repo.Exists(ctx, fp)
-	if err != nil || known {
-		t.Fatalf("Exists before save = %v, %v", known, err)
+	published, err := repo.IsPublished(ctx, fp)
+	if err != nil || published {
+		t.Fatalf("IsPublished before save = %v, %v", published, err)
 	}
 	if err := repo.SaveJob(ctx, job); err != nil {
 		t.Fatalf("SaveJob: %v", err)
 	}
-	known, err = repo.Exists(ctx, fp)
-	if err != nil || !known {
-		t.Fatalf("Exists after save = %v, %v", known, err)
+	published, err = repo.IsPublished(ctx, fp)
+	if err != nil || published {
+		t.Fatalf("IsPublished of a pending job = %v, %v", published, err)
+	}
+	if err := repo.SaveJob(ctx, job); err != nil {
+		t.Fatalf("SaveJob of a pending job: %v", err)
 	}
 	if err := repo.RecordThread(ctx, fp, "thread-9"); err != nil {
 		t.Fatalf("RecordThread: %v", err)
+	}
+	published, err = repo.IsPublished(ctx, fp)
+	if err != nil || !published {
+		t.Fatalf("IsPublished after RecordThread = %v, %v", published, err)
+	}
+	if err := repo.SaveJob(ctx, job); err != nil {
+		t.Fatalf("SaveJob of a published job: %v", err)
+	}
+	if got := repo.Threads()[fp]; got != "thread-9" {
+		t.Fatalf("saving again changed the thread to %q", got)
 	}
 	if got := repo.Threads()[fp]; got != "thread-9" {
 		t.Fatalf("thread = %q, want thread-9", got)
@@ -150,9 +163,9 @@ func TestFakeRepositoryFailsOnDemand(t *testing.T) {
 	repo.FailWith(errBoom)
 	job := newJob(t)
 	fp := job.Fingerprint()
-	known, err := repo.Exists(ctx, fp)
-	if !errors.Is(err, errBoom) || known {
-		t.Fatalf("Exists = %v, %v", known, err)
+	published, err := repo.IsPublished(ctx, fp)
+	if !errors.Is(err, errBoom) || published {
+		t.Fatalf("IsPublished = %v, %v", published, err)
 	}
 	if err := repo.SaveJob(ctx, job); !errors.Is(err, errBoom) {
 		t.Fatalf("SaveJob error = %v", err)
@@ -168,17 +181,32 @@ func TestFakeRepositoryFailsOnDemand(t *testing.T) {
 	}
 }
 
+func TestFakeRepositoryCanFailOnlyTheThreadRecord(t *testing.T) {
+	ctx := context.Background()
+	repo := testkit.NewFakeRepository()
+	repo.FailRecordThreadWith(errBoom)
+	job := newJob(t)
+	if err := repo.SaveJob(ctx, job); err != nil {
+		t.Fatalf("SaveJob: %v", err)
+	}
+	if err := repo.RecordThread(ctx, job.Fingerprint(), "t"); !errors.Is(err, errBoom) {
+		t.Fatalf("RecordThread error = %v", err)
+	}
+	if len(repo.Threads()) != 0 {
+		t.Fatal("a failed RecordThread stored a thread")
+	}
+}
+
 func TestFakePublisherRecordsAndNumbersThreads(t *testing.T) {
 	ctx := context.Background()
 	publisher := testkit.NewFakePublisher()
-	warning := domain.LanguageEvaluation{Reason: domain.ReasonLanguageWarning}
+	post := app.Post{Title: "title", Body: "body", Tags: []string{"backend"}}
 
-	job := newJob(t)
-	first, err := publisher.Publish(ctx, job, warning)
+	first, err := publisher.Publish(ctx, post)
 	if err != nil {
 		t.Fatalf("Publish: %v", err)
 	}
-	second, err := publisher.Publish(ctx, job, domain.LanguageEvaluation{})
+	second, err := publisher.Publish(ctx, app.Post{})
 	if err != nil {
 		t.Fatalf("Publish: %v", err)
 	}
@@ -186,7 +214,7 @@ func TestFakePublisherRecordsAndNumbersThreads(t *testing.T) {
 		t.Fatalf("threads = %q, %q", first, second)
 	}
 	published := publisher.Published()
-	if len(published) != 2 || !reflect.DeepEqual(published[0].Evaluation, warning) {
+	if len(published) != 2 || !reflect.DeepEqual(published[0].Post, post) {
 		t.Fatalf("Published = %v", published)
 	}
 }
@@ -194,7 +222,7 @@ func TestFakePublisherRecordsAndNumbersThreads(t *testing.T) {
 func TestFakePublisherFails(t *testing.T) {
 	publisher := testkit.NewFakePublisher()
 	publisher.FailWith(errBoom)
-	thread, err := publisher.Publish(context.Background(), newJob(t), domain.LanguageEvaluation{})
+	thread, err := publisher.Publish(context.Background(), app.Post{})
 	if !errors.Is(err, errBoom) || thread != "" {
 		t.Fatalf("Publish = %q, %v", thread, err)
 	}
