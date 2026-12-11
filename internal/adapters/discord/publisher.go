@@ -13,7 +13,6 @@ import (
 	"github.com/disgoorg/snowflake/v2"
 
 	"vacant/internal/app"
-	"vacant/internal/domain"
 )
 
 var (
@@ -54,7 +53,6 @@ type ForumPublisher struct {
 	forumID  snowflake.ID
 	channels ForumChannels
 	threads  ForumThreads
-	renderer app.PostRenderer
 	retry    RetryPolicy
 	wait     Wait
 }
@@ -63,7 +61,6 @@ func NewForumPublisher(
 	forumID snowflake.ID,
 	channels ForumChannels,
 	threads ForumThreads,
-	renderer app.PostRenderer,
 	retry RetryPolicy,
 	wait Wait,
 ) (*ForumPublisher, error) {
@@ -83,7 +80,6 @@ func NewForumPublisher(
 		forumID:  forumID,
 		channels: channels,
 		threads:  threads,
-		renderer: renderer,
 		retry:    retry,
 		wait:     wait,
 	}, nil
@@ -100,11 +96,7 @@ func Sleep(ctx context.Context, d time.Duration) error {
 	}
 }
 
-func (p *ForumPublisher) Publish(ctx context.Context, job domain.Job, evaluation domain.LanguageEvaluation) (string, error) {
-	post, err := p.renderer.Render(job, evaluation)
-	if err != nil {
-		return "", fmt.Errorf("render post: %w", err)
-	}
+func (p *ForumPublisher) Publish(ctx context.Context, post app.Post) (string, error) {
 	tagIDs, err := p.resolveTags(ctx, post.Tags)
 	if err != nil {
 		return "", err

@@ -17,7 +17,6 @@ import (
 
 	"vacant/internal/adapters/discord"
 	"vacant/internal/app"
-	"vacant/internal/domain"
 	"vacant/internal/testkit"
 )
 
@@ -136,30 +135,12 @@ func standardTags() map[string]string {
 	return map[string]string{"backend": "11", "remote": "12", "CLT": "13", "PJ": "14"}
 }
 
-func englishMessages() app.Messages {
-	return app.Messages{
-		app.MessageCompany:         "Company",
-		app.MessageLevel:           "Level",
-		app.MessageArea:            "Area",
-		app.MessageContract:        "Contract",
-		app.MessageWorkModel:       "Work model",
-		app.MessageSalary:          "Salary",
-		app.MessageCountryLanguage: "Country and language",
-		app.MessageStack:           "Stack",
-		app.MessageSourceDate:      "Source and date",
-		app.MessageApplyLink:       "Apply link",
-		app.MessageSummary:         "Summary",
-		app.MessageLanguageWarning: "Warning: {languages}",
+func forumPost() app.Post {
+	return app.Post{
+		Title: "[senior] backend · Java — Acme",
+		Body:  "Company: Acme\nSummary: Build the API.",
+		Tags:  []string{"backend", "remote", "CLT"},
 	}
-}
-
-func renderer(t *testing.T) app.PostRenderer {
-	t.Helper()
-	r, err := app.NewPostRenderer(englishMessages())
-	if err != nil {
-		t.Fatalf("NewPostRenderer: %v", err)
-	}
-	return r
 }
 
 func clientFor(url string) rest.Rest {
@@ -179,49 +160,11 @@ func newPublisherHarness(t *testing.T, server *forumServer, retry discord.RetryP
 	srv := testkit.NewServer(t, server)
 	client := clientFor(srv.URL)
 	w := &waits{}
-	publisher, err := discord.NewForumPublisher(forumID, client, client, renderer(t), retry, w.wait)
+	publisher, err := discord.NewForumPublisher(forumID, client, client, retry, w.wait)
 	if err != nil {
 		t.Fatalf("NewForumPublisher: %v", err)
 	}
 	return &publisherHarness{publisher: publisher, server: server, waits: w}
-}
-
-func publishedJob(t *testing.T) domain.Job {
-	t.Helper()
-	currency, err := domain.NewCurrency("BRL")
-	if err != nil {
-		t.Fatalf("NewCurrency: %v", err)
-	}
-	amount, err := domain.NewMoney(900000, currency)
-	if err != nil {
-		t.Fatalf("NewMoney: %v", err)
-	}
-	salary, err := domain.NewFixedSalary(amount, domain.PeriodMonth)
-	if err != nil {
-		t.Fatalf("NewFixedSalary: %v", err)
-	}
-	country, err := domain.NewCountry("BR")
-	if err != nil {
-		t.Fatalf("NewCountry: %v", err)
-	}
-	language, err := domain.NewContentLanguage("pt-BR")
-	if err != nil {
-		t.Fatalf("NewContentLanguage: %v", err)
-	}
-	job, err := domain.NewJob(domain.JobCandidate{
-		Title: "Backend Developer", Company: "Acme", SourceName: "fake",
-		SourceURL: "https://jobs.example/jobs/1", ContractType: domain.ContractCLT,
-		WorkModel: domain.WorkModelRemote, Area: domain.AreaBackend,
-		Level: domain.LevelSenior, Salary: salary, Country: country,
-		Language:       language,
-		StackLanguages: []domain.ProgrammingLanguage{domain.LanguageJava},
-		Summary:        "Build the API.",
-		PublishedAt:    time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC),
-	})
-	if err != nil {
-		t.Fatalf("NewJob: %v", err)
-	}
-	return job
 }
 
 func appliedTags(t *testing.T, body map[string]any) []string {
@@ -240,9 +183,9 @@ func appliedTags(t *testing.T, body map[string]any) []string {
 
 func TestForumPublisherCreatesOneThreadWithTheAppliedTags(t *testing.T) {
 	h := newPublisherHarness(t, &forumServer{tags: standardTags()}, defaultRetry())
-	job := publishedJob(t)
+	post := forumPost()
 
-	got, err := h.publisher.Publish(t.Context(), job, domain.LanguageEvaluation{})
+	got, err := h.publisher.Publish(t.Context(), post)
 	if err != nil {
 		t.Fatalf("Publish: %v", err)
 	}
@@ -253,10 +196,6 @@ func TestForumPublisherCreatesOneThreadWithTheAppliedTags(t *testing.T) {
 	created := h.server.createdPosts()
 	if len(created) != 1 {
 		t.Fatalf("created %d threads, want 1", len(created))
-	}
-	post, err := renderer(t).Render(job, domain.LanguageEvaluation{})
-	if err != nil {
-		t.Fatalf("Render: %v", err)
 	}
 	if created[0]["name"] != post.Title {
 		t.Fatalf("title = %v, want %q", created[0]["name"], post.Title)
@@ -278,7 +217,7 @@ func TestForumPublisherWaitsAndRetriesAfterARateLimit(t *testing.T) {
 	server := &forumServer{tags: standardTags(), limited: 2, retryAfter: "3"}
 	h := newPublisherHarness(t, server, defaultRetry())
 
-	got, err := h.publisher.Publish(t.Context(), publishedJob(t), domain.LanguageEvaluation{})
+	got, err := h.publisher.Publish(t.Context(), forumPost())
 	if err != nil {
 		t.Fatalf("Publish: %v", err)
 	}
@@ -299,7 +238,7 @@ func TestForumPublisherBacksOffWhenTheRateLimitHasNoRetryAfter(t *testing.T) {
 	server := &forumServer{tags: standardTags(), limited: 2}
 	h := newPublisherHarness(t, server, defaultRetry())
 
-	got, err := h.publisher.Publish(t.Context(), publishedJob(t), domain.LanguageEvaluation{})
+	got, err := h.publisher.Publish(t.Context(), forumPost())
 	if err != nil {
 		t.Fatalf("Publish: %v", err)
 	}
@@ -317,7 +256,7 @@ func TestForumPublisherGivesUpAfterTheBoundedAttempts(t *testing.T) {
 	server := &forumServer{tags: standardTags(), limited: 100, retryAfter: "1"}
 	h := newPublisherHarness(t, server, discord.RetryPolicy{MaxAttempts: 3, Backoff: time.Second})
 
-	got, err := h.publisher.Publish(t.Context(), publishedJob(t), domain.LanguageEvaluation{})
+	got, err := h.publisher.Publish(t.Context(), forumPost())
 
 	if !errors.Is(err, discord.ErrRateLimited) {
 		t.Fatalf("error = %v, want ErrRateLimited", err)
@@ -341,7 +280,7 @@ func TestForumPublisherStopsWaitingWhenTheContextEnds(t *testing.T) {
 	h := newPublisherHarness(t, server, defaultRetry())
 	h.waits.err = context.Canceled
 
-	got, err := h.publisher.Publish(t.Context(), publishedJob(t), domain.LanguageEvaluation{})
+	got, err := h.publisher.Publish(t.Context(), forumPost())
 
 	if !errors.Is(err, context.Canceled) {
 		t.Fatalf("error = %v, want context.Canceled", err)
@@ -359,7 +298,7 @@ func TestForumPublisherRejectsAnUnknownTagAndCreatesNothing(t *testing.T) {
 	delete(tags, "remote")
 	h := newPublisherHarness(t, &forumServer{tags: tags}, defaultRetry())
 
-	got, err := h.publisher.Publish(t.Context(), publishedJob(t), domain.LanguageEvaluation{})
+	got, err := h.publisher.Publish(t.Context(), forumPost())
 
 	var unknown *discord.UnknownTagError
 	if !errors.As(err, &unknown) {
@@ -384,7 +323,7 @@ func TestForumPublisherDoesNotRetryAnotherFailure(t *testing.T) {
 	server := &forumServer{tags: standardTags(), failWith: http.StatusInternalServerError}
 	h := newPublisherHarness(t, server, defaultRetry())
 
-	got, err := h.publisher.Publish(t.Context(), publishedJob(t), domain.LanguageEvaluation{})
+	got, err := h.publisher.Publish(t.Context(), forumPost())
 
 	if err == nil || errors.Is(err, discord.ErrRateLimited) {
 		t.Fatalf("error = %v, want a failure that is not a rate limit", err)
@@ -411,12 +350,12 @@ func TestForumPublisherFailsWhenTheChannelIsNotAForum(t *testing.T) {
 		}
 	}))
 	client := clientFor(srv.URL)
-	publisher, err := discord.NewForumPublisher(forumID, client, client, renderer(t), defaultRetry(), (&waits{}).wait)
+	publisher, err := discord.NewForumPublisher(forumID, client, client, defaultRetry(), (&waits{}).wait)
 	if err != nil {
 		t.Fatalf("NewForumPublisher: %v", err)
 	}
 
-	got, err := publisher.Publish(t.Context(), publishedJob(t), domain.LanguageEvaluation{})
+	got, err := publisher.Publish(t.Context(), forumPost())
 
 	if !errors.Is(err, discord.ErrNotAForum) {
 		t.Fatalf("error = %v, want ErrNotAForum", err)
@@ -443,7 +382,7 @@ func TestNewForumPublisherRejectsAnInvalidSetup(t *testing.T) {
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
-			publisher, err := discord.NewForumPublisher(forumID, tc.channels, tc.threads, renderer(t), tc.retry, tc.wait)
+			publisher, err := discord.NewForumPublisher(forumID, tc.channels, tc.threads, tc.retry, tc.wait)
 			if err == nil {
 				t.Fatalf("NewForumPublisher = %v, want an error", publisher)
 			}
