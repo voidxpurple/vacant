@@ -64,6 +64,20 @@ same line as the label:
   pin moves up with `golang.org/x/net`. Watch its releases and advisories,
   and re-read the Discord limits when it is upgraded.
 
+### github.com/disgoorg/snowflake/v2
+
+- **What it solves:** the Discord ID type (v2.0.3, Apache-2.0) that every
+  `rest` call of disgo takes and returns. The forum publisher in
+  `internal/adapters/discord` names `snowflake.ID` in its method signatures
+  for the forum channel and the applied tags.
+- **Why not the standard library:** the `rest` methods of disgo are declared
+  with `snowflake.ID`, so the adapter cannot call them or fake them in tests
+  with a plain integer or string.
+- **Maintenance cost:** the module was already compiled into the bot as an
+  indirect requirement of disgo, so this entry adds no new code to the
+  binary. It is small, it moves with disgo, and it is covered by
+  `govulncheck` and the SBOM.
+
 ## Tools
 
 Each entry is named as in `.devsecops/tools.lock`, which holds the pinned
