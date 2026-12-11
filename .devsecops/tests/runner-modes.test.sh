@@ -47,7 +47,42 @@ test_pre_commit_steps() {
 }
 
 test_pre_push_steps() {
-  [[ $(joined pre-push) == 'self-tests guard dependencies go-test go-coverage' ]]
+  [[ $(joined pre-push) == \
+    'self-tests guard dependencies go-test go-coverage sbom vulnerability' ]]
+}
+
+test_no_step_is_registered_for_ci_alone() {
+  local alone
+  alone=$(comm -23 <(ids ci | sort) \
+    <({ ids pre-commit; ids pre-push; } | sort -u))
+  [[ -z $alone ]]
+}
+
+mutated_runner_ids() {
+  local sed_script=$1 mode=$2 copy
+  copy=$(mktemp -d "$tmp/mutated.XXXXXX") || return 1
+  mkdir -p "$copy/.devsecops"
+  cp -r "$tmp/.devsecops/steps" "$tmp/.devsecops/engine.sh" \
+    "$tmp/.devsecops/logging.sh" "$copy/.devsecops/"
+  sed "$sed_script" "$root/.devsecops/runner.sh" >"$copy/.devsecops/runner.sh"
+  RUNNER_COLOR=never bash "$copy/.devsecops/runner.sh" "$mode" |
+    awk '/^==== summary/ { on = 1; next } on && $2 == "OK" { print $1 }'
+}
+
+test_a_ci_only_step_is_detected() {
+  local alone
+  alone=$(comm -23 \
+    <(mutated_runner_ids 's/"pre-push ci" sbom/"ci" sbom/' ci | sort) \
+    <({ ids pre-commit; mutated_runner_ids 's/"pre-push ci" sbom/"ci" sbom/' pre-push; } | sort -u))
+  [[ $alone == sbom ]]
+}
+
+test_a_step_in_both_local_modes_is_detected() {
+  local both
+  both=$(comm -12 \
+    <(mutated_runner_ids 's/"pre-push ci" sbom/"pre-commit pre-push ci" sbom/' pre-commit | sort) \
+    <(mutated_runner_ids 's/"pre-push ci" sbom/"pre-commit pre-push ci" sbom/' pre-push | sort))
+  [[ $both == sbom ]]
 }
 
 test_no_step_in_both_local_modes() {
@@ -102,6 +137,9 @@ test_spec_states_the_modes() {
 run_case test_pre_commit_steps
 run_case test_pre_push_steps
 run_case test_no_step_in_both_local_modes
+run_case test_no_step_is_registered_for_ci_alone
+run_case test_a_ci_only_step_is_detected
+run_case test_a_step_in_both_local_modes_is_detected
 run_case test_ci_registers_every_step
 run_case test_every_mode_passes_with_stubs
 run_case test_unregistered_dependency_is_a_graph_error

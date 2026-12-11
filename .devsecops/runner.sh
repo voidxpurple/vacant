@@ -83,10 +83,10 @@ register_step "pre-push ci" go-test "Go test" "" \
 register_step "pre-push ci" go-coverage "Go coverage" "go-test" \
   "$SCRIPT_DIR/steps/go-coverage.sh"
 
-register_step "ci" sbom "SBOM" "" \
+register_step "pre-push ci" sbom "SBOM" "" \
   "$SCRIPT_DIR/steps/sbom.sh"
 
-register_step "ci" vulnerability "Vulnerability scan" "" \
+register_step "pre-push ci" vulnerability "Vulnerability scan" "" \
   "$SCRIPT_DIR/steps/vulnerability.sh"
 
 engine_run
