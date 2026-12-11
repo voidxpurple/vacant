@@ -167,11 +167,11 @@ darwin-arm64 = "4cf7314ca5f6e8fd54fb4d9d8b99378463ae3f8625b343b777ca0d03a7d7e217
 version = "1.10.0"
 module = "golang.org/x/vuln/cmd/govulncheck"
 build = "go-install"
-go = "1.27.4"
+go = "1.27.5"
 source = "built from the module with go install -trimpath; no release asset (ADR-003)"
 
 [tools.govulncheck.sha256]
-linux-amd64 = "55c258d0afc96ad6f356002ce3353b10e9039f3236172d86a44d887cc65cc9bf"
-linux-arm64 = "0bb321097e7015cc88371544fc1d0fd6d78de25b8798f33e868be23b1368c2fb"
-darwin-amd64 = "c3e49c0ec2ae0f3d8ccaa02bbc86c6a2d81346023fb9f6624be85c9337d69ab5"
-darwin-arm64 = "adc6d7a8e61f023a57228886d161d4df49ef64d366625a368a8ee04189ebb688"
+linux-amd64 = "95abbf2ed9d4a175964dcdb15ae9f21d4584b6dc84d115fbc1a1aaba29f88bda"
+linux-arm64 = "162989205ff16c9087d2a04cbe2fb65bdcf8c4f91c17d92c9839d38efe785922"
+darwin-amd64 = "1b3628c5c6c919554e58b5b2b54fdfe295197b08f256a6b5015b70250fda6243"
+darwin-arm64 = "5ff5a378855758661d27460a9fe8cebedcc2152c13ea312f03e632aaeffc8746"
