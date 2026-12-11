@@ -37,6 +37,11 @@ type Publisher interface {
 	Publish(ctx context.Context, post Post) (string, error)
 }
 
+type TagForum interface {
+	Tags(ctx context.Context) ([]string, error)
+	AddTags(ctx context.Context, names []string) error
+}
+
 type Clock interface {
 	Now() time.Time
 }

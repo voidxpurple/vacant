@@ -274,3 +274,36 @@ func TestFakeRateLimiterStopsWhenTheContextIsDone(t *testing.T) {
 		t.Fatal("a cancelled wait was recorded")
 	}
 }
+
+func TestFakeTagForumKeepsTheTagsItIsGivenAndAddsMore(t *testing.T) {
+	forum := testkit.NewFakeTagForum("a")
+	if err := forum.AddTags(t.Context(), []string{"b", "c"}); err != nil {
+		t.Fatalf("AddTags: %v", err)
+	}
+	got, err := forum.Tags(t.Context())
+	if err != nil {
+		t.Fatalf("Tags: %v", err)
+	}
+	if want := []string{"a", "b", "c"}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("Tags = %v, want %v", got, want)
+	}
+	if forum.AddCalls() != 1 {
+		t.Fatalf("AddCalls = %d, want 1", forum.AddCalls())
+	}
+}
+
+func TestFakeTagForumFailsOnRequest(t *testing.T) {
+	forum := testkit.NewFakeTagForum()
+	forum.FailReadWith(errBoom)
+	forum.FailAddWith(errBoom)
+	names, err := forum.Tags(t.Context())
+	if !errors.Is(err, errBoom) || names != nil {
+		t.Fatalf("Tags = %v, %v; want errBoom", names, err)
+	}
+	if err := forum.AddTags(t.Context(), []string{"a"}); !errors.Is(err, errBoom) {
+		t.Fatalf("AddTags error = %v, want errBoom", err)
+	}
+	if len(forum.TagNames()) != 0 || forum.AddCalls() != 0 {
+		t.Fatal("a failed add changed the forum")
+	}
+}
