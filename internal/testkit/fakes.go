@@ -64,10 +64,11 @@ type StoredRejection struct {
 }
 
 type FakeRepository struct {
-	jobs       map[domain.Fingerprint]domain.Job
-	threads    map[domain.Fingerprint]string
-	rejections []StoredRejection
-	err        error
+	jobs         map[domain.Fingerprint]domain.Job
+	threads      map[domain.Fingerprint]string
+	rejections   []StoredRejection
+	err          error
+	recordThread error
 }
 
 func NewFakeRepository() *FakeRepository {
@@ -79,11 +80,13 @@ func NewFakeRepository() *FakeRepository {
 
 func (r *FakeRepository) FailWith(err error) { r.err = err }
 
-func (r *FakeRepository) Exists(_ context.Context, fingerprint domain.Fingerprint) (bool, error) {
+func (r *FakeRepository) FailRecordThreadWith(err error) { r.recordThread = err }
+
+func (r *FakeRepository) IsPublished(_ context.Context, fingerprint domain.Fingerprint) (bool, error) {
 	if r.err != nil {
 		return false, r.err
 	}
-	_, found := r.jobs[fingerprint]
+	_, found := r.threads[fingerprint]
 	return found, nil
 }
 
@@ -91,7 +94,9 @@ func (r *FakeRepository) SaveJob(_ context.Context, job domain.Job) error {
 	if r.err != nil {
 		return r.err
 	}
-	r.jobs[job.Fingerprint()] = job
+	if _, found := r.jobs[job.Fingerprint()]; !found {
+		r.jobs[job.Fingerprint()] = job
+	}
 	return nil
 }
 
@@ -106,6 +111,9 @@ func (r *FakeRepository) SaveRejection(_ context.Context, raw app.RawJob, reason
 func (r *FakeRepository) RecordThread(_ context.Context, fingerprint domain.Fingerprint, threadID string) error {
 	if r.err != nil {
 		return r.err
+	}
+	if r.recordThread != nil {
+		return r.recordThread
 	}
 	r.threads[fingerprint] = threadID
 	return nil
@@ -122,9 +130,8 @@ func (r *FakeRepository) Rejections() []StoredRejection {
 }
 
 type PublishedJob struct {
-	Job        domain.Job
-	Evaluation domain.LanguageEvaluation
-	ThreadID   string
+	Post     app.Post
+	ThreadID string
 }
 
 type FakePublisher struct {
@@ -136,12 +143,12 @@ func NewFakePublisher() *FakePublisher { return &FakePublisher{} }
 
 func (p *FakePublisher) FailWith(err error) { p.err = err }
 
-func (p *FakePublisher) Publish(_ context.Context, job domain.Job, evaluation domain.LanguageEvaluation) (string, error) {
+func (p *FakePublisher) Publish(_ context.Context, post app.Post) (string, error) {
 	if p.err != nil {
 		return "", p.err
 	}
 	threadID := fmt.Sprintf("thread-%d", len(p.published)+1)
-	p.published = append(p.published, PublishedJob{Job: job, Evaluation: evaluation, ThreadID: threadID})
+	p.published = append(p.published, PublishedJob{Post: post, ThreadID: threadID})
 	return threadID, nil
 }
 

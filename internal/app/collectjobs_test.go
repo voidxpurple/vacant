@@ -4,6 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
+	"log/slog"
+	"strings"
 	"testing"
 	"time"
 
@@ -95,8 +98,17 @@ func newHarness(t *testing.T, candidates map[string]app.Candidate, sources ...ap
 	return harness{
 		repository: repository,
 		publisher:  publisher,
-		useCase:    app.NewCollectJobs(sources, extractorFrom(candidates), newPolicy(t), repository, publisher),
+		useCase: app.NewCollectJobs(
+			sources, extractorFrom(candidates), newPolicy(t), repository, publishJobFor(t, repository, publisher),
+		),
 	}
+}
+
+func publishJobFor(t *testing.T, repository app.JobRepository, publisher app.Publisher) *app.PublishJob {
+	t.Helper()
+	return app.NewPublishJob(
+		rendererFor(t, englishMessages()), repository, publisher, slog.New(slog.NewTextHandler(io.Discard, nil)),
+	)
 }
 
 func run(t *testing.T, h harness) app.CollectReport {
@@ -119,9 +131,13 @@ func TestCollectJobsPublishesAnAcceptedJob(t *testing.T) {
 	if len(published) != 1 {
 		t.Fatalf("published = %d, want 1", len(published))
 	}
-	fingerprint := published[0].Job.Fingerprint()
-	if got := h.repository.Threads()[fingerprint]; got != published[0].ThreadID {
-		t.Fatalf("recorded thread = %q, want %q", got, published[0].ThreadID)
+	if len(h.repository.Threads()) != 1 {
+		t.Fatalf("recorded threads = %v, want 1", h.repository.Threads())
+	}
+	for _, thread := range h.repository.Threads() {
+		if thread != published[0].ThreadID {
+			t.Fatalf("recorded thread = %q, want %q", thread, published[0].ThreadID)
+		}
 	}
 	if h.repository.JobCount() != 1 {
 		t.Fatalf("stored jobs = %d, want 1", h.repository.JobCount())
@@ -250,10 +266,10 @@ func TestCollectJobsPassesTheLanguageWarningToThePublisher(t *testing.T) {
 	if len(published) != 1 {
 		t.Fatalf("published = %d, want 1", len(published))
 	}
-	evaluation := published[0].Evaluation
-	if evaluation.Reason != domain.ReasonLanguageWarning ||
-		len(evaluation.Banned) != 1 || evaluation.Banned[0] != domain.LanguagePHP {
-		t.Fatalf("evaluation = %+v, want a warning naming PHP", evaluation)
+	body := published[0].Post.Body
+	if !strings.Contains(body, strings.TrimSuffix(englishMessages()[app.MessageLanguageWarning], "{languages}")) ||
+		!strings.Contains(body, string(domain.LanguagePHP)) {
+		t.Fatalf("body = %q, want a warning naming PHP", body)
 	}
 }
 
@@ -278,7 +294,7 @@ func TestCollectJobsUsesTheFrameworksOfTheCandidate(t *testing.T) {
 	useCase := app.NewCollectJobs(
 		[]app.JobSource{source},
 		extractorFrom(map[string]app.Candidate{url: withNest}),
-		policy, repository, publisher,
+		policy, repository, publishJobFor(t, repository, publisher),
 	)
 
 	report, err := useCase.Run(t.Context())
@@ -347,12 +363,51 @@ func TestCollectJobsReportsAFailingPublisher(t *testing.T) {
 
 	report := run(t, h)
 
-	if report.Sources[0].Failed != 1 || report.Sources[0].Published != 0 ||
-		!errors.Is(report.Sources[0].Err, errBoom) {
-		t.Fatalf("report = %+v", report.Sources[0])
+	got := report.Sources[0]
+	if got.PublishFailed != 1 || got.Published != 0 || got.Failed != 0 ||
+		got.Err != nil || !errors.Is(got.PublishErr, errBoom) {
+		t.Fatalf("report = %+v, want one publish failure and no source failure", got)
 	}
 	if len(h.repository.Threads()) != 0 {
 		t.Fatal("a thread was recorded for a job that was not published")
+	}
+}
+
+func TestCollectJobsPublishesAJobThatFailedBeforeAndThenCallsItADuplicate(t *testing.T) {
+	url := "https://jobs.example/1"
+	candidates := map[string]app.Candidate{url: candidateFor(t, url, domain.LanguageGo)}
+	h := newHarness(t, candidates, testkit.NewFakeSource("a", []app.RawJob{rawAt(url)}, nil))
+	h.publisher.FailWith(errBoom)
+
+	first := run(t, h).Sources[0]
+	if first.PublishFailed != 1 || h.repository.JobCount() != 1 || len(h.repository.Threads()) != 0 {
+		t.Fatalf("first run = %+v, jobs = %d, want a failure and one pending job", first, h.repository.JobCount())
+	}
+	h.publisher.FailWith(nil)
+
+	second := run(t, h).Sources[0]
+	if second.Published != 1 || second.Duplicates != 0 || second.PublishFailed != 0 {
+		t.Fatalf("second run = %+v, want published and not a duplicate", second)
+	}
+	third := run(t, h).Sources[0]
+	if third.Duplicates != 1 || third.Published != 0 {
+		t.Fatalf("third run = %+v, want a duplicate", third)
+	}
+	if got := len(h.publisher.Published()); got != 1 {
+		t.Fatalf("published = %d, want 1", got)
+	}
+}
+
+func TestCollectJobsCountsAFailedThreadRecordAsAPublishFailure(t *testing.T) {
+	url := "https://jobs.example/1"
+	candidates := map[string]app.Candidate{url: candidateFor(t, url, domain.LanguageGo)}
+	h := newHarness(t, candidates, testkit.NewFakeSource("a", []app.RawJob{rawAt(url)}, nil))
+	h.repository.FailRecordThreadWith(errBoom)
+
+	got := run(t, h).Sources[0]
+
+	if got.PublishFailed != 1 || got.Published != 0 || got.Err != nil || !errors.Is(got.PublishErr, errBoom) {
+		t.Fatalf("report = %+v", got)
 	}
 }
 
