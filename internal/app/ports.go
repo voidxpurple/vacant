@@ -27,14 +27,14 @@ type JobSource interface {
 }
 
 type JobRepository interface {
-	Exists(ctx context.Context, fingerprint domain.Fingerprint) (bool, error)
+	IsPublished(ctx context.Context, fingerprint domain.Fingerprint) (bool, error)
 	SaveJob(ctx context.Context, job domain.Job) error
 	SaveRejection(ctx context.Context, raw RawJob, reason domain.RejectionReason) error
 	RecordThread(ctx context.Context, fingerprint domain.Fingerprint, threadID string) error
 }
 
 type Publisher interface {
-	Publish(ctx context.Context, job domain.Job, evaluation domain.LanguageEvaluation) (string, error)
+	Publish(ctx context.Context, post Post) (string, error)
 }
 
 type Clock interface {
