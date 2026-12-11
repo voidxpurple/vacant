@@ -1,0 +1,463 @@
+package discord_test
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/disgoorg/disgo/rest"
+	"github.com/disgoorg/snowflake/v2"
+
+	"vacant/internal/adapters/discord"
+	"vacant/internal/app"
+	"vacant/internal/domain"
+	"vacant/internal/testkit"
+)
+
+const (
+	forumID  = snowflake.ID(1000)
+	threadID = "4242"
+)
+
+type noRateLimiter struct{}
+
+func (noRateLimiter) MaxRetries() int                                    { return 0 }
+func (noRateLimiter) Close(context.Context)                              {}
+func (noRateLimiter) Reset()                                             {}
+func (noRateLimiter) Wait(context.Context, *rest.CompiledEndpoint) error { return nil }
+func (noRateLimiter) Unlock(*rest.CompiledEndpoint, *http.Response) error {
+	return nil
+}
+
+type forumServer struct {
+	t          *testing.T
+	mu         sync.Mutex
+	tags       map[string]string
+	limited    int
+	requests   int
+	failWith   int
+	retryAfter string
+	created    []map[string]any
+}
+
+func (f *forumServer) check(err error) {
+	if err != nil {
+		f.t.Errorf("fake forum server: %v", err)
+	}
+}
+
+func (f *forumServer) reply(w http.ResponseWriter, status int, body any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	f.check(json.NewEncoder(w).Encode(body))
+}
+
+func (f *forumServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.requests++
+	if f.limited > 0 {
+		f.limited--
+		if f.retryAfter != "" {
+			w.Header().Set("Retry-After", f.retryAfter)
+		}
+		f.reply(w, http.StatusTooManyRequests,
+			map[string]any{"message": "You are being rate limited.", "retry_after": 1, "global": false})
+		return
+	}
+	if f.failWith != 0 {
+		f.reply(w, f.failWith, map[string]any{"message": "boom", "code": 0})
+		return
+	}
+	switch {
+	case r.Method == http.MethodGet && strings.HasSuffix(r.URL.Path, fmt.Sprintf("/channels/%d", forumID)):
+		tags := make([]map[string]any, 0, len(f.tags))
+		for name, id := range f.tags {
+			tags = append(tags, map[string]any{"id": id, "name": name, "moderated": false})
+		}
+		f.reply(w, http.StatusOK, map[string]any{
+			"id": fmt.Sprint(forumID), "type": 15, "guild_id": "1", "name": "jobs",
+			"available_tags": tags,
+		})
+	case r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, fmt.Sprintf("/channels/%d/threads", forumID)):
+		var body map[string]any
+		f.check(json.NewDecoder(r.Body).Decode(&body))
+		f.created = append(f.created, body)
+		f.reply(w, http.StatusOK, map[string]any{
+			"id": threadID, "type": 11, "guild_id": "1", "name": body["name"],
+			"parent_id": fmt.Sprint(forumID), "owner_id": "2",
+			"message": map[string]any{
+				"id": threadID, "channel_id": threadID, "type": 0,
+				"content": "", "timestamp": "2026-12-01T12:00:00Z",
+				"author": map[string]any{"id": "2", "username": "vacant", "discriminator": "0"},
+			},
+		})
+	default:
+		f.reply(w, http.StatusNotFound, map[string]any{"message": "not found", "code": 0})
+	}
+}
+
+func (f *forumServer) createdPosts() []map[string]any {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return slices.Clone(f.created)
+}
+
+func (f *forumServer) requestCount() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.requests
+}
+
+type waits struct {
+	durations []time.Duration
+	err       error
+}
+
+func (w *waits) wait(_ context.Context, d time.Duration) error {
+	w.durations = append(w.durations, d)
+	return w.err
+}
+
+type publisherHarness struct {
+	publisher *discord.ForumPublisher
+	server    *forumServer
+	waits     *waits
+}
+
+func standardTags() map[string]string {
+	return map[string]string{"backend": "11", "remote": "12", "CLT": "13", "PJ": "14"}
+}
+
+func englishMessages() app.Messages {
+	return app.Messages{
+		app.MessageCompany:         "Company",
+		app.MessageLevel:           "Level",
+		app.MessageArea:            "Area",
+		app.MessageContract:        "Contract",
+		app.MessageWorkModel:       "Work model",
+		app.MessageSalary:          "Salary",
+		app.MessageCountryLanguage: "Country and language",
+		app.MessageStack:           "Stack",
+		app.MessageSourceDate:      "Source and date",
+		app.MessageApplyLink:       "Apply link",
+		app.MessageSummary:         "Summary",
+		app.MessageLanguageWarning: "Warning: {languages}",
+	}
+}
+
+func renderer(t *testing.T) app.PostRenderer {
+	t.Helper()
+	r, err := app.NewPostRenderer(englishMessages())
+	if err != nil {
+		t.Fatalf("NewPostRenderer: %v", err)
+	}
+	return r
+}
+
+func clientFor(url string) rest.Rest {
+	return rest.New(rest.NewClient("token",
+		rest.WithURL(url),
+		rest.WithRateLimiter(noRateLimiter{}),
+	))
+}
+
+func defaultRetry() discord.RetryPolicy {
+	return discord.RetryPolicy{MaxAttempts: 3, Backoff: 500 * time.Millisecond}
+}
+
+func newPublisherHarness(t *testing.T, server *forumServer, retry discord.RetryPolicy) *publisherHarness {
+	t.Helper()
+	server.t = t
+	srv := testkit.NewServer(t, server)
+	client := clientFor(srv.URL)
+	w := &waits{}
+	publisher, err := discord.NewForumPublisher(forumID, client, client, renderer(t), retry, w.wait)
+	if err != nil {
+		t.Fatalf("NewForumPublisher: %v", err)
+	}
+	return &publisherHarness{publisher: publisher, server: server, waits: w}
+}
+
+func publishedJob(t *testing.T) domain.Job {
+	t.Helper()
+	currency, err := domain.NewCurrency("BRL")
+	if err != nil {
+		t.Fatalf("NewCurrency: %v", err)
+	}
+	amount, err := domain.NewMoney(900000, currency)
+	if err != nil {
+		t.Fatalf("NewMoney: %v", err)
+	}
+	salary, err := domain.NewFixedSalary(amount, domain.PeriodMonth)
+	if err != nil {
+		t.Fatalf("NewFixedSalary: %v", err)
+	}
+	country, err := domain.NewCountry("BR")
+	if err != nil {
+		t.Fatalf("NewCountry: %v", err)
+	}
+	language, err := domain.NewContentLanguage("pt-BR")
+	if err != nil {
+		t.Fatalf("NewContentLanguage: %v", err)
+	}
+	job, err := domain.NewJob(domain.JobCandidate{
+		Title: "Backend Developer", Company: "Acme", SourceName: "fake",
+		SourceURL: "https://jobs.example/jobs/1", ContractType: domain.ContractCLT,
+		WorkModel: domain.WorkModelRemote, Area: domain.AreaBackend,
+		Level: domain.LevelSenior, Salary: salary, Country: country,
+		Language:       language,
+		StackLanguages: []domain.ProgrammingLanguage{domain.LanguageJava},
+		Summary:        "Build the API.",
+		PublishedAt:    time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC),
+	})
+	if err != nil {
+		t.Fatalf("NewJob: %v", err)
+	}
+	return job
+}
+
+func appliedTags(t *testing.T, body map[string]any) []string {
+	t.Helper()
+	raw, ok := body["applied_tags"].([]any)
+	if !ok {
+		t.Fatalf("applied_tags = %v, want a list", body["applied_tags"])
+	}
+	tags := make([]string, len(raw))
+	for i, v := range raw {
+		tags[i] = fmt.Sprint(v)
+	}
+	slices.Sort(tags)
+	return tags
+}
+
+func TestForumPublisherCreatesOneThreadWithTheAppliedTags(t *testing.T) {
+	h := newPublisherHarness(t, &forumServer{tags: standardTags()}, defaultRetry())
+	job := publishedJob(t)
+
+	got, err := h.publisher.Publish(t.Context(), job, domain.LanguageEvaluation{})
+	if err != nil {
+		t.Fatalf("Publish: %v", err)
+	}
+
+	if got != threadID {
+		t.Fatalf("thread id = %q, want %q", got, threadID)
+	}
+	created := h.server.createdPosts()
+	if len(created) != 1 {
+		t.Fatalf("created %d threads, want 1", len(created))
+	}
+	post, err := renderer(t).Render(job, domain.LanguageEvaluation{})
+	if err != nil {
+		t.Fatalf("Render: %v", err)
+	}
+	if created[0]["name"] != post.Title {
+		t.Fatalf("title = %v, want %q", created[0]["name"], post.Title)
+	}
+	message, ok := created[0]["message"].(map[string]any)
+	if !ok {
+		t.Fatalf("message = %v, want an object", created[0]["message"])
+	}
+	if message["content"] != post.Body {
+		t.Fatalf("body = %v, want %q", message["content"], post.Body)
+	}
+	want := []string{"11", "12", "13"}
+	if applied := appliedTags(t, created[0]); !slices.Equal(applied, want) {
+		t.Fatalf("applied tags = %v, want %v", applied, want)
+	}
+}
+
+func TestForumPublisherWaitsAndRetriesAfterARateLimit(t *testing.T) {
+	server := &forumServer{tags: standardTags(), limited: 2, retryAfter: "3"}
+	h := newPublisherHarness(t, server, defaultRetry())
+
+	got, err := h.publisher.Publish(t.Context(), publishedJob(t), domain.LanguageEvaluation{})
+	if err != nil {
+		t.Fatalf("Publish: %v", err)
+	}
+
+	if got != threadID {
+		t.Fatalf("thread id = %q, want %q", got, threadID)
+	}
+	want := []time.Duration{3 * time.Second, 3 * time.Second}
+	if !slices.Equal(h.waits.durations, want) {
+		t.Fatalf("waits = %v, want %v", h.waits.durations, want)
+	}
+	if n := len(h.server.createdPosts()); n != 1 {
+		t.Fatalf("created %d threads, want 1", n)
+	}
+}
+
+func TestForumPublisherBacksOffWhenTheRateLimitHasNoRetryAfter(t *testing.T) {
+	server := &forumServer{tags: standardTags(), limited: 2}
+	h := newPublisherHarness(t, server, defaultRetry())
+
+	got, err := h.publisher.Publish(t.Context(), publishedJob(t), domain.LanguageEvaluation{})
+	if err != nil {
+		t.Fatalf("Publish: %v", err)
+	}
+
+	if got != threadID {
+		t.Fatalf("thread id = %q, want %q", got, threadID)
+	}
+	want := []time.Duration{500 * time.Millisecond, time.Second}
+	if !slices.Equal(h.waits.durations, want) {
+		t.Fatalf("waits = %v, want %v", h.waits.durations, want)
+	}
+}
+
+func TestForumPublisherGivesUpAfterTheBoundedAttempts(t *testing.T) {
+	server := &forumServer{tags: standardTags(), limited: 100, retryAfter: "1"}
+	h := newPublisherHarness(t, server, discord.RetryPolicy{MaxAttempts: 3, Backoff: time.Second})
+
+	got, err := h.publisher.Publish(t.Context(), publishedJob(t), domain.LanguageEvaluation{})
+
+	if !errors.Is(err, discord.ErrRateLimited) {
+		t.Fatalf("error = %v, want ErrRateLimited", err)
+	}
+	if got != "" {
+		t.Fatalf("thread id = %q, want none", got)
+	}
+	if len(h.waits.durations) != 2 {
+		t.Fatalf("waited %d times, want 2 (3 attempts)", len(h.waits.durations))
+	}
+	if n := server.requestCount(); n != 3 {
+		t.Fatalf("server saw %d requests, want 3", n)
+	}
+	if n := len(h.server.createdPosts()); n != 0 {
+		t.Fatalf("created %d threads, want 0", n)
+	}
+}
+
+func TestForumPublisherStopsWaitingWhenTheContextEnds(t *testing.T) {
+	server := &forumServer{tags: standardTags(), limited: 5, retryAfter: "1"}
+	h := newPublisherHarness(t, server, defaultRetry())
+	h.waits.err = context.Canceled
+
+	got, err := h.publisher.Publish(t.Context(), publishedJob(t), domain.LanguageEvaluation{})
+
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("error = %v, want context.Canceled", err)
+	}
+	if got != "" {
+		t.Fatalf("thread id = %q, want none", got)
+	}
+	if len(h.waits.durations) != 1 {
+		t.Fatalf("waited %d times, want 1", len(h.waits.durations))
+	}
+}
+
+func TestForumPublisherRejectsAnUnknownTagAndCreatesNothing(t *testing.T) {
+	tags := standardTags()
+	delete(tags, "remote")
+	h := newPublisherHarness(t, &forumServer{tags: tags}, defaultRetry())
+
+	got, err := h.publisher.Publish(t.Context(), publishedJob(t), domain.LanguageEvaluation{})
+
+	var unknown *discord.UnknownTagError
+	if !errors.As(err, &unknown) {
+		t.Fatalf("error = %v, want an UnknownTagError", err)
+	}
+	if unknown.Tag != "remote" || unknown.Forum != forumID {
+		t.Fatalf("error names tag %q of forum %s, want %q of forum %s",
+			unknown.Tag, unknown.Forum, "remote", forumID)
+	}
+	if !errors.Is(err, discord.ErrUnknownTag) {
+		t.Fatalf("error = %v, want ErrUnknownTag", err)
+	}
+	if got != "" {
+		t.Fatalf("thread id = %q, want none", got)
+	}
+	if n := len(h.server.createdPosts()); n != 0 {
+		t.Fatalf("created %d threads, want 0", n)
+	}
+}
+
+func TestForumPublisherDoesNotRetryAnotherFailure(t *testing.T) {
+	server := &forumServer{tags: standardTags(), failWith: http.StatusInternalServerError}
+	h := newPublisherHarness(t, server, defaultRetry())
+
+	got, err := h.publisher.Publish(t.Context(), publishedJob(t), domain.LanguageEvaluation{})
+
+	if err == nil || errors.Is(err, discord.ErrRateLimited) {
+		t.Fatalf("error = %v, want a failure that is not a rate limit", err)
+	}
+	if got != "" {
+		t.Fatalf("thread id = %q, want none", got)
+	}
+	if len(h.waits.durations) != 0 {
+		t.Fatalf("waited %d times, want 0", len(h.waits.durations))
+	}
+	if n := server.requestCount(); n != 1 {
+		t.Fatalf("server saw %d requests, want 1", n)
+	}
+}
+
+func TestForumPublisherFailsWhenTheChannelIsNotAForum(t *testing.T) {
+	srv := testkit.NewServer(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		err := json.NewEncoder(w).Encode(map[string]any{
+			"id": fmt.Sprint(forumID), "type": 0, "guild_id": "1", "name": "general",
+		})
+		if err != nil {
+			t.Errorf("write response: %v", err)
+		}
+	}))
+	client := clientFor(srv.URL)
+	publisher, err := discord.NewForumPublisher(forumID, client, client, renderer(t), defaultRetry(), (&waits{}).wait)
+	if err != nil {
+		t.Fatalf("NewForumPublisher: %v", err)
+	}
+
+	got, err := publisher.Publish(t.Context(), publishedJob(t), domain.LanguageEvaluation{})
+
+	if !errors.Is(err, discord.ErrNotAForum) {
+		t.Fatalf("error = %v, want ErrNotAForum", err)
+	}
+	if got != "" {
+		t.Fatalf("thread id = %q, want none", got)
+	}
+}
+
+func TestNewForumPublisherRejectsAnInvalidSetup(t *testing.T) {
+	client := clientFor("http://127.0.0.1:1")
+	wait := (&waits{}).wait
+	cases := map[string]struct {
+		channels discord.ForumChannels
+		threads  discord.ForumThreads
+		retry    discord.RetryPolicy
+		wait     discord.Wait
+	}{
+		"no channels client": {nil, client, defaultRetry(), wait},
+		"no threads client":  {client, nil, defaultRetry(), wait},
+		"no attempts":        {client, client, discord.RetryPolicy{MaxAttempts: 0, Backoff: time.Second}, wait},
+		"no backoff":         {client, client, discord.RetryPolicy{MaxAttempts: 3, Backoff: 0}, wait},
+		"no wait function":   {client, client, defaultRetry(), nil},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			publisher, err := discord.NewForumPublisher(forumID, tc.channels, tc.threads, renderer(t), tc.retry, tc.wait)
+			if err == nil {
+				t.Fatalf("NewForumPublisher = %v, want an error", publisher)
+			}
+		})
+	}
+}
+
+func TestSleepReturnsAtOnceForNoDelayAndStopsOnCancel(t *testing.T) {
+	if err := discord.Sleep(t.Context(), 0); err != nil {
+		t.Fatalf("Sleep: %v", err)
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if err := discord.Sleep(ctx, time.Hour); !errors.Is(err, context.Canceled) {
+		t.Fatalf("Sleep on a canceled context = %v, want context.Canceled", err)
+	}
+}
