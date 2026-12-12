@@ -18,6 +18,7 @@ var (
 	_ app.Publisher     = (*FakePublisher)(nil)
 	_ app.Probe         = (*FakeProbe)(nil)
 	_ app.RateLimiter   = (*FakeRateLimiter)(nil)
+	_ app.TagForum      = (*FakeTagForum)(nil)
 )
 
 type FakeClock struct {
@@ -184,3 +185,38 @@ func (l *FakeRateLimiter) Wait(ctx context.Context, host string) error {
 }
 
 func (l *FakeRateLimiter) Hosts() []string { return slices.Clone(l.hosts) }
+
+type FakeTagForum struct {
+	tags     []string
+	addCalls int
+	readErr  error
+	addErr   error
+}
+
+func NewFakeTagForum(tags ...string) *FakeTagForum {
+	return &FakeTagForum{tags: slices.Clone(tags)}
+}
+
+func (f *FakeTagForum) Tags(_ context.Context) ([]string, error) {
+	if f.readErr != nil {
+		return nil, f.readErr
+	}
+	return slices.Clone(f.tags), nil
+}
+
+func (f *FakeTagForum) AddTags(_ context.Context, names []string) error {
+	if f.addErr != nil {
+		return f.addErr
+	}
+	f.addCalls++
+	f.tags = append(f.tags, names...)
+	return nil
+}
+
+func (f *FakeTagForum) TagNames() []string { return slices.Clone(f.tags) }
+
+func (f *FakeTagForum) AddCalls() int { return f.addCalls }
+
+func (f *FakeTagForum) FailReadWith(err error) { f.readErr = err }
+
+func (f *FakeTagForum) FailAddWith(err error) { f.addErr = err }

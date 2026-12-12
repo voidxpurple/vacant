@@ -32,7 +32,9 @@ template and a small, stable set of tags. Milestone: M2.
 - **Requirement:** A forum channel allows at most 20 tags and a post at most
   5. Vacant uses 19: 14 areas, 3 work models and 2 contract types. The level
   lives in the title. The bot creates missing tags idempotently and never
-  deletes a tag that has posts.
+  deletes a tag that has posts. The sync never deletes any tag: it keeps and
+  reports every tag outside the 19, and when the 19 plus the kept tags would
+  pass 20 it fails before changing anything and names the extra tags.
 - **Acceptance:** Given an empty forum, when `/vacant setup` runs twice, then
   the forum has exactly 19 tags. Given a job, then its post has at most 4
   tags.
