@@ -20,3 +20,5 @@ command.setup.done_extra: "Forum ready: {created} tags created. These extra tags
 command.setup.missing: "The bot is missing these permissions in the forum: {permissions}. Nothing was changed."
 command.setup.too_many: "The forum would pass 20 tags. Nothing was changed. Remove these tags by hand and run the command again: {extra}."
 command.setup.not_forum: The configured channel is not a forum. Nothing was changed.
+command.preview.description: Preview a sample post without publishing it
+command.preview.done: "Preview of a sample job. Nothing was stored or published.\n\n**{title}**\nTags: {tags}\n\n{body}"
