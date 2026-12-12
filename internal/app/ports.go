@@ -42,6 +42,10 @@ type TagForum interface {
 	AddTags(ctx context.Context, names []string) error
 }
 
+type ForumInspector interface {
+	MissingPermissions(ctx context.Context) ([]string, error)
+}
+
 type Clock interface {
 	Now() time.Time
 }

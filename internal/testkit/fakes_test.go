@@ -292,6 +292,19 @@ func TestFakeTagForumKeepsTheTagsItIsGivenAndAddsMore(t *testing.T) {
 	}
 }
 
+func TestFakeForumInspectorReportsItsMissingPermissionsOrFails(t *testing.T) {
+	inspector := testkit.NewFakeForumInspector("ViewChannel")
+	got, err := inspector.MissingPermissions(t.Context())
+	if err != nil || !reflect.DeepEqual(got, []string{"ViewChannel"}) {
+		t.Fatalf("MissingPermissions = %v, %v; want [ViewChannel]", got, err)
+	}
+	inspector.FailWith(errBoom)
+	got, err = inspector.MissingPermissions(t.Context())
+	if !errors.Is(err, errBoom) || got != nil {
+		t.Fatalf("MissingPermissions = %v, %v; want errBoom", got, err)
+	}
+}
+
 func TestFakeTagForumFailsOnRequest(t *testing.T) {
 	forum := testkit.NewFakeTagForum()
 	forum.FailReadWith(errBoom)
