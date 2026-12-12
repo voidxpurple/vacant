@@ -25,6 +25,7 @@ func requiredPermissions() []requiredPermission {
 		{"ViewChannel", discord.PermissionViewChannel},
 		{"SendMessages", discord.PermissionSendMessages},
 		{"SendMessagesInThreads", discord.PermissionSendMessagesInThreads},
+		{"EmbedLinks", discord.PermissionEmbedLinks},
 		{"ManageChannels", discord.PermissionManageChannels},
 	}
 }
