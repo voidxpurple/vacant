@@ -19,6 +19,8 @@ var (
 	_ app.Probe         = (*FakeProbe)(nil)
 	_ app.RateLimiter   = (*FakeRateLimiter)(nil)
 	_ app.TagForum      = (*FakeTagForum)(nil)
+
+	_ app.ForumInspector = (*FakeForumInspector)(nil)
 )
 
 type FakeClock struct {
@@ -220,3 +222,21 @@ func (f *FakeTagForum) AddCalls() int { return f.addCalls }
 func (f *FakeTagForum) FailReadWith(err error) { f.readErr = err }
 
 func (f *FakeTagForum) FailAddWith(err error) { f.addErr = err }
+
+type FakeForumInspector struct {
+	missing []string
+	err     error
+}
+
+func NewFakeForumInspector(missing ...string) *FakeForumInspector {
+	return &FakeForumInspector{missing: slices.Clone(missing)}
+}
+
+func (f *FakeForumInspector) MissingPermissions(_ context.Context) ([]string, error) {
+	if f.err != nil {
+		return nil, f.err
+	}
+	return slices.Clone(f.missing), nil
+}
+
+func (f *FakeForumInspector) FailWith(err error) { f.err = err }

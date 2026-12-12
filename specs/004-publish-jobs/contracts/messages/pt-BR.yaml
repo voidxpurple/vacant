@@ -14,3 +14,9 @@ command.root.description: Administrar o Vacant
 command.refused: Só quem tem o cargo de mantenedor pode usar este comando.
 command.unknown: Este comando não existe.
 command.failed: O comando falhou. Tente de novo mais tarde.
+command.setup.description: Criar as tags do fórum e conferir as permissões do bot
+command.setup.done: "Fórum pronto: {created} tags criadas, {total} no lugar."
+command.setup.done_extra: "Fórum pronto: {created} tags criadas. Estas tags extras foram mantidas e não são gerenciadas: {extra}."
+command.setup.missing: "O bot não tem estas permissões no fórum: {permissions}. Nada foi alterado."
+command.setup.too_many: "O fórum passaria de 20 tags. Nada foi alterado. Remova estas tags à mão e rode o comando de novo: {extra}."
+command.setup.not_forum: O canal configurado não é um fórum. Nada foi alterado.
