@@ -20,3 +20,5 @@ command.setup.done_extra: "Fórum pronto: {created} tags criadas. Estas tags ext
 command.setup.missing: "O bot não tem estas permissões no fórum: {permissions}. Nada foi alterado."
 command.setup.too_many: "O fórum passaria de 20 tags. Nada foi alterado. Remova estas tags à mão e rode o comando de novo: {extra}."
 command.setup.not_forum: O canal configurado não é um fórum. Nada foi alterado.
+command.preview.description: Ver uma vaga de exemplo sem publicar
+command.preview.done: "Prévia de uma vaga de exemplo. Nada foi guardado nem publicado.\n\n**{title}**\nTags: {tags}\n\n{body}"
