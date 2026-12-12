@@ -138,9 +138,9 @@ func newCommandHarness(t *testing.T, messages app.Messages, handlers map[string]
 }
 
 func (h *commandHarness) recordingHandler(name, key string) discord.Handler {
-	return func(context.Context, discord.Call) (string, error) {
+	return func(context.Context, discord.Call) (discord.Reply, error) {
 		h.ran = append(h.ran, name)
-		return key, nil
+		return discord.Reply{Key: key}, nil
 	}
 }
 
@@ -204,6 +204,27 @@ func TestACommandIsRoutedByNameAndRepliesFromTheBundle(t *testing.T) {
 	}
 }
 
+func TestAReplyFillsItsPlaceholdersFromTheBundleText(t *testing.T) {
+	messages := commandMessages()
+	messages["command.setup.done"] = "Created {created} tags: {names} ({created} again {missing})"
+	handlers := map[string]discord.Handler{
+		"setup": func(context.Context, discord.Call) (discord.Reply, error) {
+			values := map[string]string{"created": "3", "names": "{created}", "missing": "{missing}"}
+			return discord.Reply{Key: "command.setup.done", Values: values}, nil
+		},
+	}
+	h := newCommandHarness(t, messages, handlers)
+
+	if err := h.commands.Handle(t.Context(), callBy("setup", maintainerRole)); err != nil {
+		t.Fatalf("Handle: %v", err)
+	}
+
+	want := "Created 3 tags: {created} (3 again {missing})"
+	if got := h.recorder.replyText(t); got != want {
+		t.Fatalf("reply = %q, want %q", got, want)
+	}
+}
+
 func TestAMemberWithoutTheMaintainerRoleIsRefusedAndNothingRuns(t *testing.T) {
 	for name, roles := range map[string][]snowflake.ID{
 		"another role": {otherRole},
@@ -244,7 +265,7 @@ func TestAnUnknownSubcommandRepliesUnknown(t *testing.T) {
 func TestAFailingHandlerRepliesFailedAndReturnsTheError(t *testing.T) {
 	boom := errors.New("boom")
 	handlers := map[string]discord.Handler{
-		"setup": func(context.Context, discord.Call) (string, error) { return "", boom },
+		"setup": func(context.Context, discord.Call) (discord.Reply, error) { return discord.Reply{}, boom },
 	}
 	h := newCommandHarness(t, commandMessages(), handlers)
 
@@ -260,7 +281,9 @@ func TestAFailingHandlerRepliesFailedAndReturnsTheError(t *testing.T) {
 
 func TestAHandlerKeyMissingFromTheBundleRepliesFailed(t *testing.T) {
 	handlers := map[string]discord.Handler{
-		"setup": func(context.Context, discord.Call) (string, error) { return "command.setup.nowhere", nil },
+		"setup": func(context.Context, discord.Call) (discord.Reply, error) {
+			return discord.Reply{Key: "command.setup.nowhere"}, nil
+		},
 	}
 	h := newCommandHarness(t, commandMessages(), handlers)
 
@@ -276,7 +299,9 @@ func TestAHandlerKeyMissingFromTheBundleRepliesFailed(t *testing.T) {
 
 func TestNewCommandsRejectsAnInvalidSetup(t *testing.T) {
 	client := clientFor("http://127.0.0.1:1")
-	handler := func(context.Context, discord.Call) (string, error) { return "command.setup.done", nil }
+	handler := func(context.Context, discord.Call) (discord.Reply, error) {
+		return discord.Reply{Key: "command.setup.done"}, nil
+	}
 	without := func(key string) app.Messages {
 		messages := commandMessages()
 		delete(messages, key)
@@ -314,7 +339,9 @@ func TestNewCommandsRejectsAnInvalidSetup(t *testing.T) {
 
 func TestNewCommandsNeedsItsClients(t *testing.T) {
 	client := clientFor("http://127.0.0.1:1")
-	handler := func(context.Context, discord.Call) (string, error) { return "command.setup.done", nil }
+	handler := func(context.Context, discord.Call) (discord.Reply, error) {
+		return discord.Reply{Key: "command.setup.done"}, nil
+	}
 	command := discord.Command{Name: "setup", Handler: handler}
 	if built, err := discord.NewCommands(applicationID, maintainerRole, commandMessages(), nil, client, command); err == nil {
 		t.Fatalf("no registrar: NewCommands = %v, want an error", built)

@@ -4,8 +4,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"regexp"
 	"slices"
+	"strings"
 
 	"github.com/disgoorg/disgo/discord"
 	"github.com/disgoorg/disgo/gateway"
@@ -33,7 +35,12 @@ type Call struct {
 	MemberRoles   []snowflake.ID
 }
 
-type Handler func(ctx context.Context, call Call) (messageKey string, err error)
+type Reply struct {
+	Key    string
+	Values map[string]string
+}
+
+type Handler func(ctx context.Context, call Call) (Reply, error)
 
 type Command struct {
 	Name    string
@@ -135,14 +142,22 @@ func (c *Commands) Handle(ctx context.Context, call Call) error {
 	if index < 0 {
 		return c.reply(ctx, call, MessageUnknown)
 	}
-	key, err := c.commands[index].Handler(ctx, call)
+	reply, err := c.commands[index].Handler(ctx, call)
 	if err != nil {
 		return c.failed(ctx, call, fmt.Errorf("command %s: %w", call.Subcommand, err))
 	}
-	if c.messages[key] == "" {
-		return c.failed(ctx, call, fmt.Errorf("command %s: %w: %s", call.Subcommand, app.ErrMissingMessage, key))
+	if c.messages[reply.Key] == "" {
+		return c.failed(ctx, call, fmt.Errorf("command %s: %w: %s", call.Subcommand, app.ErrMissingMessage, reply.Key))
 	}
-	return c.reply(ctx, call, key)
+	return c.respond(ctx, call, fill(c.messages[reply.Key], reply.Values))
+}
+
+func fill(text string, values map[string]string) string {
+	pairs := make([]string, 0, 2*len(values))
+	for _, name := range slices.Sorted(maps.Keys(values)) {
+		pairs = append(pairs, "{"+name+"}", values[name])
+	}
+	return strings.NewReplacer(pairs...).Replace(text)
 }
 
 func (c *Commands) failed(ctx context.Context, call Call, cause error) error {
@@ -153,9 +168,13 @@ func (c *Commands) failed(ctx context.Context, call Call, cause error) error {
 }
 
 func (c *Commands) reply(ctx context.Context, call Call, key string) error {
+	return c.respond(ctx, call, c.messages[key])
+}
+
+func (c *Commands) respond(ctx context.Context, call Call, text string) error {
 	response := discord.InteractionResponse{
 		Type: discord.InteractionResponseTypeCreateMessage,
-		Data: discord.MessageCreate{Content: c.messages[key], Flags: discord.MessageFlagEphemeral},
+		Data: discord.MessageCreate{Content: text, Flags: discord.MessageFlagEphemeral},
 	}
 	if err := c.responder.CreateInteractionResponse(call.InteractionID, call.Token, response, rest.WithCtx(ctx)); err != nil {
 		return fmt.Errorf("reply to interaction %s: %w", call.InteractionID, err)
