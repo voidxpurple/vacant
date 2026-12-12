@@ -47,20 +47,12 @@ type Command struct {
 	Handler Handler
 }
 
-type CommandRegistrar interface {
-	SetGlobalCommands(applicationID snowflake.ID, commands []discord.ApplicationCommandCreate, opts ...rest.RequestOpt) ([]discord.ApplicationCommand, error)
-}
-
-type InteractionResponder interface {
-	CreateInteractionResponse(interactionID snowflake.ID, token string, response discord.InteractionResponse, opts ...rest.RequestOpt) error
-}
-
 type Commands struct {
 	applicationID  snowflake.ID
 	maintainerRole snowflake.ID
 	messages       app.Messages
-	registrar      CommandRegistrar
-	responder      InteractionResponder
+	registrar      rest.Applications
+	responder      rest.Interactions
 	commands       []Command
 }
 
@@ -68,8 +60,8 @@ func NewCommands(
 	applicationID snowflake.ID,
 	maintainerRole snowflake.ID,
 	messages app.Messages,
-	registrar CommandRegistrar,
-	responder InteractionResponder,
+	registrar rest.Applications,
+	responder rest.Interactions,
 	commands ...Command,
 ) (*Commands, error) {
 	switch {

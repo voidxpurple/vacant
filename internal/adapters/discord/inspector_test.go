@@ -103,7 +103,8 @@ func newInspector(t *testing.T, server *inspectorServer) *discord.ForumInspector
 		server.kind = channelKind
 	}
 	srv := testkit.NewServer(t, server)
-	inspector, err := discord.NewForumInspector(forumID, botID, clientFor(srv.URL))
+	client := clientFor(srv.URL)
+	inspector, err := discord.NewForumInspector(forumID, botID, client, client, client)
 	if err != nil {
 		t.Fatalf("NewForumInspector: %v", err)
 	}
@@ -243,7 +244,7 @@ func TestForumInspectorReportsAFailingServer(t *testing.T) {
 }
 
 func TestNewForumInspectorNeedsAClient(t *testing.T) {
-	inspector, err := discord.NewForumInspector(forumID, botID, nil)
+	inspector, err := discord.NewForumInspector(forumID, botID, nil, nil, nil)
 	if err == nil {
 		t.Fatalf("NewForumInspector = %v, want an error", inspector)
 	}

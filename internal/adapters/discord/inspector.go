@@ -30,39 +30,36 @@ func requiredPermissions() []requiredPermission {
 	}
 }
 
-type ForumPermissionClient interface {
-	GetChannel(channelID snowflake.ID, opts ...rest.RequestOpt) (discord.Channel, error)
-	GetRoles(guildID snowflake.ID, opts ...rest.RequestOpt) ([]discord.Role, error)
-	GetMember(guildID snowflake.ID, userID snowflake.ID, opts ...rest.RequestOpt) (*discord.Member, error)
-}
-
 type ForumInspector struct {
-	forumID snowflake.ID
-	botID   snowflake.ID
-	client  ForumPermissionClient
+	forumID  snowflake.ID
+	botID    snowflake.ID
+	channels rest.Channels
+	guilds   rest.Guilds
+	members  rest.Members
 }
 
-func NewForumInspector(forumID, botID snowflake.ID, client ForumPermissionClient) (*ForumInspector, error) {
-	if client == nil {
-		return nil, errors.New("forum inspector needs a client")
+func NewForumInspector(
+	forumID, botID snowflake.ID,
+	channels rest.Channels,
+	guilds rest.Guilds,
+	members rest.Members,
+) (*ForumInspector, error) {
+	if channels == nil || guilds == nil || members == nil {
+		return nil, errors.New("forum inspector needs a channels, a guilds and a members client")
 	}
-	return &ForumInspector{forumID: forumID, botID: botID, client: client}, nil
+	return &ForumInspector{forumID: forumID, botID: botID, channels: channels, guilds: guilds, members: members}, nil
 }
 
 func (f *ForumInspector) MissingPermissions(ctx context.Context) ([]string, error) {
-	channel, err := f.client.GetChannel(f.forumID, rest.WithCtx(ctx))
+	forum, err := readForum(ctx, f.channels, f.forumID)
 	if err != nil {
-		return nil, fmt.Errorf("read forum %s: %w", f.forumID, err)
+		return nil, err
 	}
-	forum, ok := channel.(discord.GuildForumChannel)
-	if !ok {
-		return nil, fmt.Errorf("%w: channel %s is %T", ErrNotAForum, f.forumID, channel)
-	}
-	roles, err := f.client.GetRoles(forum.GuildID(), rest.WithCtx(ctx))
+	roles, err := f.guilds.GetRoles(forum.GuildID(), rest.WithCtx(ctx))
 	if err != nil {
 		return nil, fmt.Errorf("read the roles of guild %s: %w", forum.GuildID(), err)
 	}
-	bot, err := f.client.GetMember(forum.GuildID(), f.botID, rest.WithCtx(ctx))
+	bot, err := f.members.GetMember(forum.GuildID(), f.botID, rest.WithCtx(ctx))
 	if err != nil {
 		return nil, fmt.Errorf("read the bot member of guild %s: %w", forum.GuildID(), err)
 	}
