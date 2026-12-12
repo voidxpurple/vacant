@@ -47,6 +47,15 @@ var deniedStdlib = map[string]string{
 	"crypto/rand":  "randomness enters through a port (R-019)",
 }
 
+const (
+	discordLibrary = "github.com/disgoorg/"
+	discordAdapter = "internal/adapters/discord"
+)
+
+func inDiscordAdapter(pkg string) bool {
+	return pkg == discordAdapter || strings.HasPrefix(pkg, discordAdapter+"/")
+}
+
 func isPureLayer(layer string) bool {
 	return layer == "domain" || layer == "app"
 }
@@ -197,8 +206,12 @@ func violations(t *testing.T, root string, table map[string][]string) []string {
 				out = append(out, fmt.Sprintf("%s (%s) imports %q: %s", relFile, from, p, why))
 				continue
 			} else if strings.Contains(strings.SplitN(p, "/", 2)[0], ".") {
-				if from == "domain" {
+				switch {
+				case from == "domain":
 					out = append(out, fmt.Sprintf("%s imports third-party %s", relFile, p))
+				case strings.HasPrefix(p, discordLibrary) && !inDiscordAdapter(pkg):
+					out = append(out, fmt.Sprintf(
+						"%s imports %s: the Discord library stays inside %s", relFile, p, discordAdapter))
 				}
 				continue
 			} else {
@@ -352,6 +365,47 @@ func TestDeniedStdlibImportsAreAllowedElsewhere(t *testing.T) {
 		"internal/app/usecase/ok.go":           "package x\n\nimport _ \"crypto/sha256\"\n",
 		"internal/architecture/exempt_x.go":    "package architecture\n\nimport _ \"os\"\n",
 		"internal/adapters/discord/ok_test.go": "package x\n\nimport _ \"log\"\n",
+	})
+	if len(v) != 0 {
+		t.Fatalf("got %v, want none", v)
+	}
+}
+
+func TestDiscordLibraryOutsideItsAdapterFails(t *testing.T) {
+	const imp = "github.com/disgoorg/disgo/rest"
+	cases := []struct {
+		name, file, pkg string
+	}{
+		{"app", "internal/app/x.go", "app"},
+		{"app test", "internal/app/x_test.go", "app_test"},
+		{"testkit", "internal/testkit/x.go", "testkit"},
+		{"cmd", "cmd/vacant/x.go", "main"},
+		{"other adapter", "internal/adapters/storage/x.go", "storage"},
+		{"other adapter test", "internal/adapters/storage/x_test.go", "storage_test"},
+		{"folder named like the adapter", "internal/adapters/discordish/x.go", "discordish"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			v := runCase(t, map[string]string{
+				c.file: "package " + c.pkg + "\n\nimport _ \"" + imp + "\"\n",
+			})
+			if len(v) != 1 || !strings.Contains(v[0], c.file) || !strings.Contains(v[0], imp) {
+				t.Fatalf("got %v, want one violation naming %s and %s", v, c.file, imp)
+			}
+			if !strings.Contains(v[0], "internal/adapters/discord") {
+				t.Errorf("message %q does not name the allowed adapter", v[0])
+			}
+		})
+	}
+}
+
+func TestDiscordLibraryInsideItsAdapterPasses(t *testing.T) {
+	v := runCase(t, map[string]string{
+		"internal/adapters/discord/x.go":          "package discord\n\nimport _ \"github.com/disgoorg/disgo/rest\"\n",
+		"internal/adapters/discord/x_test.go":     "package discord\n\nimport _ \"github.com/disgoorg/snowflake/v2\"\n",
+		"internal/adapters/discord/y_test.go":     "package discord_test\n\nimport _ \"github.com/disgoorg/disgo/discord\"\n",
+		"internal/adapters/discord/sub/x.go":      "package sub\n\nimport _ \"github.com/disgoorg/disgo\"\n",
+		"internal/adapters/storage/other_libs.go": "package storage\n\nimport _ \"github.com/x/y\"\n",
 	})
 	if len(v) != 0 {
 		t.Fatalf("got %v, want none", v)
