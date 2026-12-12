@@ -10,3 +10,7 @@ post.field.source_date: Fonte e data
 post.field.apply_link: Link para se candidatar
 post.field.summary: Resumo
 post.warning.language: "Atenção: a vaga também cita linguagens fora da política da comunidade: {languages}"
+command.root.description: Administrar o Vacant
+command.refused: Só quem tem o cargo de mantenedor pode usar este comando.
+command.unknown: Este comando não existe.
+command.failed: O comando falhou. Tente de novo mais tarde.

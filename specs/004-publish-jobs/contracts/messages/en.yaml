@@ -10,3 +10,7 @@ post.field.source_date: Source and date
 post.field.apply_link: Apply link
 post.field.summary: Summary
 post.warning.language: "Warning: the job also names languages outside the community policy: {languages}"
+command.root.description: Administer Vacant
+command.refused: Only the maintainer role can use this command.
+command.unknown: This command does not exist.
+command.failed: The command failed. Try again later.
