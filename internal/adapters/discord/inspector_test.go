@@ -103,7 +103,8 @@ func newInspector(t *testing.T, server *inspectorServer) *discord.ForumInspector
 		server.kind = channelKind
 	}
 	srv := testkit.NewServer(t, server)
-	inspector, err := discord.NewForumInspector(forumID, botID, clientFor(srv.URL))
+	client := clientFor(srv.URL)
+	inspector, err := discord.NewForumInspector(forumID, botID, client, client, client)
 	if err != nil {
 		t.Fatalf("NewForumInspector: %v", err)
 	}
@@ -112,7 +113,23 @@ func newInspector(t *testing.T, server *inspectorServer) *discord.ForumInspector
 
 var allRequired = []disgo.Permissions{
 	disgo.PermissionViewChannel, disgo.PermissionSendMessages,
-	disgo.PermissionSendMessagesInThreads, disgo.PermissionManageChannels,
+	disgo.PermissionSendMessagesInThreads, disgo.PermissionEmbedLinks,
+	disgo.PermissionManageChannels,
+}
+
+func TestForumInspectorReportsEmbedLinksWhenTheOtherFourAreGranted(t *testing.T) {
+	fourOfFive := disgo.PermissionViewChannel | disgo.PermissionSendMessages |
+		disgo.PermissionSendMessagesInThreads | disgo.PermissionManageChannels
+	inspector := newInspector(t, &inspectorServer{botRole: fourOfFive})
+
+	missing, err := inspector.MissingPermissions(t.Context())
+	if err != nil {
+		t.Fatalf("MissingPermissions: %v", err)
+	}
+
+	if !slices.Equal(missing, []string{"EmbedLinks"}) {
+		t.Fatalf("missing = %v, want [EmbedLinks]", missing)
+	}
 }
 
 func TestForumInspectorFindsNothingMissingWhenTheBotHasEverything(t *testing.T) {
@@ -139,7 +156,7 @@ func TestForumInspectorListsEachMissingPermissionInOrder(t *testing.T) {
 		t.Fatalf("MissingPermissions: %v", err)
 	}
 
-	want := []string{"SendMessagesInThreads", "ManageChannels"}
+	want := []string{"SendMessagesInThreads", "EmbedLinks", "ManageChannels"}
 	if !slices.Equal(missing, want) {
 		t.Fatalf("missing = %v, want %v", missing, want)
 	}
@@ -227,7 +244,7 @@ func TestForumInspectorReportsAFailingServer(t *testing.T) {
 }
 
 func TestNewForumInspectorNeedsAClient(t *testing.T) {
-	inspector, err := discord.NewForumInspector(forumID, botID, nil)
+	inspector, err := discord.NewForumInspector(forumID, botID, nil, nil, nil)
 	if err == nil {
 		t.Fatalf("NewForumInspector = %v, want an error", inspector)
 	}

@@ -16,17 +16,12 @@ var ErrTagsNotApplied = errors.New("forum tags were not applied")
 
 var _ app.TagForum = (*ForumTags)(nil)
 
-type ForumTagChannels interface {
-	GetChannel(channelID snowflake.ID, opts ...rest.RequestOpt) (discord.Channel, error)
-	UpdateChannel(channelID snowflake.ID, update discord.ChannelUpdate, opts ...rest.RequestOpt) (discord.Channel, error)
-}
-
 type ForumTags struct {
 	forumID  snowflake.ID
-	channels ForumTagChannels
+	channels rest.Channels
 }
 
-func NewForumTags(forumID snowflake.ID, channels ForumTagChannels) (*ForumTags, error) {
+func NewForumTags(forumID snowflake.ID, channels rest.Channels) (*ForumTags, error) {
 	if channels == nil {
 		return nil, errors.New("forum tags need a channels client")
 	}
@@ -69,13 +64,9 @@ func (f *ForumTags) AddTags(ctx context.Context, names []string) error {
 }
 
 func (f *ForumTags) current(ctx context.Context) ([]discord.ChannelTag, error) {
-	channel, err := f.channels.GetChannel(f.forumID, rest.WithCtx(ctx))
+	forum, err := readForum(ctx, f.channels, f.forumID)
 	if err != nil {
-		return nil, fmt.Errorf("read forum %s: %w", f.forumID, err)
-	}
-	forum, ok := channel.(discord.GuildForumChannel)
-	if !ok {
-		return nil, fmt.Errorf("%w: channel %s is %T", ErrNotAForum, f.forumID, channel)
+		return nil, err
 	}
 	return forum.AvailableTags, nil
 }

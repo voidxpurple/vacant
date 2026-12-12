@@ -34,14 +34,6 @@ func (e *UnknownTagError) Unwrap() error { return ErrUnknownTag }
 
 var _ app.Publisher = (*ForumPublisher)(nil)
 
-type ForumChannels interface {
-	GetChannel(channelID snowflake.ID, opts ...rest.RequestOpt) (discord.Channel, error)
-}
-
-type ForumThreads interface {
-	CreatePostInThreadChannel(channelID snowflake.ID, post discord.ThreadChannelPostCreate, opts ...rest.RequestOpt) (*discord.ThreadChannelPost, error)
-}
-
 type Wait func(ctx context.Context, d time.Duration) error
 
 type RetryPolicy struct {
@@ -51,16 +43,16 @@ type RetryPolicy struct {
 
 type ForumPublisher struct {
 	forumID  snowflake.ID
-	channels ForumChannels
-	threads  ForumThreads
+	channels rest.Channels
+	threads  rest.Threads
 	retry    RetryPolicy
 	wait     Wait
 }
 
 func NewForumPublisher(
 	forumID snowflake.ID,
-	channels ForumChannels,
-	threads ForumThreads,
+	channels rest.Channels,
+	threads rest.Threads,
 	retry RetryPolicy,
 	wait Wait,
 ) (*ForumPublisher, error) {
@@ -122,21 +114,14 @@ func (p *ForumPublisher) Publish(ctx context.Context, post app.Post) (string, er
 }
 
 func (p *ForumPublisher) resolveTags(ctx context.Context, names []string) ([]snowflake.ID, error) {
-	var channel discord.Channel
+	var forum discord.GuildForumChannel
 	err := p.withRetry(ctx, func() error {
-		var callErr error
-		channel, callErr = p.channels.GetChannel(p.forumID, rest.WithCtx(ctx))
-		if callErr != nil {
-			return fmt.Errorf("read forum %s: %w", p.forumID, callErr)
-		}
-		return nil
+		var readErr error
+		forum, readErr = readForum(ctx, p.channels, p.forumID)
+		return readErr
 	})
 	if err != nil {
 		return nil, err
-	}
-	forum, ok := channel.(discord.GuildForumChannel)
-	if !ok {
-		return nil, fmt.Errorf("%w: channel %s is %T", ErrNotAForum, p.forumID, channel)
 	}
 	byName := make(map[string]snowflake.ID, len(forum.AvailableTags))
 	for _, tag := range forum.AvailableTags {

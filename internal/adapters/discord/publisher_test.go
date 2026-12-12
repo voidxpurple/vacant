@@ -369,8 +369,8 @@ func TestNewForumPublisherRejectsAnInvalidSetup(t *testing.T) {
 	client := clientFor("http://127.0.0.1:1")
 	wait := (&waits{}).wait
 	cases := map[string]struct {
-		channels discord.ForumChannels
-		threads  discord.ForumThreads
+		channels rest.Channels
+		threads  rest.Threads
 		retry    discord.RetryPolicy
 		wait     discord.Wait
 	}{
