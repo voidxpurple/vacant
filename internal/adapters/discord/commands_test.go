@@ -355,6 +355,8 @@ func TestTheLocaleBundlesHoldTheFrameworkMessages(t *testing.T) {
 	keys := []string{
 		discord.MessageRootDescription, discord.MessageRefused,
 		discord.MessageUnknown, discord.MessageFailed,
+		discord.MessageSetupDescription, discord.MessageSetupDone, discord.MessageSetupDoneExtra,
+		discord.MessageSetupMissing, discord.MessageSetupTooMany, discord.MessageSetupNotForum,
 	}
 	for _, locale := range []string{"pt-BR", "en"} {
 		path := "../../../specs/004-publish-jobs/contracts/messages/" + locale + ".yaml"
@@ -369,6 +371,19 @@ func TestTheLocaleBundlesHoldTheFrameworkMessages(t *testing.T) {
 		for _, key := range keys {
 			if strings.TrimSpace(bundle[key]) == "" {
 				t.Errorf("%s has no text for %s", locale, key)
+			}
+		}
+		placeholders := map[string][]string{
+			discord.MessageSetupDone:      {"{created}", "{total}"},
+			discord.MessageSetupDoneExtra: {"{created}", "{extra}"},
+			discord.MessageSetupMissing:   {"{permissions}"},
+			discord.MessageSetupTooMany:   {"{extra}"},
+		}
+		for key, tokens := range placeholders {
+			for _, token := range tokens {
+				if !strings.Contains(bundle[key], token) {
+					t.Errorf("%s text for %s has no %s", locale, key, token)
+				}
 			}
 		}
 	}
