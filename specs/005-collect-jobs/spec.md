@@ -33,8 +33,17 @@ pending, posts it and records the thread id, which makes it published.
   fields, applies the policy, drops duplicates, stores the result and
   publishes accepted jobs. A failure in one source never stops the others.
   Every rejection is stored with its reason code.
+- **Rejections stored once:** A rejection is stored with the source name, the
+  source link and the reason code. When a rejection with the same three
+  values is already stored, it is updated, so its time becomes the time of
+  the new rejection, and no new row is added. A posting rejected later for
+  another reason is a new row.
 - **Acceptance:** Given three fake sources where one fails, then the other two
   are processed and the failure is logged and counted.
+- **Acceptance of the rejections:** Given a posting rejected in two runs for
+  the same reason, then one row is stored, with the time of the second run.
+  Given a posting rejected for a different reason after the source changed
+  it, then the new rejection is a new row, and the first row stays.
 - **Order of saving and publishing:** `PublishJob` (feature 004) owns the
   order; `CollectJobs` only decides whether an accepted job is a duplicate,
   then hands it over. For a job that is not `published` (R-009 of
