@@ -1,0 +1,443 @@
+package app_test
+
+import (
+	"errors"
+	"strings"
+	"testing"
+	"time"
+	"unicode/utf16"
+
+	"vacant/internal/app"
+	"vacant/internal/domain"
+	"vacant/internal/testkit"
+)
+
+const (
+	chainURL    = "https://jobs.example/chain"
+	englishBody = "We are looking for you to join our company. Contract: CLT. " +
+		"You will have experience with the team and your skills for this role."
+)
+
+func chainPolicy(t *testing.T) domain.LanguagePolicy {
+	t.Helper()
+	policy, err := domain.NewLanguagePolicy(
+		[]domain.ProgrammingLanguage{domain.LanguagePHP, domain.LanguageRuby},
+		[]domain.LanguageRule{
+			{
+				Languages: []domain.ProgrammingLanguage{domain.LanguagePython},
+				BannedIn:  []domain.Area{domain.AreaBackend, domain.AreaFullstack},
+			},
+			{
+				Languages: []domain.ProgrammingLanguage{domain.LanguageTypeScript, domain.LanguageJavaScript},
+				AllowedIn: []domain.Area{domain.AreaFrontend},
+				Exceptions: []domain.FrameworkException{{
+					Framework: domain.FrameworkNestJS,
+					Areas:     []domain.Area{domain.AreaBackend, domain.AreaFullstack},
+				}},
+			},
+		},
+	)
+	if err != nil {
+		t.Fatalf("NewLanguagePolicy: %v", err)
+	}
+	return policy
+}
+
+func testChain(t *testing.T) *app.ExtractionChain {
+	t.Helper()
+	return app.NewExtractionChain(testStackDetector(t), testClassifier(t))
+}
+
+func chainRaw() app.RawJob {
+	return app.RawJob{
+		SourceName:  "fake",
+		SourceURL:   chainURL,
+		Title:       "Senior Backend Developer (Java)",
+		Company:     "Acme",
+		Body:        englishBody + " Work model: remote.",
+		Location:    "Worldwide",
+		ApplyLink:   "https://acme.example/apply",
+		PublishedAt: time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC),
+	}
+}
+
+type chainResult struct {
+	job        domain.Job
+	evaluation domain.LanguageEvaluation
+	reason     domain.RejectionReason
+}
+
+func (r chainResult) accepted() bool { return r.reason == "" }
+
+func runChain(t *testing.T, raw app.RawJob) chainResult {
+	t.Helper()
+	candidate, err := testChain(t).Extract(raw)
+	if err != nil {
+		t.Fatalf("Extract: %v", err)
+	}
+	job, err := domain.NewJob(candidate.JobCandidate)
+	if err != nil {
+		var invalid *domain.JobError
+		if !errors.As(err, &invalid) {
+			t.Fatalf("NewJob: %v", err)
+		}
+		return chainResult{reason: invalid.Reason}
+	}
+	evaluation := chainPolicy(t).Evaluate(job.Area(), job.StackLanguages(), candidate.Frameworks)
+	result := chainResult{job: job, evaluation: evaluation}
+	if evaluation.Rejected() {
+		result.reason = evaluation.Reason
+	}
+	return result
+}
+
+func mustAccept(t *testing.T, raw app.RawJob) chainResult {
+	t.Helper()
+	result := runChain(t, raw)
+	if !result.accepted() {
+		t.Fatalf("rejected with %q, want accepted", result.reason)
+	}
+	return result
+}
+
+func mustReject(t *testing.T, raw app.RawJob, want domain.RejectionReason) {
+	t.Helper()
+	if result := runChain(t, raw); result.reason != want {
+		t.Fatalf("reason = %q, want %q", result.reason, want)
+	}
+}
+
+func TestChainAcceptsAJobWithSalaryCountryLanguageAndAllowedStack(t *testing.T) {
+	raw := chainRaw()
+	raw.SalaryMin, raw.SalaryMax, raw.SalaryCurrency, raw.SalaryPeriod = "9000", "12000", "BRL", "month"
+
+	result := mustAccept(t, raw)
+
+	job := result.job
+	if job.Area() != domain.AreaBackend || job.Level() != domain.LevelSenior ||
+		job.ContractType() != domain.ContractEmployee || job.WorkModel() != domain.WorkModelRemote {
+		t.Fatalf("classification = %s %s %s %s", job.Area(), job.Level(), job.ContractType(), job.WorkModel())
+	}
+	if job.Salary().Kind() != domain.SalaryRange || job.Salary().Min().Amount() != 900000 ||
+		job.Salary().Max().Amount() != 1200000 || job.Salary().Period() != domain.PeriodMonth {
+		t.Fatalf("salary = %+v", job.Salary())
+	}
+	if scope, ok := job.Location().Scope(); !ok || scope.Kind() != domain.ScopeWorldwide {
+		t.Fatalf("location = %+v, want worldwide", job.Location())
+	}
+	if job.Language().Primary() != "en" {
+		t.Fatalf("language = %s, want en", job.Language().Primary())
+	}
+	if got := job.StackLanguages(); len(got) != 1 || got[0] != domain.LanguageJava {
+		t.Fatalf("stack = %v, want [Java]", got)
+	}
+	if job.ApplyLink() != "https://acme.example/apply" {
+		t.Fatalf("apply link = %q", job.ApplyLink())
+	}
+	if result.evaluation.Reason != "" {
+		t.Fatalf("evaluation = %+v, want clean", result.evaluation)
+	}
+}
+
+func TestChainAcceptsAJobWithoutSalaryAsKindNone(t *testing.T) {
+	result := mustAccept(t, chainRaw())
+
+	if kind := result.job.Salary().Kind(); kind != domain.SalaryNone {
+		t.Fatalf("salary kind = %s, want none", kind)
+	}
+}
+
+func TestChainReadsASalaryFromTheBodyWhenTheSourceGivesNone(t *testing.T) {
+	raw := chainRaw()
+	raw.Body = "R$ 9.000 a 12.000 por mes. " + raw.Body
+
+	salary := mustAccept(t, raw).job.Salary()
+
+	if salary.Kind() != domain.SalaryRange || salary.Min().Amount() != 900000 {
+		t.Fatalf("salary = %+v, want range from 9.000", salary)
+	}
+}
+
+func TestChainKeepsNoFigureWhenTheSalaryIsIncomplete(t *testing.T) {
+	cases := map[string]func(*app.RawJob){
+		"no currency":   func(r *app.RawJob) { r.SalaryMin, r.SalaryMax, r.SalaryPeriod = "5000", "6000", "month" },
+		"no period":     func(r *app.RawJob) { r.SalaryMin, r.SalaryMax, r.SalaryCurrency = "5000", "6000", "USD" },
+		"only a figure": func(r *app.RawJob) { r.SalaryMin = "5000" },
+	}
+	for name, mutate := range cases {
+		t.Run(name, func(t *testing.T) {
+			raw := chainRaw()
+			mutate(&raw)
+
+			salary := mustAccept(t, raw).job.Salary()
+
+			if salary.Kind() != domain.SalaryNone || salary != (domain.Salary{}) {
+				t.Fatalf("salary = %+v, want none with no figure", salary)
+			}
+		})
+	}
+}
+
+func TestChainTurnsAnUnusableSalaryIntoNoneAndNeverRejects(t *testing.T) {
+	cases := map[string]func(*app.RawJob){
+		"weekly period": func(r *app.RawJob) {
+			r.SalaryMin, r.SalaryMax, r.SalaryCurrency, r.SalaryPeriod = "900", "1200", "USD", "week"
+		},
+		"minimum above": func(r *app.RawJob) {
+			r.SalaryMin, r.SalaryMax, r.SalaryCurrency, r.SalaryPeriod = "9000", "5000", "USD", "month"
+		},
+		"negative figure": func(r *app.RawJob) {
+			r.SalaryMin, r.SalaryMax, r.SalaryCurrency, r.SalaryPeriod = "-1", "5000", "USD", "month"
+		},
+		"unknown currency": func(r *app.RawJob) {
+			r.SalaryMin, r.SalaryMax, r.SalaryCurrency, r.SalaryPeriod = "1", "2", "ZZZ", "month"
+		},
+		"symbol currency": func(r *app.RawJob) {
+			r.SalaryMin, r.SalaryMax, r.SalaryCurrency, r.SalaryPeriod = "8000", "9000", "R$", "month"
+		},
+		"huge figure": func(r *app.RawJob) {
+			r.SalaryMin, r.SalaryMax, r.SalaryCurrency, r.SalaryPeriod = "1", "99999999999999999999", "USD", "year"
+		},
+	}
+	for name, mutate := range cases {
+		t.Run(name, func(t *testing.T) {
+			raw := chainRaw()
+			mutate(&raw)
+
+			result := mustAccept(t, raw)
+
+			if result.job.Salary() != (domain.Salary{}) {
+				t.Fatalf("salary = %+v, want none with no figure", result.job.Salary())
+			}
+		})
+	}
+}
+
+func TestChainFixesASingleFigureAsAFixedSalary(t *testing.T) {
+	raw := chainRaw()
+	raw.SalaryMax, raw.SalaryCurrency, raw.SalaryPeriod = "80.5", "USD", "hour"
+
+	salary := mustAccept(t, raw).job.Salary()
+
+	if salary.Kind() != domain.SalaryFixed || salary.Max().Amount() != 8050 || salary.Period() != domain.PeriodHour {
+		t.Fatalf("salary = %+v, want fixed 80 USD per hour", salary)
+	}
+}
+
+func TestChainRejectsABackendTitleThatSaysPythonWithLanguageBanned(t *testing.T) {
+	raw := chainRaw()
+	raw.Title = "Senior Backend Developer (Python)"
+
+	mustReject(t, raw, domain.ReasonLanguageBanned)
+}
+
+func TestChainWarnsWhenOneOfTwoTitleLanguagesIsBanned(t *testing.T) {
+	for _, title := range []string{"Senior Backend Java or Python", "Senior Backend Python and Java"} {
+		t.Run(title, func(t *testing.T) {
+			raw := chainRaw()
+			raw.Title = title
+
+			result := mustAccept(t, raw)
+
+			if result.evaluation.Reason != domain.ReasonLanguageWarning ||
+				len(result.evaluation.Banned) != 1 || result.evaluation.Banned[0] != domain.LanguagePython {
+				t.Fatalf("evaluation = %+v, want a warning naming Python", result.evaluation)
+			}
+		})
+	}
+}
+
+func TestChainAllowsTypeScriptWithNestJSInBackendAndFullstack(t *testing.T) {
+	for _, area := range []string{"Backend", "Fullstack"} {
+		t.Run(area, func(t *testing.T) {
+			raw := chainRaw()
+			raw.Title = "Senior " + area + " Developer"
+			raw.Body += " Stack: TypeScript and NestJS."
+
+			result := mustAccept(t, raw)
+
+			if result.evaluation.Reason != "" {
+				t.Fatalf("evaluation = %+v, want clean", result.evaluation)
+			}
+		})
+	}
+}
+
+func TestChainRejectsNodeAndTypeScriptWithoutNestJS(t *testing.T) {
+	for _, area := range []string{"Backend", "Fullstack"} {
+		t.Run(area, func(t *testing.T) {
+			raw := chainRaw()
+			raw.Title = "Senior " + area + " Developer"
+			raw.Body += " Stack: Node.js and TypeScript."
+
+			mustReject(t, raw, domain.ReasonLanguageBanned)
+		})
+	}
+}
+
+func utf16Units(s string) int { return len(utf16.Encode([]rune(s))) }
+
+func TestChainShortensALongSummaryAtAWordBoundary(t *testing.T) {
+	raw := chainRaw()
+	raw.Body = strings.Repeat("platform ", 80) + englishBody + " Work model: remote."
+
+	summary := mustAccept(t, raw).job.Summary()
+
+	if utf16Units(summary) > domain.MaxSummaryLength {
+		t.Fatalf("summary has %d units, want at most %d", utf16Units(summary), domain.MaxSummaryLength)
+	}
+	cut, found := strings.CutSuffix(summary, "…")
+	if !found {
+		t.Fatalf("summary %q does not end with the ellipsis", summary)
+	}
+	if strings.HasSuffix(cut, " ") || !strings.HasPrefix(raw.Body, cut+" ") {
+		t.Fatalf("summary %q is not cut at a word boundary", summary)
+	}
+	if utf16Units(cut) < domain.MaxSummaryLength-len("platform ") {
+		t.Fatalf("summary %q is shorter than it needs to be", summary)
+	}
+}
+
+func TestChainKeepsAShortSummaryAsItIs(t *testing.T) {
+	summary := mustAccept(t, chainRaw()).job.Summary()
+
+	if summary != englishBody+" Work model: remote." {
+		t.Fatalf("summary = %q", summary)
+	}
+}
+
+func TestChainCountsTheSummaryBoundInUTF16Units(t *testing.T) {
+	raw := chainRaw()
+	raw.Body = strings.Repeat("\U0001F600 ", 200) + englishBody + " Work model: remote."
+
+	summary := mustAccept(t, raw).job.Summary()
+
+	if utf16Units(summary) > domain.MaxSummaryLength || !strings.HasSuffix(summary, "…") {
+		t.Fatalf("summary has %d units: %q", utf16Units(summary), summary)
+	}
+}
+
+func TestChainNeverCutsACompanyTitleOrLink(t *testing.T) {
+	cases := map[string]struct {
+		mutate func(*app.RawJob)
+		want   domain.RejectionReason
+	}{
+		"company": {func(r *app.RawJob) { r.Company = strings.Repeat("c", domain.MaxCompanyLength+1) }, domain.ReasonCompanyTooLong},
+		"title": {func(r *app.RawJob) {
+			r.Title = "Senior Backend Developer " + strings.Repeat("t", domain.MaxTitleLength)
+		}, domain.ReasonTitleTooLong},
+		"apply link": {func(r *app.RawJob) {
+			r.ApplyLink = "https://acme.example/" + strings.Repeat("a", domain.MaxApplyLinkLength)
+		}, domain.ReasonApplyLinkTooLong},
+		"source link": {func(r *app.RawJob) {
+			r.SourceURL = "https://jobs.example/" + strings.Repeat("a", domain.MaxSourceURLLength)
+		}, domain.ReasonSourceURLTooLong},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			raw := chainRaw()
+			c.mutate(&raw)
+
+			mustReject(t, raw, c.want)
+		})
+	}
+}
+
+func TestChainAcceptsARemoteJobOpenToWorldwideLatamOrBrazil(t *testing.T) {
+	for _, location := range []string{"Worldwide", "LATAM", "Brazil", "Brazil, Argentina and Portugal"} {
+		t.Run(location, func(t *testing.T) {
+			raw := chainRaw()
+			raw.Location = location
+
+			mustAccept(t, raw)
+		})
+	}
+}
+
+func TestChainRejectsARemoteJobWhoseCountriesExcludeBrazil(t *testing.T) {
+	for _, location := range []string{"United States and Canada", "Portugal"} {
+		t.Run(location, func(t *testing.T) {
+			raw := chainRaw()
+			raw.Location = location
+
+			mustReject(t, raw, domain.ReasonRemoteNotOpenToBrazil)
+		})
+	}
+}
+
+func TestChainRejectsWhenNoLocationCanBeDetermined(t *testing.T) {
+	raw := chainRaw()
+	raw.Location = ""
+
+	mustReject(t, raw, domain.ReasonCountryMissing)
+}
+
+func TestChainGivesAHybridJobItsCountry(t *testing.T) {
+	raw := chainRaw()
+	raw.Body = strings.Replace(raw.Body, "Work model: remote.", "Work model: hybrid.", 1)
+	raw.Location = "Sao Paulo, Brasil"
+
+	job := mustAccept(t, raw).job
+
+	country, ok := job.Location().Country()
+	if !ok || country.Code() != "BR" || job.WorkModel() != domain.WorkModelHybrid {
+		t.Fatalf("location = %+v, work model = %s", job.Location(), job.WorkModel())
+	}
+}
+
+func TestChainDoesNotRejectAJobForItsPostingLanguage(t *testing.T) {
+	cases := map[string]struct {
+		body string
+		want string
+	}{
+		"spanish": {"Buscamos usted nosotros con experiencia en el equipo de la empresa. Contract: CLT. Work model: remote.", "es"},
+		"german":  {"Wir suchen einen Entwickler f\xc3\xbcr unser Team mit Erfahrung und Kenntnisse. Contract: CLT. Work model: remote.", "de"},
+		"chinese": {strings.Repeat("我们正在寻找一名后端工程师。", 8) + " Contract: CLT. Work model: remote.", "zh"},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			raw := chainRaw()
+			raw.Body = c.body
+
+			job := mustAccept(t, raw).job
+
+			if job.Language().Primary() != c.want {
+				t.Fatalf("language = %s, want %s", job.Language().Primary(), c.want)
+			}
+		})
+	}
+}
+
+func TestChainRejectsAPostingWhoseLanguageIsUndetermined(t *testing.T) {
+	raw := chainRaw()
+	raw.Body = "Contract: CLT. Work model: remote."
+
+	mustReject(t, raw, domain.ReasonLanguageMissing)
+}
+
+func TestChainFeedsCollectJobsAndStoresTheRejectionReason(t *testing.T) {
+	banned := chainRaw()
+	banned.Title = "Senior Backend Developer (Python)"
+	banned.SourceURL = chainURL + "/python"
+	source := testkit.NewFakeSource("fake", []app.RawJob{chainRaw(), banned}, nil)
+	repository := testkit.NewFakeRepository()
+	publisher := testkit.NewFakePublisher()
+	useCase := app.NewCollectJobs(
+		[]app.JobSource{source}, testChain(t).Extract, chainPolicy(t), repository,
+		publishJobFor(t, repository, publisher),
+	)
+
+	report, err := useCase.Run(t.Context())
+
+	if err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	if got := report.Sources[0]; got.Published != 1 || got.Rejected != 1 || got.Failed != 0 {
+		t.Fatalf("report = %+v, want 1 published, 1 rejected", got)
+	}
+	rejections := repository.Rejections()
+	if len(rejections) != 1 || rejections[0].Reason != domain.ReasonLanguageBanned ||
+		rejections[0].Raw.SourceURL != banned.SourceURL {
+		t.Fatalf("rejections = %+v", rejections)
+	}
+}
