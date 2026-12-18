@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"vacant/internal/adapters/storage"
+	"vacant/internal/domain"
 )
 
 func openMemory(t *testing.T) *sql.DB {
@@ -143,7 +144,6 @@ func jobRow() map[string]any {
 		"salary_period":   "month",
 		"country":         "BR",
 		"language":        "pt",
-		"stack_languages": "SQL,Java",
 		"published_at":    1797000000,
 		"state":           "published",
 		"thread_id":       "1001",
@@ -277,7 +277,7 @@ func TestJobTableEnforcesTheShapeOfAJob(t *testing.T) {
 			r["work_model"], r["country"], r["remote_scope"], r["remote_region"] = "remote", nil, "region", "latam"
 		}, true},
 		{"remote job for countries", func(r map[string]any) {
-			r["work_model"], r["country"], r["remote_scope"], r["remote_countries"] = "remote", nil, "countries", "BR,AR"
+			r["work_model"], r["country"], r["remote_scope"] = "remote", nil, "countries"
 		}, true},
 		{"salary range", func(r map[string]any) {
 			r["salary_kind"], r["salary_min"], r["salary_max"] = "range", 900000, 1200000
@@ -303,7 +303,34 @@ func TestJobTableEnforcesTheShapeOfAJob(t *testing.T) {
 		{"a country and a remote scope", func(r map[string]any) { r["remote_scope"] = "worldwide" }, false},
 		{"unknown remote scope", func(r map[string]any) { r["country"], r["remote_scope"] = nil, "galaxy" }, false},
 		{"region scope without a region", func(r map[string]any) { r["country"], r["remote_scope"] = nil, "region" }, false},
-		{"countries scope without countries", func(r map[string]any) { r["country"], r["remote_scope"] = nil, "countries" }, false},
+		{"countries scope with a region", func(r map[string]any) {
+			r["work_model"], r["country"], r["remote_scope"], r["remote_region"] = "remote", nil, "countries", "latam"
+		}, false},
+		{"remote job with a country", func(r map[string]any) { r["work_model"] = "remote" }, false},
+		{"hybrid job without a country", func(r map[string]any) {
+			r["work_model"], r["country"], r["remote_scope"] = "hybrid", nil, "worldwide"
+		}, false},
+		{"unknown contract type", func(r map[string]any) { r["contract_type"] = "volunteer" }, false},
+		{"unknown work model", func(r map[string]any) { r["work_model"] = "moon" }, false},
+		{"unknown area", func(r map[string]any) { r["area"] = "alchemy" }, false},
+		{"unknown level", func(r map[string]any) { r["level"] = "wizard" }, false},
+		{"unknown remote region", func(r map[string]any) {
+			r["work_model"], r["country"], r["remote_scope"], r["remote_region"] = "remote", nil, "region", "emea"
+		}, false},
+		{"zero salary figure", func(r map[string]any) { r["salary_min"], r["salary_max"] = 0, 0 }, false},
+		{"negative salary figure", func(r map[string]any) { r["salary_min"], r["salary_max"] = -5, -5 }, false},
+		{"title of 150 characters", func(r map[string]any) { r["title"] = strings.Repeat("a", 150) }, true},
+		{"title of 151 characters", func(r map[string]any) { r["title"] = strings.Repeat("a", 151) }, false},
+		{"company of 100 characters", func(r map[string]any) { r["company"] = strings.Repeat("a", 100) }, true},
+		{"company of 101 characters", func(r map[string]any) { r["company"] = strings.Repeat("a", 101) }, false},
+		{"source name of 40 characters", func(r map[string]any) { r["source_name"] = strings.Repeat("a", 40) }, true},
+		{"source name of 41 characters", func(r map[string]any) { r["source_name"] = strings.Repeat("a", 41) }, false},
+		{"source link of 300 characters", func(r map[string]any) { r["source_url"] = strings.Repeat("a", 300) }, true},
+		{"source link of 301 characters", func(r map[string]any) { r["source_url"] = strings.Repeat("a", 301) }, false},
+		{"source link that is not ASCII", func(r map[string]any) { r["source_url"] = "http://127.0.0.1/vagas/" + string(rune(0xe7)) }, false},
+		{"apply link of 400 characters", func(r map[string]any) { r["apply_link"] = strings.Repeat("a", 400) }, true},
+		{"apply link of 401 characters", func(r map[string]any) { r["apply_link"] = strings.Repeat("a", 401) }, false},
+		{"apply link that is not ASCII", func(r map[string]any) { r["apply_link"] = "http://127.0.0.1/" + string(rune(0xe3)) }, false},
 		{"worldwide scope with a region", func(r map[string]any) {
 			r["country"], r["remote_scope"], r["remote_region"] = nil, "worldwide", "latam"
 		}, false},
@@ -353,18 +380,179 @@ func TestRejectionTableStoresTheReasonWithoutThePosting(t *testing.T) {
 	if err := insert(db, "rejection", row); err != nil {
 		t.Fatalf("a valid rejection was refused: %v", err)
 	}
-	if err := insert(db, "rejection", row); err != nil {
-		t.Fatalf("the same posting rejected on another run was refused: %v", err)
+	if err := insert(db, "rejection", row); err == nil {
+		t.Fatal("the same source, link and reason was stored twice")
 	}
-	empty := maps.Clone(row)
-	empty["reason"] = ""
-	if err := insert(db, "rejection", empty); err == nil {
-		t.Fatal("a rejection without a reason was stored")
+	another := maps.Clone(row)
+	another["reason"] = "level-missing"
+	if err := insert(db, "rejection", another); err != nil {
+		t.Fatalf("the same posting rejected for another reason was refused: %v", err)
+	}
+	for _, reason := range []string{"", "Area-Missing", "area_missing", "area missing", "area-1"} {
+		bad := maps.Clone(row)
+		bad["reason"] = reason
+		if err := insert(db, "rejection", bad); err == nil {
+			t.Fatalf("a rejection with the reason %q was stored", reason)
+		}
 	}
 	missing := maps.Clone(row)
 	delete(missing, "rejected_at")
 	if err := insert(db, "rejection", missing); err == nil {
 		t.Fatal("a rejection without a time was stored")
+	}
+}
+
+func TestOpenTurnsForeignKeysOnForEveryConnection(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "vacant.db")
+	db, err := storage.Open(context.Background(), path)
+	if err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+	t.Cleanup(func() {
+		if err := db.Close(); err != nil {
+			t.Errorf("close: %v", err)
+		}
+	})
+	for round := range 3 {
+		if got := scanStrings(t, db, "SELECT foreign_keys FROM pragma_foreign_keys"); !slices.Equal(got, []string{"1"}) {
+			t.Fatalf("round %d: foreign_keys %v, want [1]", round, got)
+		}
+		db.SetMaxIdleConns(0)
+		db.SetMaxIdleConns(2)
+	}
+}
+
+func TestChildTablesRefuseAJobThatDoesNotExist(t *testing.T) {
+	db := openMemory(t)
+	if err := insert(db, "stack_language", map[string]any{"fingerprint": "missing", "language": "Go"}); err == nil {
+		t.Fatal("a stack language of a missing job was stored")
+	}
+	if err := insert(db, "remote_country", map[string]any{"fingerprint": "missing", "country": "BR"}); err == nil {
+		t.Fatal("a remote country of a missing job was stored")
+	}
+}
+
+func TestChildTablesKeepASetOfValuesPerJob(t *testing.T) {
+	db := openMemory(t)
+	if err := insert(db, "job", jobRow()); err != nil {
+		t.Fatalf("seed: %v", err)
+	}
+	for _, language := range []string{"Go", "SQL", "C", "C++"} {
+		if err := insert(db, "stack_language", map[string]any{"fingerprint": "fingerprint-1", "language": language}); err != nil {
+			t.Fatalf("stack language %s: %v", language, err)
+		}
+	}
+	if err := insert(db, "stack_language", map[string]any{"fingerprint": "fingerprint-1", "language": "Go"}); err == nil {
+		t.Fatal("a stack language was stored twice for one job")
+	}
+	for _, country := range []string{"BR", "AR"} {
+		if err := insert(db, "remote_country", map[string]any{"fingerprint": "fingerprint-1", "country": country}); err != nil {
+			t.Fatalf("remote country %s: %v", country, err)
+		}
+	}
+	if err := insert(db, "remote_country", map[string]any{"fingerprint": "fingerprint-1", "country": "BR"}); err == nil {
+		t.Fatal("a remote country was stored twice for one job")
+	}
+}
+
+func TestDeletingAJobRemovesItsChildRows(t *testing.T) {
+	db := openMemory(t)
+	if err := insert(db, "job", jobRow()); err != nil {
+		t.Fatalf("seed: %v", err)
+	}
+	if err := insert(db, "stack_language", map[string]any{"fingerprint": "fingerprint-1", "language": "Go"}); err != nil {
+		t.Fatalf("seed language: %v", err)
+	}
+	if err := insert(db, "remote_country", map[string]any{"fingerprint": "fingerprint-1", "country": "BR"}); err != nil {
+		t.Fatalf("seed country: %v", err)
+	}
+	deleted, err := db.ExecContext(context.Background(), "DELETE FROM job")
+	if err != nil {
+		t.Fatalf("delete job: %v", err)
+	}
+	if n, err := deleted.RowsAffected(); err != nil || n != 1 {
+		t.Fatalf("deleted %d jobs, error %v, want 1", n, err)
+	}
+	for _, table := range []string{"stack_language", "remote_country"} {
+		if got := countRows(t, db, table); got != 0 {
+			t.Errorf("%d rows left in %s after the job was deleted", got, table)
+		}
+	}
+}
+
+func TestChildTablesHaveAnIndexForTheSearchFilter(t *testing.T) {
+	db := openMemory(t)
+	cases := map[string]string{"stack_language": "language", "remote_country": "country"}
+	for table, column := range cases {
+		query := "SELECT ii.name FROM pragma_index_list('" + table + "') il, pragma_index_info(il.name) ii WHERE ii.seqno = 0"
+		if got := scanStrings(t, db, query); !slices.Contains(got, column) {
+			t.Errorf("%s has no index that starts at %s: %v", table, column, got)
+		}
+	}
+}
+
+func TestJobTableHasNoListColumns(t *testing.T) {
+	db := openMemory(t)
+	columns := scanStrings(t, db, "SELECT name FROM pragma_table_info('job')")
+	for _, gone := range []string{"stack_languages", "remote_countries"} {
+		if slices.Contains(columns, gone) {
+			t.Errorf("job still has the column %s", gone)
+		}
+	}
+}
+
+func catalogValues[T ~string](values []T) []string {
+	out := make([]string, len(values))
+	for i, value := range values {
+		out[i] = string(value)
+	}
+	return out
+}
+
+func TestJobCatalogChecksMatchTheDomainCatalogs(t *testing.T) {
+	remote := func(r map[string]any) {
+		r["work_model"], r["country"], r["remote_scope"] = "remote", nil, "worldwide"
+	}
+	cases := []struct {
+		name   string
+		values []string
+		set    func(row map[string]any, value string)
+	}{
+		{"contract type", catalogValues(domain.ContractTypes()), func(r map[string]any, v string) { r["contract_type"] = v }},
+		{"work model", catalogValues(domain.WorkModels()), func(r map[string]any, v string) {
+			r["work_model"] = v
+			if v == string(domain.WorkModelRemote) {
+				remote(r)
+			}
+		}},
+		{"area", catalogValues(domain.Areas()), func(r map[string]any, v string) { r["area"] = v }},
+		{"level", catalogValues(domain.Levels()), func(r map[string]any, v string) { r["level"] = v }},
+		{"remote region", catalogValues(domain.Regions()), func(r map[string]any, v string) {
+			remote(r)
+			r["remote_scope"], r["remote_region"] = "region", v
+		}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			if len(c.values) == 0 {
+				t.Fatal("the domain catalog is empty")
+			}
+			db := openMemory(t)
+			for i, value := range c.values {
+				row := jobRow()
+				row["fingerprint"], row["thread_id"] = fmt.Sprintf("fingerprint-%d", i), fmt.Sprintf("thread-%d", i)
+				c.set(row, value)
+				if err := insert(db, "job", row); err != nil {
+					t.Errorf("the domain value %q was refused: %v", value, err)
+				}
+			}
+			outside := jobRow()
+			outside["fingerprint"], outside["thread_id"] = "fingerprint-outside", "thread-outside"
+			c.set(outside, "outside-the-catalog")
+			if err := insert(db, "job", outside); err == nil {
+				t.Error("a value outside the domain catalog was stored")
+			}
+		})
 	}
 }
 
