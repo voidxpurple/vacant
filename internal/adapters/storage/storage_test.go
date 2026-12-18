@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"vacant/internal/adapters/storage"
+	"vacant/internal/domain"
 )
 
 func openMemory(t *testing.T) *sql.DB {
@@ -497,6 +498,61 @@ func TestJobTableHasNoListColumns(t *testing.T) {
 		if slices.Contains(columns, gone) {
 			t.Errorf("job still has the column %s", gone)
 		}
+	}
+}
+
+func catalogValues[T ~string](values []T) []string {
+	out := make([]string, len(values))
+	for i, value := range values {
+		out[i] = string(value)
+	}
+	return out
+}
+
+func TestJobCatalogChecksMatchTheDomainCatalogs(t *testing.T) {
+	remote := func(r map[string]any) {
+		r["work_model"], r["country"], r["remote_scope"] = "remote", nil, "worldwide"
+	}
+	cases := []struct {
+		name   string
+		values []string
+		set    func(row map[string]any, value string)
+	}{
+		{"contract type", catalogValues(domain.ContractTypes()), func(r map[string]any, v string) { r["contract_type"] = v }},
+		{"work model", catalogValues(domain.WorkModels()), func(r map[string]any, v string) {
+			r["work_model"] = v
+			if v == string(domain.WorkModelRemote) {
+				remote(r)
+			}
+		}},
+		{"area", catalogValues(domain.Areas()), func(r map[string]any, v string) { r["area"] = v }},
+		{"level", catalogValues(domain.Levels()), func(r map[string]any, v string) { r["level"] = v }},
+		{"remote region", catalogValues(domain.Regions()), func(r map[string]any, v string) {
+			remote(r)
+			r["remote_scope"], r["remote_region"] = "region", v
+		}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			if len(c.values) == 0 {
+				t.Fatal("the domain catalog is empty")
+			}
+			db := openMemory(t)
+			for i, value := range c.values {
+				row := jobRow()
+				row["fingerprint"], row["thread_id"] = fmt.Sprintf("fingerprint-%d", i), fmt.Sprintf("thread-%d", i)
+				c.set(row, value)
+				if err := insert(db, "job", row); err != nil {
+					t.Errorf("the domain value %q was refused: %v", value, err)
+				}
+			}
+			outside := jobRow()
+			outside["fingerprint"], outside["thread_id"] = "fingerprint-outside", "thread-outside"
+			c.set(outside, "outside-the-catalog")
+			if err := insert(db, "job", outside); err == nil {
+				t.Error("a value outside the domain catalog was stored")
+			}
+		})
 	}
 }
 
