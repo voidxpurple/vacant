@@ -83,7 +83,25 @@ func languageWordLists() []languageWords {
 		{"es", "el los las con del un una usted nosotros buscamos buscando experiencia " +
 			"trabajo empresa equipo requisitos conocimiento desarrollador desarrolladora " +
 			"remoto beneficios actividades nuestro nuestra su"},
+		{"de", "der die das und mit fur wir sie ein eine einen nicht auf auch erfahrung " +
+			"unser unsere suchen entwickler team unternehmen aufgaben kenntnisse"},
 	}
+}
+
+func isChineseText(text string) bool {
+	han, letters := 0, 0
+	for _, r := range text {
+		switch {
+		case unicode.In(r, unicode.Hiragana, unicode.Katakana, unicode.Hangul):
+			return false
+		case unicode.Is(unicode.Han, r):
+			han++
+			letters++
+		case unicode.IsLetter(r):
+			letters++
+		}
+	}
+	return han >= minLanguageHits && 2*han > letters
 }
 
 func ExtractCountry(location string) (domain.Country, bool) {
@@ -138,6 +156,10 @@ func foldAccents(s string) string {
 }
 
 func ExtractContentLanguage(text string) (domain.ContentLanguage, bool) {
+	if isChineseText(text) {
+		language, err := domain.NewContentLanguage("zh")
+		return language, err == nil
+	}
 	words := strings.FieldsFunc(foldAccents(strings.ToLower(text)), func(r rune) bool { return !unicode.IsLetter(r) })
 	best, bestHits, runnerUp := "", 0, 0
 	for _, list := range languageWordLists() {
