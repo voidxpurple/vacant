@@ -83,11 +83,7 @@ injected clock (ADR-006, "How it is used"). A Discord id is `TEXT`, as in
 | `remote_scope`     | TEXT    | yes  | 003 R-004: `worldwide`, `region`,    |
 |                    |         |      | `countries`; null when not remote    |
 | `remote_region`    | TEXT    | yes  | 003 R-004: a region catalog value    |
-| `remote_countries` | TEXT    | yes  | 003 R-004: comma text, goes to       |
-|                    |         |      | `remote_country` (decision A)        |
 | `language`         | TEXT    | no   | 003 R-004: BCP 47 primary tag        |
-| `stack_languages`  | TEXT    | no   | 003 R-006: comma text, goes to       |
-|                    |         |      | `stack_language` (decision A)        |
 | `published_at`     | INTEGER | no   | 003 R-001: the published date        |
 | `state`            | TEXT    | no   | 003 R-009: `pending`, `published`    |
 | `thread_id`        | TEXT    | yes  | 003 R-009: set by `RecordThread`     |
@@ -105,6 +101,12 @@ injected clock (ADR-006, "How it is used"). A Discord id is `TEXT`, as in
 |                    |         |      | steps, 0 to 3; starts at 0           |
 
 "Units" are UTF-16 code units, counted after trimming (003 R-001).
+
+Migration 0002 removed the columns `stack_languages` and `remote_countries`
+of migration 0001. The comma texts moved to the child tables
+`stack_language` (2.2) and `remote_country` (2.3), one row per value, and
+the migration copied every stored value. A salary figure is a positive
+integer (AS-14).
 
 Two answers of the maintainer (2026-12-16) shape the gone group:
 
@@ -144,11 +146,13 @@ priority list of `language-policy.yaml`.
 | `source_name` | TEXT    | no   | 005 R-010: the source of the posting  |
 | `source_url`  | TEXT    | no   | 005 R-010, R-013: the source link     |
 | `reason`      | TEXT    | no   | 005 R-010: the reason code; 003 R-001 |
-|               |         |      | to R-004 list the codes (decision E)  |
-| `rejected_at` | INTEGER | no   | exists. The time from the clock       |
+|               |         |      | to R-004 list the codes (decision E); |
+|               |         |      | lowercase letters and `-` only        |
+| `rejected_at` | INTEGER | no   | exists. The time of the newest        |
+|               |         |      | rejection with the same three values  |
 
 The key of `rejection` is `{source_name, source_url, reason}` (migration
-0002).
+0002). The column `id` of migration 0001 is gone.
 
 ### 2.5 Table setup (planned)
 
@@ -200,7 +204,9 @@ The priority list is data of `language-policy.yaml` (003 R-005). It is not
 copied into a table: a copy would be a second source of truth, and no
 priority flag is stored on a job, because it would be a value derived from
 `stack_language` (a dependency, see section 3.1). Indexes are a matter of
-the migration issue, not of the logical model.
+the migration, not of the logical model: migration 0002 adds one on
+`stack_language.language` and one on `remote_country.country` for the
+filters of the search.
 
 ### 2.8 Diagram of the logical model
 
@@ -232,11 +238,11 @@ erDiagram
         int published_at
         text state
         text thread_id "null, unique"
-        int missed_runs
-        int gone_at "null"
-        text action_state "null"
-        int action_attempts
-        int action_steps
+        int missed_runs "planned"
+        int gone_at "null, planned"
+        text action_state "null, planned"
+        int action_attempts "planned"
+        int action_steps "planned"
     }
     STACK_LANGUAGE {
         text fingerprint PK, FK
@@ -247,10 +253,9 @@ erDiagram
         text country PK
     }
     REJECTION {
-        int id PK
-        text source_name
-        text source_url
-        text reason
+        text source_name PK
+        text source_url PK
+        text reason PK
         int rejected_at
     }
     SETUP {
@@ -282,7 +287,8 @@ Candidate keys:
 - `{fingerprint}`: 003 R-009, "each job has a fingerprint"; it is the
   primary key.
 - `{thread_id}`: 003 R-009 and 005 R-010 record one thread id per job, and
-  0001 makes it `UNIQUE`. It is a key only for a published job: SQLite
+  0001 makes it `UNIQUE` (kept by 0002). It is a key only for a published
+  job: SQLite
   allows many nulls in a `UNIQUE` column, so a pending job has no key value
   here. This matters for the dependency of `state` below.
 - `{company, title, source_url}`: **ASSUMED** (AS-3). The fingerprint is a
@@ -304,9 +310,15 @@ key dependencies in one line.
 - **F4**: `{salary_min, salary_max} -> salary_kind`. Rule: 003 R-003.
   `none` holds no figure, `fixed` is one amount (min equals max) and
   `range` has min lower than max.
-- **F5**: `{country, remote_region, remote_countries} -> remote_scope`,
-  today only (see decision A). Rule: 003 R-004; the scope follows which of
-  the three is set.
+- **F5**: `{country, remote_region} -> remote_scope` does **not** hold
+  after migration 0002 (decision A). With the countries in
+  `remote_country`, a row with a null country and a null region can be
+  `worldwide` or `countries`, so the scope is an attribute of its own. The
+  CHECK of the location shape still fixes the scope when `country` or
+  `remote_region` is set; the scope `countries` needs rows in
+  `remote_country`, a rule across tables that stays in the code (5.2).
+  Rule: 003 R-004. In migration 0001 the dependency held, with
+  `remote_countries` as a third column.
 - **F6**: `thread_id is null -> state`. A condition on a column, not a
   column. Rule: 003 R-009; a job is pending until its thread id is
   recorded.
@@ -334,22 +346,27 @@ Dependencies that do **not** hold, and a reader may expect them:
 
 Multivalued dependencies:
 
-- With `stack_languages` and `remote_countries` read as lists, the job has
-  two independent sets: `fingerprint ->> language` and
+- The job has two independent sets, the programming languages and the
+  countries of a remote scope: `fingerprint ->> language` and
   `fingerprint ->> country`. No spec relates a language to a country of the
-  scope: AS-4 states that they are independent. Both have the key on the
-  left, so they are trivial for the table `job` as long as the lists stay
-  in one row; they are the reason for the two separate tables of decision A
-  (section 3.2).
-- No other multivalued dependency exists: every other column holds one
-  value per job.
+  scope: AS-4 states that they are independent. Since migration 0002 the
+  two sets are not columns of `job`: each is a table of its own (section
+  3.2), so `job` has no multivalued dependency left over them. They are the
+  reason for the two separate tables of decision A.
+- No other multivalued dependency exists in `job`: every column holds one
+  value per job. (A functional dependency such as F4 is also a multivalued
+  one; 4.3 counts it.)
 
 ### 3.2 Tables stack_language and remote_country
 
 Candidate key of each: all of its columns, `{fingerprint, language}` and
 `{fingerprint, country}`. A set has no duplicates: 003 R-001 says the stack
 holds distinct values; 003 R-004 lists "one or more countries" with no
-repeat (AS-5).
+repeat (AS-5). Migration 0002 declares each key as the primary key of the
+table. The column `fingerprint` is a foreign key to `job (fingerprint)`
+with `ON DELETE CASCADE` and `ON UPDATE CASCADE`, so a child row has a job
+and goes with it. Each table has an index on its second column for the
+filter of the search.
 
 No functional dependency beyond the key. Multivalued dependencies: only
 the trivial ones. If both lists were in one table
@@ -360,14 +377,18 @@ option A4).
 
 ### 3.3 Table rejection
 
-Candidate key: `{id}`, a surrogate with no spec behind it. In 0001 no
-natural key is declared. Functional dependencies: `id ->` every column,
-and none else; in particular `{source_name, source_url} -> reason` does not
-hold, since the same posting can fail for another reason after the source
-changes it, and `{source_name, source_url, reason} -> rejected_at` does not
-hold today, since every run adds a new row. With the deduplication of
-decision E it would hold and `{source_name, source_url, reason}` would be
-the key (**ASSUMED**, AS-6, and a spec proposal).
+Candidate key: `{source_name, source_url, reason}`, the primary key of
+migration 0002. In 0001 the key was a surrogate `{id}` with no spec behind
+it, and no natural key was declared. 005 R-010 now says that a rejection
+with the same three values is updated and not repeated, so the key is a
+rule of the spec (AS-6 assumed it before). The migration merged the rows
+that repeated the three values into one, with the newest time.
+
+Functional dependencies: `{source_name, source_url, reason} ->
+rejected_at`, from the key, and none else. In particular
+`{source_name, source_url} -> reason` does not hold, since the same
+posting can fail for another reason after the source changes it (005
+R-010: a posting rejected later for another reason is a new row).
 
 ### 3.4 Table setup
 
@@ -441,14 +462,16 @@ not in BCNF is not in that form either.
 | ETNF | no      | no       | yes   | yes    | yes       | yes   | yes  |
 | 5NF  | no      | no       | yes   | yes    | yes       | yes   | yes  |
 | DKNF | no      | no       | yes   | no     | yes       | yes   | no   |
-| 6NF  | no      | no       | yes   | yes    | no        | no    | yes  |
+| 6NF  | no      | no       | yes   | yes    | yes       | no    | yes  |
 
 "Stack" is `stack_language` and "remote" is `remote_country`. They differ
 only in DKNF: the rule of the scope `countries` (decision A) concerns
-`remote_country` alone. "Job next" is `job` after decision A, with
-decision B kept as
-recommended and with the planned columns. Its failures are the accepted
-exceptions of 4.4.
+`remote_country` alone. "Job now" is `job` of migration 0001. "Job next"
+is `job` as migration 0002 leaves it (decision A done, decision B kept as
+recommended), and with the planned gone columns. Its failures are the
+accepted exceptions of 4.4. The columns "stack", "remote" and
+"rejection" are the tables as migration 0002 builds them; "rejection"
+changed with it (key, DKNF and 6NF are re-checked in 4.3).
 
 ### 4.3 Evidence
 
@@ -473,14 +496,19 @@ exceptions of 4.4.
   shape, `state` with `thread_id`, and (planned) the gone group.
 - 6NF: no. The table has far more than a key and one attribute.
 
-**Job next.** The lists leave the table, so 1NF holds. The rest is as for
-"job now" for `salary_kind`, `state` and the gone group, which stay (B1).
-`remote_scope` is no longer a function of the columns of `job`: with the
-countries in `remote_country`, the same row (country null, region null)
-can be `worldwide` or `countries`, so F5 no longer holds and the scope
-becomes an attribute of its own, tied to the child rows by a constraint
-across tables (decision A). F7 and F8 are new members of the same family
-as F4 and F6.
+**Job next (migration 0002).** The lists left the table, so 1NF holds.
+The rest is as for "job now" for `salary_kind` and `state`, which stay
+(B1), and for the gone group, which is still planned. `remote_scope` is no
+longer a function of the columns of `job`: with the countries in
+`remote_country`, the same row (country null, region null) can be
+`worldwide` or `countries`, so F5 no longer holds and the scope becomes an
+attribute of its own, tied to the child rows by a constraint across tables
+(decision A, kept in the code, 5.2). So the failures of 3NF, EKNF, BCNF and
+4NF come from F4 and F6 (and, when they land, F7 and F8, members of the
+same family). DKNF still fails: the CHECKs of the salary shape, the
+location shape, `state` with `thread_id` and the work model with the
+location relate several columns. The catalog, length, ASCII and positive
+figure CHECKs of 0002 are domain constraints and do not change that.
 
 **Child tables.**
 
@@ -490,8 +518,8 @@ as F4 and F6.
 - 4NF, ETNF, 5NF: yes. Only trivial multivalued dependencies; this is the
   reason the two lists are two tables (A4 would break 4NF).
 - DKNF of `stack_language`: yes. Its constraints are the key, the domain
-  of `language` and the reference to `job`; no rule across tables
-  concerns it.
+  of `language` (not empty) and the reference to `job`; no rule across
+  tables concerns it.
 - DKNF of `remote_country`: no. The rule "the scope `countries` needs at
   least one country, and the other scopes none" is a constraint across
   `job` and this table. It is neither a domain nor a key constraint
@@ -500,12 +528,15 @@ as F4 and F6.
 
 **Rejection.**
 
-- 1NF to 5NF, ETNF: yes. One key, `id`; the only dependencies come from
-  it. (The duplicates of one posting are a redundancy of the data, not of
-  the declared dependencies: the natural key was never declared. That is
-  decision E.)
-- DKNF: yes. The constraint `reason <> ''` is a domain constraint.
-- 6NF: no. Four attributes besides the key.
+- 1NF to 5NF, ETNF: yes. One key, `{source_name, source_url, reason}`;
+  the only dependency, `rejected_at` on the key, comes from it. In 0001
+  the key was `id` and the natural key was not declared, so the duplicates
+  of one posting were a redundancy of the data; migration 0002 declares
+  the key and merged the duplicates (decision E).
+- DKNF: yes. The constraints are the key and the domain of `reason`
+  (not empty, lowercase letters and `-`).
+- 6NF: yes. The table is a key and one attribute, `rejected_at`. (In 0001
+  it was no: four attributes besides `id`.)
 
 **Setup.**
 
@@ -528,7 +559,8 @@ as F4 and F6.
 
 | Violation              | Change that removes it | Or accepted, because  |
 | ---------------------- | ---------------------- | --------------------- |
-| lists in `job`         | two child tables (A)   | no exception          |
+| lists in `job`         | two child tables (A),  | no exception          |
+|                        | done in migration 0002 |                       |
 | `salary_kind` (F4)     | a generated column, or | a CHECK makes a wrong |
 |                        | a `salary` table (B)   | value impossible      |
 | `remote_scope` (F5)    | none needed: A ends    | a CHECK, and a check  |
@@ -541,19 +573,20 @@ as F4 and F6.
 | DKNF of `role`         | one table per kind     | one CHECK on the      |
 |                        |                        | pair, and a parity    |
 |                        |                        | test                  |
-| 6NF of `job`, `setup`, | split every attribute  | no history is kept;   |
-| `rejection`            | into its own table     | 6NF is made for       |
+| 6NF of `job` and       | split every attribute  | no history is kept;   |
+| `setup`                | into its own table     | 6NF is made for       |
 |                        |                        | temporal data         |
 
 What each accepted exception costs, and what keeps it safe:
 
-- **F4, F5, F6 (derived columns).** Cost: two writes could disagree (an
-  update anomaly) if the CHECK were missing; the code must write the
-  derived column with its source. Constraint that keeps it safe: the CHECK
-  on the salary shape (kind with the figures), the CHECK on the location
-  shape and the CHECK `(state = 'published') = (thread_id is not null)`,
-  all in 0001 and tested by `TestJobTableEnforcesTheShapeOfAJob`. The
-  decision of each is B.
+- **F4, F6 (derived columns).** F5 is no longer one (3.1). Cost: two
+  writes could disagree (an update anomaly) if the CHECK were missing; the
+  code must write the derived column with its source. Constraint that
+  keeps it safe: the CHECK on the salary shape (kind with the figures), the
+  CHECK on the location shape and the CHECK
+  `(state = 'published') = (thread_id is not null)`, all in 0001, rebuilt
+  in 0002 and tested by `TestJobTableEnforcesTheShapeOfAJob`. The decision
+  of each is B.
 - **F7, F8 (the gone group).** Cost: the same, and one more rule:
   `action_state` is set only for a gone job that has a post (F7).
   Constraint: CHECKs written in the migration issue; tests first (ER-004).
@@ -575,27 +608,41 @@ code gives the reason code of the spec.
 
 ### 5.1 Enforced by the database
 
+Done by migration 0001 or 0002 (the tables as 0002 leaves them):
+
 - Keys and uniqueness: `fingerprint` primary key, `thread_id` unique (003
-  R-009), the keys of `role` and `setup`, the keys of the child tables.
+  R-009), the primary key of each child table (`{fingerprint, language}`
+  and `{fingerprint, country}`) and the primary key of `rejection`,
+  `{source_name, source_url, reason}`, which stores a repeated rejection
+  once (005 R-010). The keys of `role` and `setup` are planned.
 - `NOT NULL` of every required column of 003 R-001.
 - `salary_kind`, `salary_period`, `remote_scope` and `state` are in their
-  lists; `locale` in `pt-BR` and `en`.
+  lists.
+- The small catalogs of decision C: `contract_type`, `work_model`, `area`
+  and `level` are in their lists, and `remote_region` is `latam`. A test
+  ties each list to the Go catalog.
 - The salary shape (003 R-003): `none` has no figure; `fixed` has the
   currency, the period and `min = max`; `range` has them and `min < max`.
+  A salary figure is above zero (AS-14).
 - The location shape (003 R-004): a country alone, or the scope
   `worldwide`, or the scope `region` with its region, or the scope
-  `countries`.
+  `countries` with no region. The work model fits the location (AS-11):
+  `remote` has no country and any other model has one.
 - `state` against `thread_id` (003 R-009).
-- `summary` length: 0001 counts characters (see 5.3).
-- References from the child tables to `job` (needs the connection setting
-  of decision G).
-- Approved for the migration issue, not in 0001: `action_state` set if and
-  only if `gone_at` and `thread_id` are set (F7), `action_attempts`
-  between 0 and 5, `action_steps` between 0 and 3, `missed_runs` at least
-  0, a salary figure above zero (AS-14), the CHECK between `work_model` and
-  the location (AS-11), the small catalogs of decision C, `source_url` and
-  `apply_link` as ASCII with their exact bounds (5.3), the shape of
-  `reason` (decision E), and one row in `setup`.
+- The length nets of 5.3 (`title`, `company`, `source_name`, `summary`) and
+  the exact bound of the two links, which are ASCII.
+- References from the child tables to `job (fingerprint)`, with `ON DELETE
+  CASCADE` and `ON UPDATE CASCADE`: a child row with no job is refused, and
+  a deleted job takes its child rows. `storage.Open` turns the setting on
+  for every connection (decision G), and the migrator runs
+  `PRAGMA foreign_key_check` before it sets the version.
+- The shape of `reason` (decision E): not empty, lowercase letters and `-`.
+- A value of a child row is not empty.
+
+Approved for a later migration issue, not built yet: `action_state` set if
+and only if `gone_at` and `thread_id` are set (F7), `action_attempts`
+between 0 and 5, `action_steps` between 0 and 3, `missed_runs` at least 0,
+`locale` in `pt-BR` and `en`, and one row in `setup`.
 
 ### 5.2 Enforced only by the code
 
@@ -617,12 +664,11 @@ code gives the reason code of the spec.
   failed collection, gone at `GONE_AFTER_MISSED_RUNS` (005 R-039).
 - The steps and the retries of the action of a gone job (004 R-040).
 - A rule across tables: "the scope `countries` needs at least one country,
-  and the other scopes none" (decision A).
-- A rule that 0001 does not enforce and 003 R-004 states: `work_model`
-  `remote` means the location is a scope, and `onsite` or `hybrid` means it
-  is a country. The CHECK of 0001 accepts a remote job with a country. This
-  is a gap of the database, listed as AS-11; the maintainer approved a CHECK
-  for the migration issue.
+  and the other scopes none" (decision A, option R2). The database cannot
+  see it: a CHECK sees one row, and no deferred trigger exists in SQLite.
+  The repository checks it in the transaction that saves the job and its
+  child rows, with a test per scope. Until the repository does, a job with
+  the scope `countries` and no `remote_country` row is accepted.
 - That a `role` row names a role of the recorded guild, and that
   `/vacant roles setup` runs only after a setup (004 R-008, R-037).
 - The time: the clock is a port, and no SQL reads it (ADR-006).
@@ -664,6 +710,10 @@ spec is edited here.
 ### 6.1 Decision A: the two lists (approved)
 
 Approved: A2, with R2.
+
+Note, 2026-12-18: migration 0002 did A2. `stack_languages` and
+`remote_countries` are gone from `job`, so "today" below describes
+migration 0001. R2 is not built: the repository issue implements it.
 
 Today `stack_languages` and `remote_countries` hold comma separated text,
 so they break 1NF. A query for "jobs in Go" is a text search, a country or
@@ -878,6 +928,12 @@ it. D3 is not needed while `ON UPDATE CASCADE` is available.
 Approved: E2 for the reason and R2 for the retention. The change of 005
 R-010 that R2 needs waits for a signed commit of the maintainer.
 
+Note, 2026-12-18: the change of 005 R-010 is in a signed commit, and
+migration 0002 did E2 and R2. `rejection` has the key `{source_name,
+source_url, reason}` and no `id`, the old repeats are merged with the
+newest time, and `reason` is checked for its shape. The text below
+describes migration 0001.
+
 The column `reason` is free text with only `reason <> ''` (0001), while 003
 R-001 to R-004 and 005 R-010 call it a reason code, and #202 asks for typed
 codes. The table also grows with no limit: a source is collected every
@@ -987,6 +1043,12 @@ runs `PRAGMA foreign_key_check` before it turns it on again. This is the
 procedure that SQLite documents for a rebuild; a follow-up to the
 migrator, not part of this document.
 
+Note, 2026-12-18: `storage.Open` adds `_pragma=foreign_keys(1)` to the data
+source name, and the migrator runs `PRAGMA foreign_key_check` in the
+transaction of each migration. Migration 0002 needed no pragma change: it
+renames the old tables, builds the new ones and drops the old ones while no
+foreign key refers to them, so the rebuild stays in one transaction.
+
 ## 7. Rule for the future
 
 Every change to a migration updates this document in the same pull
@@ -1053,3 +1115,8 @@ confirms them, or asks for a spec change before the migration issue.
 |       | stated).                                                       |
 | AS-14 | 003 R-003 says integer minor units and does not forbid zero or |
 |       | a negative. ANSWERED: a salary figure is a positive integer.   |
+
+Note, 2026-12-18: AS-6 is no longer an assumption: 005 R-010 says that a
+rejection with the same source name, source link and reason is updated, and
+migration 0002 makes the three columns the key. The answers to AS-11 and
+AS-14 are built in migration 0002 as CHECKs.
