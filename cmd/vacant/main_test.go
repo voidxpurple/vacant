@@ -184,7 +184,7 @@ func TestRunWithSignalsFailsFast(t *testing.T) {
 
 func TestRunInvalidVariable(t *testing.T) {
 	var out bytes.Buffer
-	env := lookupFrom(validEnv(map[string]string{"REQUIRE_SALARY": "maybe"}))
+	env := lookupFrom(validEnv(map[string]string{"MESSAGE_LOCALE": "maybe"}))
 	if code := run(context.Background(), nil, env, &out, (&serveCall{}).serve); code == 0 {
 		t.Fatal("code = 0, want non-zero")
 	}

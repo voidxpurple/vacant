@@ -10,7 +10,6 @@ const (
 	envForumChannelID = "DISCORD_FORUM_CHANNEL_ID"
 	envApplicationID  = "DISCORD_APPLICATION_ID"
 	envMessageLocale  = "MESSAGE_LOCALE"
-	envRequireSalary  = "REQUIRE_SALARY"
 
 	DefaultMessageLocale = "pt-BR"
 )
@@ -22,7 +21,6 @@ type Config struct {
 	ForumChannelID uint64
 	ApplicationID  uint64
 	MessageLocale  string
-	RequireSalary  bool
 }
 
 type VariableError struct {
@@ -80,21 +78,10 @@ func Load(lookup func(string) (string, bool)) (Config, error) {
 		return Config{}, err
 	}
 
-	requireSalary := true
-	if raw, ok := lookup(envRequireSalary); ok && raw != "" {
-		v, err := strconv.ParseBool(raw)
-		if err != nil {
-			return Config{}, &VariableError{
-				Name: envRequireSalary, Reason: "must be a boolean"}
-		}
-		requireSalary = v
-	}
-
 	return Config{
 		DiscordToken:   NewSecret(token),
 		ForumChannelID: forumChannelID,
 		ApplicationID:  applicationID,
 		MessageLocale:  locale,
-		RequireSalary:  requireSalary,
 	}, nil
 }

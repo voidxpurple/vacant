@@ -346,10 +346,10 @@ use the Portuguese form, and 9 of them have a salary section. Only 2 of those
 9 hold a figure ("a combinar", an unfilled answer, a stock option offer and
 a training grant are not a salary), and only one of the two has a period.
 Counting the 3 English-form posts, 2 of 30 posts are complete under R-003
-(one BRL hourly rate and one USD monthly range), and with `REQUIRE_SALARY`
-on, the salary rule alone leaves about one job in 15 posts, a few a month
-at the volume seen. In `DevOps-Brasil/Vagas`, 1 of 8 newest issues carries
-the label for a stated salary.
+(one BRL hourly rate and one USD monthly range). A post without a salary is
+accepted with the salary kind none and ranks below the others. In
+`DevOps-Brasil/Vagas`, 1 of 8 newest issues carries the label for a stated
+salary.
 
 ## Options
 
@@ -456,12 +456,11 @@ The model, one sentence each:
 - **Easier.** Two moderated repositories, MIT-licensed, give structured posts
   at a cost of 2 requests per run, and nothing is stored beyond ADR-007
   section 7. Issue #81 (the GitHub adapter) can start from this model.
-- **Harder.** The yield is low: salary is mandatory and 2 of 30 posts (1 in
-  15) are complete under R-003. A maintainer may decide to relax
-  `REQUIRE_SALARY` for these sources or to approve a monthly period for CLT
-  posts, but this ADR does not change R-003. The extractors need one parser
-  for the form of each repository, and they break when a repository changes
-  its form.
+- **Harder.** Only 2 of 30 posts (1 in 15) carry a complete salary under
+  R-003, so most jobs rank below the others. A maintainer may approve a
+  monthly period for CLT posts, but this ADR does not change R-003. The
+  extractors need one parser for the form of each repository, and they break
+  when a repository changes its form.
 - **To watch.** The count is one page of 30 issues on one date; the 5 second
   rate leaves a wide margin, but a shared IP address can exhaust the 60 per
   hour of unauthenticated calls, which is the trigger to add a token. A
