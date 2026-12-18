@@ -45,6 +45,42 @@ Read `CONTRIBUTING.md`. Pick an issue from the Ready column of the
 [Project board][board]; issues labeled `good first issue` are made for
 newcomers.
 
+## Development setup
+
+These steps require Go 1.27.5 (the version in `go.mod`), Git 2.9 or later,
+and Bash. The tool installer also needs `curl`, `awk`, `tar`,
+`unzip`, and either `sha256sum` or `shasum`. It builds `govulncheck` with
+Go and downloads the other pinned tools for Linux or macOS.
+
+1. Enable the hooks once in each clone:
+
+   ```sh
+   git config core.hooksPath hooks
+   ```
+
+   Check that the setting is active with
+   `git config --get core.hooksPath`; it should print `hooks`. The
+   `commit-msg` hook checks commit scopes against
+   `config/commit-scopes.txt`.
+
+2. Install the pinned tools in a directory on your PATH:
+
+   ```sh
+   TOOLS_BIN="$HOME/.local/bin" .devsecops/install-tools.sh
+   export PATH="$HOME/.local/bin:$PATH"
+   ```
+
+   The installer checks each downloaded archive and tool binary against
+   `.devsecops/tools.lock` before installing it. `TOOLS_BIN` selects the
+   install directory; without it, the tools go into a temporary directory.
+
+3. The `pre-push` hook runs the full pipeline on every push. To run the
+   pipeline without pushing, use:
+
+   ```sh
+   .devsecops/runner.sh pre-push
+   ```
+
 ## Security
 
 Report vulnerabilities as described in `SECURITY.md`.
