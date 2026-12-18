@@ -52,27 +52,23 @@ and Bash. The tool installer also needs `curl`, `awk`, `tar`,
 `unzip`, and either `sha256sum` or `shasum`. It builds `govulncheck` with
 Go and downloads the other pinned tools for Linux or macOS.
 
-1. Enable the hooks once in each clone:
+1. Set up the clone once:
 
    ```sh
-   git config core.hooksPath hooks
+   make install
    ```
 
-   Check that the setting is active with
+   It enables the hooks with `git config core.hooksPath hooks`, then
+   installs the pinned tools in `$HOME/.local/bin`. Set `TOOLS_BIN` to
+   use another directory. The installer checks each downloaded archive
+   and tool binary against `.devsecops/tools.lock` before installing it.
+
+2. If `make install` prints a line that adds the tools directory to your
+   PATH, add that line to your shell profile. The hooks find the tools
+   with `command -v`. Check that the hooks are active with
    `git config --get core.hooksPath`; it should print `hooks`. The
    `commit-msg` hook checks commit scopes against
    `config/commit-scopes.txt`.
-
-2. Install the pinned tools in a directory on your PATH:
-
-   ```sh
-   TOOLS_BIN="$HOME/.local/bin" .devsecops/install-tools.sh
-   export PATH="$HOME/.local/bin:$PATH"
-   ```
-
-   The installer checks each downloaded archive and tool binary against
-   `.devsecops/tools.lock` before installing it. `TOOLS_BIN` selects the
-   install directory; without it, the tools go into a temporary directory.
 
 3. The `pre-push` hook runs the full pipeline on every push. To run the
    pipeline without pushing, use:
