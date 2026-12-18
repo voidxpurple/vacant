@@ -2,8 +2,8 @@
 
 Status: approved by the maintainer on 2026-12-16, with decisions A to G as
 recommended and the answers to AS-1, AS-2, AS-10, AS-11 and AS-14 (section
-8). Still waiting for a signed commit of the maintainer: the change of 005
-R-010 of decision E, and the text of section 7 for `CONTRIBUTING.md`.
+8). The change of 005 R-010 of decision E and the text of section 7 for
+`CONTRIBUTING.md` are now in signed commits of the maintainer.
 Date: 2026-12-16
 
 This document is the logical model of the storage chosen in ADR-006
@@ -28,7 +28,7 @@ ADR, the change is a proposal; no spec or ADR is edited here.
   `A ->> B`. A set of columns is written between braces.
 - Something that no spec or ADR states is marked **ASSUMED** and has an
   identifier `AS-n`. Section 8 lists them all.
-- A table or column marked **exists** is in migration 0001. One marked
+- A table or column marked **exists** is in migration 0001 or 0002. One marked
   **planned** is not built yet; its rule says which spec asks for it. The
   names of planned columns are proposals for the migration issue.
 - The 0001 table `job` is called "job now". The table after decisions A
@@ -40,8 +40,8 @@ ADR, the change is a proposal; no spec or ADR is edited here.
 | ---------------- | ------- | ------------------------------------------ |
 | `job`            | exists  | one accepted job, its post and its gone    |
 |                  |         | state                                      |
-| `stack_language` | planned | one programming language of a job (A)      |
-| `remote_country` | planned | one country of a remote scope (A)          |
+| `stack_language` | exists  | one programming language of a job (A)      |
+| `remote_country` | exists  | one country of a remote scope (A)          |
 | `rejection`      | exists  | one rejected posting and its reason        |
 | `setup`          | planned | the record of `/vacant setup`              |
 | `role`           | planned | one notification role the bot created      |
@@ -116,7 +116,7 @@ Two answers of the maintainer (2026-12-16) shape the gone group:
   `given-up` after it "has failed 5 times in all" (AS-2). The maintainer
   decided that `action_attempts` counts failed attempts.
 
-### 2.2 Table stack_language (planned, decision A)
+### 2.2 Table stack_language (exists, decision A)
 
 | Attribute     | Type | Null | Rule that gives it                     |
 | ------------- | ---- | ---- | -------------------------------------- |
@@ -129,7 +129,7 @@ the order of languages does not matter, so the list is a set: there is no
 position column. The order of the title (003 R-006) is computed from the
 priority list of `language-policy.yaml`.
 
-### 2.3 Table remote_country (planned, decision A)
+### 2.3 Table remote_country (exists, decision A)
 
 | Attribute     | Type | Null | Rule that gives it                     |
 | ------------- | ---- | ---- | -------------------------------------- |
@@ -141,12 +141,14 @@ priority list of `language-policy.yaml`.
 
 | Attribute     | Type    | Null | Rule that gives it                    |
 | ------------- | ------- | ---- | ------------------------------------- |
-| `id`          | INTEGER | no   | exists. A surrogate key, no spec      |
 | `source_name` | TEXT    | no   | 005 R-010: the source of the posting  |
 | `source_url`  | TEXT    | no   | 005 R-010, R-013: the source link     |
 | `reason`      | TEXT    | no   | 005 R-010: the reason code; 003 R-001 |
 |               |         |      | to R-004 list the codes (decision E)  |
 | `rejected_at` | INTEGER | no   | exists. The time from the clock       |
+
+The key of `rejection` is `{source_name, source_url, reason}` (migration
+0002).
 
 ### 2.5 Table setup (planned)
 
