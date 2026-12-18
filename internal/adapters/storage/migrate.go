@@ -126,11 +126,33 @@ func applyMigration(ctx context.Context, db *sql.DB, m migration) error {
 	if err := execute(ctx, tx, m.sql); err != nil {
 		return errors.Join(fmt.Errorf("%w: %s: %w", ErrMigrationFailed, m.name, err), rollback(tx))
 	}
+	if err := checkForeignKeys(ctx, tx); err != nil {
+		return errors.Join(fmt.Errorf("%w: %s: %w", ErrMigrationFailed, m.name, err), rollback(tx))
+	}
 	if err := execute(ctx, tx, fmt.Sprintf("PRAGMA user_version = %d", m.version)); err != nil {
 		return errors.Join(fmt.Errorf("%w: %s: set version: %w", ErrMigrationFailed, m.name, err), rollback(tx))
 	}
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("%w: %s: commit: %w", ErrMigrationFailed, m.name, err)
+	}
+	return nil
+}
+
+func checkForeignKeys(ctx context.Context, tx *sql.Tx) error {
+	rows, err := tx.QueryContext(ctx, "PRAGMA foreign_key_check")
+	if err != nil {
+		return fmt.Errorf("check foreign keys: %w", err)
+	}
+	violations := 0
+	for rows.Next() {
+		violations++
+	}
+	err = errors.Join(rows.Err(), rows.Close())
+	if err != nil {
+		return fmt.Errorf("check foreign keys: %w", err)
+	}
+	if violations > 0 {
+		return fmt.Errorf("%d foreign key violations", violations)
 	}
 	return nil
 }
