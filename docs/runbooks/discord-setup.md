@@ -136,14 +136,13 @@ shell or in the secret store of the host. The values below are placeholders.
 - `DISCORD_APPLICATION_ID`. Required. Not a secret. A positive integer.
   Source: the Application ID on the General Information page of the
   application in the Developer Portal.
-- `MESSAGE_LOCALE`. Optional. Not a secret. Accepts `pt-BR` or `en`.
-  Default: `pt-BR`. It chooses the language of the posts, the tag names and
-  the replies of the commands.
+- `DATABASE_PATH`. Optional. Not a secret. The path of the SQLite file.
+  Default: `vacant.db` in the working directory.
 
-Changing `MESSAGE_LOCALE` after `/vacant setup` makes the tag names new tags.
-Setup never deletes a tag, so the tags of the old language stay as extras. The
-forum has no free slot, so setup then fails before changing anything and names
-the extra tags (R-008). Remove them by hand, then run setup again.
+The bot no longer reads `MESSAGE_LOCALE`. It speaks the locale of the setup
+record and `en` while there is no record. It registers its commands in that
+locale at every start, as global commands without a record and for the
+recorded guild with one (R-018).
 
 ### What the bot prints when a key is wrong
 
@@ -158,8 +157,6 @@ line has `"msg":"invalid config"` and an `error` field, plus a `time` and a
 - An id that is not a positive integer, for example `abc` or `0`:
   `config: variable DISCORD_FORUM_CHANNEL_ID must be a Discord id, a positive
   integer`. The same line exists for `DISCORD_APPLICATION_ID`.
-- A locale that is neither `pt-BR` nor `en`:
-  `config: variable MESSAGE_LOCALE must be pt-BR or en`.
 
 ### Run the bot locally
 
@@ -183,7 +180,6 @@ On a clean machine:
    ```bash
    export DISCORD_FORUM_CHANNEL_ID=<forum-channel-id>
    export DISCORD_APPLICATION_ID=<application-id>
-   export MESSAGE_LOCALE=en
    ```
 
 5. Start the bot:
@@ -193,8 +189,8 @@ On a clean machine:
    ```
 
 The first log line is `"msg":"bot starting"`. `Ctrl+C` (or SIGTERM) stops it
-cleanly with `"msg":"bot stopped"`. For the checks below, `MESSAGE_LOCALE=en`
-makes the replies match the quoted text; the default is `pt-BR`.
+cleanly with `"msg":"bot stopped"`. Without a setup record the bot speaks
+`en`, so the replies match the quoted text of the checks below.
 
 ## 7. Check the result
 
