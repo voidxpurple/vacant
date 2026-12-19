@@ -50,10 +50,16 @@ type ForumTag struct {
 	HasEmoji bool
 }
 
+type TagRename struct {
+	From string
+	To   string
+}
+
 type TagForum interface {
 	Tags(ctx context.Context) ([]ForumTag, error)
 	AddTags(ctx context.Context, tags []ForumTag) error
 	SetEmoji(ctx context.Context, tags []ForumTag) error
+	RenameTags(ctx context.Context, renames []TagRename) error
 }
 
 type ForumInspector interface {

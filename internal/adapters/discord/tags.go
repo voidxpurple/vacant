@@ -87,6 +87,28 @@ func (f *ForumTags) SetEmoji(ctx context.Context, tags []app.ForumTag) error {
 	return f.replace(ctx, updated)
 }
 
+func (f *ForumTags) RenameTags(ctx context.Context, renames []app.TagRename) error {
+	current, err := f.current(ctx)
+	if err != nil {
+		return err
+	}
+	updated := slices.Clone(current)
+	changed := false
+	for i := range updated {
+		for _, rename := range renames {
+			if rename.From == current[i].Name {
+				updated[i].Name = rename.To
+				changed = true
+				break
+			}
+		}
+	}
+	if !changed {
+		return nil
+	}
+	return f.replace(ctx, updated)
+}
+
 func (f *ForumTags) replace(ctx context.Context, updated []discord.ChannelTag) error {
 	update := discord.GuildForumChannelUpdate{AvailableTags: &updated}
 	after, err := f.channels.UpdateChannel(f.forumID, update, rest.WithCtx(ctx))

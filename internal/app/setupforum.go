@@ -92,6 +92,11 @@ func (s *SetupForum) Run(ctx context.Context, request SetupRequest) (SetupReport
 	if len(missing) > 0 {
 		return SetupReport{Missing: missing}, nil
 	}
+	if found && recorded.Locale != locale {
+		if err := s.renameTags(ctx, forum, s.names[recorded.Locale], names); err != nil {
+			return SetupReport{}, err
+		}
+	}
 	tags, err := NewSyncTags(forum, names, s.emoji).Run(ctx)
 	if err != nil {
 		return SetupReport{}, fmt.Errorf("sync the forum tags: %w", err)
@@ -100,6 +105,24 @@ func (s *SetupForum) Run(ctx context.Context, request SetupRequest) (SetupReport
 		return SetupReport{}, fmt.Errorf("record the setup: %w", err)
 	}
 	return SetupReport{Tags: tags, Locale: record.Locale}, nil
+}
+
+func (s *SetupForum) renameTags(ctx context.Context, forum TagForum, from, to TagNames) error {
+	current, err := forum.Tags(ctx)
+	if err != nil {
+		return fmt.Errorf("read forum tags: %w", err)
+	}
+	renames, err := PlanTagRenames(current, from, to)
+	if err != nil {
+		return err
+	}
+	if len(renames) == 0 {
+		return nil
+	}
+	if err := forum.RenameTags(ctx, renames); err != nil {
+		return fmt.Errorf("rename %d forum tags: %w", len(renames), err)
+	}
+	return nil
 }
 
 func (s *SetupForum) createForum(ctx context.Context, guildID, locale string) (string, error) {

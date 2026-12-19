@@ -286,6 +286,39 @@ func TestForumTagsAddKeepsTheExistingTagsWithTheirIdentity(t *testing.T) {
 	}
 }
 
+func TestForumTagsRenameKeepsTheIdAndTheEmoji(t *testing.T) {
+	server := newTagServer(
+		tagRecord{ID: "11", Name: "vagas", Moderated: true, EmojiName: "x"},
+		tagRecord{ID: "12", Name: "other", EmojiID: "5"},
+	)
+	tags := newForumTags(t, server)
+
+	if err := tags.RenameTags(t.Context(), []app.TagRename{{From: "vagas", To: "jobs"}}); err != nil {
+		t.Fatalf("RenameTags: %v", err)
+	}
+
+	want := []tagRecord{
+		{ID: "11", Name: "jobs", Moderated: true, EmojiName: "x"},
+		{ID: "12", Name: "other", EmojiID: "5"},
+	}
+	if got := server.snapshot(); !slices.Equal(got, want) {
+		t.Fatalf("forum tags = %+v, want %+v", got, want)
+	}
+}
+
+func TestForumTagsRenameSendsNothingWhenNoTagMatches(t *testing.T) {
+	server := newTagServer(tagRecord{ID: "11", Name: "other"})
+	tags := newForumTags(t, server)
+
+	if err := tags.RenameTags(t.Context(), []app.TagRename{{From: "vagas", To: "jobs"}}); err != nil {
+		t.Fatalf("RenameTags: %v", err)
+	}
+
+	if server.patchCount() != 0 {
+		t.Fatalf("patches = %d, want 0", server.patchCount())
+	}
+}
+
 func TestSyncTagsOnTheDiscordForumLeavesTwentyTagsAfterTwoRuns(t *testing.T) {
 	server := newTagServer()
 	useCase := syncTagsFor(t, newForumTags(t, server))
