@@ -135,9 +135,10 @@ protected paths, so a maintainer commits them signed.
 Some files define the rules, so an unreviewed change could weaken them. They
 change only in a commit signed by a maintainer listed in `allowed_signers`.
 The list is in `specs/001-governance/spec.md` (R-023): `AGENTS.md`,
-`CLAUDE.md`, every `specs/*/spec.md`, `.claude/`, `.opencode/`, `.devsecops/`,
-`hooks/`, `config/`, `.github/`, `allowed_signers`, `CONTRIBUTING.md`,
-`SECURITY.md`, `LICENSE`, `.golangci.yml`, and the two policy files
+`CLAUDE.md`, every `specs/*/spec.md`, `.claude/`, `.opencode/`, `.agents/`,
+`.devsecops/`, `hooks/`, `config/`, `.github/`, `allowed_signers`,
+`CONTRIBUTING.md`, `SECURITY.md`, `LICENSE`, `.golangci.yml`, and the two
+policy files
 `catalogs.yaml` and `language-policy.yaml` in
 `specs/003-job-model/contracts/`.
 
@@ -163,10 +164,11 @@ fix would break a rule or leave the issue scope.
 
 ## Using AI agents
 
-You may use an agent such as Claude Code or OpenCode. The agent reads
-`AGENTS.md` and follows the same rules, and so do you: you are responsible
-for every line you submit. An agent never commits protected files and never
-disables a hook. It fixes failing hooks and checks by itself and keeps going.
+You may use an agent such as Claude Code, OpenCode or the Antigravity CLI.
+The agent reads `AGENTS.md` and follows the same rules, and so do you: you
+are responsible for every line you submit. An agent never commits protected
+files and never disables a hook. It fixes failing hooks and checks by itself
+and keeps going.
 
 An agent posts no comments or reviews on issues or pull requests. Where this
 guide says to comment or ask, the agent does it in the session with you, and

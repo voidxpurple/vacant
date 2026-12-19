@@ -6,6 +6,7 @@
     { "action": "edit", "resource": "specs/*/spec.md", "effect": "ask" },
     { "action": "edit", "resource": "**/.claude/*", "effect": "ask" },
     { "action": "edit", "resource": "**/.opencode/*", "effect": "ask" },
+    { "action": "edit", "resource": "**/.agents/*", "effect": "ask" },
     { "action": "edit", "resource": ".devsecops/*", "effect": "ask" },
     { "action": "edit", "resource": "hooks/*", "effect": "ask" },
     { "action": "edit", "resource": "config/*", "effect": "ask" },

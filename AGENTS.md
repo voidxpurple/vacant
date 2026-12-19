@@ -1,8 +1,8 @@
 # AGENTS.md
 
 Instructions for AI coding agents in Vacant, a Discord bot written in Go.
-They apply to Claude Code, OpenCode and people alike. `CLAUDE.md` only
-imports this file.
+They apply to Claude Code, OpenCode, the Antigravity CLI and people alike.
+`CLAUDE.md` only imports this file.
 
 `specs/001-governance/spec.md` holds the engineering rules (ER-001 to
 ER-012) and the requirements cited below. `AGENTS.md` is the source for
@@ -125,7 +125,7 @@ protected paths are:
 
 - `AGENTS.md` and `CLAUDE.md`, at any depth
 - `specs/*/spec.md`
-- `.claude/` and `.opencode/`, at any depth
+- `.claude/`, `.opencode/` and `.agents/`, at any depth
 - `.devsecops/`
 - `hooks/`
 - `config/`
@@ -256,6 +256,8 @@ Accessed 2026-12-01.
   <https://docs.claude.com/en/docs/claude-code/memory>
 - OpenCode instructions and `AGENTS.md`:
   <https://opencode.ai/docs/rules/>
+- Antigravity CLI rules and `AGENTS.md`:
+  <https://antigravity.google/docs/rules>
 - Git `reset` modes, including `--hard`:
   <https://git-scm.com/docs/git-reset>
 - Git `switch` and `--no-track`:
