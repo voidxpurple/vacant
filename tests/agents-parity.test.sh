@@ -1,7 +1,7 @@
 #!/bin/sh
-# Verify that the Claude Code and OpenCode agent roles stay in parity and
-# that both tools ask before editing protected files and deny git hook
-# bypasses.
+# Verify that the Claude Code, OpenCode and Antigravity CLI agent roles stay
+# in parity and that the tools ask before editing protected files and deny
+# git hook bypasses.
 set -eu
 LC_ALL=C
 export LC_ALL
@@ -284,7 +284,6 @@ for pair in \
     fi
   done < "$tmp/keys-${pair##*:}"
 done
-[ "$bad" -eq 0 ] || exit 1
 
 while IFS= read -r rule; do
   [ -n "$rule" ] || continue
@@ -359,5 +358,181 @@ if grep -F '"action": "edit"' "$opencode_config" |
   grep -Fq '"effect": "deny"'; then
   fail "OpenCode denies edits that must only ask"
 fi
+
+agy_dir=$root/.agents/agents
+runbook=$root/docs/runbooks/antigravity-cli.md
+[ -d "$agy_dir" ] || fail "missing directory: .agents/agents"
+[ -f "$runbook" ] || fail "missing file: docs/runbooks/antigravity-cli.md"
+
+list_roles "$agy_dir" > "$tmp/agy-roles"
+diff -u "$tmp/expected" "$tmp/agy-roles" > "$tmp/roles.diff" || {
+  cat "$tmp/roles.diff" >&2
+  fail "Antigravity CLI roles do not match the expected set"
+}
+
+agy_tools_expected() {
+  sed -n 's/^tools:[[:space:]]*//p' "$1" | tr ',' '\n' | tr -d ' ' |
+    sed -e 's/^Read$/read_file/' -e 's/^Grep$/read_file/' \
+      -e 's/^Glob$/read_file/' -e 's/^Edit$/edit_file/' \
+      -e 's/^Write$/write_file/' -e 's/^Bash$/run_command/' |
+    sort -u
+}
+
+agy_tools() {
+  awk '
+    /^tools:/ { in_list = 1; next }
+    in_list && /^[[:space:]]+-[[:space:]]/ {
+      sub(/^[[:space:]]+-[[:space:]]*/, ""); print; next
+    }
+    in_list { exit }
+  ' "$1" | sort -u
+}
+
+while IFS= read -r role; do
+  agy_file=$agy_dir/$role.md
+  claude_file=$claude_dir/$role.md
+  [ -f "$agy_file" ] || fail "missing role: .agents/agents/$role.md"
+
+  agy_name=$(frontmatter_value name "$agy_file") ||
+    fail "missing name in .agents/agents/$role.md"
+  [ "$agy_name" = "$role" ] ||
+    fail ".agents/agents/$role.md declares name '$agy_name'"
+
+  claude_description=$(frontmatter_value description "$claude_file")
+  agy_description=$(frontmatter_value description "$agy_file") ||
+    fail "missing description in .agents/agents/$role.md"
+  [ "$claude_description" = "$agy_description" ] ||
+    fail "$role has different descriptions in .agents/agents"
+
+  [ "$(frontmatter_value subagent "$agy_file")" = "true" ] ||
+    fail ".agents/agents/$role.md is not a subagent"
+  [ "$(frontmatter_value mainAgent "$agy_file")" = "false" ] ||
+    fail ".agents/agents/$role.md can run as the main agent"
+
+  agy_tools_expected "$claude_file" > "$tmp/tools-expected"
+  agy_tools "$agy_file" > "$tmp/tools-agy"
+  diff -u "$tmp/tools-expected" "$tmp/tools-agy" > "$tmp/tools.diff" || {
+    cat "$tmp/tools.diff" >&2
+    fail "$role has other tools in .agents/agents than in .claude/agents"
+  }
+
+  body "$agy_file" > "$tmp/agy-body" ||
+    fail "invalid frontmatter in .agents/agents/$role.md"
+  body "$claude_file" > "$tmp/claude-body"
+  diff -u "$tmp/claude-body" "$tmp/agy-body" > "$tmp/body.diff" || {
+    cat "$tmp/body.diff" >&2
+    fail "$role has different instructions in .agents/agents"
+  }
+done <<'EOF'
+spec-architect
+architecture-auditor
+tdd-test-engineer
+go-implementer
+EOF
+
+# AGENTS.md reaches the Antigravity CLI as an always-on rules file, cut at
+# 24,000 bytes with no warning.
+agents_size=$(wc -c < "$root/AGENTS.md" | tr -d ' ')
+[ "$agents_size" -le 24000 ] ||
+  fail "AGENTS.md has $agents_size bytes, over the 24000 the CLI loads"
+
+# The CLI reads no project permission file, so the rules live in the first
+# JSON block of the runbook, to paste into the global settings.
+awk '
+  /^```json$/ && !done { in_block = 1; next }
+  in_block && /^```$/ { done = 1; in_block = 0 }
+  in_block { print }
+' "$runbook" > "$tmp/agy-block"
+[ -s "$tmp/agy-block" ] ||
+  fail "no JSON block in docs/runbooks/antigravity-cli.md"
+
+agy_list() {
+  awk -v key="$1" '
+    $0 ~ "\"" key "\"[[:space:]]*:[[:space:]]*\\[" { in_list = 1; next }
+    in_list && /^[[:space:]]*\]/ { exit }
+    in_list { print }
+  ' "$tmp/agy-block" | sed -e 's/^[[:space:]]*"//' -e 's/",*$//'
+}
+
+agy_list deny > "$tmp/agy-deny"
+agy_list ask > "$tmp/agy-ask"
+[ -s "$tmp/agy-deny" ] || fail "missing permissions.deny in the runbook block"
+[ -s "$tmp/agy-ask" ] || fail "missing permissions.ask in the runbook block"
+
+# A deny rule beats an ask rule, so no write rule may sit in the deny list.
+if grep -Fq 'write_file(' "$tmp/agy-deny"; then
+  fail "the Antigravity block denies writes that must only ask"
+fi
+
+# Each deny rule of Claude Code has one regex, one command that it must
+# match and one that it must not. The CLI anchors the regex as ^(?:...)$.
+S='[[:space:]]'
+while IFS= read -r line; do
+  [ -n "$line" ] || continue
+  claude_rule=$(printf '%s' "$line" | awk -F ' @@ ' '{ print $1 }')
+  regex=$(printf '%s' "$line" | awk -F ' @@ ' '{ print $2 }')
+  yes=$(printf '%s' "$line" | awk -F ' @@ ' '{ print $3 }')
+  no=$(printf '%s' "$line" | awk -F ' @@ ' '{ print $4 }')
+  grep -Fq -- "\"Bash($claude_rule)\"" "$tmp/claude-deny" ||
+    fail "the case table has a rule that Claude Code lacks: $claude_rule"
+  grep -Fxq -- "command(regex:$regex)" "$tmp/agy-deny" ||
+    fail "missing Antigravity deny rule: command(regex:$regex)"
+  printf '%s\n' "$yes" | grep -Eq "^($regex)\$" ||
+    fail "the regex of '$claude_rule' does not match: $yes"
+  if printf '%s\n' "$no" | grep -Eq "^($regex)\$"; then
+    fail "the regex of '$claude_rule' matches: $no"
+  fi
+done <<EOF
+git commit *--no-verify* @@ git${S}+commit${S}.*--no-verify.* @@ git commit -m x --no-verify @@ git commit -m verify
+git commit -n * @@ git${S}+commit${S}+-n(${S}.*)? @@ git commit -n -m x @@ git commit -m next
+git commit * -n * @@ git${S}+commit.*${S}-n(${S}.*)? @@ git commit -m x -n @@ git commit -m x --note
+git push *--no-verify* @@ git${S}+push${S}.*--no-verify.* @@ git push origin x --no-verify @@ git push origin x
+git config *core.hooksPath* @@ git${S}+config${S}.*core[.]hooksPath.* @@ git config core.hooksPath /tmp @@ git config user.name x
+git config *core.hookspath* @@ git${S}+config${S}.*core[.]hookspath.* @@ git config core.hookspath /tmp @@ git config user.name x
+git -c core.hooksPath=* * @@ git${S}+-c${S}+core[.]hooksPath=.* @@ git -c core.hooksPath=/x status @@ git -c user.name=x status
+git -c core.hookspath=* * @@ git${S}+-c${S}+core[.]hookspath=.* @@ git -c core.hookspath=/x status @@ git -c user.name=x status
+chmod *hooks* @@ chmod${S}.*hooks.* @@ chmod +x hooks/pre-push @@ chmod +x bin/run
+rm *hooks* @@ rm${S}.*hooks.* @@ rm -f hooks/pre-push @@ rm -f bin/run
+mv *hooks* @@ mv${S}.*hooks.* @@ mv hooks/pre-push /tmp/x @@ mv bin/run /tmp/x
+gh issue comment * @@ gh${S}+issue${S}+comment${S}.* @@ gh issue comment 1 -b x @@ gh issue view 1
+gh pr comment * @@ gh${S}+pr${S}+comment${S}.* @@ gh pr comment 1 -b x @@ gh pr view 1
+gh pr review * @@ gh${S}+pr${S}+review${S}.* @@ gh pr review 1 -a @@ gh pr view 1
+gh api */comments* @@ gh${S}+api${S}.*/comments.* @@ gh api repos/o/r/issues/1/comments @@ gh api repos/o/r/issues/1
+gh api */reviews* @@ gh${S}+api${S}.*/reviews.* @@ gh api repos/o/r/pulls/1/reviews @@ gh api repos/o/r/pulls/1
+python * @@ python${S}.* @@ python x.py @@ pythonic x
+python3 * @@ python3${S}.* @@ python3 x.py @@ python x.py
+perl -e * @@ perl${S}+-e${S}.* @@ perl -e 1 @@ perl x.pl
+perl -i* @@ perl${S}+-i.* @@ perl -i.bak x @@ perl x.pl
+perl -pi* @@ perl${S}+-pi.* @@ perl -pi -e x f @@ perl x.pl
+ruby -e * @@ ruby${S}+-e${S}.* @@ ruby -e 1 @@ ruby x.rb
+node -e * @@ node${S}+-e${S}.* @@ node -e 1 @@ node x.js
+sed -i* @@ sed${S}+-i.* @@ sed -i s/a/b/ f @@ sed -n 1p f
+sed * -i* @@ sed${S}.*${S}-i.* @@ sed -n -i x f @@ sed -n 1p f
+sed --in-place* @@ sed${S}+--in-place.* @@ sed --in-place x f @@ sed -n 1p f
+tee * @@ tee${S}.* @@ tee out.txt @@ teeth x
+EOF
+
+# The protected paths of the guard need an ask rule in the block. The CLI
+# takes a path, not a glob, so "**/X" and "X" both become <repo>/X.
+sed -n 's/^write_file(<repo>\/\(.*\))$/\1/p' "$tmp/agy-ask" |
+  sed -e 's|/$||' | sort -u > "$tmp/keys-agy"
+sed -e 's|^\*\*/||' "$tmp/keys-guard" | sort -u > "$tmp/keys-guard-flat"
+while IFS= read -r key; do
+  [ -n "$key" ] || continue
+  if ! grep -Fxq -- "$key" "$tmp/keys-agy"; then
+    printf '[FAIL] agents-parity: %s is missing from: %s\n' "$key" \
+      'docs/runbooks/antigravity-cli.md' >&2
+    bad=1
+  fi
+done < "$tmp/keys-guard-flat"
+while IFS= read -r key; do
+  [ -n "$key" ] || continue
+  if ! grep -Fxq -- "$key" "$tmp/keys-guard-flat"; then
+    printf '[FAIL] agents-parity: %s is in %s but not in the guard\n' \
+      "$key" 'docs/runbooks/antigravity-cli.md' >&2
+    bad=1
+  fi
+done < "$tmp/keys-agy"
+[ "$bad" -eq 0 ] || exit 1
 
 ok "roles and permission rules are in parity"
