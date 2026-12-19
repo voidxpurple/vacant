@@ -14,14 +14,13 @@ import (
 	"time"
 
 	"vacant/internal/adapters/storage"
-	"vacant/internal/testkit"
 )
 
 type backupRig struct {
 	deps    backupDeps
 	ctx     context.Context
 	cancel  context.CancelFunc
-	clock   *testkit.FakeClock
+	clock   *fixedClock
 	logs    *bytes.Buffer
 	sleeps  []time.Duration
 	allowed int
@@ -44,7 +43,7 @@ func newBackupRig(t *testing.T, allowed int) *backupRig {
 	rig := &backupRig{
 		ctx:     ctx,
 		cancel:  cancel,
-		clock:   testkit.NewFakeClock(time.Date(2026, 12, 1, 3, 0, 0, 0, time.UTC)),
+		clock:   &fixedClock{now: time.Date(2026, 12, 1, 3, 0, 0, 0, time.UTC)},
 		logs:    &bytes.Buffer{},
 		allowed: allowed,
 	}
@@ -66,7 +65,7 @@ func (r *backupRig) sleep(_ context.Context, d time.Duration) error {
 		return context.Canceled
 	}
 	r.sleeps = append(r.sleeps, d)
-	r.clock.Advance(d)
+	r.clock.advance(d)
 	return nil
 }
 
