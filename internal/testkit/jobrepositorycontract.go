@@ -9,14 +9,25 @@ import (
 	"vacant/internal/domain"
 )
 
+type ContractRepository interface {
+	app.JobRepository
+	app.GoneRepository
+}
+
 type RepositoryHarness struct {
-	Repository app.JobRepository
+	Repository ContractRepository
 	Clock      *FakeClock
 	Rejections func(tb testing.TB) []StoredRejection
-	Reopen     func(tb testing.TB) app.JobRepository
+	GoneAt     func(tb testing.TB, fingerprint domain.Fingerprint) time.Time
+	Reopen     func(tb testing.TB) ContractRepository
 }
 
 func ContractJob(tb testing.TB, title, sourceURL string) domain.Job {
+	tb.Helper()
+	return ContractJobFrom(tb, "fixture", title, sourceURL)
+}
+
+func ContractJobFrom(tb testing.TB, source, title, sourceURL string) domain.Job {
 	tb.Helper()
 	brl, err := domain.NewCurrency("BRL")
 	if err != nil {
@@ -49,7 +60,7 @@ func ContractJob(tb testing.TB, title, sourceURL string) domain.Job {
 	job, err := domain.NewJob(domain.JobCandidate{
 		Title:          title,
 		Company:        "Acme",
-		SourceName:     "fixture",
+		SourceName:     source,
 		SourceURL:      sourceURL,
 		ContractType:   domain.ContractEmployee,
 		WorkModel:      domain.WorkModelRemote,
@@ -147,6 +158,211 @@ func RunJobRepositoryContract(t *testing.T, open func(tb testing.TB) RepositoryH
 			t.Fatalf("rejections = %v, want two rows", got)
 		}
 	})
+
+	runGoneContract(t, open)
+}
+
+func runGoneContract(t *testing.T, open func(tb testing.TB) RepositoryHarness) {
+	t.Helper()
+	ctx := context.Background()
+
+	saveOpen := func(tb testing.TB, h RepositoryHarness, source, link string) domain.Fingerprint {
+		tb.Helper()
+		job := ContractJobFrom(tb, source, "Backend Developer", link)
+		mustNil(tb, "SaveJob", h.Repository.SaveJob(ctx, job))
+		return job.Fingerprint()
+	}
+	savePublished := func(tb testing.TB, h RepositoryHarness, source, link string) domain.Fingerprint {
+		tb.Helper()
+		fingerprint := saveOpen(tb, h, source, link)
+		mustNil(tb, "RecordThread", h.Repository.RecordThread(ctx, fingerprint, "thread-"+link))
+		return fingerprint
+	}
+
+	t.Run("a job marked gone is stored as gone with its time", func(t *testing.T) {
+		h := open(t)
+		fingerprint := saveOpen(t, h, "fixture", "https://jobs.example/1")
+		assertGone(t, h.Repository, fingerprint, false)
+		at := h.Clock.Now().Add(time.Hour)
+		mustNil(t, "MarkGone", h.Repository.MarkGone(ctx, fingerprint, at))
+		assertGone(t, h.Repository, fingerprint, true)
+		assertGone(t, h.Reopen(t), fingerprint, true)
+		if got := h.GoneAt(t, fingerprint); !got.Equal(at) {
+			t.Fatalf("gone time = %v, want %v", got, at)
+		}
+	})
+
+	t.Run("a job marked gone again keeps its first time", func(t *testing.T) {
+		h := open(t)
+		fingerprint := saveOpen(t, h, "fixture", "https://jobs.example/1")
+		first := h.Clock.Now()
+		mustNil(t, "first MarkGone", h.Repository.MarkGone(ctx, fingerprint, first))
+		mustNil(t, "second MarkGone", h.Repository.MarkGone(ctx, fingerprint, first.Add(time.Hour)))
+		if got := h.GoneAt(t, fingerprint); !got.Equal(first) {
+			t.Fatalf("gone time = %v, want %v", got, first)
+		}
+	})
+
+	t.Run("an unknown job marked gone changes nothing", func(t *testing.T) {
+		h := open(t)
+		unknown := ContractJob(t, "Backend Developer", "https://jobs.example/9").Fingerprint()
+		mustNil(t, "MarkGone", h.Repository.MarkGone(ctx, unknown, h.Clock.Now()))
+		assertGone(t, h.Repository, unknown, false)
+	})
+
+	t.Run("a gone job is still published, so it is never published again", func(t *testing.T) {
+		h := open(t)
+		fingerprint := savePublished(t, h, "fixture", "https://jobs.example/1")
+		mustNil(t, "MarkGone", h.Repository.MarkGone(ctx, fingerprint, h.Clock.Now()))
+		assertPublished(t, h.Repository, fingerprint, true)
+	})
+
+	t.Run("a collection adds one miss to the open jobs it did not see", func(t *testing.T) {
+		h := open(t)
+		seen := saveOpen(t, h, "fixture", "https://jobs.example/1")
+		missing := saveOpen(t, h, "fixture", "https://jobs.example/2")
+		other := saveOpen(t, h, "other", "https://jobs.example/3")
+		for want := 1; want <= 3; want++ {
+			missed, err := h.Repository.RecordCollection(ctx, "fixture", []domain.Fingerprint{seen})
+			mustNil(t, "RecordCollection", err)
+			assertMissed(t, missed, map[domain.Fingerprint]int{missing: want})
+		}
+		missed, err := h.Repository.RecordCollection(ctx, "other", nil)
+		mustNil(t, "RecordCollection of another source", err)
+		assertMissed(t, missed, map[domain.Fingerprint]int{other: 1})
+	})
+
+	t.Run("a collection that lists a job resets its misses to zero", func(t *testing.T) {
+		h := open(t)
+		fingerprint := saveOpen(t, h, "fixture", "https://jobs.example/1")
+		for want := 1; want <= 2; want++ {
+			missing, err := h.Repository.RecordCollection(ctx, "fixture", nil)
+			mustNil(t, "RecordCollection", err)
+			assertMissed(t, missing, map[domain.Fingerprint]int{fingerprint: want})
+		}
+		missed, err := h.Repository.RecordCollection(ctx, "fixture", []domain.Fingerprint{fingerprint})
+		mustNil(t, "RecordCollection that lists the job", err)
+		assertMissed(t, missed, map[domain.Fingerprint]int{})
+		missed, err = h.Repository.RecordCollection(ctx, "fixture", nil)
+		mustNil(t, "RecordCollection that misses the job", err)
+		assertMissed(t, missed, map[domain.Fingerprint]int{fingerprint: 1})
+	})
+
+	t.Run("the misses survive a reopen", func(t *testing.T) {
+		h := open(t)
+		fingerprint := saveOpen(t, h, "fixture", "https://jobs.example/1")
+		first, err := h.Repository.RecordCollection(ctx, "fixture", nil)
+		mustNil(t, "RecordCollection", err)
+		assertMissed(t, first, map[domain.Fingerprint]int{fingerprint: 1})
+		missed, err := h.Reopen(t).RecordCollection(ctx, "fixture", nil)
+		mustNil(t, "RecordCollection after the reopen", err)
+		assertMissed(t, missed, map[domain.Fingerprint]int{fingerprint: 2})
+	})
+
+	t.Run("a gone job is never counted as open by a collection", func(t *testing.T) {
+		h := open(t)
+		gone := saveOpen(t, h, "fixture", "https://jobs.example/1")
+		stillOpen := saveOpen(t, h, "fixture", "https://jobs.example/2")
+		mustNil(t, "MarkGone", h.Repository.MarkGone(ctx, gone, h.Clock.Now()))
+		missed, err := h.Repository.RecordCollection(ctx, "fixture", nil)
+		mustNil(t, "RecordCollection", err)
+		assertMissed(t, missed, map[domain.Fingerprint]int{stillOpen: 1})
+		missed, err = h.Repository.RecordCollection(ctx, "fixture", []domain.Fingerprint{gone})
+		mustNil(t, "RecordCollection that lists the gone job", err)
+		assertMissed(t, missed, map[domain.Fingerprint]int{stillOpen: 2})
+		assertGone(t, h.Repository, gone, true)
+	})
+
+	t.Run("gone jobs with a post are listed until the action is done", func(t *testing.T) {
+		h := open(t)
+		withPost := savePublished(t, h, "fixture", "https://jobs.example/1")
+		pendingJob := saveOpen(t, h, "fixture", "https://jobs.example/2")
+		savePublished(t, h, "fixture", "https://jobs.example/3")
+		otherSource := savePublished(t, h, "other", "https://jobs.example/4")
+		for _, fingerprint := range []domain.Fingerprint{withPost, pendingJob, otherSource} {
+			mustNil(t, "MarkGone", h.Repository.MarkGone(ctx, fingerprint, h.Clock.Now()))
+		}
+		assertPendingActions(t, h.Repository, "fixture", map[domain.Fingerprint]int{withPost: 0})
+		h.Repository = h.Reopen(t)
+		assertPendingActions(t, h.Repository, "fixture", map[domain.Fingerprint]int{withPost: 0})
+		assertPendingActions(t, h.Repository, "other", map[domain.Fingerprint]int{otherSource: 0})
+
+		mustNil(t, "RecordGoneAction pending",
+			h.Repository.RecordGoneAction(ctx, withPost, app.GoneActionPending, 2))
+		assertPendingActions(t, h.Repository, "fixture", map[domain.Fingerprint]int{withPost: 2})
+
+		mustNil(t, "RecordGoneAction done",
+			h.Repository.RecordGoneAction(ctx, withPost, app.GoneActionDone, 3))
+		assertPendingActions(t, h.Repository, "fixture", map[domain.Fingerprint]int{})
+		h.Repository = h.Reopen(t)
+		assertPendingActions(t, h.Repository, "fixture", map[domain.Fingerprint]int{})
+	})
+
+	t.Run("an action given up is not listed again", func(t *testing.T) {
+		h := open(t)
+		fingerprint := savePublished(t, h, "fixture", "https://jobs.example/1")
+		mustNil(t, "MarkGone", h.Repository.MarkGone(ctx, fingerprint, h.Clock.Now()))
+		mustNil(t, "RecordGoneAction", h.Repository.RecordGoneAction(ctx, fingerprint, app.GoneActionGivenUp, 5))
+		assertPendingActions(t, h.Repository, "fixture", map[domain.Fingerprint]int{})
+	})
+
+	t.Run("an action recorded for a job that is not gone changes nothing", func(t *testing.T) {
+		h := open(t)
+		fingerprint := savePublished(t, h, "fixture", "https://jobs.example/1")
+		mustNil(t, "RecordGoneAction", h.Repository.RecordGoneAction(ctx, fingerprint, app.GoneActionDone, 1))
+		mustNil(t, "MarkGone", h.Repository.MarkGone(ctx, fingerprint, h.Clock.Now()))
+		assertPendingActions(t, h.Repository, "fixture", map[domain.Fingerprint]int{fingerprint: 0})
+	})
+}
+
+func assertGone(tb testing.TB, repo app.GoneRepository, fingerprint domain.Fingerprint, want bool) {
+	tb.Helper()
+	got, err := repo.IsGone(context.Background(), fingerprint)
+	if err != nil {
+		tb.Fatalf("IsGone: %v", err)
+	}
+	if got != want {
+		tb.Fatalf("IsGone = %v, want %v", got, want)
+	}
+}
+
+func assertMissed(tb testing.TB, got []app.MissedJob, want map[domain.Fingerprint]int) {
+	tb.Helper()
+	counts := map[domain.Fingerprint]int{}
+	for _, job := range got {
+		counts[job.Fingerprint] = job.Misses
+	}
+	if len(counts) != len(got) || len(counts) != len(want) {
+		tb.Fatalf("missed jobs = %v, want %v", got, want)
+	}
+	for fingerprint, misses := range want {
+		if counts[fingerprint] != misses {
+			tb.Fatalf("missed jobs = %v, want %v", got, want)
+		}
+	}
+}
+
+func assertPendingActions(tb testing.TB, repo app.GoneRepository, source string, want map[domain.Fingerprint]int) {
+	tb.Helper()
+	got, err := repo.PendingGoneActions(context.Background(), source)
+	if err != nil {
+		tb.Fatalf("PendingGoneActions: %v", err)
+	}
+	attempts := map[domain.Fingerprint]int{}
+	for _, gone := range got {
+		if gone.ThreadID == "" {
+			tb.Fatalf("gone job %s has no thread id", gone.Job.Fingerprint())
+		}
+		attempts[gone.Job.Fingerprint()] = gone.Attempts
+	}
+	if len(attempts) != len(got) || len(attempts) != len(want) {
+		tb.Fatalf("pending gone actions = %v, want %v", attempts, want)
+	}
+	for fingerprint, count := range want {
+		if got, found := attempts[fingerprint]; !found || got != count {
+			tb.Fatalf("pending gone actions = %v, want %v", attempts, want)
+		}
+	}
 }
 
 func mustNil(tb testing.TB, what string, err error) {
