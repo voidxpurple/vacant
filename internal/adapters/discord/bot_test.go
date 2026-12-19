@@ -96,11 +96,18 @@ func (s startedHandler) Handle(ctx context.Context, record slog.Record) error {
 }
 
 func botConfig() config.Config {
-	return config.Config{
-		DiscordToken:   config.NewSecret(canary),
-		ForumChannelID: 1000,
-		ApplicationID:  uint64(applicationID),
+	return config.Config{DiscordToken: config.NewSecret(canary)}
+}
+
+func offlineBot(t *testing.T, store app.SetupStore, recorder *discordRecorder) (*discord.Bot, error) {
+	t.Helper()
+	srv := testkit.NewServer(t, recorder)
+	bot, err := discord.NewBot(t.Context(), botConfig(), store, bundles(t), testkit.TagEmoji(t), slog.New(slog.DiscardHandler),
+		discord.WithRESTURL(srv.URL))
+	if err != nil {
+		return nil, fmt.Errorf("NewBot: %w", err)
 	}
+	return bot, nil
 }
 
 func setupStore(t *testing.T, recordedLocale string) *testkit.FakeSetupRecords {
@@ -211,6 +218,37 @@ func TestAStartWithARecordRegistersTheGuildCommandsInItsLocaleAndEmptiesTheGloba
 	h.bot.Close(t.Context())
 	if text := h.recorder.replyText(t); !strings.Contains(text, "vaga de exemplo") {
 		t.Fatalf("reply = %q, want the pt-BR preview although the interaction says en-US", text)
+	}
+}
+
+func TestTheApplicationIdComesFromDiscordBeforeTheCommandsAreRegistered(t *testing.T) {
+	h := newBotHarness(t, nil)
+
+	if got := h.recorder.applicationRead(); got != 1 {
+		t.Fatalf("GET /applications/@me sent %d times, want 1", got)
+	}
+	if err := h.bot.Start(t.Context()); err != nil {
+		t.Fatalf("Start: %v", err)
+	}
+	if registered := h.recorder.registered(); len(registered) != 1 {
+		t.Fatalf("registered = %v, want the commands under the id Discord returned", registered)
+	}
+}
+
+func TestAFailureToReadTheApplicationStopsTheBotNamingTheRequestAndNotTheToken(t *testing.T) {
+	recorder := &discordRecorder{t: t}
+	recorder.failApplication()
+
+	bot, err := offlineBot(t, setupStore(t, ""), recorder)
+
+	if err == nil {
+		t.Fatalf("NewBot = %v, want the failure", bot)
+	}
+	if !errors.Is(err, discord.ErrReadApplication) {
+		t.Errorf("error %v does not name the request", err)
+	}
+	if text := fmt.Sprint(err); strings.Contains(text, canary) {
+		t.Errorf("error leaks the token: %q", text)
 	}
 }
 
@@ -418,9 +456,9 @@ func TestServeRefusesABundleWithAMissingMessage(t *testing.T) {
 }
 
 func TestTheRealGatewayAndTheRealRESTClientNeedNoNetworkUntilStart(t *testing.T) {
-	bot, err := discord.NewBot(t.Context(), botConfig(), setupStore(t, app.LocalePortuguese), bundles(t), testkit.TagEmoji(t), slog.New(slog.DiscardHandler))
+	bot, err := offlineBot(t, setupStore(t, app.LocalePortuguese), &discordRecorder{t: t})
 	if err != nil {
-		t.Fatalf("NewBot: %v", err)
+		t.Fatalf("%v", err)
 	}
 
 	bot.Close(t.Context())

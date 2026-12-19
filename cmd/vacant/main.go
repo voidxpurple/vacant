@@ -17,10 +17,7 @@ import (
 	"vacant/internal/app"
 )
 
-const (
-	envDatabasePath     = "DATABASE_PATH"
-	defaultDatabasePath = "vacant.db"
-)
+const envDatabasePath = "DATABASE_PATH"
 
 type serveFunc func(
 	ctx context.Context,
@@ -84,11 +81,11 @@ func run(
 		return 1
 	}
 
-	path := defaultDatabasePath
-	if raw, ok := lookup(envDatabasePath); ok && raw != "" {
-		path = raw
+	if removed := config.RemovedVariables(lookup); len(removed) > 0 {
+		log.WarnContext(ctx, "removed variables are set and not used", "variables", removed)
 	}
-	db, err := storage.Open(ctx, path)
+
+	db, err := storage.Open(ctx, storage.DSN(cfg.DatabasePath))
 	if err != nil {
 		log.ErrorContext(ctx, "cannot open the database", "variable", envDatabasePath, "error", err)
 		return 1

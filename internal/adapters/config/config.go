@@ -6,15 +6,18 @@ import (
 )
 
 const (
-	envDiscordToken   = "DISCORD_TOKEN"
-	envForumChannelID = "DISCORD_FORUM_CHANNEL_ID"
-	envApplicationID  = "DISCORD_APPLICATION_ID"
+	envDiscordToken        = "DISCORD_TOKEN"
+	envGoneAfterMissedRuns = "GONE_AFTER_MISSED_RUNS"
+	envDatabasePath        = "DATABASE_PATH"
+
+	defaultGoneAfterMissedRuns = 3
+	defaultDatabasePath        = "vacant.db"
 )
 
 type Config struct {
-	DiscordToken   Secret
-	ForumChannelID uint64
-	ApplicationID  uint64
+	DiscordToken        Secret
+	DatabasePath        string
+	GoneAfterMissedRuns int
 }
 
 type VariableError struct {
@@ -27,16 +30,31 @@ func (e *VariableError) Error() string {
 	return fmt.Sprintf("config: variable %s %s", e.Name, e.Reason)
 }
 
-func requiredID(lookup func(string) (string, bool), name string) (uint64, error) {
-	raw, ok := lookup(name)
+func RemovedVariables(lookup func(string) (string, bool)) []string {
+	var set []string
+	for _, name := range []string{
+		"DISCORD_APPLICATION_ID",
+		"DISCORD_FORUM_CHANNEL_ID",
+		"DISCORD_NOTIFY_ROLES",
+		"MESSAGE_LOCALE",
+	} {
+		if value, ok := lookup(name); ok || value != "" {
+			set = append(set, name)
+		}
+	}
+	return set
+}
+
+func goneAfterMissedRuns(lookup func(string) (string, bool)) (int, error) {
+	raw, ok := lookup(envGoneAfterMissedRuns)
 	if !ok || raw == "" {
-		return 0, &VariableError{Name: name, Reason: "is required but missing"}
+		return defaultGoneAfterMissedRuns, nil
 	}
-	id, err := strconv.ParseUint(raw, 10, 64)
-	if err != nil || id == 0 {
-		return 0, &VariableError{Name: name, Reason: "must be a Discord id, a positive integer"}
+	runs, err := strconv.Atoi(raw)
+	if err != nil || runs < 1 {
+		return 0, &VariableError{Name: envGoneAfterMissedRuns, Reason: "must be an integer of at least 1"}
 	}
-	return id, nil
+	return runs, nil
 }
 
 func Load(lookup func(string) (string, bool)) (Config, error) {
@@ -45,19 +63,17 @@ func Load(lookup func(string) (string, bool)) (Config, error) {
 		return Config{}, &VariableError{
 			Name: envDiscordToken, Reason: "is required but missing"}
 	}
-
-	forumChannelID, err := requiredID(lookup, envForumChannelID)
+	runs, err := goneAfterMissedRuns(lookup)
 	if err != nil {
 		return Config{}, err
 	}
-	applicationID, err := requiredID(lookup, envApplicationID)
-	if err != nil {
-		return Config{}, err
+	path := defaultDatabasePath
+	if raw, ok := lookup(envDatabasePath); ok && raw != "" {
+		path = raw
 	}
-
 	return Config{
-		DiscordToken:   NewSecret(token),
-		ForumChannelID: forumChannelID,
-		ApplicationID:  applicationID,
+		DiscordToken:        NewSecret(token),
+		DatabasePath:        path,
+		GoneAfterMissedRuns: runs,
 	}, nil
 }
