@@ -516,7 +516,7 @@ func CallFromEvent(data gateway.EventData) (Call, bool) {
 	if !ok || slash.SubCommandName == nil {
 		return Call{}, false
 	}
-	if slash.CommandName() != CommandRoot {
+	if slash.CommandName() != CommandRoot && slash.CommandName() != NotifyRoot {
 		return Call{}, false
 	}
 	call := Call{

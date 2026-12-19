@@ -184,17 +184,33 @@ func TestStartRegistersTheCommandsAfterTheSessionConnects(t *testing.T) {
 		t.Fatalf("order = %v, want the session open and then the registration", got)
 	}
 	registered := h.recorder.registered()
-	if len(registered) != 1 || registered[0]["name"] != discord.CommandRoot {
-		t.Fatalf("registered = %v, want the vacant command", registered)
+	if len(registered) != 2 {
+		t.Fatalf("registered = %v, want the vacant and notify commands", registered)
 	}
-	options, _ := registered[0]["options"].([]any)
+	var root, notify map[string]any
+	for _, command := range registered {
+		switch command["name"] {
+		case discord.CommandRoot:
+			root = command
+		case "notify":
+			notify = command
+		}
+	}
+	if root == nil || notify == nil {
+		t.Fatalf("registered = %v, want vacant and notify", registered)
+	}
+	options, _ := root["options"].([]any)
 	if len(options) != 3 {
-		t.Fatalf("subcommands = %v, want setup, preview and the roles group", registered[0]["options"])
+		t.Fatalf("subcommands = %v, want setup, preview and the roles group", root["options"])
 	}
 	group, _ := options[2].(map[string]any)
 	inner, _ := group["options"].([]any)
 	if group["name"] != "roles" || group["type"] != float64(2) || len(inner) != 2 {
 		t.Fatalf("third option = %v, want the group roles with setup and delete", options[2])
+	}
+	notifyOptions, _ := notify["options"].([]any)
+	if len(notifyOptions) != 2 {
+		t.Fatalf("notify options = %v, want add and remove", notify["options"])
 	}
 }
 
@@ -206,11 +222,20 @@ func TestAStartWithARecordRegistersTheGuildCommandsInItsLocaleAndEmptiesTheGloba
 	}
 
 	guild := h.recorder.guildRegistered()
-	if len(guild) != 1 {
-		t.Fatalf("guild commands = %v, want the root", guild)
+	if len(guild) != 2 {
+		t.Fatalf("guild commands = %v, want vacant and notify", guild)
+	}
+	var root map[string]any
+	for _, command := range guild {
+		if command["name"] == "vacant" {
+			root = command
+		}
+	}
+	if root == nil {
+		t.Fatalf("guild commands = %v, want the vacant root", guild)
 	}
 	var names []string
-	for _, option := range guild[0]["options"].([]any) {
+	for _, option := range root["options"].([]any) {
 		names = append(names, fmt.Sprint(option.(map[string]any)["name"]))
 	}
 	if fmt.Sprint(names) != "[configurar previa cargos]" {
@@ -236,7 +261,7 @@ func TestTheApplicationIdComesFromDiscordBeforeTheCommandsAreRegistered(t *testi
 	if err := h.bot.Start(t.Context()); err != nil {
 		t.Fatalf("Start: %v", err)
 	}
-	if registered := h.recorder.registered(); len(registered) != 1 {
+	if registered := h.recorder.registered(); len(registered) != 2 {
 		t.Fatalf("registered = %v, want the commands under the id Discord returned", registered)
 	}
 }
