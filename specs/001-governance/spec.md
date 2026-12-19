@@ -129,8 +129,8 @@ Issues cite these rules by id. They also live in `AGENTS.md`.
   leaves that change uncommitted in the working tree, finishes the rest and
   lists the paths in the pull request (ER-007).
   Protected paths: `AGENTS.md` and `CLAUDE.md` at any depth, `specs/*/spec.md`,
-  `.claude/` and `.opencode/` at any depth, `.devsecops/`, `hooks/`,
-  `config/`, `.github/`,
+  `.claude/`, `.opencode/` and `.agents/` at any depth, `.devsecops/`,
+  `hooks/`, `config/`, `.github/`,
   `allowed_signers`, `CONTRIBUTING.md`, `SECURITY.md`, `LICENSE`,
   `.golangci.yml`, and the two policy files
   `specs/003-job-model/contracts/catalogs.yaml` and
@@ -197,17 +197,20 @@ Issues cite these rules by id. They also live in `AGENTS.md`.
     commit with `git reset` is allowed (R-023).
   - **Keep going.** Outside the rules above, the agent works alone: it fixes
     failing hooks and steps and continues (ER-012).
-- **Acceptance:** Given the two role folders and the two rule files, then a
+- **Acceptance:** Given the three role folders and the rule files, then a
   parity test fails when a role exists on one side only, when a role
   differs, when the ask or deny lists differ between the tools, when one
-  tool lacks a comment, review or file-writing denial, or when the
-  protected list is not met. The protected list is the `protected` array
-  of the guard (`.devsecops/steps/guard.sh`). The test compares it with
-  four files: the Claude Code rules, the OpenCode rules, `AGENTS.md` and
-  `CODEOWNERS`. It fails when a guard path is missing from any of the
-  four, and when a tool or `AGENTS.md` protects a path the guard does
-  not. `CODEOWNERS` may list more paths than the guard (for example
-  `docs/adr/`).
+  tool lacks a comment, review or file-writing denial, when `AGENTS.md`
+  has more than 24,000 bytes (the Antigravity CLI cuts it there), or when
+  the protected list is not met. The Antigravity CLI reads no project
+  permission file, so its rules are the JSON block of
+  `docs/runbooks/antigravity-cli.md`. The protected list is the
+  `protected` array of the guard (`.devsecops/steps/guard.sh`). The test
+  compares it with five files: the Claude Code rules, the OpenCode rules,
+  the runbook block, `AGENTS.md` and `CODEOWNERS`. It fails when a guard
+  path is missing from any of the five, and when a tool or `AGENTS.md`
+  protects a path the guard does not. `CODEOWNERS` may list more paths
+  than the guard (for example `docs/adr/`).
 
 ### R-025 — Coverage
 

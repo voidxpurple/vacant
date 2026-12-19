@@ -36,6 +36,7 @@
       "Edit(/specs/*/spec.md)",
       "Edit(**/.claude/**)",
       "Edit(**/.opencode/**)",
+      "Edit(**/.agents/**)",
       "Edit(/.devsecops/**)",
       "Edit(/hooks/**)",
       "Edit(/config/**)",
