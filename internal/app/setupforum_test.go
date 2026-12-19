@@ -19,11 +19,18 @@ const (
 )
 
 type setupHarness struct {
-	store  *testkit.FakeSetupRecords
-	opener *testkit.FakeForumOpener
-	forum  *testkit.FakeTagForum
-	setup  *app.SetupForum
+	store   *testkit.FakeSetupRecords
+	opener  *testkit.FakeForumOpener
+	creator *testkit.FakeForumCreator
+	forum   *testkit.FakeTagForum
+	setup   *app.SetupForum
 }
+
+const (
+	forumNameEnglish    = "jobs"
+	forumNamePortuguese = "vagas"
+	createdForum        = "77"
+)
 
 func newSetupHarness(t *testing.T, tags ...string) *setupHarness {
 	t.Helper()
@@ -33,11 +40,13 @@ func newSetupHarness(t *testing.T, tags ...string) *setupHarness {
 		forum:  testkit.NewFakeTagForum(tags...),
 	}
 	h.opener.Add(forumOne, testkit.NewFakeForumInspector(), h.forum)
-	bundles := map[string]app.Messages{
-		app.LocaleEnglish:    testkit.TagMessages(),
-		app.LocalePortuguese: testkit.PrefixedTagMessages("pt-"),
-	}
-	setup, err := app.NewSetupForum(h.store, h.opener, bundles, testkit.TagEmoji(t))
+	h.creator = testkit.NewFakeForumCreator(h.opener, createdForum)
+	english := testkit.TagMessages()
+	english[app.ForumNameKey] = forumNameEnglish
+	portuguese := testkit.PrefixedTagMessages("pt-")
+	portuguese[app.ForumNameKey] = forumNamePortuguese
+	bundles := map[string]app.Messages{app.LocaleEnglish: english, app.LocalePortuguese: portuguese}
+	setup, err := app.NewSetupForum(h.store, h.opener, h.creator, bundles, testkit.TagEmoji(t))
 	if err != nil {
 		t.Fatalf("NewSetupForum: %v", err)
 	}
@@ -92,7 +101,7 @@ func (h *setupHarness) fails(t *testing.T, request app.SetupRequest) error {
 func TestNewSetupForumNeedsATagBundleForEachLocale(t *testing.T) {
 	bundles := map[string]app.Messages{app.LocaleEnglish: {}}
 
-	setup, err := app.NewSetupForum(testkit.NewFakeSetupRecords(), testkit.NewFakeForumOpener(), bundles, testkit.TagEmoji(t))
+	setup, err := app.NewSetupForum(testkit.NewFakeSetupRecords(), testkit.NewFakeForumOpener(), testkit.NewFakeForumCreator(nil, createdForum), bundles, testkit.TagEmoji(t))
 
 	if !errors.Is(err, app.ErrMissingMessage) || setup != nil {
 		t.Fatalf("NewSetupForum = %v, %v; want ErrMissingMessage", setup, err)
@@ -162,16 +171,108 @@ func TestSetupForumWithAForumGivenReplacesTheRecordedForum(t *testing.T) {
 	}
 }
 
-func TestSetupForumWithNoForumAndNoRecordRecordsNothing(t *testing.T) {
+func TestSetupForumWithNoForumAndNoRecordCreatesTheForumAndRecordsIt(t *testing.T) {
 	h := newSetupHarness(t)
 
 	report, err := h.setup.Run(t.Context(), app.SetupRequest{GuildID: guildOne})
-
-	if !errors.Is(err, app.ErrNoForum) || len(report.Tags.Created) != 0 {
-		t.Fatalf("Run = %+v, %v; want ErrNoForum", report, err)
+	if err != nil {
+		t.Fatalf("Run: %v", err)
 	}
-	if h.hasRecord(t) || len(h.opener.Opened()) != 0 {
-		t.Fatalf("setup recorded or opened a forum: %v", h.opener.Opened())
+
+	want := []testkit.CreatedForum{{GuildID: guildOne, Name: forumNameEnglish}}
+	if got := h.creator.Created(); !slices.Equal(got, want) {
+		t.Fatalf("created forums = %v, want %v", got, want)
+	}
+	if len(report.Tags.Created) != 20 {
+		t.Fatalf("created %d tags in the new forum, want 20", len(report.Tags.Created))
+	}
+	record := h.recorded(t)
+	if record != (app.SetupRecord{GuildID: guildOne, ForumID: createdForum, Locale: app.LocaleEnglish}) {
+		t.Fatalf("record = %+v, want the created forum", record)
+	}
+}
+
+func TestSetupForumNamesTheNewForumByTheChosenLocale(t *testing.T) {
+	h := newSetupHarness(t)
+
+	h.mustRun(t, app.SetupRequest{GuildID: guildOne, Locale: app.LocalePortuguese})
+
+	want := []testkit.CreatedForum{{GuildID: guildOne, Name: forumNamePortuguese}}
+	if got := h.creator.Created(); !slices.Equal(got, want) {
+		t.Fatalf("created forums = %v, want %v", got, want)
+	}
+}
+
+func TestSetupForumWithAForumGivenCreatesNoForum(t *testing.T) {
+	h := newSetupHarness(t)
+
+	h.mustRun(t, app.SetupRequest{GuildID: guildOne, ForumID: forumOne})
+
+	if got := h.creator.Created(); len(got) != 0 {
+		t.Fatalf("created forums = %v, want none", got)
+	}
+}
+
+func TestSetupForumWithARecordCreatesNoForum(t *testing.T) {
+	h := newSetupHarness(t)
+	h.mustRun(t, app.SetupRequest{GuildID: guildOne, ForumID: forumOne})
+
+	h.mustRun(t, app.SetupRequest{GuildID: guildOne})
+
+	if got := h.creator.Created(); len(got) != 0 {
+		t.Fatalf("created forums = %v, want none", got)
+	}
+}
+
+func TestSetupForumWhenDiscordRefusesTheForumRecordsNothing(t *testing.T) {
+	refusals := map[string]*app.ForumRefusedError{
+		"missing permission": {Code: 50013, Message: "Missing Permissions"},
+		"not a community":    {NotCommunity: true},
+	}
+	for name, refusal := range refusals {
+		t.Run(name, func(t *testing.T) {
+			h := newSetupHarness(t)
+			h.creator.FailWith(refusal)
+
+			err := h.fails(t, app.SetupRequest{GuildID: guildOne})
+
+			var got *app.ForumRefusedError
+			if !errors.As(err, &got) || *got != *refusal {
+				t.Fatalf("Run error = %v, want %v", err, refusal)
+			}
+			if h.hasRecord(t) || len(h.forum.TagNames()) != 0 {
+				t.Fatal("setup recorded or tagged a forum after the refusal")
+			}
+		})
+	}
+}
+
+func TestSetupForumNeedsTheForumNameInTheBundle(t *testing.T) {
+	h := newSetupHarness(t)
+	bundles := map[string]app.Messages{app.LocaleEnglish: testkit.TagMessages()}
+	setup, err := app.NewSetupForum(h.store, h.opener, h.creator, bundles, testkit.TagEmoji(t))
+	if err != nil {
+		t.Fatalf("NewSetupForum: %v", err)
+	}
+
+	report, err := setup.Run(t.Context(), app.SetupRequest{GuildID: guildOne})
+
+	if !errors.Is(err, app.ErrMissingMessage) || len(h.creator.Created()) != 0 || h.hasRecord(t) ||
+		len(report.Tags.Created) != 0 {
+		t.Fatalf("Run = %+v, %v, created %v; want ErrMissingMessage and nothing created",
+			report, err, h.creator.Created())
+	}
+}
+
+func TestSetupForumReportsAFailureToCreateTheForum(t *testing.T) {
+	h := newSetupHarness(t)
+	h.creator.FailWith(errors.New("boom"))
+
+	err := h.fails(t, app.SetupRequest{GuildID: guildOne})
+
+	var refused *app.ForumRefusedError
+	if err == nil || errors.As(err, &refused) || h.hasRecord(t) {
+		t.Fatalf("Run error = %v, want a plain failure and no record", err)
 	}
 }
 

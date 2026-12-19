@@ -85,11 +85,15 @@ func NewBot(
 	if err != nil {
 		return nil, fmt.Errorf("forum opener: %w", err)
 	}
+	creator, err := NewForumCreator(applicationID, client)
+	if err != nil {
+		return nil, fmt.Errorf("forum creator: %w", err)
+	}
 	renderer, err := app.NewPostRenderer(messages)
 	if err != nil {
 		return nil, fmt.Errorf("post renderer: %w", err)
 	}
-	setupForum, err := app.NewSetupForum(store, opener, bundles, emoji)
+	setupForum, err := app.NewSetupForum(store, opener, creator, bundles, emoji)
 	if err != nil {
 		return nil, fmt.Errorf("setup: %w", err)
 	}

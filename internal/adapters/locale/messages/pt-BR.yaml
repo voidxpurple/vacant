@@ -42,7 +42,9 @@ command.setup.done_extra: "Fórum pronto: {created} tags criadas. Estas tags ext
 command.setup.missing: "O bot não tem estas permissões no fórum: {permissions}. Nada foi alterado."
 command.setup.too_many: "O fórum passaria de 20 tags. Nada foi alterado. Remova estas tags à mão e rode o comando de novo: {extra}."
 command.setup.not_forum: O canal escolhido não é um fórum. Nada foi alterado.
-command.setup.forum_refused: O bot não tem um fórum para usar. Nada foi alterado. Escolha um fórum na opção forum.
+command.setup.forum_refused: "O bot não conseguiu criar o fórum: {reason}. Nada foi alterado. Escolha um fórum na opção forum."
+command.setup.reason_community: o servidor não é um servidor Comunidade
+forum.name: vagas-vacant
 command.setup.other_guild: O bot já está configurado em outro servidor. Nada foi alterado.
 command.setup.needed: O bot ainda não foi configurado. Um administrador precisa rodar o comando de configuração antes.
 command.preview.description: Ver uma vaga de exemplo sem publicar
