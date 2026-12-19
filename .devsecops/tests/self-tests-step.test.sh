@@ -107,6 +107,62 @@ test_failing_test_fails_and_the_others_still_run() {
   assert_contains "$out" '1 test file(s) failed'
 }
 
+assert_matches() {
+  if [[ ! $1 =~ $2 ]]; then
+    printf '  no match: %s\n' "$2" >&2
+    printf '%s\n' "$1" | sed 's/^/    /' >&2
+    exit 1
+  fi
+}
+
+test_prints_the_time_of_a_passing_file() {
+  fixture time-pass tests:a.test.sh:0
+  local out rc
+  out=$(run_step time-pass)
+  rc=$?
+  assert_status 0 "$rc"
+  assert_matches "$out" \
+    $'self-tests: tests/a.test.sh passed in [0-9]+\\.[0-9]s\n'
+}
+
+test_prints_the_time_of_a_failing_file_and_goes_on() {
+  fixture time-fail tests:a.test.sh:1 tests:b.test.sh:0
+  local out rc
+  out=$(run_step time-fail)
+  rc=$?
+  assert_status 1 "$rc"
+  assert_matches "$out" \
+    $'self-tests: tests/a.test.sh failed in [0-9]+\\.[0-9]s\n'
+  assert_matches "$out" \
+    $'self-tests: tests/b.test.sh passed in [0-9]+\\.[0-9]s\n'
+}
+
+test_prints_the_total_and_the_five_slowest_files() {
+  fixture slowest tests:a.test.sh:0 tests:b.test.sh:0 tests:c.test.sh:0 \
+    tests:d.test.sh:0 tests:e.test.sh:0 tests:f.test.sh:0 tests:g.test.sh:1
+  local out rc
+  out=$(run_step slowest)
+  rc=$?
+  assert_status 1 "$rc"
+  assert_matches "$out" $'self-tests: total [0-9]+\\.[0-9]s\n'
+  assert_matches "$out" 'self-tests: slowest files'
+  local tail=${out##*self-tests: slowest files}
+  local lines
+  lines=$(printf '%s\n' "$tail" | grep -c -E '^self-tests:   [0-9]+\.[0-9]s ')
+  assert_status 5 "$lines"
+}
+
+test_slowest_files_are_listed_slowest_first() {
+  fixture order tests:a.test.sh:0 tests:b.test.sh:0
+  printf '#!/usr/bin/env bash\nsleep 0.3\n' >"$tmp/order/tests/b.test.sh"
+  local out
+  out=$(run_step order)
+  local tail=${out##*self-tests: slowest files}
+  local first
+  first=$(printf '%s\n' "$tail" | grep -m1 -E '^self-tests:   [0-9]')
+  assert_contains "$first" 'tests/b.test.sh'
+}
+
 test_empty_directory_fails() {
   mkdir -p "$tmp/empty/tests"
   local out rc
@@ -162,6 +218,10 @@ test_runner_does_not_run_the_step_in_pre_commit() {
 run_case test_runs_every_test_file_in_all_three_directories
 run_case test_ignores_files_without_the_test_suffix
 run_case test_failing_test_fails_and_the_others_still_run
+run_case test_prints_the_time_of_a_passing_file
+run_case test_prints_the_time_of_a_failing_file_and_goes_on
+run_case test_prints_the_total_and_the_five_slowest_files
+run_case test_slowest_files_are_listed_slowest_first
 run_case test_empty_directory_fails
 run_case test_missing_project_root_fails
 run_case test_runner_labels_a_failing_self_test_fail

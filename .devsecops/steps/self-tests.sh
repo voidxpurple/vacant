@@ -24,14 +24,41 @@ if ((${#files[@]} == 0)); then
   exit 1
 fi
 
+seconds() {
+  local ms=$(($1 / 1000000))
+  printf '%d.%d' $((ms / 1000)) $((ms % 1000 / 100))
+}
+
 failed=0
+timings=()
+suite_start=$(date +%s%N)
 for file in "${files[@]}"; do
-  printf 'self-tests: running %s\n' "${file#"$root/"}"
-  if ! bash "$file"; then
-    printf 'self-tests: %s failed\n' "${file#"$root/"}" >&2
+  name=${file#"$root/"}
+  printf 'self-tests: running %s\n' "$name"
+  start=$(date +%s%N)
+  if bash "$file"; then
+    verdict=passed
+  else
+    verdict=failed
     failed=$((failed + 1))
   fi
+  elapsed=$(($(date +%s%N) - start))
+  timings+=("$elapsed $name")
+  if [[ $verdict == passed ]]; then
+    printf 'self-tests: %s passed in %ss\n' "$name" "$(seconds "$elapsed")"
+  else
+    printf 'self-tests: %s failed in %ss\n' "$name" \
+      "$(seconds "$elapsed")" >&2
+    printf 'self-tests: %s failed\n' "$name" >&2
+  fi
 done
+suite_elapsed=$(($(date +%s%N) - suite_start))
+
+printf 'self-tests: total %ss\n' "$(seconds "$suite_elapsed")"
+printf 'self-tests: slowest files\n'
+while read -r elapsed name; do
+  printf 'self-tests:   %ss %s\n' "$(seconds "$elapsed")" "$name"
+done < <(printf '%s\n' "${timings[@]}" | sort -rn -k1,1 | head -n 5)
 
 if ((failed)); then
   printf 'self-tests: %d test file(s) failed\n' "$failed" >&2
