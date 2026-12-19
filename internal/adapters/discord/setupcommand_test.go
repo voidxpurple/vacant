@@ -11,6 +11,7 @@ import (
 
 	adapter "vacant/internal/adapters/discord"
 	"vacant/internal/app"
+	"vacant/internal/domain"
 	"vacant/internal/testkit"
 )
 
@@ -307,6 +308,61 @@ func TestSetupCommandNamesTheTagsThatWouldGetTheSameNameOnALocaleChange(t *testi
 	}
 	if h.forum.RenameCalls() != 0 || h.recorded(t).Locale != app.LocalePortuguese {
 		t.Fatal("setup renamed or recorded after a failed check")
+	}
+}
+
+func addRoleNames(messages app.Messages, prefix string) {
+	for _, area := range domain.Areas() {
+		messages[app.RoleKey(app.RoleKindArea, string(area))] = prefix + string(area)
+	}
+	for _, level := range domain.Levels() {
+		messages[app.RoleKey(app.RoleKindLevel, string(level))] = prefix + string(level)
+	}
+}
+
+func TestSetupCommandNamesTheRolesThatWouldGetTheSameNameOnALocaleChange(t *testing.T) {
+	h := newSetupCommandHarness(t, testkit.NewFakeForumInspector())
+	english := testkit.TagMessages()
+	english[app.ForumNameKey] = "jobs"
+	addRoleNames(english, "en-")
+	english[app.RoleKey(app.RoleKindArea, "backend")] = "same"
+	english[app.RoleKey(app.RoleKindLevel, "senior")] = "same"
+	portuguese := testkit.PrefixedTagMessages("pt-")
+	portuguese[app.ForumNameKey] = "vagas"
+	addRoleNames(portuguese, "pt-")
+	bundles := map[string]app.Messages{app.LocaleEnglish: english, app.LocalePortuguese: portuguese}
+	guild := testkit.NewFakeRoleGuild()
+	for _, record := range []app.RoleRecord{
+		{Kind: app.RoleKindArea, Value: "backend", ID: guild.Add("a", 1)},
+		{Kind: app.RoleKindLevel, Value: "senior", ID: guild.Add("b", 1)},
+	} {
+		if err := h.store.AddRole(t.Context(), record); err != nil {
+			t.Fatalf("AddRole: %v", err)
+		}
+	}
+	renamer, err := app.NewRolesRename(h.store, guild, bundles)
+	if err != nil {
+		t.Fatalf("NewRolesRename: %v", err)
+	}
+	setup, err := app.NewSetupForum(h.store, h.opener, h.creator, bundles, testkit.TagEmoji(t), app.WithRolesRename(renamer))
+	if err != nil {
+		t.Fatalf("NewSetupForum: %v", err)
+	}
+	record, err := app.NewSetupRecord(setupGuild, setupForum, app.LocalePortuguese)
+	if err != nil {
+		t.Fatalf("NewSetupRecord: %v", err)
+	}
+	if err := h.store.WriteSetup(t.Context(), record); err != nil {
+		t.Fatalf("WriteSetup: %v", err)
+	}
+	h.command = adapter.NewSetupCommand(setup, h.registrar)
+	call := forumCall()
+	call.Options[adapter.OptionLocale] = app.LocaleEnglish
+
+	reply := h.run(t, call)
+
+	if reply.Key != adapter.MessageSetupRoleCollision || reply.Values["roles"] != "same" {
+		t.Fatalf("reply = %+v, want the colliding roles named", reply)
 	}
 }
 

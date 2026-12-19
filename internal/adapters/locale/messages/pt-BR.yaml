@@ -44,6 +44,7 @@ command.setup.done_extra: "Fórum pronto: {created} tags criadas. Estas tags ext
 command.setup.missing: "O bot não tem estas permissões no fórum: {permissions}. Nada foi alterado."
 command.setup.too_many: "O fórum passaria de 20 tags. Nada foi alterado. Remova estas tags à mão e rode o comando de novo: {extra}."
 command.setup.tag_collision: "O novo idioma daria o mesmo nome a estas tags. Nada foi alterado. Remova ou renomeie as tags extras à mão e rode o comando de novo: {tags}."
+command.setup.role_collision: "O novo idioma daria o mesmo nome a estes cargos de notificação. Nada foi alterado. Renomeie os cargos à mão e rode o comando de novo: {roles}."
 command.setup.not_forum: O canal escolhido não é um fórum. Nada foi alterado.
 command.setup.forum_refused: "O bot não conseguiu criar o fórum: {reason}. Nada foi alterado. Escolha um fórum na opção forum."
 command.setup.reason_community: o servidor não é um servidor Comunidade

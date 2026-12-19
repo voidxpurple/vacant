@@ -103,17 +103,21 @@ func NewBot(
 	if err != nil {
 		return nil, fmt.Errorf("forum creator: %w", err)
 	}
-	setupForum, err := app.NewSetupForum(store, opener, creator, bundles, emoji)
+	guildRoles, err := NewGuildRoles(applicationID, client, client, client)
+	if err != nil {
+		return nil, fmt.Errorf("guild roles: %w", err)
+	}
+	rolesRename, err := app.NewRolesRename(store, guildRoles, bundles)
+	if err != nil {
+		return nil, fmt.Errorf("roles rename: %w", err)
+	}
+	setupForum, err := app.NewSetupForum(store, opener, creator, bundles, emoji, app.WithRolesRename(rolesRename))
 	if err != nil {
 		return nil, fmt.Errorf("setup: %w", err)
 	}
 	registrar := &lateRegistrar{}
 	setup := NewSetupCommand(setupForum, registrar)
 	preview := RequireSetup(store, NewPreviewCommand(app.NewPreviewPost(renderer)))
-	guildRoles, err := NewGuildRoles(applicationID, client, client, client)
-	if err != nil {
-		return nil, fmt.Errorf("guild roles: %w", err)
-	}
 	rolesSetup, err := app.NewRolesSetup(store, guildRoles, bundles)
 	if err != nil {
 		return nil, fmt.Errorf("roles setup: %w", err)
