@@ -11,5 +11,11 @@ services:
       - no-new-privileges:true
     environment:
       DISCORD_TOKEN: ${DISCORD_TOKEN:-}
-      DISCORD_FORUM_CHANNEL_ID: ${DISCORD_FORUM_CHANNEL_ID:-}
-      DISCORD_APPLICATION_ID: ${DISCORD_APPLICATION_ID:-}
+      GONE_AFTER_MISSED_RUNS: ${GONE_AFTER_MISSED_RUNS:-}
+    volumes:
+      - data:/data
+    tmpfs:
+      - /tmp
+
+volumes:
+  data:

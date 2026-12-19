@@ -160,7 +160,7 @@ func newPublisherHarness(t *testing.T, server *forumServer, retry discord.RetryP
 	srv := testkit.NewServer(t, server)
 	client := clientFor(srv.URL)
 	w := &waits{}
-	publisher, err := discord.NewForumPublisher(forumID, client, client, retry, w.wait)
+	publisher, err := discord.NewForumPublisher(setupStore(t, app.LocaleEnglish), client, client, retry, w.wait)
 	if err != nil {
 		t.Fatalf("NewForumPublisher: %v", err)
 	}
@@ -350,7 +350,7 @@ func TestForumPublisherFailsWhenTheChannelIsNotAForum(t *testing.T) {
 		}
 	}))
 	client := clientFor(srv.URL)
-	publisher, err := discord.NewForumPublisher(forumID, client, client, defaultRetry(), (&waits{}).wait)
+	publisher, err := discord.NewForumPublisher(setupStore(t, app.LocaleEnglish), client, client, defaultRetry(), (&waits{}).wait)
 	if err != nil {
 		t.Fatalf("NewForumPublisher: %v", err)
 	}
@@ -365,24 +365,92 @@ func TestForumPublisherFailsWhenTheChannelIsNotAForum(t *testing.T) {
 	}
 }
 
+func TestForumPublisherPublishesToTheForumOfTheRecordRead(t *testing.T) {
+	server := &forumServer{tags: standardTags()}
+	h := newPublisherHarness(t, server, defaultRetry())
+
+	if id, err := h.publisher.Publish(t.Context(), forumPost()); err != nil || id != threadID {
+		t.Fatalf("Publish: %v", err)
+	}
+	if got := server.createdPosts(); len(got) != 1 {
+		t.Fatalf("posts created in forum %d = %d, want 1", forumID, len(got))
+	}
+}
+
+func TestForumPublisherRefusesToPublishBeforeTheSetup(t *testing.T) {
+	server := &forumServer{t: t, tags: standardTags()}
+	srv := testkit.NewServer(t, server)
+	client := clientFor(srv.URL)
+	publisher, err := discord.NewForumPublisher(setupStore(t, ""), client, client, defaultRetry(), (&waits{}).wait)
+	if err != nil {
+		t.Fatalf("NewForumPublisher: %v", err)
+	}
+
+	got, err := publisher.Publish(t.Context(), forumPost())
+
+	if !errors.Is(err, discord.ErrNotSetUp) || got != "" {
+		t.Fatalf("Publish = %q, %v; want ErrNotSetUp", got, err)
+	}
+	if n := server.requestCount(); n != 0 {
+		t.Fatalf("server saw %d requests, want 0", n)
+	}
+}
+
+func TestForumPublisherReportsAFailureToReadTheRecord(t *testing.T) {
+	store := setupStore(t, app.LocaleEnglish)
+	store.FailWith(errBoom)
+	client := clientFor("http://127.0.0.1:1")
+	publisher, err := discord.NewForumPublisher(store, client, client, defaultRetry(), (&waits{}).wait)
+	if err != nil {
+		t.Fatalf("NewForumPublisher: %v", err)
+	}
+
+	if id, err := publisher.Publish(t.Context(), forumPost()); !errors.Is(err, errBoom) || id != "" {
+		t.Fatalf("Publish error = %v, want the store failure", err)
+	}
+}
+
+func TestForumPublisherRefusesAForumIdThatIsNotAnId(t *testing.T) {
+	store := testkit.NewFakeSetupRecords()
+	record, err := app.NewSetupRecord("1", "forum", app.LocaleEnglish)
+	if err != nil {
+		t.Fatalf("NewSetupRecord: %v", err)
+	}
+	if err := store.WriteSetup(t.Context(), record); err != nil {
+		t.Fatalf("WriteSetup: %v", err)
+	}
+	client := clientFor("http://127.0.0.1:1")
+	publisher, err := discord.NewForumPublisher(store, client, client, defaultRetry(), (&waits{}).wait)
+	if err != nil {
+		t.Fatalf("NewForumPublisher: %v", err)
+	}
+
+	if got, err := publisher.Publish(t.Context(), forumPost()); err == nil || got != "" {
+		t.Fatalf("Publish = %q, %v; want an error", got, err)
+	}
+}
+
 func TestNewForumPublisherRejectsAnInvalidSetup(t *testing.T) {
 	client := clientFor("http://127.0.0.1:1")
 	wait := (&waits{}).wait
+	store := setupStore(t, app.LocaleEnglish)
 	cases := map[string]struct {
+		setup    app.SetupReader
 		channels rest.Channels
 		threads  rest.Threads
 		retry    discord.RetryPolicy
 		wait     discord.Wait
 	}{
-		"no channels client": {nil, client, defaultRetry(), wait},
-		"no threads client":  {client, nil, defaultRetry(), wait},
-		"no attempts":        {client, client, discord.RetryPolicy{MaxAttempts: 0, Backoff: time.Second}, wait},
-		"no backoff":         {client, client, discord.RetryPolicy{MaxAttempts: 3, Backoff: 0}, wait},
-		"no wait function":   {client, client, defaultRetry(), nil},
+		"no setup reader":    {nil, client, client, defaultRetry(), wait},
+		"no channels client": {store, nil, client, defaultRetry(), wait},
+		"no threads client":  {store, client, nil, defaultRetry(), wait},
+		"no attempts":        {store, client, client, discord.RetryPolicy{MaxAttempts: 0, Backoff: time.Second}, wait},
+		"no backoff":         {store, client, client, discord.RetryPolicy{MaxAttempts: 3, Backoff: 0}, wait},
+		"no wait function":   {store, client, client, defaultRetry(), nil},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
-			publisher, err := discord.NewForumPublisher(forumID, tc.channels, tc.threads, tc.retry, tc.wait)
+			publisher, err := discord.NewForumPublisher(tc.setup, tc.channels, tc.threads, tc.retry, tc.wait)
 			if err == nil {
 				t.Fatalf("NewForumPublisher = %v, want an error", publisher)
 			}

@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"net/url"
 	"strings"
 
 	// why: registers the "sqlite" driver with database/sql
@@ -24,6 +25,14 @@ func Open(ctx context.Context, dsn string) (*sql.DB, error) {
 		return nil, err
 	}
 	return db, nil
+}
+
+func DSN(path string) string {
+	return (&url.URL{Scheme: "file", Opaque: escapePath(path)}).String()
+}
+
+func escapePath(path string) string {
+	return (&url.URL{Path: path}).EscapedPath()
 }
 
 func withForeignKeys(dsn string) string {

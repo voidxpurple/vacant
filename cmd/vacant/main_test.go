@@ -6,6 +6,7 @@ import (
 	"errors"
 	"log/slog"
 	"maps"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -28,10 +29,8 @@ const token = "super-secret-token-value"
 func validEnv(t *testing.T, extra map[string]string) map[string]string {
 	t.Helper()
 	env := map[string]string{
-		"DISCORD_TOKEN":            token,
-		"DISCORD_FORUM_CHANNEL_ID": "1000",
-		"DISCORD_APPLICATION_ID":   "500",
-		"DATABASE_PATH":            filepath.Join(t.TempDir(), "vacant.db"),
+		"DISCORD_TOKEN": token,
+		"DATABASE_PATH": filepath.Join(t.TempDir(), "vacant.db"),
 	}
 	maps.Copy(env, extra)
 	return env
@@ -64,47 +63,89 @@ func (s *serveCall) serve(
 	return s.err
 }
 
-func TestRunMissingVariable(t *testing.T) {
-	for _, name := range []string{
-		"DISCORD_TOKEN", "DISCORD_FORUM_CHANNEL_ID", "DISCORD_APPLICATION_ID",
-	} {
-		t.Run(name, func(t *testing.T) {
-			env := validEnv(t, nil)
-			delete(env, name)
-			fake := &serveCall{}
-			var out bytes.Buffer
+func TestRunMissingToken(t *testing.T) {
+	env := validEnv(t, nil)
+	delete(env, "DISCORD_TOKEN")
+	fake := &serveCall{}
+	var out bytes.Buffer
 
-			code := run(context.Background(), nil, lookupFrom(env), &out, fake.serve)
+	code := run(context.Background(), nil, lookupFrom(env), &out, fake.serve)
 
-			if code == 0 {
-				t.Fatal("code = 0, want non-zero")
-			}
-			if !strings.Contains(out.String(), name) {
-				t.Errorf("output %q does not name %s", out.String(), name)
-			}
-			if fake.calls != 0 {
-				t.Errorf("the Discord side started %d times, want 0", fake.calls)
-			}
-		})
+	if code == 0 {
+		t.Fatal("code = 0, want non-zero")
+	}
+	if !strings.Contains(out.String(), "DISCORD_TOKEN") {
+		t.Errorf("output %q does not name DISCORD_TOKEN", out.String())
+	}
+	if fake.calls != 0 {
+		t.Errorf("the Discord side started %d times, want 0", fake.calls)
 	}
 }
 
-func TestRunInvalidDiscordKeysStopTheStartAndNameTheKey(t *testing.T) {
-	cases := map[string]map[string]string{
-		"DISCORD_FORUM_CHANNEL_ID": {"DISCORD_FORUM_CHANNEL_ID": "forum"},
-		"DISCORD_APPLICATION_ID":   {"DISCORD_APPLICATION_ID": "0"},
+func TestRunInvalidGoneAfterMissedRunsStopsTheStartAndNamesIt(t *testing.T) {
+	fake := &serveCall{}
+	var out bytes.Buffer
+	env := validEnv(t, map[string]string{"GONE_AFTER_MISSED_RUNS": "three"})
+
+	code := run(context.Background(), nil, lookupFrom(env), &out, fake.serve)
+
+	if code == 0 || !strings.Contains(out.String(), "GONE_AFTER_MISSED_RUNS") || fake.calls != 0 {
+		t.Fatalf("code = %d, calls = %d, output %q; want a failure naming the variable", code, fake.calls, out.String())
 	}
-	for name, extra := range cases {
-		t.Run(name, func(t *testing.T) {
-			fake := &serveCall{}
-			var out bytes.Buffer
+}
 
-			code := run(context.Background(), nil, lookupFrom(validEnv(t, extra)), &out, fake.serve)
+func TestRunWithRemovedVariablesWarnsOnceNamingThemAndNoValue(t *testing.T) {
+	const value = "value-that-must-not-leak"
+	fake := &serveCall{}
+	var out bytes.Buffer
+	env := validEnv(t, map[string]string{
+		"DISCORD_FORUM_CHANNEL_ID": value,
+		"DISCORD_APPLICATION_ID":   value,
+		"MESSAGE_LOCALE":           "fr",
+		"DISCORD_NOTIFY_ROLES":     value,
+	})
 
-			if code == 0 || !strings.Contains(out.String(), name) || fake.calls != 0 {
-				t.Fatalf("code = %d, calls = %d, output %q; want a failure naming %s", code, fake.calls, out.String(), name)
-			}
-		})
+	code := run(context.Background(), nil, lookupFrom(env), &out, fake.serve)
+
+	if code != 0 || fake.calls != 1 {
+		t.Fatalf("code = %d, calls = %d, output %q; want the start", code, fake.calls, out.String())
+	}
+	got := out.String()
+	if n := strings.Count(got, `"level":"WARN"`); n != 1 {
+		t.Fatalf("output has %d warnings, want 1:\n%s", n, got)
+	}
+	for _, name := range []string{"DISCORD_FORUM_CHANNEL_ID", "DISCORD_APPLICATION_ID", "MESSAGE_LOCALE", "DISCORD_NOTIFY_ROLES"} {
+		if !strings.Contains(got, name) {
+			t.Errorf("output lacks %s:\n%s", name, got)
+		}
+	}
+	if strings.Contains(got, value) || strings.Contains(got, `"fr"`) {
+		t.Errorf("output carries a value:\n%s", got)
+	}
+}
+
+func TestRunWithOnlyTheTokenDoesNotWarn(t *testing.T) {
+	var out bytes.Buffer
+
+	code := run(context.Background(), nil, lookupFrom(validEnv(t, nil)), &out, (&serveCall{}).serve)
+
+	if code != 0 || strings.Contains(out.String(), `"level":"WARN"`) {
+		t.Fatalf("code = %d, output %q; want no warning", code, out.String())
+	}
+}
+
+func TestRunOpensTheDatabaseNamedByAPathWithASpaceAndAQuestionMark(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "my data?x.db")
+	fake := &serveCall{}
+	var out bytes.Buffer
+
+	code := run(context.Background(), nil, lookupFrom(validEnv(t, map[string]string{"DATABASE_PATH": path})), &out, fake.serve)
+
+	if code != 0 || fake.calls != 1 {
+		t.Fatalf("code = %d, calls = %d, output %q; want the start", code, fake.calls, out.String())
+	}
+	if info, err := os.Stat(path); err != nil || info.IsDir() {
+		t.Errorf("the database file %q was not created: %v", path, err)
 	}
 }
 
@@ -118,8 +159,8 @@ func TestRunStartsTheDiscordSideWithTheConfigBothBundlesAndTheSetupStore(t *test
 	if code != 0 || fake.calls != 1 {
 		t.Fatalf("code = %d, calls = %d, output %q; want 0 and one start", code, fake.calls, out.String())
 	}
-	if fake.cfg.ForumChannelID != 1000 || fake.cfg.ApplicationID != 500 {
-		t.Errorf("config = %+v, want the two ids", fake.cfg)
+	if fake.cfg.GoneAfterMissedRuns != 3 {
+		t.Errorf("config = %+v, want the default gone-after setting", fake.cfg)
 	}
 	for _, name := range []string{app.LocaleEnglish, app.LocalePortuguese} {
 		want, err := locale.Load(name)
@@ -196,14 +237,6 @@ func TestNewLoggerRedactsToken(t *testing.T) {
 func TestRunWithSignalsFailsFast(t *testing.T) {
 	var out bytes.Buffer
 	if code := runWithSignals(nil, lookupFrom(nil), &out); code == 0 {
-		t.Fatal("code = 0, want non-zero")
-	}
-}
-
-func TestRunInvalidVariable(t *testing.T) {
-	var out bytes.Buffer
-	env := lookupFrom(validEnv(t, map[string]string{"DISCORD_APPLICATION_ID": "maybe"}))
-	if code := run(context.Background(), nil, env, &out, (&serveCall{}).serve); code == 0 {
 		t.Fatal("code = 0, want non-zero")
 	}
 }

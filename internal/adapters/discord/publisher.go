@@ -19,6 +19,7 @@ var (
 	ErrUnknownTag  = errors.New("unknown forum tag")
 	ErrNotAForum   = errors.New("channel is not a forum")
 	ErrRateLimited = errors.New("discord rate limit not cleared")
+	ErrNotSetUp    = errors.New("no forum is recorded: run the setup command")
 )
 
 type UnknownTagError struct {
@@ -42,7 +43,7 @@ type RetryPolicy struct {
 }
 
 type ForumPublisher struct {
-	forumID  snowflake.ID
+	setup    app.SetupReader
 	channels rest.Channels
 	threads  rest.Threads
 	retry    RetryPolicy
@@ -50,13 +51,15 @@ type ForumPublisher struct {
 }
 
 func NewForumPublisher(
-	forumID snowflake.ID,
+	setup app.SetupReader,
 	channels rest.Channels,
 	threads rest.Threads,
 	retry RetryPolicy,
 	wait Wait,
 ) (*ForumPublisher, error) {
 	switch {
+	case setup == nil:
+		return nil, errors.New("forum publisher needs a setup reader")
 	case channels == nil:
 		return nil, errors.New("forum publisher needs a channels client")
 	case threads == nil:
@@ -69,7 +72,7 @@ func NewForumPublisher(
 		return nil, fmt.Errorf("forum publisher needs a positive backoff, got %s", retry.Backoff)
 	}
 	return &ForumPublisher{
-		forumID:  forumID,
+		setup:    setup,
 		channels: channels,
 		threads:  threads,
 		retry:    retry,
@@ -88,8 +91,27 @@ func Sleep(ctx context.Context, d time.Duration) error {
 	}
 }
 
+func (p *ForumPublisher) recordedForum(ctx context.Context) (snowflake.ID, error) {
+	record, found, err := p.setup.ReadSetup(ctx)
+	if err != nil {
+		return 0, fmt.Errorf("read the setup record: %w", err)
+	}
+	if !found || record.ForumID == "" {
+		return 0, ErrNotSetUp
+	}
+	forumID, err := snowflake.Parse(record.ForumID)
+	if err != nil {
+		return 0, fmt.Errorf("forum id of the setup record: %w", err)
+	}
+	return forumID, nil
+}
+
 func (p *ForumPublisher) Publish(ctx context.Context, post app.Post) (string, error) {
-	tagIDs, err := p.resolveTags(ctx, post.Tags)
+	forumID, err := p.recordedForum(ctx)
+	if err != nil {
+		return "", err
+	}
+	tagIDs, err := p.resolveTags(ctx, forumID, post.Tags)
 	if err != nil {
 		return "", err
 	}
@@ -101,9 +123,9 @@ func (p *ForumPublisher) Publish(ctx context.Context, post app.Post) (string, er
 	var created *discord.ThreadChannelPost
 	err = p.withRetry(ctx, func() error {
 		var callErr error
-		created, callErr = p.threads.CreatePostInThreadChannel(p.forumID, create, rest.WithCtx(ctx))
+		created, callErr = p.threads.CreatePostInThreadChannel(forumID, create, rest.WithCtx(ctx))
 		if callErr != nil {
-			return fmt.Errorf("create post in forum %s: %w", p.forumID, callErr)
+			return fmt.Errorf("create post in forum %s: %w", forumID, callErr)
 		}
 		return nil
 	})
@@ -113,11 +135,11 @@ func (p *ForumPublisher) Publish(ctx context.Context, post app.Post) (string, er
 	return created.ID().String(), nil
 }
 
-func (p *ForumPublisher) resolveTags(ctx context.Context, names []string) ([]snowflake.ID, error) {
+func (p *ForumPublisher) resolveTags(ctx context.Context, forumID snowflake.ID, names []string) ([]snowflake.ID, error) {
 	var forum discord.GuildForumChannel
 	err := p.withRetry(ctx, func() error {
 		var readErr error
-		forum, readErr = readForum(ctx, p.channels, p.forumID)
+		forum, readErr = readForum(ctx, p.channels, forumID)
 		return readErr
 	})
 	if err != nil {
@@ -131,7 +153,7 @@ func (p *ForumPublisher) resolveTags(ctx context.Context, names []string) ([]sno
 	for _, name := range names {
 		id, found := byName[name]
 		if !found {
-			return nil, &UnknownTagError{Tag: name, Forum: p.forumID}
+			return nil, &UnknownTagError{Tag: name, Forum: forumID}
 		}
 		ids = append(ids, id)
 	}

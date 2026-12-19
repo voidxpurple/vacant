@@ -2,6 +2,7 @@ package discord
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"sync"
@@ -9,7 +10,6 @@ import (
 
 	"github.com/disgoorg/disgo/gateway"
 	"github.com/disgoorg/disgo/rest"
-	"github.com/disgoorg/snowflake/v2"
 
 	"vacant/internal/adapters/config"
 	"vacant/internal/app"
@@ -20,6 +20,8 @@ const (
 	publishBackoff  = time.Second
 	shutdownTimeout = 10 * time.Second
 )
+
+var ErrReadApplication = errors.New("GET /applications/@me failed")
 
 type botSettings struct {
 	restOpts []rest.ClientConfigOpt
@@ -77,9 +79,16 @@ func NewBot(
 	if !ok {
 		return nil, fmt.Errorf("no message bundle for the locale %q", locale)
 	}
+	renderer, err := app.NewPostRenderer(messages)
+	if err != nil {
+		return nil, fmt.Errorf("post renderer: %w", err)
+	}
 	client := NewREST(cfg.DiscordToken.Reveal(), settings.restOpts...)
-	forumID := snowflake.ID(cfg.ForumChannelID)
-	applicationID := snowflake.ID(cfg.ApplicationID)
+	application, err := client.GetCurrentApplication(rest.WithCtx(ctx))
+	if err != nil {
+		return nil, fmt.Errorf("%w: %w", ErrReadApplication, err)
+	}
+	applicationID := application.ID
 
 	opener, err := NewForumOpener(applicationID, client, client, client)
 	if err != nil {
@@ -88,10 +97,6 @@ func NewBot(
 	creator, err := NewForumCreator(applicationID, client)
 	if err != nil {
 		return nil, fmt.Errorf("forum creator: %w", err)
-	}
-	renderer, err := app.NewPostRenderer(messages)
-	if err != nil {
-		return nil, fmt.Errorf("post renderer: %w", err)
 	}
 	setupForum, err := app.NewSetupForum(store, opener, creator, bundles, emoji)
 	if err != nil {
@@ -105,7 +110,7 @@ func NewBot(
 		return nil, fmt.Errorf("commands: %w", err)
 	}
 	registrar.commands = commands
-	publisher, err := NewForumPublisher(forumID, client, client,
+	publisher, err := NewForumPublisher(store, client, client,
 		RetryPolicy{MaxAttempts: publishAttempts, Backoff: publishBackoff}, Sleep)
 	if err != nil {
 		return nil, fmt.Errorf("forum publisher: %w", err)

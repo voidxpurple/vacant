@@ -38,6 +38,16 @@ type discordRecorder struct {
 	callbacks      []map[string]any
 	edits          []map[string]any
 	failing        map[string]bool
+
+	applicationReads int
+}
+
+func (d *discordRecorder) failApplication() { d.fail("application") }
+
+func (d *discordRecorder) applicationRead() int {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.applicationReads
 }
 
 func (d *discordRecorder) failCallbacks() { d.fail("callback") }
@@ -66,6 +76,14 @@ func (d *discordRecorder) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	defer d.mu.Unlock()
 	w.Header().Set("Content-Type", "application/json")
 	switch {
+	case r.Method == http.MethodGet && strings.HasSuffix(r.URL.Path, "/applications/@me"):
+		d.applicationReads++
+		if d.failing["application"] {
+			w.WriteHeader(http.StatusUnauthorized)
+			d.check(json.NewEncoder(w).Encode(map[string]any{"message": "401: Unauthorized", "code": 0}))
+			return
+		}
+		d.check(json.NewEncoder(w).Encode(map[string]any{"id": fmt.Sprint(applicationID), "name": "vacant"}))
 	case d.failing["callback"] && r.Method == http.MethodPost:
 		w.WriteHeader(http.StatusInternalServerError)
 		d.check(json.NewEncoder(w).Encode(map[string]any{"message": "boom", "code": 0}))

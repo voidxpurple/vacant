@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"maps"
-	"strconv"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -20,138 +20,132 @@ func lookupFrom(env map[string]string) func(string) (string, bool) {
 	}
 }
 
-func discordEnv(extra map[string]string) map[string]string {
-	env := map[string]string{
-		"DISCORD_TOKEN":            testSecret,
-		"DISCORD_FORUM_CHANNEL_ID": "1000",
-		"DISCORD_APPLICATION_ID":   "500",
-	}
+func tokenEnv(extra map[string]string) map[string]string {
+	env := map[string]string{"DISCORD_TOKEN": testSecret}
 	maps.Copy(env, extra)
 	return env
 }
 
-func TestLoadReadsTheDiscordIdsAndTheBundleChoice(t *testing.T) {
-	cfg, err := Load(lookupFrom(discordEnv(nil)))
+func TestLoadWithOnlyTheToken(t *testing.T) {
+	cfg, err := Load(lookupFrom(tokenEnv(nil)))
 	if err != nil {
 		t.Fatalf("Load: %v", err)
 	}
-	if cfg.ForumChannelID != 1000 || cfg.ApplicationID != 500 {
-		t.Fatalf("ids = %d, %d; want 1000, 500", cfg.ForumChannelID, cfg.ApplicationID)
+	if got := cfg.DiscordToken.Reveal(); got != testSecret {
+		t.Errorf("Reveal = %q, want %q", got, testSecret)
+	}
+	if cfg.DatabasePath != "vacant.db" {
+		t.Errorf("DatabasePath = %q, want vacant.db", cfg.DatabasePath)
+	}
+	if cfg.GoneAfterMissedRuns != 3 {
+		t.Errorf("GoneAfterMissedRuns = %d, want 3", cfg.GoneAfterMissedRuns)
 	}
 }
 
-func TestLoadDoesNotReadTheMessageLocale(t *testing.T) {
-	for _, raw := range []string{"en", "pt-BR", "fr"} {
-		cfg, err := Load(lookupFrom(discordEnv(map[string]string{"MESSAGE_LOCALE": raw})))
-		if err != nil || cfg.ForumChannelID != 1000 {
-			t.Fatalf("Load with MESSAGE_LOCALE=%s = %+v, %v; want the variable ignored", raw, cfg, err)
+func TestLoadIgnoresTheRemovedVariables(t *testing.T) {
+	extra := map[string]string{
+		"DISCORD_FORUM_CHANNEL_ID": "not-a-number",
+		"DISCORD_APPLICATION_ID":   "0",
+		"MESSAGE_LOCALE":           "fr",
+		"DISCORD_NOTIFY_ROLES":     "x",
+	}
+	want, err := Load(lookupFrom(tokenEnv(nil)))
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	got, err := Load(lookupFrom(tokenEnv(extra)))
+	if err != nil {
+		t.Fatalf("Load with the removed variables: %v", err)
+	}
+	if got.DiscordToken.Reveal() != want.DiscordToken.Reveal() ||
+		got.DatabasePath != want.DatabasePath ||
+		got.GoneAfterMissedRuns != want.GoneAfterMissedRuns {
+		t.Errorf("Load = %+v, want %+v", got, want)
+	}
+}
+
+func TestRemovedVariablesNamesTheOnesThatAreSet(t *testing.T) {
+	const value = "value-that-must-not-leak"
+	env := tokenEnv(map[string]string{
+		"DISCORD_FORUM_CHANNEL_ID": value,
+		"MESSAGE_LOCALE":           "",
+		"DISCORD_NOTIFY_ROLES":     value,
+	})
+
+	got := RemovedVariables(lookupFrom(env))
+
+	want := []string{"DISCORD_FORUM_CHANNEL_ID", "DISCORD_NOTIFY_ROLES", "MESSAGE_LOCALE"}
+	if !slices.Equal(got, want) {
+		t.Errorf("RemovedVariables = %v, want %v", got, want)
+	}
+	if strings.Contains(strings.Join(got, " "), value) {
+		t.Errorf("RemovedVariables carries a value: %v", got)
+	}
+}
+
+func TestRemovedVariablesIsEmptyWithOnlyTheToken(t *testing.T) {
+	if got := RemovedVariables(lookupFrom(tokenEnv(nil))); len(got) != 0 {
+		t.Errorf("RemovedVariables = %v, want none", got)
+	}
+}
+
+func TestLoadNamesTheTokenWhenItIsMissingOrEmpty(t *testing.T) {
+	for name, env := range map[string]map[string]string{
+		"missing": {},
+		"empty":   {"DISCORD_TOKEN": ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			cfg, err := Load(lookupFrom(env))
+			var verr *VariableError
+			if !errors.As(err, &verr) || verr.Name != "DISCORD_TOKEN" {
+				t.Fatalf("Load = %+v, %v; want a VariableError naming DISCORD_TOKEN", cfg, err)
+			}
+			if cfg != (Config{}) {
+				t.Errorf("Config on error = %+v, want zero", cfg)
+			}
+		})
+	}
+}
+
+func TestLoadDatabasePath(t *testing.T) {
+	cases := map[string]struct {
+		env  map[string]string
+		want string
+	}{
+		"missing": {nil, "vacant.db"},
+		"empty":   {map[string]string{"DATABASE_PATH": ""}, "vacant.db"},
+		"set":     {map[string]string{"DATABASE_PATH": "/data/vacant.db"}, "/data/vacant.db"},
+		"odd":     {map[string]string{"DATABASE_PATH": "/my data/v?x#y.db"}, "/my data/v?x#y.db"},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			cfg, err := Load(lookupFrom(tokenEnv(tc.env)))
+			if err != nil || cfg.DatabasePath != tc.want {
+				t.Fatalf("Load = %q, %v; want %q", cfg.DatabasePath, err, tc.want)
+			}
+		})
+	}
+}
+
+func TestLoadGoneAfterMissedRuns(t *testing.T) {
+	for raw, want := range map[string]int{"": 3, "1": 1, "5": 5} {
+		cfg, err := Load(lookupFrom(tokenEnv(map[string]string{"GONE_AFTER_MISSED_RUNS": raw})))
+		if err != nil || cfg.GoneAfterMissedRuns != want {
+			t.Errorf("GONE_AFTER_MISSED_RUNS=%q: Load = %d, %v; want %d", raw, cfg.GoneAfterMissedRuns, err, want)
 		}
 	}
 }
 
-func TestLoadNamesTheDiscordKeyThatIsMissingOrInvalid(t *testing.T) {
-	cases := map[string]map[string]string{
-		"DISCORD_FORUM_CHANNEL_ID": {"DISCORD_FORUM_CHANNEL_ID": ""},
-		"DISCORD_APPLICATION_ID":   {"DISCORD_APPLICATION_ID": "0"},
-	}
-	for name, extra := range cases {
-		t.Run(name, func(t *testing.T) {
-			cfg, err := Load(lookupFrom(discordEnv(extra)))
-			var verr *VariableError
-			if !errors.As(err, &verr) || verr.Name != name || cfg != (Config{}) {
-				t.Fatalf("Load = %+v, %v; want a VariableError naming %s and no config", cfg, err, name)
-			}
-		})
-	}
-	for _, name := range []string{"DISCORD_FORUM_CHANNEL_ID", "DISCORD_APPLICATION_ID"} {
-		t.Run(name+" missing", func(t *testing.T) {
-			env := discordEnv(nil)
-			delete(env, name)
-			cfg, err := Load(lookupFrom(env))
-			var verr *VariableError
-			if !errors.As(err, &verr) || verr.Name != name || cfg != (Config{}) {
-				t.Fatalf("Load = %+v, %v; want a VariableError naming %s and no config", cfg, err, name)
-			}
-		})
-	}
-}
-
-func TestLoadRejectsAnIdOutOfRangeWithoutEchoingIt(t *testing.T) {
-	const raw = "99999999999999999999999"
-	cfg, err := Load(lookupFrom(discordEnv(map[string]string{"DISCORD_FORUM_CHANNEL_ID": raw})))
-	var verr *VariableError
-	if !errors.As(err, &verr) || verr.Name != "DISCORD_FORUM_CHANNEL_ID" || cfg != (Config{}) {
-		t.Fatalf("Load = %+v, %v; want a VariableError naming the key", cfg, err)
-	}
-	if text := fmt.Sprint(err); strings.Contains(text, raw) {
-		t.Fatalf("error text carries the raw value: %q", text)
-	}
-}
-
-func TestLoad(t *testing.T) {
-	tests := []struct {
-		name        string
-		env         map[string]string
-		wantErr     string
-		wantRevealS string
-	}{
-		{
-			name:    "missing token names the variable",
-			env:     map[string]string{},
-			wantErr: "DISCORD_TOKEN",
-		},
-		{
-			name:    "empty token names the variable",
-			env:     map[string]string{"DISCORD_TOKEN": ""},
-			wantErr: "DISCORD_TOKEN",
-		},
-		{
-			name:        "valid environment",
-			env:         discordEnv(nil),
-			wantRevealS: testSecret,
-		},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			cfg, err := Load(lookupFrom(tt.env))
-			if tt.wantErr != "" {
-				if err == nil {
-					t.Fatal("want an error, got nil")
-				}
-				var verr *VariableError
-				if !errors.As(err, &verr) {
-					t.Fatalf("error %v is not a *VariableError", err)
-				}
-				if verr.Name != tt.wantErr {
-					t.Fatalf("error names %q, want %q", verr.Name, tt.wantErr)
-				}
-				return
-			}
-			if err != nil {
-				t.Fatalf("Load: %v", err)
-			}
-			if got := cfg.DiscordToken.Reveal(); got != tt.wantRevealS {
-				t.Errorf("Reveal = %q, want %q", got, tt.wantRevealS)
-			}
-		})
-	}
-}
-
-func TestLoadErrorCarriesNoValue(t *testing.T) {
-	const raw = "maybe-raw-value"
-	cfg, err := Load(lookupFrom(discordEnv(map[string]string{"DISCORD_APPLICATION_ID": raw})))
-	if err == nil {
-		t.Fatal("want an error, got nil")
-	}
-	if cfg != (Config{}) {
-		t.Errorf("Config on error = %+v, want zero", cfg)
-	}
-	if text := fmt.Sprint(err); strings.Contains(text, raw) {
-		t.Errorf("error text carries the raw value: %q", text)
-	}
-	var numErr *strconv.NumError
-	if errors.As(err, &numErr) {
-		t.Errorf("error exposes the strconv cause: %v", numErr)
+func TestLoadRejectsAnInvalidGoneAfterMissedRunsWithoutEchoingIt(t *testing.T) {
+	for _, raw := range []string{"0", "-1", "three", "99999999999999999999999"} {
+		cfg, err := Load(lookupFrom(tokenEnv(map[string]string{"GONE_AFTER_MISSED_RUNS": raw})))
+		var verr *VariableError
+		if !errors.As(err, &verr) || verr.Name != "GONE_AFTER_MISSED_RUNS" || cfg != (Config{}) {
+			t.Fatalf("%q: Load = %+v, %v; want a VariableError naming the variable", raw, cfg, err)
+		}
+		if text := fmt.Sprint(err); strings.Contains(text, raw) {
+			t.Errorf("error text carries the raw value: %q", text)
+		}
 	}
 }
 
