@@ -16,6 +16,9 @@ type RawJob struct {
 	PublishedAt time.Time
 
 	Location       string
+	Level          string
+	Type           string
+	Category       string
 	ApplyLink      string
 	Closed         bool
 	SalaryMin      string
