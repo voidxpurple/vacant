@@ -25,7 +25,10 @@ func TestJobRepositoryPassesTheContract(t *testing.T) {
 			Rejections: func(tb testing.TB) []testkit.StoredRejection {
 				return storedRejections(tb, current)
 			},
-			Reopen: func(tb testing.TB) app.JobRepository {
+			GoneAt: func(tb testing.TB, fingerprint domain.Fingerprint) time.Time {
+				return storedGoneAt(tb, current, fingerprint)
+			},
+			Reopen: func(tb testing.TB) testkit.ContractRepository {
 				if err := current.Close(); err != nil {
 					tb.Fatalf("close: %v", err)
 				}
@@ -34,6 +37,17 @@ func TestJobRepositoryPassesTheContract(t *testing.T) {
 			},
 		}
 	})
+}
+
+func storedGoneAt(tb testing.TB, db *sql.DB, fingerprint domain.Fingerprint) time.Time {
+	tb.Helper()
+	var at sql.NullInt64
+	err := db.QueryRowContext(context.Background(),
+		"SELECT gone_at FROM job WHERE fingerprint = ?", string(fingerprint)).Scan(&at)
+	if err != nil || !at.Valid {
+		tb.Fatalf("read gone_at: %v (valid %v)", err, at.Valid)
+	}
+	return time.Unix(at.Int64, 0).UTC()
 }
 
 func openFile(tb testing.TB, path string) *sql.DB {

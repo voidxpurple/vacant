@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"vacant/internal/app"
+	"vacant/internal/domain"
 	"vacant/internal/testkit"
 )
 
@@ -16,7 +16,8 @@ func TestFakeRepositoryPassesTheContract(t *testing.T) {
 			Repository: repo,
 			Clock:      clock,
 			Rejections: func(testing.TB) []testkit.StoredRejection { return repo.Rejections() },
-			Reopen:     func(testing.TB) app.JobRepository { return repo },
+			GoneAt:     func(_ testing.TB, fingerprint domain.Fingerprint) time.Time { return repo.GoneAt(fingerprint) },
+			Reopen:     func(testing.TB) testkit.ContractRepository { return repo },
 		}
 	})
 }
