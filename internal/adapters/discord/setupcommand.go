@@ -27,13 +27,19 @@ const (
 	MessageSetupForumRefused = "command.setup.forum_refused"
 	MessageSetupOtherGuild   = "command.setup.other_guild"
 
+	MessageSetupCommandsFailed = "command.setup.commands_failed"
+
 	MessageSetupReasonCommunity = "command.setup.reason_community"
 	MessageSetupNeeded          = "command.setup.needed"
 )
 
 const listSeparator = ", "
 
-func NewSetupCommand(setup *app.SetupForum) Command {
+type CommandRegistrar interface {
+	Register(ctx context.Context, locale, guildID string) error
+}
+
+func NewSetupCommand(setup *app.SetupForum, registrar CommandRegistrar) Command {
 	return Command{
 		Name: SetupName,
 		Options: []Option{
@@ -67,6 +73,9 @@ func NewSetupCommand(setup *app.SetupForum) Command {
 					"permissions": strings.Join(report.Missing, listSeparator),
 				}}, nil
 			}
+			if failed, ok := registrationFailure(registrar.Register(ctx, report.Locale, call.GuildID)); ok {
+				return failed, nil
+			}
 			values := map[string]string{
 				"created": strconv.Itoa(len(report.Tags.Created)),
 				"total":   strconv.Itoa(report.Tags.Wanted),
@@ -78,6 +87,13 @@ func NewSetupCommand(setup *app.SetupForum) Command {
 			return Reply{Key: MessageSetupDone, Values: values}, nil
 		},
 	}
+}
+
+func registrationFailure(err error) (Reply, bool) {
+	if err == nil {
+		return Reply{}, false
+	}
+	return Reply{Key: MessageSetupCommandsFailed, Values: map[string]string{"error": err.Error()}}, true
 }
 
 func forumRefusedReply(refused *app.ForumRefusedError) Reply {

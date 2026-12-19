@@ -97,12 +97,14 @@ func NewBot(
 	if err != nil {
 		return nil, fmt.Errorf("setup: %w", err)
 	}
-	setup := NewSetupCommand(setupForum)
+	registrar := &lateRegistrar{}
+	setup := NewSetupCommand(setupForum, registrar)
 	preview := RequireSetup(store, NewPreviewCommand(app.NewPreviewPost(renderer)))
 	commands, err := NewCommands(applicationID, locale, bundles, client, client, setup, preview)
 	if err != nil {
 		return nil, fmt.Errorf("commands: %w", err)
 	}
+	registrar.commands = commands
 	publisher, err := NewForumPublisher(forumID, client, client,
 		RetryPolicy{MaxAttempts: publishAttempts, Backoff: publishBackoff}, Sleep)
 	if err != nil {
@@ -111,6 +113,14 @@ func NewBot(
 	bot := &Bot{commands: commands, publisher: publisher, log: log, locale: locale, guildID: guildID}
 	bot.session = NewSession(cfg.DiscordToken, log, settings.create, WithEventHandler(bot.onEvent))
 	return bot, nil
+}
+
+type lateRegistrar struct {
+	commands *Commands
+}
+
+func (r *lateRegistrar) Register(ctx context.Context, locale, guildID string) error {
+	return r.commands.Register(ctx, locale, guildID)
 }
 
 func Serve(

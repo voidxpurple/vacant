@@ -34,6 +34,7 @@ type SetupRequest struct {
 type SetupReport struct {
 	Missing []string
 	Tags    TagSyncReport
+	Locale  string
 }
 
 type SetupForum struct {
@@ -98,7 +99,7 @@ func (s *SetupForum) Run(ctx context.Context, request SetupRequest) (SetupReport
 	if err := s.store.WriteSetup(ctx, record); err != nil {
 		return SetupReport{}, fmt.Errorf("record the setup: %w", err)
 	}
-	return SetupReport{Tags: tags}, nil
+	return SetupReport{Tags: tags, Locale: record.Locale}, nil
 }
 
 func (s *SetupForum) createForum(ctx context.Context, guildID, locale string) (string, error) {
