@@ -214,6 +214,9 @@ type FakeTagForum struct {
 	readErr    error
 	addErr     error
 	emojiErr   error
+
+	renameCalls int
+	renameErr   error
 }
 
 func NewFakeTagForum(names ...string) *FakeTagForum {
@@ -262,6 +265,26 @@ func (f *FakeTagForum) SetEmoji(_ context.Context, tags []app.ForumTag) error {
 	}
 	return nil
 }
+
+func (f *FakeTagForum) RenameTags(_ context.Context, renames []app.TagRename) error {
+	if f.renameErr != nil {
+		return f.renameErr
+	}
+	f.renameCalls++
+	for _, rename := range renames {
+		for i := range f.tags {
+			if f.tags[i].Name == rename.From {
+				f.tags[i].Name = rename.To
+				break
+			}
+		}
+	}
+	return nil
+}
+
+func (f *FakeTagForum) RenameCalls() int { return f.renameCalls }
+
+func (f *FakeTagForum) FailRenameWith(err error) { f.renameErr = err }
 
 func (f *FakeTagForum) ForumTags() []app.ForumTag { return slices.Clone(f.tags) }
 

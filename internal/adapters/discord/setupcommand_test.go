@@ -288,6 +288,28 @@ func TestSetupCommandNamesTheTagsToRemoveWhenTheForumIsFull(t *testing.T) {
 	}
 }
 
+func TestSetupCommandNamesTheTagsThatWouldGetTheSameNameOnALocaleChange(t *testing.T) {
+	h := newSetupCommandHarness(t, testkit.NewFakeForumInspector(), "pt-T-backend", "T-backend")
+	record, err := app.NewSetupRecord(setupGuild, setupForum, app.LocalePortuguese)
+	if err != nil {
+		t.Fatalf("NewSetupRecord: %v", err)
+	}
+	if err := h.store.WriteSetup(t.Context(), record); err != nil {
+		t.Fatalf("WriteSetup: %v", err)
+	}
+	call := forumCall()
+	call.Options[adapter.OptionLocale] = app.LocaleEnglish
+
+	reply := h.run(t, call)
+
+	if reply.Key != adapter.MessageSetupTagCollision || reply.Values["tags"] != "T-backend" {
+		t.Fatalf("reply = %+v, want the colliding tags named", reply)
+	}
+	if h.forum.RenameCalls() != 0 || h.recorded(t).Locale != app.LocalePortuguese {
+		t.Fatal("setup renamed or recorded after a failed check")
+	}
+}
+
 func TestSetupCommandSaysWhenTheChannelIsNotAForum(t *testing.T) {
 	inspector := testkit.NewFakeForumInspector()
 	inspector.FailWith(adapter.ErrNotAForum)
