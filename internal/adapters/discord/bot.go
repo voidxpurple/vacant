@@ -26,9 +26,14 @@ var ErrReadApplication = errors.New("GET /applications/@me failed")
 type botSettings struct {
 	restOpts []rest.ClientConfigOpt
 	create   gateway.CreateFunc
+	started  func(ctx context.Context, publisher app.Publisher)
 }
 
 type BotOption func(*botSettings)
+
+func WithStarted(started func(ctx context.Context, publisher app.Publisher)) BotOption {
+	return func(s *botSettings) { s.started = started }
+}
 
 func WithRESTURL(url string) BotOption {
 	return func(s *botSettings) { s.restOpts = append(s.restOpts, rest.WithURL(url)) }
@@ -149,7 +154,20 @@ func Serve(
 	if err := bot.Start(ctx); err != nil {
 		return err
 	}
+	settings := botSettings{}
+	for _, opt := range opts {
+		opt(&settings)
+	}
+	var running sync.WaitGroup
+	if settings.started != nil {
+		running.Add(1)
+		go func() {
+			defer running.Done()
+			settings.started(ctx, bot.Publisher())
+		}()
+	}
 	<-ctx.Done()
+	running.Wait()
 	return nil
 }
 
