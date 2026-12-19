@@ -205,7 +205,7 @@ func TestDSNOpensOneFileWhateverTheNameHolds(t *testing.T) {
 			if err := db.Close(); err != nil {
 				t.Fatalf("close: %v", err)
 			}
-			if _, err := os.Stat(path); err != nil {
+			if info, err := os.Stat(path); err != nil || info.IsDir() {
 				t.Errorf("the file %q was not created: %v", name, err)
 			}
 		})
@@ -221,7 +221,7 @@ func TestDSNOpensARelativePath(t *testing.T) {
 	if err := db.Close(); err != nil {
 		t.Fatalf("close: %v", err)
 	}
-	if _, err := os.Stat("vacant.db"); err != nil {
+	if info, err := os.Stat("vacant.db"); err != nil || info.IsDir() {
 		t.Errorf("vacant.db was not created: %v", err)
 	}
 }
