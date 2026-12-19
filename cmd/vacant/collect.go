@@ -45,6 +45,21 @@ type collectionDeps struct {
 	Sleep      scheduler.Sleep
 	Random     scheduler.Random
 	Log        *slog.Logger
+
+	GonePoster          app.GonePoster
+	GoneAfterMissedRuns int
+}
+
+func newGoneJobs(deps collectionDeps) (*app.GoneJobs, error) {
+	repository, ok := deps.Repository.(app.GoneRepository)
+	if !ok || deps.GonePoster == nil {
+		return nil, nil
+	}
+	gone, err := app.NewGoneJobs(repository, deps.GonePoster, deps.Clock, deps.GoneAfterMissedRuns, deps.Log)
+	if err != nil {
+		return nil, fmt.Errorf("gone jobs: %w", err)
+	}
+	return gone, nil
 }
 
 func startCollection(ctx context.Context, deps collectionDeps) error {
@@ -66,6 +81,11 @@ func startCollection(ctx context.Context, deps collectionDeps) error {
 	}
 	publish := app.NewPublishJob(renderer, deps.Roles, deps.Repository, deps.Publisher, deps.Log)
 
+	gone, err := newGoneJobs(deps)
+	if err != nil {
+		return err
+	}
+
 	var sources []scheduler.Source
 	for _, entry := range deps.Entries {
 		if !entry.Enabled {
@@ -76,7 +96,7 @@ func startCollection(ctx context.Context, deps collectionDeps) error {
 			return fmt.Errorf("open source %s: %w", entry.Name, err)
 		}
 		collect := app.NewCollectJobs(
-			[]app.JobSource{kit.Source}, kit.Extract, kit.Policy, deps.Repository, publish)
+			[]app.JobSource{kit.Source}, kit.Extract, kit.Policy, deps.Repository, publish, gone)
 		sources = append(sources, scheduler.Source{Name: entry.Name, Run: collect.Run})
 	}
 	if len(sources) == 0 {

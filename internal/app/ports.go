@@ -17,6 +17,7 @@ type RawJob struct {
 
 	Location       string
 	ApplyLink      string
+	Closed         bool
 	SalaryMin      string
 	SalaryMax      string
 	SalaryCurrency string
@@ -31,6 +32,68 @@ type Candidate struct {
 type JobSource interface {
 	Name() string
 	Fetch(ctx context.Context) ([]RawJob, error)
+}
+
+type GoneMode int
+
+const (
+	GoneNever GoneMode = iota
+	GoneByStatus
+	GoneByAbsence
+)
+
+type GoneAction int
+
+const (
+	GoneActionNone GoneAction = iota
+	GoneActionClose
+	GoneActionDelete
+)
+
+type GoneDeclaration struct {
+	Mode   GoneMode
+	Action GoneAction
+}
+
+type GoneDeclarer interface {
+	Gone() GoneDeclaration
+}
+
+type GoneActionState string
+
+const (
+	GoneActionPending GoneActionState = "pending"
+	GoneActionDone    GoneActionState = "done"
+	GoneActionGivenUp GoneActionState = "given-up"
+)
+
+type MissedJob struct {
+	Fingerprint domain.Fingerprint
+	Misses      int
+}
+
+type GoneJob struct {
+	Job      domain.Job
+	ThreadID string
+	Attempts int
+}
+
+type GonePost struct {
+	Job      domain.Job
+	ThreadID string
+	Action   GoneAction
+}
+
+type GoneRepository interface {
+	IsGone(ctx context.Context, fingerprint domain.Fingerprint) (bool, error)
+	MarkGone(ctx context.Context, fingerprint domain.Fingerprint, at time.Time) error
+	RecordCollection(ctx context.Context, source string, seen []domain.Fingerprint) ([]MissedJob, error)
+	PendingGoneActions(ctx context.Context, source string) ([]GoneJob, error)
+	RecordGoneAction(ctx context.Context, fingerprint domain.Fingerprint, state GoneActionState, attempts int) error
+}
+
+type GonePoster interface {
+	Apply(ctx context.Context, post GonePost) error
 }
 
 type JobRepository interface {
