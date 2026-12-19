@@ -190,6 +190,42 @@ func TestMigrateASecondTimeChangesNothing(t *testing.T) {
 	}
 }
 
+func TestDSNOpensOneFileWhateverTheNameHolds(t *testing.T) {
+	dir := t.TempDir()
+	for _, name := range []string{"plain.db", "with space.db", "what?_pragma=query_only(1).db", "frag#ment.db", "100%.db"} {
+		t.Run(name, func(t *testing.T) {
+			path := filepath.Join(dir, name)
+			db, err := storage.Open(context.Background(), storage.DSN(path))
+			if err != nil {
+				t.Fatalf("Open: %v", err)
+			}
+			if err := insert(db, "job", jobRow()); err != nil {
+				t.Errorf("a parameter of the name changed the database: %v", err)
+			}
+			if err := db.Close(); err != nil {
+				t.Fatalf("close: %v", err)
+			}
+			if _, err := os.Stat(path); err != nil {
+				t.Errorf("the file %q was not created: %v", name, err)
+			}
+		})
+	}
+}
+
+func TestDSNOpensARelativePath(t *testing.T) {
+	t.Chdir(t.TempDir())
+	db, err := storage.Open(context.Background(), storage.DSN("vacant.db"))
+	if err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+	if err := db.Close(); err != nil {
+		t.Fatalf("close: %v", err)
+	}
+	if _, err := os.Stat("vacant.db"); err != nil {
+		t.Errorf("vacant.db was not created: %v", err)
+	}
+}
+
 func TestRestartKeepsTheStoredJobs(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "vacant.db")
 	ctx := context.Background()
