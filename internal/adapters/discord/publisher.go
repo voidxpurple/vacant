@@ -115,9 +115,13 @@ func (p *ForumPublisher) Publish(ctx context.Context, post app.Post) (string, er
 	if err != nil {
 		return "", err
 	}
+	allowed, err := allowedMentionsOf(post)
+	if err != nil {
+		return "", err
+	}
 	create := discord.ThreadChannelPostCreate{
 		Name:        post.Title,
-		Message:     discord.MessageCreate{Content: post.Body},
+		Message:     discord.MessageCreate{Content: post.Body, AllowedMentions: &allowed},
 		AppliedTags: tagIDs,
 	}
 	var created *discord.ThreadChannelPost
@@ -133,6 +137,22 @@ func (p *ForumPublisher) Publish(ctx context.Context, post app.Post) (string, er
 		return "", err
 	}
 	return created.ID().String(), nil
+}
+
+func allowedMentionsOf(post app.Post) (discord.AllowedMentions, error) {
+	roles := make([]snowflake.ID, len(post.RoleIDs))
+	for i, id := range post.RoleIDs {
+		parsed, err := snowflake.Parse(id)
+		if err != nil {
+			return discord.AllowedMentions{}, fmt.Errorf("role id %q of the post: %w", id, err)
+		}
+		roles[i] = parsed
+	}
+	return discord.AllowedMentions{
+		Parse: []discord.AllowedMentionType{},
+		Roles: roles,
+		Users: []snowflake.ID{},
+	}, nil
 }
 
 func (p *ForumPublisher) resolveTags(ctx context.Context, forumID snowflake.ID, names []string) ([]snowflake.ID, error) {
