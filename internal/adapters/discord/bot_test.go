@@ -402,14 +402,15 @@ func TestTheBotHoldsTheForumPublisher(t *testing.T) {
 	}
 }
 
-func serveFor(ctx context.Context, t *testing.T, h *botHarness) error {
+func serveFor(ctx context.Context, t *testing.T, h *botHarness, extra ...discord.BotOption) error {
 	t.Helper()
 	log := slog.New(startedHandler{Handler: slog.NewTextHandler(io.Discard, nil), started: h.started, once: &sync.Once{}})
-	err := discord.Serve(ctx, botConfig(), setupStore(t, ""), bundles(t), testkit.TagEmoji(t), log,
+	opts := append([]discord.BotOption{
 		discord.WithRESTURL(h.serverURL), discord.WithGateway(func(_ string, handler gateway.EventHandlerFunc, _ ...gateway.ConfigOpt) gateway.Gateway {
 			h.handler = handler
 			return h.gateway
-		}))
+		})}, extra...)
+	err := discord.Serve(ctx, botConfig(), setupStore(t, ""), bundles(t), testkit.TagEmoji(t), log, opts...)
 	if err != nil {
 		return fmt.Errorf("serve: %w", err)
 	}
@@ -430,6 +431,31 @@ func TestServeStartsTheBotAndClosesItWhenTheContextEnds(t *testing.T) {
 	}
 	if h.gateway.closed.Load() != 1 {
 		t.Fatalf("gateway closed %d times, want 1", h.gateway.closed.Load())
+	}
+}
+
+func TestServeHandsThePublisherToTheStartedHookAndWaitsForIt(t *testing.T) {
+	h := newBotHarness(t, nil)
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan error, 1)
+	var got app.Publisher
+	var ended bool
+
+	go func() {
+		done <- serveFor(ctx, t, h, discord.WithStarted(func(hookCtx context.Context, publisher app.Publisher) {
+			got = publisher
+			<-hookCtx.Done()
+			ended = true
+		}))
+	}()
+	<-h.started
+	cancel()
+
+	if err := <-done; err != nil {
+		t.Fatalf("Serve: %v", err)
+	}
+	if got == nil || !ended {
+		t.Fatalf("publisher = %v, hook ended = %v; want a publisher and a finished hook", got, ended)
 	}
 }
 

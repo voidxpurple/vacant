@@ -1,0 +1,114 @@
+package main
+
+import (
+	"context"
+	"fmt"
+	"log/slog"
+	"time"
+
+	"vacant/internal/adapters/scheduler"
+	"vacant/internal/app"
+	"vacant/internal/domain"
+)
+
+type sourceKit struct {
+	Source  app.JobSource
+	Extract app.Extractor
+	Policy  domain.LanguagePolicy
+}
+
+type sourceEntry struct {
+	Name    string
+	Enabled bool
+	Open    func() (sourceKit, error)
+}
+
+func approvedSources() []sourceEntry {
+	return []sourceEntry{
+		{Name: "github:backend-br/vagas"},
+		{Name: "github:DevOps-Brasil/Vagas"},
+	}
+}
+
+type systemClock struct{}
+
+func (systemClock) Now() time.Time { return time.Now() }
+
+type collectionDeps struct {
+	Setup      app.SetupReader
+	Bundles    map[string]app.Messages
+	Repository app.JobRepository
+	Roles      app.RoleReader
+	Publisher  app.Publisher
+	Entries    []sourceEntry
+	Clock      app.Clock
+	Sleep      scheduler.Sleep
+	Random     scheduler.Random
+	Log        *slog.Logger
+}
+
+func startCollection(ctx context.Context, deps collectionDeps) error {
+	record, found, err := deps.Setup.ReadSetup(ctx)
+	if err != nil {
+		return fmt.Errorf("read the setup record: %w", err)
+	}
+	if !found {
+		deps.Log.InfoContext(ctx, "collection is off: /vacant setup is needed")
+		return nil
+	}
+	messages, ok := deps.Bundles[record.Locale]
+	if !ok {
+		return fmt.Errorf("no message bundle for the locale %q", record.Locale)
+	}
+	renderer, err := app.NewPostRenderer(messages)
+	if err != nil {
+		return fmt.Errorf("post renderer: %w", err)
+	}
+	publish := app.NewPublishJob(renderer, deps.Roles, deps.Repository, deps.Publisher, deps.Log)
+
+	var sources []scheduler.Source
+	for _, entry := range deps.Entries {
+		if !entry.Enabled {
+			continue
+		}
+		kit, err := entry.Open()
+		if err != nil {
+			return fmt.Errorf("open source %s: %w", entry.Name, err)
+		}
+		collect := app.NewCollectJobs(
+			[]app.JobSource{kit.Source}, kit.Extract, kit.Policy, deps.Repository, publish)
+		sources = append(sources, scheduler.Source{Name: entry.Name, Run: collect.Run})
+	}
+	if len(sources) == 0 {
+		deps.Log.InfoContext(ctx, "collection is off: no source is enabled")
+		return nil
+	}
+	runner, err := scheduler.New(deps.Clock, deps.Sleep, deps.Random, sources)
+	if err != nil {
+		return fmt.Errorf("scheduler: %w", err)
+	}
+	runner.Observe(func(name string, report app.CollectReport, err error) {
+		logRun(ctx, deps.Log, name, report, err)
+	})
+	if err := runner.Run(ctx); err != nil {
+		return fmt.Errorf("collection: %w", err)
+	}
+	return nil
+}
+
+func logRun(ctx context.Context, log *slog.Logger, name string, report app.CollectReport, err error) {
+	if err != nil {
+		log.ErrorContext(ctx, "collection run failed", "source", name, "error", err)
+	}
+	for _, source := range report.Sources {
+		if source.Err != nil {
+			log.ErrorContext(ctx, "source failed", "source", source.Source, "error", source.Err)
+		}
+		if source.PublishErr != nil {
+			log.ErrorContext(ctx, "publish failed", "source", source.Source, "error", source.PublishErr)
+		}
+		log.InfoContext(ctx, "source collected",
+			"source", source.Source, "fetched", source.Fetched, "published", source.Published,
+			"duplicates", source.Duplicates, "rejected", source.Rejected)
+	}
+}

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"math/rand/v2"
 	"os"
 	"os/signal"
 	"syscall"
@@ -13,6 +14,7 @@ import (
 	"vacant/internal/adapters/discord"
 	"vacant/internal/adapters/locale"
 	"vacant/internal/adapters/logging"
+	"vacant/internal/adapters/scheduler"
 	"vacant/internal/adapters/storage"
 	"vacant/internal/app"
 )
@@ -96,8 +98,28 @@ func run(
 		}
 	}()
 
+	records := storage.NewSetupRecords(db)
+	repository := storage.NewJobRepository(db, systemClock{})
+	collect := discord.WithStarted(func(ctx context.Context, publisher app.Publisher) {
+		err := startCollection(ctx, collectionDeps{
+			Setup:      records,
+			Bundles:    bundles,
+			Repository: repository,
+			Roles:      records,
+			Publisher:  publisher,
+			Entries:    approvedSources(),
+			Clock:      systemClock{},
+			Sleep:      scheduler.SleepContext,
+			Random:     rand.Float64,
+			Log:        log,
+		})
+		if err != nil {
+			log.ErrorContext(ctx, "collection stopped", "error", err)
+		}
+	})
+
 	log.InfoContext(ctx, "bot starting")
-	if err := serve(ctx, cfg, storage.NewSetupRecords(db), bundles, emoji, log); err != nil {
+	if err := serve(ctx, cfg, records, bundles, emoji, log, collect); err != nil {
 		log.ErrorContext(ctx, "bot failed", "error", err)
 		return 1
 	}
