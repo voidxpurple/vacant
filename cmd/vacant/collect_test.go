@@ -224,7 +224,7 @@ func TestCollectionStopsWithAnErrorWhenTheRecordCannotBeRead(t *testing.T) {
 	}
 }
 
-func TestApprovedSourcesHoldTheTwoRepositoriesInPriorityOrderBothOff(t *testing.T) {
+func TestApprovedSourcesHoldTheTwoRepositoriesAndJobicyInOrderAllOff(t *testing.T) {
 	got := approvedSources()
 
 	names := make([]string, 0, len(got))
@@ -234,9 +234,45 @@ func TestApprovedSourcesHoldTheTwoRepositoriesInPriorityOrderBothOff(t *testing.
 			t.Errorf("%s is enabled without an extractor for its form", entry.Name)
 		}
 	}
-	want := "github:backend-br/vagas,github:DevOps-Brasil/Vagas"
+	want := "github:backend-br/vagas,github:DevOps-Brasil/Vagas,jobicy"
 	if strings.Join(names, ",") != want {
 		t.Fatalf("names = %v, want %s", names, want)
+	}
+}
+
+func TestTheJobicyEntryOpensTheSourceNamedJobicyThatDeclaresItsJobsGoneByStatus(t *testing.T) {
+	var entry sourceEntry
+	for _, candidate := range approvedSources() {
+		if candidate.Name == "jobicy" {
+			entry = candidate
+		}
+	}
+	if entry.Open == nil {
+		t.Fatal("the jobicy entry has no function that opens it")
+	}
+
+	kit, err := entry.Open()
+
+	if err != nil || kit.Source == nil || kit.Source.Name() != "jobicy" {
+		t.Fatalf("kit = %+v, err = %v, want the source named jobicy", kit, err)
+	}
+	declarer, ok := kit.Source.(app.GoneDeclarer)
+	if !ok || declarer.Gone() != (app.GoneDeclaration{Mode: app.GoneByStatus, Action: app.GoneActionClose}) {
+		t.Fatalf("source = %T, want a declaration of gone by status and close", kit.Source)
+	}
+}
+
+func TestCollectionStopsWhenAnEnabledSourceComesWithoutAnExtractor(t *testing.T) {
+	entry := sourceEntry{
+		Name:    "jobicy",
+		Enabled: true,
+		Open:    func() (sourceKit, error) { return sourceKit{Source: emptySource("jobicy")}, nil },
+	}
+
+	log, err := runCollection(t, recorded, []sourceEntry{entry}, 1)
+
+	if !errors.Is(err, errNoExtractor) || strings.Contains(log, "source collected") {
+		t.Fatalf("err = %v, log:\n%s; want errNoExtractor and no run", err, log)
 	}
 }
 
