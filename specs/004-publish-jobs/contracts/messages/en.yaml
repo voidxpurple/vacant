@@ -41,6 +41,7 @@ command.setup.done: "Forum ready: {created} tags created, {total} in place."
 command.setup.done_extra: "Forum ready: {created} tags created. These extra tags were kept and not managed: {extra}."
 command.setup.missing: "The bot is missing these permissions in the forum: {permissions}. Nothing was changed."
 command.setup.too_many: "The forum would pass 20 tags. Nothing was changed. Remove these tags by hand and run the command again: {extra}."
+command.setup.tag_collision: "The new locale would give these tags the same name. Nothing was changed. Remove or rename the extra tags by hand and run the command again: {tags}."
 command.setup.not_forum: The chosen channel is not a forum. Nothing was changed.
 command.setup.forum_refused: "The bot could not create the forum: {reason}. Nothing was changed. Choose a forum with the forum option."
 command.setup.reason_community: the server is not a Community server

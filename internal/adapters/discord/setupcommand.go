@@ -27,6 +27,8 @@ const (
 	MessageSetupForumRefused = "command.setup.forum_refused"
 	MessageSetupOtherGuild   = "command.setup.other_guild"
 
+	MessageSetupTagCollision = "command.setup.tag_collision"
+
 	MessageSetupCommandsFailed = "command.setup.commands_failed"
 
 	MessageSetupReasonCommunity = "command.setup.reason_community"
@@ -55,7 +57,12 @@ func NewSetupCommand(setup *app.SetupForum, registrar CommandRegistrar) Command 
 			report, err := setup.Run(ctx, request)
 			var tooMany *app.TooManyTagsError
 			var refused *app.ForumRefusedError
+			var collision *app.TagNameCollisionError
 			switch {
+			case errors.As(err, &collision):
+				return Reply{Key: MessageSetupTagCollision, Values: map[string]string{
+					"tags": strings.Join(collision.Names, listSeparator),
+				}}, nil
 			case errors.As(err, &tooMany):
 				return Reply{Key: MessageSetupTooMany, Values: map[string]string{
 					"extra": strings.Join(tooMany.Extra, listSeparator),
