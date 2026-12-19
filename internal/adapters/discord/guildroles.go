@@ -167,3 +167,33 @@ func roleError(action string, err error) error {
 	}
 	return fmt.Errorf("%s: %w", action, err)
 }
+
+func (g *GuildRoles) AddMemberRole(ctx context.Context, guildID, userID, roleID string) error {
+	guild, role, err := parseGuildAndRole(guildID, roleID)
+	if err != nil {
+		return err
+	}
+	user, err := snowflake.Parse(userID)
+	if err != nil {
+		return fmt.Errorf("user id %q: %w", userID, err)
+	}
+	if err := g.members.AddMemberRole(guild, user, role, rest.WithCtx(ctx)); err != nil {
+		return fmt.Errorf("add role %s to member %s of guild %s: %w", role, user, guild, err)
+	}
+	return nil
+}
+
+func (g *GuildRoles) RemoveMemberRole(ctx context.Context, guildID, userID, roleID string) error {
+	guild, role, err := parseGuildAndRole(guildID, roleID)
+	if err != nil {
+		return err
+	}
+	user, err := snowflake.Parse(userID)
+	if err != nil {
+		return fmt.Errorf("user id %q: %w", userID, err)
+	}
+	if err := g.members.RemoveMemberRole(guild, user, role, rest.WithCtx(ctx)); err != nil {
+		return fmt.Errorf("remove role %s from member %s of guild %s: %w", role, user, guild, err)
+	}
+	return nil
+}
