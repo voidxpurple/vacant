@@ -81,6 +81,12 @@ release. Milestones: M1 and M5.
   source that must miss a job before it is gone (R-039 of
   `specs/005-collect-jobs/spec.md`). A value that is not an integer of at
   least 1 stops the start with an error that names the variable.
+  `DATABASE_PATH` is optional, defaults to `vacant.db` (a file in the
+  working directory) and holds a non-empty text: the path of the SQLite
+  database file (ADR-006). When it is missing or empty, the default is
+  used. The bot creates the file when it does not exist. A path that
+  cannot be opened or written stops the start with an error that names
+  the variable. The path is not a secret.
   A missing or invalid variable stops the start with an error that names
   it.
 - **Acceptance:**
@@ -99,6 +105,12 @@ release. Milestones: M1 and M5.
   - Given no `GONE_AFTER_MISSED_RUNS`, then the setting is 3. Given
     `GONE_AFTER_MISSED_RUNS` of 5, then it is 5. Given `0`, `-1` or `three`,
     then the process exits non-zero naming the variable.
+  - Given no `DATABASE_PATH`, then the database file is `vacant.db` in the
+    working directory. Given `DATABASE_PATH` set to an empty text, then the
+    default is used too. Given a path of a file that does not exist, then
+    the bot creates it.
+  - Given a `DATABASE_PATH` that cannot be opened or written, then the
+    process exits non-zero with a message that names `DATABASE_PATH`.
 
 ### R-017 — Health check
 
