@@ -120,6 +120,22 @@ func run(
 		}
 	})
 
+	backups := backupDeps{
+		DB:       db,
+		Dir:      backupDir(cfg.DatabasePath),
+		Interval: backupInterval,
+		Keep:     backupKeep,
+		Clock:    systemClock{},
+		Sleep:    scheduler.SleepContext,
+		Log:      log,
+	}
+	stopBackups := scheduler.Background(ctx, func(ctx context.Context) error {
+		return runBackups(ctx, backups)
+	}, func(err error) {
+		reportBackupStop(ctx, log, err)
+	})
+	defer stopBackups()
+
 	log.InfoContext(ctx, "bot starting")
 	if err := serve(ctx, cfg, records, bundles, emoji, log, collect); err != nil {
 		log.ErrorContext(ctx, "bot failed", "error", err)
