@@ -2,6 +2,8 @@ package storage_test
 
 import (
 	"context"
+	"database/sql"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"testing"
@@ -39,6 +41,60 @@ func TestBackupWritesASnapshotWithTheSameJobs(t *testing.T) {
 	snapshot := openFile(t, path)
 	if got := countRows(t, snapshot, "job"); got != 2 {
 		t.Fatalf("snapshot job rows = %d, want 2", got)
+	}
+}
+
+func TestRestoredSnapshotIsIntactAndNeedsNoMigration(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	clock := testkit.NewFakeClock(time.Date(2026, 12, 2, 8, 30, 15, 0, time.UTC))
+	db := openFile(t, filepath.Join(dir, "vacant.db"))
+	repo := storage.NewJobRepository(db, clock)
+	for _, link := range []string{"https://jobs.example/1", "https://jobs.example/2"} {
+		if err := repo.SaveJob(ctx, testkit.ContractJob(t, "Backend Developer", link)); err != nil {
+			t.Fatalf("SaveJob: %v", err)
+		}
+	}
+	snapshot, err := storage.Backup(ctx, db, clock, dir)
+	if err != nil {
+		t.Fatalf("Backup: %v", err)
+	}
+	content, err := fs.ReadFile(os.DirFS(dir), filepath.Base(snapshot))
+	if err != nil {
+		t.Fatalf("read snapshot: %v", err)
+	}
+	volume := t.TempDir()
+	restored := filepath.Join(volume, "vacant.db")
+	if err := os.WriteFile(restored, content, 0o600); err != nil {
+		t.Fatalf("copy snapshot: %v", err)
+	}
+
+	raw, err := sql.Open("sqlite", "file:"+restored)
+	if err != nil {
+		t.Fatalf("open restored file: %v", err)
+	}
+	versionBefore := userVersion(t, raw)
+	if err := raw.Close(); err != nil {
+		t.Fatalf("close restored file: %v", err)
+	}
+	opened := openFile(t, restored)
+
+	var integrity string
+	if err := opened.QueryRowContext(ctx, "PRAGMA integrity_check").Scan(&integrity); err != nil {
+		t.Fatalf("integrity_check: %v", err)
+	}
+	if integrity != "ok" {
+		t.Fatalf("integrity_check = %q, want ok", integrity)
+	}
+	wantVersion := len(migrationFiles(t))
+	if versionBefore != wantVersion {
+		t.Fatalf("user_version before open = %d, want %d", versionBefore, wantVersion)
+	}
+	if got := userVersion(t, opened); got != versionBefore {
+		t.Fatalf("user_version after open = %d, want %d: a migration ran", got, versionBefore)
+	}
+	if got := countRows(t, opened, "job"); got != 2 {
+		t.Fatalf("restored job rows = %d, want 2", got)
 	}
 }
 

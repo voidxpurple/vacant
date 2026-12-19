@@ -42,10 +42,12 @@ Not decided yet, and left to a follow-up issue:
 ## Take a snapshot
 
 1. Choose a directory for snapshots that is on the persistent volume of
-   the host and outside the repository.
+   the host and outside the repository. Create it with the mode 0700.
 2. Call `storage.Backup(ctx, db, clock, dir)`. It returns the path of the
-   new file. On any error nothing is written, and an existing snapshot is
-   left as it was.
+   new file. An existing snapshot is never changed, because the code
+   refuses a non-empty target. After an error, the directory may hold a
+   partial file with the name of that snapshot. Delete it before it is
+   copied or trusted.
 3. Check that the file is not empty and that its size is of the same order
    as the database. Do not print its content.
 
