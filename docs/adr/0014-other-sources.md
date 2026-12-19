@@ -5,6 +5,10 @@ Date: 2026-12-12
 
 Note, 2026-12-12: the maintainer decided to build the Himalayas adapter.
 
+Note, 2026-12-12: salary is optional in the job model, so the adapter for We
+Work Remotely, deferred for its missing salary, is built. It declares no way
+to tell a job is gone, because the feed lists only the latest 100 items.
+
 ## Question
 
 Which other global sources have an official API or feed, allow reuse, and
