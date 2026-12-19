@@ -15,6 +15,7 @@ import (
 	"vacant/internal/adapters/locale"
 	"vacant/internal/app"
 	"vacant/internal/domain"
+	"vacant/internal/testkit"
 )
 
 const specDir = "../../../specs/004-publish-jobs/contracts/messages"
@@ -34,10 +35,22 @@ func TestEveryConfiguredLocaleLoadsABundleThatBuildsTheRendererAndTheTags(t *tes
 			if err != nil || len(names.All()) != 20 {
 				t.Fatalf("NewTagNames = %+v, %v; want 20 names", names, err)
 			}
-			for _, key := range []string{discord.MessageRefused, discord.MessageSetupDone, discord.MessagePreviewDone} {
+			for _, key := range []string{
+				discord.MessageRefused, discord.MessageSetupDone, discord.MessagePreviewDone,
+				discord.MessageRolesSetupDone, discord.MessageRolesDeleteDone,
+				discord.MessageRolesTooHigh, discord.MessageRolesLimit,
+				"command.name.vacant.roles", "command.description.vacant.roles",
+				"command.name.vacant.roles.setup", "command.description.vacant.roles.setup",
+				"command.name.vacant.roles.delete", "command.description.vacant.roles.delete",
+			} {
 				if messages[key] == "" {
 					t.Errorf("bundle lacks %s", key)
 				}
+			}
+			roles, err := app.NewRolesSetup(testkit.NewFakeSetupRecords(), testkit.NewFakeRoleGuild(),
+				map[string]app.Messages{name: messages})
+			if err != nil || roles == nil {
+				t.Fatalf("NewRolesSetup = %v, %v; want the 20 role names in the bundle", roles, err)
 			}
 		})
 	}

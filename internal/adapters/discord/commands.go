@@ -34,6 +34,7 @@ var subcommandName = regexp.MustCompile(`^[a-z0-9_-]{1,32}$`)
 type Call struct {
 	InteractionID snowflake.ID
 	Token         string
+	Group         string
 	Subcommand    string
 	Administrator bool
 	GuildID       string
@@ -55,9 +56,27 @@ type Option struct {
 }
 
 type Command struct {
+	Group   string
 	Name    string
 	Options []Option
 	Handler Handler
+}
+
+func (c Command) path() string {
+	if c.Group == "" {
+		return c.Name
+	}
+	return c.Group + "." + c.Name
+}
+
+func (c Command) matches(messages app.Messages, call Call) bool {
+	if messages[nameKey(c.path())] != call.Subcommand {
+		return false
+	}
+	if c.Group == "" {
+		return call.Group == ""
+	}
+	return messages[nameKey(c.Group)] == call.Group
 }
 
 type Registrar interface {
@@ -102,15 +121,22 @@ func NewCommands(
 		switch {
 		case !subcommandName.MatchString(command.Name):
 			return nil, fmt.Errorf("command name %q must be 1 to 32 lower-case letters, digits, - or _", command.Name)
-		case seen[command.Name]:
-			return nil, fmt.Errorf("command %q is declared twice", command.Name)
+		case command.Group != "" && !subcommandName.MatchString(command.Group):
+			return nil, fmt.Errorf("group name %q must be 1 to 32 lower-case letters, digits, - or _", command.Group)
+		case seen[command.path()]:
+			return nil, fmt.Errorf("command %q is declared twice", command.path())
 		case command.Handler == nil:
-			return nil, fmt.Errorf("command %q has no handler", command.Name)
+			return nil, fmt.Errorf("command %q has no handler", command.path())
 		}
 		if err := checkOptions(command); err != nil {
 			return nil, err
 		}
-		seen[command.Name] = true
+		seen[command.path()] = true
+	}
+	for _, command := range commands {
+		if command.Group != "" && seen[command.Group] {
+			return nil, fmt.Errorf("group %q has the name of a command", command.Group)
+		}
 	}
 	for name, messages := range bundles {
 		if err := checkBundle(messages, commands); err != nil {
@@ -159,11 +185,15 @@ func checkBundle(messages app.Messages, commands []Command) error {
 		MessageRootName, MessageRootDescription, MessageRefused, MessageUnknown, MessageFailed,
 	}
 	for _, command := range commands {
-		required = append(required, nameKey(command.Name), descriptionKey(command.Name))
+		path := command.path()
+		if command.Group != "" {
+			required = append(required, nameKey(command.Group), descriptionKey(command.Group))
+		}
+		required = append(required, nameKey(path), descriptionKey(path))
 		for _, option := range command.Options {
-			required = append(required, optionNameKey(command.Name, option.Name), optionDescriptionKey(command.Name, option.Name))
+			required = append(required, optionNameKey(path, option.Name), optionDescriptionKey(path, option.Name))
 			for _, choice := range option.Choices {
-				required = append(required, choiceKey(command.Name, option.Name, choice))
+				required = append(required, choiceKey(path, option.Name, choice))
 			}
 		}
 	}
@@ -186,13 +216,31 @@ func (c *Commands) messages() app.Messages {
 }
 
 func (c *Commands) build(messages app.Messages) []discord.ApplicationCommandCreate {
-	options := make([]discord.ApplicationCommandOption, len(c.commands))
-	for i, command := range c.commands {
-		options[i] = discord.ApplicationCommandOptionSubCommand{
-			Name:        messages[nameKey(command.Name)],
-			Description: messages[descriptionKey(command.Name)],
+	options := make([]discord.ApplicationCommandOption, 0, len(c.commands))
+	groupAt := map[string]int{}
+	for _, command := range c.commands {
+		path := command.path()
+		sub := discord.ApplicationCommandOptionSubCommand{
+			Name:        messages[nameKey(path)],
+			Description: messages[descriptionKey(path)],
 			Options:     buildOptions(command, messages),
 		}
+		if command.Group == "" {
+			options = append(options, sub)
+			continue
+		}
+		index, found := groupAt[command.Group]
+		if !found {
+			index = len(options)
+			groupAt[command.Group] = index
+			options = append(options, discord.ApplicationCommandOptionSubCommandGroup{
+				Name:        messages[nameKey(command.Group)],
+				Description: messages[descriptionKey(command.Group)],
+			})
+		}
+		group := options[index].(discord.ApplicationCommandOptionSubCommandGroup)
+		group.Options = append(group.Options, sub)
+		options[index] = group
 	}
 	administrators := discord.PermissionAdministrator
 	return []discord.ApplicationCommandCreate{discord.SlashCommandCreate{
@@ -206,8 +254,8 @@ func (c *Commands) build(messages app.Messages) []discord.ApplicationCommandCrea
 func buildOptions(command Command, messages app.Messages) []discord.ApplicationCommandOption {
 	options := make([]discord.ApplicationCommandOption, len(command.Options))
 	for i, option := range command.Options {
-		name := messages[optionNameKey(command.Name, option.Name)]
-		description := messages[optionDescriptionKey(command.Name, option.Name)]
+		name := messages[optionNameKey(command.path(), option.Name)]
+		description := messages[optionDescriptionKey(command.path(), option.Name)]
 		if len(option.ChannelTypes) > 0 {
 			options[i] = discord.ApplicationCommandOptionChannel{
 				Name: name, Description: description, ChannelTypes: slices.Clone(option.ChannelTypes),
@@ -217,7 +265,7 @@ func buildOptions(command Command, messages app.Messages) []discord.ApplicationC
 		choices := make([]discord.ApplicationCommandOptionChoiceString, len(option.Choices))
 		for j, choice := range option.Choices {
 			choices[j] = discord.ApplicationCommandOptionChoiceString{
-				Name: messages[choiceKey(command.Name, option.Name, choice)], Value: choice,
+				Name: messages[choiceKey(command.path(), option.Name, choice)], Value: choice,
 			}
 		}
 		options[i] = discord.ApplicationCommandOptionString{Name: name, Description: description, Choices: choices}
@@ -292,7 +340,7 @@ func (c *Commands) Handle(ctx context.Context, call Call) error {
 		return c.respond(ctx, call, messages[MessageRefused])
 	}
 	index := slices.IndexFunc(c.commands, func(command Command) bool {
-		return messages[nameKey(command.Name)] == call.Subcommand
+		return command.matches(messages, call)
 	})
 	if index < 0 {
 		return c.respond(ctx, call, messages[MessageUnknown])
@@ -300,7 +348,7 @@ func (c *Commands) Handle(ctx context.Context, call Call) error {
 	if err := c.deferResponse(ctx, call); err != nil {
 		return err
 	}
-	name := c.commands[index].Name
+	name := c.commands[index].path()
 	call.Options = canonicalOptions(c.commands[index], messages, call.Options)
 	reply, err := c.commands[index].Handler(ctx, call)
 	if err != nil {
@@ -325,7 +373,7 @@ func (c *Commands) Handle(ctx context.Context, call Call) error {
 func canonicalOptions(command Command, messages app.Messages, sent map[string]string) map[string]string {
 	options := make(map[string]string, len(command.Options))
 	for _, option := range command.Options {
-		if value, ok := sent[messages[optionNameKey(command.Name, option.Name)]]; ok {
+		if value, ok := sent[messages[optionNameKey(command.path(), option.Name)]]; ok {
 			options[option.Name] = value
 		}
 	}
@@ -416,6 +464,9 @@ func CallFromEvent(data gateway.EventData) (Call, bool) {
 		Token:         command.Token(),
 		Subcommand:    *slash.SubCommandName,
 		Options:       sentOptions(slash),
+	}
+	if slash.SubCommandGroupName != nil {
+		call.Group = *slash.SubCommandGroupName
 	}
 	if guild := command.GuildID(); guild != nil {
 		call.GuildID = guild.String()

@@ -3,8 +3,9 @@
 Runbook to create the Discord application, the bot, the forum channel that
 Vacant needs, to configure it and to start it on a test
 server (R-016 in `specs/002-foundations/spec.md`; R-008, R-015 and R-040 in
-`specs/004-publish-jobs/spec.md`). It does not cover hosting (ADR-017) or
-the notification roles, which update this runbook in their own issue.
+`specs/004-publish-jobs/spec.md`), and what the bot needs to manage and
+mention the notification roles (R-037, section 8). It does not cover
+hosting (ADR-017).
 
 Panel and menu names are checked against the official documentation. Each
 name that could not be checked is marked "not verified" and listed in the
@@ -78,9 +79,15 @@ Select only these bot permissions ([permissions][perms]):
   post, so without it the bot cannot edit a post it has already locked
   ([modify channel][modchan], [delete or close channel][delchan]). A job
   that is not gone never has its post touched.
+- **Manage Roles.** Creating, editing and deleting a role all require it
+  (R-037, [Create Guild Role][roles]). See section 8 for the role position
+  that goes with it.
+- **Mention Everyone.** A post mentions the role of its area and the role
+  of its level, and the roles are not mentionable, so the bot needs this
+  permission for the mention to notify the members (R-037, section 8).
 
-Do not select Administrator, Manage Server, Manage Roles or Manage Messages.
-The bot needs none of them.
+Do not select Administrator, Manage Server or Manage Messages. The bot
+needs none of them.
 
 Open the generated URL, choose the server and confirm. Manage Channels is a
 permission that Discord guards with two-factor authentication when the
@@ -93,7 +100,9 @@ grant them again only in the permission list of the forum channel (step 4).
 ## 4. Create the forum channel
 
 1. Create a channel of type Forum, for example `jobs`.
-2. In its permissions, give the bot role the six permissions of step 3.
+2. In its permissions, give the bot role the permissions of step 3 that
+   apply to a channel (all but Manage Roles), and allow Mention Everyone
+   there, because the mentions are posted in the forum.
    Let the everyone role view the forum but not create posts (Send Messages
    off), because only the bot publishes jobs.
 3. Leave the tag list empty. The bot creates the 20 tags (14 areas, 3 work
@@ -199,7 +208,8 @@ gap. The first four items need no running bot; the rest need the bot started
 as in section 6.
 
 - [ ] The bot appears in the member list and is offline until it runs.
-- [ ] The bot role has exactly the six permissions above and no others.
+- [ ] The bot role has exactly the eight permissions of step 3 and no
+  others.
 - [ ] The forum channel exists and everyone else cannot create posts.
 - [ ] `git grep` finds no token, no client secret and no real id in the
   repository.
@@ -224,6 +234,71 @@ as in section 6.
   permissions of step 3; the check for Manage Threads that R-040 asks for is
   not in the build yet, so check that permission by hand.
 - [ ] `/vacant preview` shows a sample post and publishes nothing.
+- [ ] With the role of the bot above where the new roles go,
+  `/vacant roles setup` replies `Roles ready: 20 created, 0 renamed, 0
+  dropped from the record, 20 in place.`; a second run creates and renames
+  nothing. The 20 roles have no permission, are not shown apart and are not
+  mentionable.
+- [ ] With the role of the bot below a recorded role, `/vacant roles setup`
+  names that role with `These roles are not below the highest role of the
+  bot` and changes nothing.
+- [ ] A role with the name of a notification role that the bot did not
+  create is never changed or deleted by `/vacant roles setup` or
+  `/vacant roles delete`.
+- [ ] `/vacant roles delete` deletes the 20 recorded roles and no other
+  role. After a role is deleted by hand, `/vacant roles setup` creates it
+  again.
+
+## 8. Notification roles
+
+R-037 gives the guild up to 20 notification roles: one for each of the 14
+areas and one for each of the 6 levels. The bot creates, renames and deletes
+them, and only them: it never touches a role it did not create and record,
+even one with the same name. Two commands, for administrators only:
+
+- `/vacant roles setup` creates each missing role, records it and sets the
+  name of each recorded role to its name in the recorded locale. It is
+  idempotent. A recorded role that Discord no longer has is dropped from
+  the record and created again. `pt-BR`: `/vacant cargos configurar`.
+- `/vacant roles delete` deletes every recorded role and empties the
+  record. `pt-BR`: `/vacant cargos apagar`.
+
+Run `/vacant setup` first: both commands answer that the bot is not set up
+before that.
+
+The roles are created with no permission, not shown apart in the member
+list and not mentionable, so they grant nothing and members cannot ping
+them.
+
+### What the bot needs
+
+- **Manage Roles** in the server. Discord requires it to create, edit and
+  delete a role ([Create Guild Role][roles]).
+- **Mention Everyone** in the forum. The roles are not mentionable, and a
+  role that is not mentionable notifies its members only when the bot has
+  this permission (R-037, [allowed mentions][mentions]). The bot cannot
+  ping `@everyone` or `@here` with it, because it never allows them.
+- **A role above the 20 roles.** A bot can edit and give only roles below
+  its own highest role ([permission hierarchy][hierarchy]), and Manage
+  Roles does not change that. In Server Settings, Roles, drag the role of
+  the bot above the notification roles and below the roles of the
+  administrators. An administrator places it: the bot never moves a role.
+  Because the 20 roles are created by the bot, create them first and then
+  move the role of the bot if the command names roles that are too high.
+
+### What the commands answer
+
+- A missing permission: `/vacant roles setup` names Manage Roles or Mention
+  Everyone like `/vacant setup` does and changes nothing.
+- A recorded role not below the highest role of the bot: the reply names
+  each such role and changes nothing. Move the role of the bot up and run
+  the command again.
+- The limit of 250 roles in a server: Discord refuses the new role with the
+  error 30005 ([error codes][codes]). The reply says so, the roles already
+  created stay recorded, and a second run goes on after roles are deleted
+  by hand.
+- A role deleted by hand: `/vacant roles delete` skips it and drops its
+  record, and `/vacant roles setup` creates it again.
 
 ## Names checked against the documentation
 
@@ -245,8 +320,18 @@ Verified:
   it (channel resource and permissions pages).
 - The privileged intent Message Content (gateway page).
 
+Verified on 2026-12-19: the permission hierarchy rules for a bot (edit and
+give only roles below its highest role) and the error codes 30005 and 10011
+(permissions and status codes pages).
+
 Not verified:
 
+- That Manage Roles is the permission that Create, Modify and Delete Guild
+  Role require, and the rule that a role that is not mentionable notifies
+  its members when the bot has Mention Everyone: the guild and message pages
+  were read only in summary. The spec (R-037) states both.
+- Where Discord places a role the bot creates: no page read says. Section 8
+  does not depend on it, because the command checks the position.
 - The OAuth2 page and its URL Generator, used in step 3: the documentation
   read describes the Installation page instead. Use whichever builds an
   invite link with the same scopes and permissions.
@@ -289,3 +374,7 @@ above.
 [forum]: https://docs.discord.com/developers/resources/channel#start-thread-in-forum-or-media-channel
 [modchan]: https://docs.discord.com/developers/resources/channel#modify-channel
 [delchan]: https://docs.discord.com/developers/resources/channel
+[roles]: https://docs.discord.com/developers/resources/guild#create-guild-role
+[hierarchy]: https://docs.discord.com/developers/topics/permissions#permission-hierarchy
+[mentions]: https://docs.discord.com/developers/resources/message#allowed-mentions-object
+[codes]: https://docs.discord.com/developers/topics/opcodes-and-status-codes#json-json-error-codes

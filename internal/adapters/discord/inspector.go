@@ -73,15 +73,23 @@ func (f *ForumInspector) MissingPermissions(ctx context.Context) ([]string, erro
 	return missing, nil
 }
 
-func (f *ForumInspector) permissionsIn(forum discord.GuildForumChannel, roles []discord.Role, memberRoles []snowflake.ID) discord.Permissions {
+func guildPermissions(guildID snowflake.ID, roles []discord.Role, memberRoles []snowflake.ID) discord.Permissions {
 	var granted discord.Permissions
 	for _, role := range roles {
-		if role.ID == forum.GuildID() || slices.Contains(memberRoles, role.ID) {
+		if role.ID == guildID || slices.Contains(memberRoles, role.ID) {
 			granted = granted.Add(role.Permissions)
 		}
 	}
 	if granted.Has(discord.PermissionAdministrator) {
 		return discord.PermissionsAll
+	}
+	return granted
+}
+
+func (f *ForumInspector) permissionsIn(forum discord.GuildForumChannel, roles []discord.Role, memberRoles []snowflake.ID) discord.Permissions {
+	granted := guildPermissions(forum.GuildID(), roles, memberRoles)
+	if granted == discord.PermissionsAll {
+		return granted
 	}
 	overwrites := forum.PermissionOverwrites()
 	granted = apply(granted, overwrites, discord.PermissionOverwriteTypeRole, forum.GuildID())

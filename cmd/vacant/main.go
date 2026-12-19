@@ -24,7 +24,7 @@ const envDatabasePath = "DATABASE_PATH"
 type serveFunc func(
 	ctx context.Context,
 	cfg config.Config,
-	store app.SetupStore,
+	store app.RecordStore,
 	bundles map[string]app.Messages,
 	emoji app.TagEmoji,
 	log *slog.Logger,

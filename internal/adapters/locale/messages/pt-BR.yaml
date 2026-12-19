@@ -62,4 +62,34 @@ command.choice.vacant.setup.locale.en: Inglês
 command.choice.vacant.setup.locale.pt-BR: Português (Brasil)
 command.name.vacant.preview: previa
 command.description.vacant.preview: Ver uma vaga de exemplo sem publicar
+command.name.vacant.roles: cargos
+command.description.vacant.roles: Gerenciar os cargos de notificação
+command.name.vacant.roles.setup: configurar
+command.description.vacant.roles.setup: Criar e renomear os cargos de notificação
+command.name.vacant.roles.delete: apagar
+command.description.vacant.roles.delete: Apagar os cargos de notificação do bot
+command.roles.setup_done: "Cargos prontos: {created} criados, {renamed} renomeados, {dropped} tirados do registro, {total} no lugar."
+command.roles.delete_done: "{deleted} cargos apagados. Nenhum cargo está registrado agora."
+command.roles.too_high: "Estes cargos não estão abaixo do cargo mais alto do bot: {roles}. Nada foi alterado. Mova o cargo do bot para cima deles nas configurações do servidor e rode o comando de novo."
+command.roles.limit: "O Discord recusou um cargo novo porque o servidor chegou ao limite de 250 cargos (erro 30005). {created} cargos foram criados e registrados antes disso. Apague cargos à mão e rode o comando de novo."
+role.area.backend: Backend
+role.area.frontend: Frontend
+role.area.fullstack: Fullstack
+role.area.gamedev: Games
+role.area.mobile: Mobile
+role.area.devops: DevOps
+role.area.cloud: Cloud
+role.area.infra-sre: Infra / SRE
+role.area.security: Segurança
+role.area.qa: QA
+role.area.low-level: Baixo nível
+role.area.crypto-web3: Cripto / Web3
+role.area.architect: Arquitetura
+role.area.software-engineer: Eng. de software
+role.level.intern: Estagiário
+role.level.trainee: Trainee
+role.level.junior: Júnior
+role.level.mid: Pleno
+role.level.senior: Sênior
+role.level.specialist: Especialista
 command.preview.done: "Prévia de uma vaga de exemplo. Nada foi guardado nem publicado.\n\n**{title}**\nTags: {tags}\n\n{body}"
