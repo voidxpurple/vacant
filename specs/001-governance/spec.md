@@ -77,10 +77,34 @@ Issues cite these rules by id. They also live in `AGENTS.md`.
   not the working tree. A red test commit must compile: a stub is enough,
   because `pre-commit` does not run tests. `pre-push` holds the heavier ones:
   self-tests, tests, coverage, dependency registry, guard, SBOM and
-  vulnerability scan. `ci` runs every step, because local hooks can be
-  skipped; `pre-commit` and `pre-push` split those same steps between them
-  and no step is registered in both. No step is registered for `ci` alone:
-  every step runs locally. The verification of `tools.lock` is not a step of
+  vulnerability scan. `ci` registers every step; `pre-commit` and `pre-push`
+  split those same steps between them and no step is registered in both. No
+  step is registered for `ci` alone: every step runs locally. The runner
+  schedules the steps of a mode as a graph. A step runs as soon as every
+  step it depends on has passed or been skipped. Steps that do not depend on
+  each other run at the same time, at most `PIPELINE_JOBS` at once (default:
+  the number of CPUs, never below 1). A step that fails does not stop the
+  steps that are running; the steps that depend on it are `[BLOCKED]` and do
+  not run. The summary lists the steps in the order they were registered,
+  and `Total time` is the elapsed time of the whole run. Each step prints a
+  line when it starts and its one result line with its time as soon as it
+  ends, not at the end of the run. A step may print progress lines, which
+  the runner shows at once with the label of the step in front; the
+  self-tests step prints one for every test file when it starts and one when
+  it ends, with the time of the file. The output of a passing step is not
+  shown, and the output of a failing step is shown in the summary. A step
+  may declare the paths it reads, and so may a self-test file. In a run that
+  knows which paths changed, a step whose inputs have no changed path is
+  skipped with the reason `no input changed`, and so is a self-test file. A
+  step or a file with no declared input always runs. A change to the runner,
+  the engine, the logging helper or the script of the step counts as a
+  change of its inputs. The changed paths are: the staged files in
+  `pre-commit`; the files changed since the merge base with `origin/main` in
+  `pre-push`; the files changed between the base and the head of the pull
+  request in `ci` on a pull request. `ci` on a push to `main` and on the
+  daily schedule knows no changed paths, so it runs every step and every
+  test file: `main` is fully checked on every merge and every day, and that
+  is what makes the skip safe. The verification of `tools.lock` is not a step of
   the runner. It is the check that `.devsecops/install-tools.sh` makes
   against the sha256 values of the lock whenever it installs the tools, in
   `ci` and on a developer machine alike, and its self-tests run in
@@ -89,15 +113,27 @@ Issues cite these rules by id. They also live in `AGENTS.md`.
   step, including one that the issue did not introduce (a new advisory on the
   standard library, for example), is fixed on the branch of the issue and
   counts as part of delivering it, not as a change outside its scope
-  (ER-012); a protected file stays uncommitted for a maintainer to sign. A
-  step that works on one kind of file is skipped in `pre-commit` when no
-  staged file is of that kind.
+  (ER-012); a protected file stays uncommitted for a maintainer to sign.
 - **Acceptance:** Given the runner, then it rejects a `verify` mode, and `ci`
   registers every step. Given a step registered for `ci` alone, or registered
   in both `pre-commit` and `pre-push`, then a self-test fails. Given the
   vulnerability scan or the SBOM, then they run in `pre-push` and a failing
   scan fails the push. Each step prints exactly one of `[ OK ]`, `[FAIL]`,
-  `[SKIP]` or `[BLOCKED]`.
+  `[SKIP]` or `[BLOCKED]`. Given steps that depend on each other, then a
+  step runs when its dependencies have passed or been skipped. Given steps
+  that do not depend on each other, then they run together, up to
+  `PIPELINE_JOBS`. Given a failed step, then only the steps that depend on
+  it are `[BLOCKED]`. Given a running step, then its start line and its
+  result line with its time appear as soon as they happen, its progress
+  lines appear at once with its label, and the output of a passing step is
+  not shown. Given a step or a self-test file whose inputs have no changed
+  path, then it is skipped with the reason `no input changed`. Given a step
+  or a file with no declared input, then it always runs. Given `pre-commit`,
+  `pre-push` and `ci` on a pull request, then the changed paths are the
+  staged files, the files changed since the merge base with `origin/main`,
+  and the files changed between the base and the head of the pull request.
+  Given `ci` on a push to `main` or on the daily schedule, then it runs every
+  step and every test file.
 
 ### R-022 — Commit message hook
 
