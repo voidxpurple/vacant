@@ -224,7 +224,43 @@ func TestCollectionStopsWithAnErrorWhenTheRecordCannotBeRead(t *testing.T) {
 	}
 }
 
-func TestApprovedSourcesHoldTheTwoRepositoriesAndJobicyInOrderAllOff(t *testing.T) {
+func TestTheHimalayasEntryOpensTheSourceNamedHimalayasThatDeclaresItsJobsGoneByStatusToDelete(t *testing.T) {
+	var entry sourceEntry
+	for _, candidate := range approvedSources() {
+		if candidate.Name == "himalayas" {
+			entry = candidate
+		}
+	}
+	if entry.Open == nil || entry.Enabled {
+		t.Fatalf("entry = %+v, want one with a function that opens it and its flag off", entry)
+	}
+
+	kit, err := entry.Open()
+
+	if err != nil || kit.Source == nil || kit.Source.Name() != "himalayas" {
+		t.Fatalf("kit = %+v, err = %v, want the source named himalayas", kit, err)
+	}
+	declarer, ok := kit.Source.(app.GoneDeclarer)
+	if !ok || declarer.Gone() != (app.GoneDeclaration{Mode: app.GoneByStatus, Action: app.GoneActionDelete}) {
+		t.Fatalf("source = %T, want a declaration of gone by status and delete", kit.Source)
+	}
+}
+
+func TestACollectionRunsTheHimalayasEntryOnlyWhenItsFlagIsOn(t *testing.T) {
+	for _, enabled := range []bool{false, true} {
+		source := emptySource("himalayas")
+		entry := entryOf(source, enabled)
+
+		log, err := runCollection(t, recorded, []sourceEntry{entry}, 1)
+
+		ran := strings.Contains(log, "source collected")
+		if err != nil || ran != enabled {
+			t.Errorf("enabled = %v: ran = %v, err = %v, log:\n%s", enabled, ran, err, log)
+		}
+	}
+}
+
+func TestApprovedSourcesHoldTheTwoRepositoriesJobicyAndHimalayasInOrderAllOff(t *testing.T) {
 	got := approvedSources()
 
 	names := make([]string, 0, len(got))
@@ -234,7 +270,7 @@ func TestApprovedSourcesHoldTheTwoRepositoriesAndJobicyInOrderAllOff(t *testing.
 			t.Errorf("%s is enabled without an extractor for its form", entry.Name)
 		}
 	}
-	want := "github:backend-br/vagas,github:DevOps-Brasil/Vagas,jobicy"
+	want := "github:backend-br/vagas,github:DevOps-Brasil/Vagas,jobicy,himalayas"
 	if strings.Join(names, ",") != want {
 		t.Fatalf("names = %v, want %s", names, want)
 	}

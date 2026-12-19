@@ -9,6 +9,7 @@ import (
 
 	"vacant/internal/adapters/scheduler"
 	"vacant/internal/adapters/sources/etiquette"
+	"vacant/internal/adapters/sources/himalayas"
 	"vacant/internal/adapters/sources/jobicy"
 	"vacant/internal/app"
 	"vacant/internal/domain"
@@ -28,14 +29,27 @@ type sourceEntry struct {
 
 var errNoExtractor = errors.New("source has no extractor")
 
-const jobicyBaseURL = "https://jobicy.com"
+const (
+	jobicyBaseURL    = "https://jobicy.com"
+	himalayasBaseURL = "https://himalayas.app"
+)
 
 func approvedSources() []sourceEntry {
 	return []sourceEntry{
 		{Name: "github:backend-br/vagas"},
 		{Name: "github:DevOps-Brasil/Vagas"},
 		{Name: "jobicy", Open: openJobicy},
+		{Name: "himalayas", Open: openHimalayas},
 	}
+}
+
+func openHimalayas() (sourceKit, error) {
+	client := etiquette.NewClient(etiquette.DefaultClientConfig(""), systemClock{}, etiquette.SleepContext)
+	source, err := himalayas.NewSource(client, himalayas.Config{BaseURL: himalayasBaseURL, Clock: systemClock{}})
+	if err != nil {
+		return sourceKit{}, fmt.Errorf("himalayas source: %w", err)
+	}
+	return sourceKit{Source: source}, nil
 }
 
 func openJobicy() (sourceKit, error) {

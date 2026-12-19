@@ -3,6 +3,8 @@
 Status: accepted
 Date: 2026-12-12
 
+Note, 2026-12-12: the maintainer decided to build the Himalayas adapter.
+
 ## Question
 
 Which other global sources have an official API or feed, allow reuse, and
