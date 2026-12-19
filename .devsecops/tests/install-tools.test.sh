@@ -56,7 +56,7 @@ sha() {
 # "good" for the binary and the hash of the archive as built, so content
 # other than "good" is a tampered binary inside an untampered archive.
 fixture() {
-  local dir=$tmp/$1 format=${3:-tar} ext platform good
+  local dir=$tmp/$1 format=${3:-tar} ext good
   mkdir -p "$dir/archives" "$dir/pkg" "$dir/bin"
   printf 'good\n' >"$dir/pkg/demo"
   chmod 755 "$dir/pkg/demo"
@@ -74,17 +74,11 @@ fixture() {
     printf 'repo = "example/demo"\ntag = "v1.0.0"\n'
     printf 'source = "https://example.invalid/checksums.txt"\n\n'
     printf '[tools.demo.asset]\n'
-    for platform in linux-amd64 linux-arm64 darwin-amd64 darwin-arm64; do
-      printf '%s = "demo.%s"\n' "$platform" "$ext"
-    done
+    printf 'linux-amd64 = "demo.%s"\n' "$ext"
     printf '\n[tools.demo.archive-sha256]\n'
-    for platform in linux-amd64 linux-arm64 darwin-amd64 darwin-arm64; do
-      printf '%s = "%s"\n' "$platform" "$(sha "$dir/archives/demo.$ext")"
-    done
+    printf 'linux-amd64 = "%s"\n' "$(sha "$dir/archives/demo.$ext")"
     printf '\n[tools.demo.sha256]\n'
-    for platform in linux-amd64 linux-arm64 darwin-amd64 darwin-arm64; do
-      printf '%s = "%s"\n' "$platform" "$good"
-    done
+    printf 'linux-amd64 = "%s"\n' "$good"
   } >"$dir/tools.lock"
   printf '%s\n' "$dir"
 }
@@ -115,25 +109,14 @@ test_tampered_binary_fails() {
   [ ! -e "$dir/bin/demo" ] || { echo '  tampered binary installed' >&2; exit 1; }
 }
 
-test_tampered_binary_fails_on_every_platform() {
-  local dir out status platform
-  dir=$(fixture tampered-all evil)
-  for platform in linux-amd64 linux-arm64 darwin-amd64 darwin-arm64; do
-    out=$(install_in "$dir" "$platform")
-    status=$?
-    assert_status 1 "$status"
-    assert_contains "$out" "on $platform"
-  done
-}
-
 test_missing_hash_for_platform_fails() {
   local dir out status
   dir=$(fixture nohash good)
-  sed -i.bak '/^darwin-arm64 = "[0-9a-f]\{64\}"$/d' "$dir/tools.lock"
-  out=$(install_in "$dir" darwin-arm64)
+  sed -i.bak '/^linux-amd64 = "[0-9a-f]\{64\}"$/d' "$dir/tools.lock"
+  out=$(install_in "$dir" linux-amd64)
   status=$?
   assert_status 1 "$status"
-  assert_contains "$out" 'no sha256 for demo on darwin-arm64'
+  assert_contains "$out" 'no sha256 for demo on linux-amd64'
 }
 
 test_unsupported_platform_fails() {
@@ -143,6 +126,52 @@ test_unsupported_platform_fails() {
   status=$?
   assert_status 1 "$status"
   assert_contains "$out" 'unsupported platform'
+}
+
+test_other_platforms_are_unsupported_and_install_nothing() {
+  local dir out status platform
+  dir=$(fixture other-platforms good)
+  for platform in darwin-arm64 linux-arm64; do
+    out=$(install_in "$dir" "$platform")
+    status=$?
+    assert_status 1 "$status"
+    assert_contains "$out" "unsupported platform: $platform"
+    [ ! -e "$dir/bin/demo" ] ||
+      { echo "  demo installed on $platform" >&2; exit 1; }
+  done
+}
+
+install_on_machine() { # <fixture dir> <uname -s> <uname -m>
+  local stubs=$1/stubs
+  mkdir -p "$stubs"
+  printf '#!/bin/sh\nif [ "$1" = -s ]; then echo %s; else echo %s; fi\n' \
+    "$2" "$3" >"$stubs/uname"
+  chmod 755 "$stubs/uname"
+  env -u BOOTSTRAP_PLATFORM PATH="$stubs:$PATH" \
+    TOOLS_LOCK=$1/tools.lock TOOLS_ARCHIVE_DIR=$1/archives \
+    TOOLS_BIN=$1/bin PROJECT_ROOT=$root bash "$installer" 2>&1
+}
+
+test_darwin_machine_is_unsupported() {
+  local dir out status
+  dir=$(fixture darwin-machine good)
+  out=$(install_on_machine "$dir" Darwin x86_64)
+  status=$?
+  assert_status 1 "$status"
+  assert_contains "$out" 'unsupported platform: operating system'
+  [ ! -e "$dir/bin/demo" ] || { echo '  demo installed' >&2; exit 1; }
+}
+
+test_arm_machine_is_unsupported() {
+  local dir out status cpu
+  for cpu in aarch64 arm64; do
+    dir=$(fixture "arm-machine-$cpu" good)
+    out=$(install_on_machine "$dir" Linux "$cpu")
+    status=$?
+    assert_status 1 "$status"
+    assert_contains "$out" 'unsupported platform: CPU architecture'
+    [ ! -e "$dir/bin/demo" ] || { echo '  demo installed' >&2; exit 1; }
+  done
 }
 
 test_missing_lock_fails() {
@@ -158,10 +187,10 @@ test_tampered_archive_fails_before_extraction() {
   dir=$(fixture tampered-archive good)
   # Same binary inside, but the archive no longer matches its pinned hash.
   printf 'padding\n' >>"$dir/archives/demo.tar.gz"
-  out=$(install_in "$dir" linux-arm64)
+  out=$(install_in "$dir" linux-amd64)
   status=$?
   assert_status 1 "$status"
-  assert_contains "$out" 'archive sha256 mismatch for demo on linux-arm64'
+  assert_contains "$out" 'archive sha256 mismatch for demo on linux-amd64'
   case $out in
     *'cannot untar'* | *'install-tools: sha256 mismatch'*)
       echo '  the binary check ran: the archive was extracted' >&2
@@ -176,18 +205,18 @@ test_missing_archive_hash_fails() {
   dir=$(fixture noarchivehash good)
   awk '
     /^\[/ { in_a = ($0 == "[tools.demo.archive-sha256]") }
-    !(in_a && /^darwin-amd64 = /)' "$dir/tools.lock" >"$dir/lock.new"
+    !(in_a && /^linux-amd64 = /)' "$dir/tools.lock" >"$dir/lock.new"
   mv "$dir/lock.new" "$dir/tools.lock"
-  out=$(install_in "$dir" darwin-amd64)
+  out=$(install_in "$dir" linux-amd64)
   status=$?
   assert_status 1 "$status"
-  assert_contains "$out" 'no archive sha256 for demo on darwin-amd64'
+  assert_contains "$out" 'no archive sha256 for demo on linux-amd64'
 }
 
 test_zip_archive_installs() {
   local dir out status
   dir=$(fixture zip-good good zip)
-  out=$(install_in "$dir" darwin-arm64)
+  out=$(install_in "$dir" linux-amd64)
   status=$?
   assert_status 0 "$status"
   assert_contains "$out" 'demo 1.0.0 installed'
@@ -210,44 +239,47 @@ lock_build() { # <tool>
     in_s && $1 == "build" { gsub(/"/, "", $3); print $3 }' "$real_lock"
 }
 
-test_lock_pins_every_archive_on_four_platforms() {
-  local tools tool platform value
+test_lock_pins_every_archive_on_linux_amd64() {
+  local tools tool platform=linux-amd64 value
   tools=$(awk '/^\[tools\.[^.]*\]$/ { gsub(/^\[tools\.|\]$/, ""); print }' \
     "$real_lock")
   [ -n "$tools" ] || { echo '  no tools in tools.lock' >&2; exit 1; }
   for tool in $tools; do
     [ "$(lock_build "$tool")" = go-install ] && continue
-    for platform in linux-amd64 linux-arm64 darwin-amd64 darwin-arm64; do
-      value=$(awk -v s="[tools.$tool.archive-sha256]" -v k="$platform" '
-        $0 == s { in_s = 1; next }
-        /^\[/ { in_s = 0 }
-        in_s && $1 == k { gsub(/"/, "", $3); print $3 }' "$real_lock")
-      case $value in
-        *[!0-9a-f]* | '') echo "  bad archive sha256: $tool $platform" >&2; exit 1 ;;
-      esac
-      [ ${#value} -eq 64 ] ||
-        { echo "  bad archive sha256: $tool $platform" >&2; exit 1; }
-    done
+    value=$(awk -v s="[tools.$tool.archive-sha256]" -v k="$platform" '
+      $0 == s { in_s = 1; next }
+      /^\[/ { in_s = 0 }
+      in_s && $1 == k { gsub(/"/, "", $3); print $3 }' "$real_lock")
+    case $value in
+      *[!0-9a-f]* | '') echo "  bad archive sha256: $tool $platform" >&2; exit 1 ;;
+    esac
+    [ ${#value} -eq 64 ] ||
+      { echo "  bad archive sha256: $tool $platform" >&2; exit 1; }
   done
 }
 
-test_lock_pins_every_tool_on_four_platforms() {
-  local tools tool platform value
+test_lock_pins_every_tool_on_linux_amd64() {
+  local tools tool platform=linux-amd64 value
   tools=$(awk '/^\[tools\.[^.]*\]$/ { gsub(/^\[tools\.|\]$/, ""); print }' \
     "$real_lock")
   [ -n "$tools" ] || { echo '  no tools in tools.lock' >&2; exit 1; }
   for tool in $tools; do
-    for platform in linux-amd64 linux-arm64 darwin-amd64 darwin-arm64; do
-      value=$(awk -v s="[tools.$tool.sha256]" -v k="$platform" '
-        $0 == s { in_s = 1; next }
-        /^\[/ { in_s = 0 }
-        in_s && $1 == k { gsub(/"/, "", $3); print $3 }' "$real_lock")
-      case $value in
-        *[!0-9a-f]* | '') echo "  bad sha256: $tool $platform" >&2; exit 1 ;;
-      esac
-      [ ${#value} -eq 64 ] || { echo "  bad sha256: $tool $platform" >&2; exit 1; }
-    done
+    value=$(awk -v s="[tools.$tool.sha256]" -v k="$platform" '
+      $0 == s { in_s = 1; next }
+      /^\[/ { in_s = 0 }
+      in_s && $1 == k { gsub(/"/, "", $3); print $3 }' "$real_lock")
+    case $value in
+      *[!0-9a-f]* | '') echo "  bad sha256: $tool $platform" >&2; exit 1 ;;
+    esac
+    [ ${#value} -eq 64 ] || { echo "  bad sha256: $tool $platform" >&2; exit 1; }
   done
+}
+
+test_lock_has_no_other_platform() {
+  if grep -qE '^(darwin-amd64|darwin-arm64|linux-arm64) = ' "$real_lock"; then
+    echo '  tools.lock names a platform that is not supported' >&2
+    exit 1
+  fi
 }
 
 test_lock_records_where_each_hash_came_from() {
@@ -282,16 +314,6 @@ gv_goversion() {
     in_s && $1 == "go" { gsub(/"/, "", $3); print $3 }' "$real_lock"
 }
 
-gv_host_platform() {
-  local os arch
-  os=$(uname -s | tr '[:upper:]' '[:lower:]')
-  case $(uname -m) in
-    x86_64 | amd64) arch=amd64 ;;
-    *) arch=arm64 ;;
-  esac
-  printf '%s-%s\n' "$os" "$arch"
-}
-
 gv_offline_install() { # <bin dir> <lock> <platform>
   local modcache
   modcache=$(go env GOMODCACHE)
@@ -309,7 +331,7 @@ gv_only_lock() { # <file> <hash>: the real govulncheck entry, one hash
     /^\[tools\./ { keep = ($0 ~ /^\[tools\.govulncheck/) }
     keep' "$real_lock" >"$1"
   [ -z "${2:-}" ] ||
-    sed -i.bak "s/^\(linux-amd64\|linux-arm64\|darwin-amd64\|darwin-arm64\) = .*/\1 = \"$2\"/" "$1"
+    sed -i.bak "s/^linux-amd64 = .*/linux-amd64 = \"$2\"/" "$1"
   sed -i.bak '1i version = 1\n' "$1"
 }
 
@@ -323,8 +345,7 @@ test_govulncheck_lock_entry_is_pinned_to_a_toolchain() {
 }
 
 test_govulncheck_builds_to_the_pinned_hash() {
-  local platform out status dir=$tmp/gv-ok
-  platform=$(gv_host_platform)
+  local platform=linux-amd64 out status dir=$tmp/gv-ok
   gv_only_lock "$dir.lock"
   out=$(gv_offline_install "$dir/bin" "$dir.lock" "$platform")
   status=$?
@@ -337,8 +358,7 @@ test_govulncheck_builds_to_the_pinned_hash() {
 }
 
 test_govulncheck_wrong_hash_names_tool_and_platform() {
-  local platform out status dir=$tmp/gv-bad
-  platform=$(gv_host_platform)
+  local platform=linux-amd64 out status dir=$tmp/gv-bad
   gv_only_lock "$dir.lock" \
     0000000000000000000000000000000000000000000000000000000000000000
   out=$(gv_offline_install "$dir/bin" "$dir.lock" "$platform")
@@ -347,19 +367,6 @@ test_govulncheck_wrong_hash_names_tool_and_platform() {
   assert_contains "$out" "sha256 mismatch for govulncheck on $platform"
   [ ! -e "$dir/bin/govulncheck" ] ||
     { echo '  mismatching binary installed' >&2; exit 1; }
-}
-
-test_govulncheck_cross_builds_match_the_lock() {
-  local platform out status dir=$tmp/gv-cross
-  for platform in linux-amd64 linux-arm64 darwin-amd64 darwin-arm64; do
-    gv_only_lock "$dir.lock"
-    out=$(gv_offline_install "$dir-$platform/bin" "$dir.lock" "$platform")
-    status=$?
-    assert_status 0 "$status"
-    [ "$(sha "$dir-$platform/bin/govulncheck")" = \
-      "$(gv_lock_hash "$platform")" ] ||
-      { echo "  binary differs from the lock on $platform" >&2; exit 1; }
-  done
 }
 
 # A variable that changes the compiler or linker output must not change the
@@ -387,7 +394,7 @@ test_govulncheck_hash_ignores_goamd64() {
 }
 
 test_govulncheck_hash_ignores_goarm64() {
-  gv_polluted_build_matches_lock linux-arm64 GOARM64=v9.0,lse
+  gv_polluted_build_matches_lock linux-amd64 GOARM64=v9.0,lse
 }
 
 test_govulncheck_hash_ignores_goflags() {
@@ -409,21 +416,23 @@ test_govulncheck_hash_ignores_the_go_env_file() {
 
 run_case test_installs_a_matching_binary
 run_case test_tampered_binary_fails
-run_case test_tampered_binary_fails_on_every_platform
 run_case test_missing_hash_for_platform_fails
 run_case test_unsupported_platform_fails
+run_case test_other_platforms_are_unsupported_and_install_nothing
+run_case test_darwin_machine_is_unsupported
+run_case test_arm_machine_is_unsupported
 run_case test_missing_lock_fails
 run_case test_tampered_archive_fails_before_extraction
 run_case test_missing_archive_hash_fails
 run_case test_zip_archive_installs
 run_case test_zip_archive_with_tampered_binary_fails
-run_case test_lock_pins_every_archive_on_four_platforms
-run_case test_lock_pins_every_tool_on_four_platforms
+run_case test_lock_pins_every_archive_on_linux_amd64
+run_case test_lock_pins_every_tool_on_linux_amd64
+run_case test_lock_has_no_other_platform
 run_case test_lock_records_where_each_hash_came_from
 run_case test_govulncheck_lock_entry_is_pinned_to_a_toolchain
 run_case test_govulncheck_builds_to_the_pinned_hash
 run_case test_govulncheck_wrong_hash_names_tool_and_platform
-run_case test_govulncheck_cross_builds_match_the_lock
 run_case test_govulncheck_hash_ignores_goamd64
 run_case test_govulncheck_hash_ignores_goarm64
 run_case test_govulncheck_hash_ignores_goflags
