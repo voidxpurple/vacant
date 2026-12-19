@@ -1,4 +1,5 @@
 #!/bin/sh
+# inputs: hooks/commit-msg config/commit-scopes.txt
 # Self-tests for hooks/commit-msg.
 set -u
 LC_ALL=C

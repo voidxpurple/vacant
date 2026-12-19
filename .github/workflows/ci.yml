@@ -52,6 +52,8 @@ jobs:
         run: .devsecops/install-tools.sh
 
       - name: Run the pipeline in ci mode
+        env:
+          PIPELINE_BASE: ${{ github.event.pull_request.base.sha }}
         run: .devsecops/runner.sh ci
 
   commit-messages:

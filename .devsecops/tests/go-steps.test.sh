@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# inputs: .devsecops/steps/go-build.sh .devsecops/steps/go-vet.sh .devsecops/steps/go-format.sh .devsecops/steps/go-lint.sh .golangci.yml .devsecops/tools.lock
 # Self-tests of the Go steps: build, format, vet and lint (R-021, ER-005).
 set -u
 LC_ALL=C

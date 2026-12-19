@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# inputs: .devsecops/steps/go-coverage.sh .devsecops/tools.lock
 # Self-tests of the Go coverage step (R-025, ER-005). Fixture modules only.
 set -u
 LC_ALL=C

@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# inputs: .devsecops/steps/sbom.sh .devsecops/steps/vulnerability.sh .devsecops/tools.lock
 # Self-tests of the SBOM and vulnerability steps (R-029). Fixture modules,
 # a file:// module proxy and a local vulnerability database: no network.
 set -u

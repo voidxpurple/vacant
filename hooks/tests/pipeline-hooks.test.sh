@@ -1,4 +1,5 @@
 #!/bin/sh
+# inputs: hooks/pre-commit hooks/pre-push config/commit-scopes.txt
 # Self-tests for hooks/pre-commit and hooks/pre-push.
 # Every hook is exercised with one passing and one failing fixture graph;
 # the fixture graph uses the real engine, so a failing step yields the

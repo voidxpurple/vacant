@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# inputs: .devsecops/steps/self-tests.sh
 # Self-tests for the self-tests step: it runs every *.test.sh under
 # hooks/tests, .devsecops/tests and tests, fails on a failing test and
 # fails (never skips) when no test file exists. Fixtures only.
@@ -28,6 +29,15 @@ assert_contains() {
     *)
       printf '  missing: %s\n' "$2" >&2
       printf '%s\n' "$1" | sed 's/^/    /' >&2
+      exit 1
+      ;;
+  esac
+}
+
+assert_not_contains() {
+  case $1 in
+    *"$2"*)
+      printf '  unexpected: %s\n' "$2" >&2
       exit 1
       ;;
   esac
@@ -360,6 +370,119 @@ test_runner_does_not_run_the_step_in_pre_commit() {
   esac
 }
 
+# input_fixture <name> <inputs>: tests/a.test.sh declares the inputs; the
+# optional third argument is the line number of the declaration.
+input_fixture() {
+  local name=$1 inputs=$2 line=${3:-2} i
+  mkdir -p "$tmp/$name/tests"
+  {
+    printf '#!/usr/bin/env bash\n'
+    for ((i = 2; i < line; i++)); do
+      printf '# filler\n'
+    done
+    printf '# inputs: %s\nprintf "ran a\\n"\n' "$inputs"
+  } >"$tmp/$name/tests/a.test.sh"
+  printf '#!/usr/bin/env bash\nprintf "ran b\\n"\n' \
+    >"$tmp/$name/tests/b.test.sh"
+}
+
+run_changed_step() {
+  local name=$1 changed=$2
+  printf '%s' "$changed" >"$tmp/$name.changed"
+  PIPELINE_CHANGED_FILE=$tmp/$name.changed run_step "$name"
+}
+
+test_a_file_with_no_changed_input_is_skipped() {
+  input_fixture skip 'internal/ docs/*.md'
+  local out rc
+  out=$(run_changed_step skip $'README.md\n')
+  rc=$?
+  assert_status 0 "$rc"
+  assert_contains "$out" 'tests/a.test.sh skipped: no input changed'
+  assert_not_contains "$out" 'ran a'
+  assert_contains "$out" 'ran b'
+  assert_contains "$out" '1 test file(s) passed'
+}
+
+test_a_changed_input_runs_the_file() {
+  input_fixture match 'internal/ docs/*.md'
+  local out
+  out=$(run_changed_step match $'internal/domain/job.go\n')
+  assert_contains "$out" 'ran a'
+  out=$(run_changed_step match $'docs/a.md\n')
+  assert_contains "$out" 'ran a'
+}
+
+test_the_file_and_the_implicit_inputs_run_the_file() {
+  input_fixture implicit 'internal/'
+  local out path
+  for path in tests/a.test.sh .devsecops/runner.sh .devsecops/engine.sh \
+    .devsecops/logging.sh .devsecops/lib/go.sh \
+    .devsecops/steps/self-tests.sh; do
+    out=$(run_changed_step implicit "$path"$'\n')
+    assert_contains "$out" 'ran a'
+  done
+}
+
+test_a_file_without_inputs_always_runs() {
+  fixture noinputs tests:a.test.sh:0
+  local out
+  out=$(run_changed_step noinputs $'README.md\n')
+  assert_contains "$out" 'ran a.test.sh'
+}
+
+test_a_declaration_after_line_20_is_ignored() {
+  input_fixture late 'internal/' 21
+  local out
+  out=$(run_changed_step late $'README.md\n')
+  assert_contains "$out" 'ran a'
+  input_fixture early 'internal/' 20
+  out=$(run_changed_step early $'README.md\n')
+  assert_contains "$out" 'skipped: no input changed'
+}
+
+test_unknown_changed_paths_run_every_file() {
+  input_fixture unknown 'internal/'
+  local out
+  out=$(run_step unknown)
+  assert_contains "$out" 'ran a'
+  assert_not_contains "$out" 'skipped'
+  out=$(PIPELINE_CHANGED_FILE=$tmp/missing run_step unknown)
+  assert_contains "$out" 'ran a'
+}
+
+test_every_file_skipped_still_passes() {
+  input_fixture allskip 'internal/'
+  printf '#!/usr/bin/env bash\n# inputs: docs/\nexit 1\n' \
+    >"$tmp/allskip/tests/b.test.sh"
+  local out rc
+  out=$(run_changed_step allskip $'README.md\n')
+  rc=$?
+  assert_status 0 "$rc"
+  assert_contains "$out" '0 test file(s) passed, 2 skipped'
+}
+
+test_the_table_lists_a_skipped_file() {
+  input_fixture table 'internal/'
+  local file=$tmp/table.md rc
+  printf 'README.md\n' >"$tmp/table.changed"
+  PIPELINE_CHANGED_FILE=$tmp/table.changed GITHUB_STEP_SUMMARY=$file \
+    run_step table >/dev/null
+  rc=$?
+  assert_status 0 "$rc"
+  assert_matches "$(<"$file")" $'\\| tests/a.test.sh \\| 0\\.0 \\| skipped \\|'
+  assert_matches "$(<"$file")" $'\\| tests/b.test.sh \\| [0-9]+\\.[0-9] \\| passed \\|'
+  assert_matches "$(<"$file")" $'\\| Total \\| [0-9]+\\.[0-9] \\| passed \\|'
+}
+
+test_a_skipped_file_is_not_a_slowest_file() {
+  input_fixture slow 'internal/'
+  local out tail
+  out=$(run_changed_step slow $'README.md\n')
+  tail=${out##*self-tests: slowest files}
+  assert_not_contains "$tail" 'a.test.sh'
+}
+
 run_case test_runs_every_test_file_in_all_three_directories
 run_case test_ignores_files_without_the_test_suffix
 run_case test_failing_test_fails_and_the_others_still_run
@@ -380,6 +503,14 @@ run_case test_missing_project_root_fails
 run_case test_runner_labels_a_failing_self_test_fail
 run_case test_runner_labels_a_passing_self_test_ok_in_ci
 run_case test_runner_does_not_run_the_step_in_pre_commit
-
+run_case test_a_file_with_no_changed_input_is_skipped
+run_case test_a_changed_input_runs_the_file
+run_case test_the_file_and_the_implicit_inputs_run_the_file
+run_case test_a_file_without_inputs_always_runs
+run_case test_a_declaration_after_line_20_is_ignored
+run_case test_unknown_changed_paths_run_every_file
+run_case test_every_file_skipped_still_passes
+run_case test_the_table_lists_a_skipped_file
+run_case test_a_skipped_file_is_not_a_slowest_file
 printf '\n%d test(s), %d failure(s)\n' "$total" "$failures"
 [ "$failures" -eq 0 ]

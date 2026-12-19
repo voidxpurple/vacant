@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# inputs: .devsecops/steps/go-test.sh .devsecops/tools.lock
 # Self-tests of the Go test step (R-026, ER-005). Fixture modules only.
 set -u
 LC_ALL=C

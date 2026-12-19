@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# inputs: .devsecops/steps/secrets.sh .devsecops/tools.lock
 # Self-tests of the secret scan step (R-021, ER-009). Fixture repositories
 # only. The fake token is assembled at run time, so no secret-like text is
 # stored in the repository.

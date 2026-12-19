@@ -1,4 +1,5 @@
 #!/bin/sh
+# inputs: tests/agents-parity.test.sh .claude/ .opencode/ .agents/ AGENTS.md .github/CODEOWNERS .devsecops/steps/guard.sh docs/runbooks/antigravity-cli.md
 # Failure cases of tests/agents-parity.test.sh, run on copies of the agent
 # settings. R-023 protects AGENTS.md, CLAUDE.md, .claude/, .opencode/ and
 # .agents/ at any depth, so the tools need the "**/" rule; every other path

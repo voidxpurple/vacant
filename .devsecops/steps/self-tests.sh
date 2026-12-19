@@ -1,9 +1,18 @@
 #!/usr/bin/env bash
 # Pipeline step: run every shell self-test (*.test.sh) under hooks/tests,
 # .devsecops/tests and tests. Exit 0 when all pass, 1 when any fails or none
-# is found. It never skips. SELF_TESTS_ROOT overrides PROJECT_ROOT so the
-# self-tests of this step can run against fixtures.
+# is found. SELF_TESTS_ROOT overrides PROJECT_ROOT so the self-tests of this
+# step can run against fixtures.
+#
+# A test file may declare the paths it reads in a line `# inputs: <pathspec>
+# ...` among its first 20 lines. When the runner knows the changed paths
+# (PIPELINE_CHANGED_FILE) and none matches the inputs of a file, the file
+# itself, the step, the runner, the engine, the logging helper or lib/, the
+# file is skipped. A file with no such line always runs.
 set -u -o pipefail
+
+# shellcheck source=../engine.sh
+source "$(dirname "${BASH_SOURCE[0]}")/../engine.sh"
 
 root=${SELF_TESTS_ROOT:-${PROJECT_ROOT:-}}
 if [[ -z $root ]]; then
@@ -43,10 +52,33 @@ run_file() {
   printf '%d %d\n' "$rc" $(($(date +%s%N) - start)) >"$work/$index.res"
 }
 
+# declared_inputs <file>: the inputs of the first declaration in its first
+# 20 lines; prints nothing when it declares none.
+declared_inputs() {
+  head -n 20 "$1" | sed -n 's/^# inputs:[[:space:]]*//p' | head -n 1
+}
+
+# is_skipped <file>: succeeds when the file declares inputs, the changed paths
+# are known and none of them is an input of the file.
+is_skipped() {
+  local file=$1 inputs
+  local -a specs
+  inputs=$(declared_inputs "$file")
+  [[ -n $inputs ]] || return 1
+  engine_changed_known || return 1
+  read -r -a specs <<<"$inputs ${file#"$root/"} .devsecops/steps/self-tests.sh $(engine_implicit_inputs)"
+  ! engine_inputs_changed "${specs[@]}"
+}
+
 failed=0
+skipped=0
 timings=()
 suite_start=$(date +%s%N)
 for index in "${!files[@]}"; do
+  if is_skipped "${files[$index]}"; then
+    printf 'skipped\n' >"$work/$index.skip"
+    continue
+  fi
   while (($(jobs -rp | wc -l) >= max_jobs)); do
     wait -n
   done
@@ -57,6 +89,12 @@ suite_elapsed=$(($(date +%s%N) - suite_start))
 
 for index in "${!files[@]}"; do
   name=${files[$index]#"$root/"}
+  if [[ -e $work/$index.skip ]]; then
+    skipped=$((skipped + 1))
+    printf 'self-tests: %s skipped: no input changed\n' "$name"
+    timings+=("0 skipped $name")
+    continue
+  fi
   read -r rc elapsed <"$work/$index.res"
   printf 'self-tests: running %s\n' "$name"
   cat "$work/$index.out"
@@ -91,10 +129,16 @@ printf 'self-tests: total %ss\n' "$(seconds "$suite_elapsed")"
 printf 'self-tests: slowest files\n'
 while read -r elapsed _ name; do
   printf 'self-tests:   %ss %s\n' "$(seconds "$elapsed")" "$name"
-done < <(printf '%s\n' "${timings[@]}" | sort -rn -k1,1 | head -n 5)
+done < <(printf '%s\n' "${timings[@]}" | grep -v '^0 skipped ' |
+  sort -rn -k1,1 | head -n 5)
 
 if ((failed)); then
   printf 'self-tests: %d test file(s) failed\n' "$failed" >&2
   exit 1
 fi
-printf 'self-tests: %d test file(s) passed\n' "${#files[@]}"
+ran=$((${#files[@]} - skipped))
+if ((skipped)); then
+  printf 'self-tests: %d test file(s) passed, %d skipped\n' "$ran" "$skipped"
+else
+  printf 'self-tests: %d test file(s) passed\n' "$ran"
+fi

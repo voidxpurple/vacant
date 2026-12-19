@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# inputs: .devsecops/steps/ast-rules-catalog.sh config/ast-grep/rules/ docs/AST-RULES.md
 # Self-tests of the AST rules catalog step (R-028): every rule file needs an
 # entry in docs/AST-RULES.md and every entry needs a rule file. Fixture
 # trees only.
