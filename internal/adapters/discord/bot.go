@@ -62,7 +62,7 @@ type Bot struct {
 func NewBot(
 	ctx context.Context,
 	cfg config.Config,
-	store app.SetupStore,
+	store app.RecordStore,
 	bundles map[string]app.Messages,
 	emoji app.TagEmoji,
 	log *slog.Logger,
@@ -110,7 +110,18 @@ func NewBot(
 	registrar := &lateRegistrar{}
 	setup := NewSetupCommand(setupForum, registrar)
 	preview := RequireSetup(store, NewPreviewCommand(app.NewPreviewPost(renderer)))
-	commands, err := NewCommands(applicationID, locale, bundles, client, client, setup, preview)
+	guildRoles, err := NewGuildRoles(applicationID, client, client, client)
+	if err != nil {
+		return nil, fmt.Errorf("guild roles: %w", err)
+	}
+	rolesSetup, err := app.NewRolesSetup(store, guildRoles, bundles)
+	if err != nil {
+		return nil, fmt.Errorf("roles setup: %w", err)
+	}
+	rolesSetupCommand := RequireSetup(store, NewRolesSetupCommand(rolesSetup))
+	rolesDeleteCommand := RequireSetup(store, NewRolesDeleteCommand(app.NewRolesDelete(store, guildRoles)))
+	commands, err := NewCommands(applicationID, locale, bundles, client, client,
+		setup, preview, rolesSetupCommand, rolesDeleteCommand)
 	if err != nil {
 		return nil, fmt.Errorf("commands: %w", err)
 	}
@@ -136,7 +147,7 @@ func (r *lateRegistrar) Register(ctx context.Context, locale, guildID string) er
 func Serve(
 	ctx context.Context,
 	cfg config.Config,
-	store app.SetupStore,
+	store app.RecordStore,
 	bundles map[string]app.Messages,
 	emoji app.TagEmoji,
 	log *slog.Logger,

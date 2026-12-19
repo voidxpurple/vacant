@@ -99,7 +99,7 @@ func botConfig() config.Config {
 	return config.Config{DiscordToken: config.NewSecret(canary)}
 }
 
-func offlineBot(t *testing.T, store app.SetupStore, recorder *discordRecorder) (*discord.Bot, error) {
+func offlineBot(t *testing.T, store app.RecordStore, recorder *discordRecorder) (*discord.Bot, error) {
 	t.Helper()
 	srv := testkit.NewServer(t, recorder)
 	bot, err := discord.NewBot(t.Context(), botConfig(), store, bundles(t), testkit.TagEmoji(t), slog.New(slog.DiscardHandler),
@@ -131,7 +131,7 @@ func newBotHarness(t *testing.T, openErr error) *botHarness {
 	return newBotHarnessWith(t, openErr, setupStore(t, ""))
 }
 
-func newBotHarnessWith(t *testing.T, openErr error, store app.SetupStore) *botHarness {
+func newBotHarnessWith(t *testing.T, openErr error, store app.RecordStore) *botHarness {
 	t.Helper()
 	order := &orderLog{}
 	h := &botHarness{
@@ -187,8 +187,14 @@ func TestStartRegistersTheCommandsAfterTheSessionConnects(t *testing.T) {
 	if len(registered) != 1 || registered[0]["name"] != discord.CommandRoot {
 		t.Fatalf("registered = %v, want the vacant command", registered)
 	}
-	if options, _ := registered[0]["options"].([]any); len(options) != 2 {
-		t.Fatalf("subcommands = %v, want setup and preview", registered[0]["options"])
+	options, _ := registered[0]["options"].([]any)
+	if len(options) != 3 {
+		t.Fatalf("subcommands = %v, want setup, preview and the roles group", registered[0]["options"])
+	}
+	group, _ := options[2].(map[string]any)
+	inner, _ := group["options"].([]any)
+	if group["name"] != "roles" || group["type"] != float64(2) || len(inner) != 2 {
+		t.Fatalf("third option = %v, want the group roles with setup and delete", options[2])
 	}
 }
 
@@ -207,7 +213,7 @@ func TestAStartWithARecordRegistersTheGuildCommandsInItsLocaleAndEmptiesTheGloba
 	for _, option := range guild[0]["options"].([]any) {
 		names = append(names, fmt.Sprint(option.(map[string]any)["name"]))
 	}
-	if fmt.Sprint(names) != "[configurar previa]" {
+	if fmt.Sprint(names) != "[configurar previa cargos]" {
 		t.Fatalf("subcommands = %v, want the pt-BR names", names)
 	}
 	if global := h.recorder.registered(); len(global) != 0 {

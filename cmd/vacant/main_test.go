@@ -51,7 +51,7 @@ type serveCall struct {
 func (s *serveCall) serve(
 	ctx context.Context,
 	cfg config.Config,
-	store app.SetupStore,
+	store app.RecordStore,
 	bundles map[string]app.Messages,
 	emoji app.TagEmoji,
 	_ *slog.Logger,

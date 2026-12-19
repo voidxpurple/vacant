@@ -80,6 +80,11 @@ type SetupStore interface {
 	WriteSetup(ctx context.Context, record SetupRecord) error
 }
 
+type RecordStore interface {
+	SetupStore
+	RoleStore
+}
+
 type RoleReader interface {
 	ListRoles(ctx context.Context) ([]RoleRecord, error)
 }
