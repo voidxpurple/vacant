@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"log/slog"
+	"slices"
 	"strings"
 	"testing"
 
@@ -15,6 +16,7 @@ import (
 type publishHarness struct {
 	repository *testkit.FakeRepository
 	publisher  *testkit.FakePublisher
+	roles      *testkit.FakeSetupRecords
 	logs       *bytes.Buffer
 	useCase    *app.PublishJob
 	renderer   app.PostRenderer
@@ -24,15 +26,37 @@ func newPublishHarness(t *testing.T) publishHarness {
 	t.Helper()
 	repository := testkit.NewFakeRepository()
 	publisher := testkit.NewFakePublisher()
+	roles := testkit.NewFakeSetupRecords()
 	logs := &bytes.Buffer{}
 	renderer := rendererFor(t, englishMessages())
 	return publishHarness{
 		repository: repository,
 		publisher:  publisher,
+		roles:      roles,
 		logs:       logs,
 		renderer:   renderer,
-		useCase:    app.NewPublishJob(renderer, repository, publisher, slog.New(slog.NewTextHandler(logs, nil))),
+		useCase:    app.NewPublishJob(renderer, roles, repository, publisher, slog.New(slog.NewTextHandler(logs, nil))),
 	}
+}
+
+func recordRole(t *testing.T, h publishHarness, kind app.RoleKind, value, id string) {
+	t.Helper()
+	record, err := app.NewRoleRecord(kind, value, id)
+	if err != nil {
+		t.Fatalf("NewRoleRecord: %v", err)
+	}
+	if err := h.roles.AddRole(t.Context(), record); err != nil {
+		t.Fatalf("AddRole: %v", err)
+	}
+}
+
+func publishedPost(t *testing.T, h publishHarness) app.Post {
+	t.Helper()
+	published := h.publisher.Published()
+	if len(published) != 1 {
+		t.Fatalf("published = %d posts, want 1", len(published))
+	}
+	return published[0].Post
 }
 
 func acceptedJob(t *testing.T, languages ...domain.ProgrammingLanguage) (domain.Job, domain.LanguageEvaluation) {
@@ -201,7 +225,7 @@ func TestPublishJobStopsWhenThePostCannotBeRendered(t *testing.T) {
 	h := newPublishHarness(t)
 	job, evaluation := maximumJob(t)
 	renderer := rendererFor(t, messagesWithLabelsOf(200))
-	useCase := app.NewPublishJob(renderer, h.repository, h.publisher, slog.New(slog.NewTextHandler(h.logs, nil)))
+	useCase := app.NewPublishJob(renderer, h.roles, h.repository, h.publisher, slog.New(slog.NewTextHandler(h.logs, nil)))
 
 	err := useCase.Run(t.Context(), job, evaluation)
 
@@ -210,5 +234,70 @@ func TestPublishJobStopsWhenThePostCannotBeRendered(t *testing.T) {
 	}
 	if len(h.publisher.Published()) != 0 {
 		t.Fatal("a post that cannot be rendered was published")
+	}
+}
+
+func TestPublishJobMentionsTheRecordedRolesOfTheAreaAndOfTheLevel(t *testing.T) {
+	h := newPublishHarness(t)
+	recordRole(t, h, app.RoleKindArea, "backend", areaRoleID)
+	recordRole(t, h, app.RoleKindLevel, "senior", levelRoleID)
+	recordRole(t, h, app.RoleKindArea, "frontend", "111")
+	recordRole(t, h, app.RoleKindLevel, "junior", "222")
+	job, evaluation := acceptedJob(t, domain.LanguageGo)
+
+	if err := h.useCase.Run(t.Context(), job, evaluation); err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+
+	post := publishedPost(t, h)
+	if !slices.Equal(post.RoleIDs, []string{areaRoleID, levelRoleID}) {
+		t.Fatalf("RoleIDs = %v, want the area role, then the level role", post.RoleIDs)
+	}
+	if !strings.HasPrefix(post.Body, mentionLine()) {
+		t.Fatalf("body = %q, want the mention line first", post.Body)
+	}
+}
+
+func TestPublishJobLeavesOutARoleThatIsNotRecorded(t *testing.T) {
+	h := newPublishHarness(t)
+	recordRole(t, h, app.RoleKindArea, "backend", areaRoleID)
+	job, evaluation := acceptedJob(t, domain.LanguageGo)
+
+	if err := h.useCase.Run(t.Context(), job, evaluation); err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+
+	post := publishedPost(t, h)
+	if !slices.Equal(post.RoleIDs, []string{areaRoleID}) || !strings.HasPrefix(post.Body, "<@&"+areaRoleID+">\nCompany:") {
+		t.Fatalf("post = %+v, want only the area role", post)
+	}
+}
+
+func TestPublishJobWithNoRecordedRoleMentionsNothing(t *testing.T) {
+	h := newPublishHarness(t)
+	job, evaluation := acceptedJob(t, domain.LanguageGo)
+
+	if err := h.useCase.Run(t.Context(), job, evaluation); err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+
+	post := publishedPost(t, h)
+	if len(post.RoleIDs) != 0 || strings.Contains(post.Body, "<@") {
+		t.Fatalf("post = %+v, want no mention", post)
+	}
+}
+
+func TestPublishJobDoesNotPublishWhenTheRolesCannotBeRead(t *testing.T) {
+	h := newPublishHarness(t)
+	job, evaluation := acceptedJob(t, domain.LanguageGo)
+	h.roles.FailWith(errBoom)
+
+	err := h.useCase.Run(t.Context(), job, evaluation)
+
+	if !errors.Is(err, errBoom) {
+		t.Fatalf("Run error = %v, want errBoom", err)
+	}
+	if len(h.publisher.Published()) != 0 || h.repository.JobCount() != 0 {
+		t.Fatal("a job was saved or published although the roles could not be read")
 	}
 }

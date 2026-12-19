@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -46,9 +47,10 @@ var (
 type Messages map[string]string
 
 type Post struct {
-	Title string
-	Body  string
-	Tags  []string
+	Title   string
+	Body    string
+	Tags    []string
+	RoleIDs []string
 }
 
 type PostRenderer struct {
@@ -79,15 +81,34 @@ func NewPostRenderer(messages Messages) (PostRenderer, error) {
 }
 
 func (r PostRenderer) Render(job domain.Job, evaluation domain.LanguageEvaluation) (Post, error) {
+	return r.RenderMentioning(job, evaluation, nil)
+}
+
+func (r PostRenderer) RenderMentioning(
+	job domain.Job,
+	evaluation domain.LanguageEvaluation,
+	roleIDs []string,
+) (Post, error) {
 	title, err := r.renderTitle(job)
 	if err != nil {
 		return Post{}, err
 	}
-	body, err := r.renderBody(job, evaluation)
+	body, err := r.renderBody(job, evaluation, mentionLine(roleIDs))
 	if err != nil {
 		return Post{}, err
 	}
-	return Post{Title: title, Body: body, Tags: r.tags.Of(job)}, nil
+	return Post{Title: title, Body: body, Tags: r.tags.Of(job), RoleIDs: slices.Clone(roleIDs)}, nil
+}
+
+func mentionLine(roleIDs []string) string {
+	if len(roleIDs) == 0 {
+		return ""
+	}
+	mentions := make([]string, len(roleIDs))
+	for i, id := range roleIDs {
+		mentions[i] = "<@&" + id + ">"
+	}
+	return strings.Join(mentions, " ") + "\n"
 }
 
 func units(s string) int { return len(utf16.Encode([]rune(s))) }
@@ -199,7 +220,10 @@ func (r PostRenderer) assemble(job domain.Job, evaluation domain.LanguageEvaluat
 
 func fits(body string) bool { return units(body) <= maxPostBodyUnits }
 
-func (r PostRenderer) renderBody(job domain.Job, evaluation domain.LanguageEvaluation) (string, error) {
+func (r PostRenderer) renderBody(job domain.Job, evaluation domain.LanguageEvaluation, mentions string) (string, error) {
+	assemble := func(stack, summaryLine string) string {
+		return mentions + r.assemble(job, evaluation, stack, summaryLine)
+	}
 	stack := languageNames(job.StackLanguages())
 	stackValue := strings.Join(stack, ", ")
 	summary := job.Summary()
@@ -208,17 +232,17 @@ func (r PostRenderer) renderBody(job domain.Job, evaluation domain.LanguageEvalu
 		summaryLine = r.line(MessageSummary, summary)
 	}
 
-	full := r.assemble(job, evaluation, stackValue, summaryLine)
+	full := assemble(stackValue, summaryLine)
 	if fits(full) {
 		return full, nil
 	}
 
-	withoutSummary := r.assemble(job, evaluation, stackValue, "")
+	withoutSummary := assemble(stackValue, "")
 	if summary != "" {
 		prefix := r.line(MessageSummary, "")
 		room := maxPostBodyUnits - units(withoutSummary) - 1 - units(prefix)
 		if room >= 2 {
-			cut := r.assemble(job, evaluation, stackValue, prefix+truncateTo(summary, room))
+			cut := assemble(stackValue, prefix+truncateTo(summary, room))
 			if fits(cut) {
 				return cut, nil
 			}
@@ -229,7 +253,7 @@ func (r PostRenderer) renderBody(job domain.Job, evaluation domain.LanguageEvalu
 	}
 
 	for kept := len(stack) - 1; kept >= 1; kept-- {
-		cut := r.assemble(job, evaluation, strings.Join(stack[:kept], ", ")+", "+ellipsis, "")
+		cut := assemble(strings.Join(stack[:kept], ", ")+", "+ellipsis, "")
 		if fits(cut) {
 			return cut, nil
 		}

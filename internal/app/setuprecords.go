@@ -80,8 +80,12 @@ type SetupStore interface {
 	WriteSetup(ctx context.Context, record SetupRecord) error
 }
 
-type RoleStore interface {
+type RoleReader interface {
 	ListRoles(ctx context.Context) ([]RoleRecord, error)
+}
+
+type RoleStore interface {
+	RoleReader
 	AddRole(ctx context.Context, record RoleRecord) error
 	DeleteRole(ctx context.Context, kind RoleKind, value string) error
 	DropMissingRoles(ctx context.Context, existingIDs []string) error
