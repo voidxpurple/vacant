@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"io"
 	"log/slog"
 	"os"
@@ -12,17 +13,37 @@ import (
 	"vacant/internal/adapters/discord"
 	"vacant/internal/adapters/locale"
 	"vacant/internal/adapters/logging"
+	"vacant/internal/adapters/storage"
 	"vacant/internal/app"
+)
+
+const (
+	envDatabasePath     = "DATABASE_PATH"
+	defaultDatabasePath = "vacant.db"
 )
 
 type serveFunc func(
 	ctx context.Context,
 	cfg config.Config,
-	messages app.Messages,
+	store app.SetupStore,
+	bundles map[string]app.Messages,
 	emoji app.TagEmoji,
 	log *slog.Logger,
 	opts ...discord.BotOption,
 ) error
+
+func loadTexts() (map[string]app.Messages, app.TagEmoji, error) {
+	bundles := map[string]app.Messages{}
+	var emoji app.TagEmoji
+	for _, name := range []string{app.LocaleEnglish, app.LocalePortuguese} {
+		messages, table, err := locale.LoadTexts(name)
+		if err != nil {
+			return nil, app.TagEmoji{}, fmt.Errorf("load the %s texts: %w", name, err)
+		}
+		bundles[name], emoji = messages, table
+	}
+	return bundles, emoji, nil
+}
 
 func main() {
 	os.Exit(runWithSignals(os.Args[1:], os.LookupEnv, os.Stdout))
@@ -57,14 +78,29 @@ func run(
 	}
 
 	log := newLogger(stdout, slog.LevelInfo, cfg)
-	messages, emoji, err := locale.LoadTexts(cfg.MessageLocale)
+	bundles, emoji, err := loadTexts()
 	if err != nil {
-		log.ErrorContext(ctx, "cannot load the message bundle and the tag emoji table", "error", err)
+		log.ErrorContext(ctx, "cannot load the message bundles and the tag emoji table", "error", err)
 		return 1
 	}
 
+	path := defaultDatabasePath
+	if raw, ok := lookup(envDatabasePath); ok && raw != "" {
+		path = raw
+	}
+	db, err := storage.Open(ctx, path)
+	if err != nil {
+		log.ErrorContext(ctx, "cannot open the database", "variable", envDatabasePath, "error", err)
+		return 1
+	}
+	defer func() {
+		if err := db.Close(); err != nil {
+			log.ErrorContext(ctx, "cannot close the database", "error", err)
+		}
+	}()
+
 	log.InfoContext(ctx, "bot starting")
-	if err := serve(ctx, cfg, messages, emoji, log); err != nil {
+	if err := serve(ctx, cfg, storage.NewSetupRecords(db), bundles, emoji, log); err != nil {
 		log.ErrorContext(ctx, "bot failed", "error", err)
 		return 1
 	}

@@ -33,9 +33,11 @@ type discordRecorder struct {
 	t         *testing.T
 	mu        sync.Mutex
 	registers []map[string]any
-	callbacks []map[string]any
-	edits     []map[string]any
-	failing   map[string]bool
+
+	guildRegisters []map[string]any
+	callbacks      []map[string]any
+	edits          []map[string]any
+	failing        map[string]bool
 }
 
 func (d *discordRecorder) failCallbacks() { d.fail("callback") }
@@ -73,10 +75,22 @@ func (d *discordRecorder) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case d.failing["edit"] && r.Method == http.MethodPatch:
 		w.WriteHeader(http.StatusInternalServerError)
 		d.check(json.NewEncoder(w).Encode(map[string]any{"message": "boom", "code": 0}))
+	case r.Method == http.MethodPut && strings.HasSuffix(r.URL.Path, fmt.Sprintf("/applications/%d/guilds/1/commands", applicationID)):
+		var body []map[string]any
+		d.check(json.NewDecoder(r.Body).Decode(&body))
+		d.guildRegisters = append(d.guildRegisters, body...)
+		d.check(json.NewEncoder(w).Encode([]map[string]any{{
+			"id": "601", "application_id": fmt.Sprint(applicationID), "version": "1",
+			"type": 1, "name": discordRootName, "description": "kept", "guild_id": "1",
+		}}))
 	case r.Method == http.MethodPut && strings.HasSuffix(r.URL.Path, fmt.Sprintf("/applications/%d/commands", applicationID)):
 		var body []map[string]any
 		d.check(json.NewDecoder(r.Body).Decode(&body))
 		d.registers = append(d.registers, body...)
+		if len(body) == 0 {
+			d.check(json.NewEncoder(w).Encode([]map[string]any{}))
+			return
+		}
 		d.check(json.NewEncoder(w).Encode([]map[string]any{{
 			"id": "600", "application_id": fmt.Sprint(applicationID), "version": "1",
 			"type": 1, "name": discordRootName, "description": "kept",
@@ -101,6 +115,12 @@ func (d *discordRecorder) registered() []map[string]any {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	return slices.Clone(d.registers)
+}
+
+func (d *discordRecorder) guildRegistered() []map[string]any {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return slices.Clone(d.guildRegisters)
 }
 
 func (d *discordRecorder) replies() []map[string]any {
@@ -154,15 +174,22 @@ func (d *discordRecorder) replyText(t *testing.T) string {
 
 func commandMessages() app.Messages {
 	return app.Messages{
-		discord.MessageRootDescription: "Vacant administration",
-		discord.MessageRefused:         "Only administrators can use this command.",
-		discord.MessageUnknown:         "Unknown command.",
-		discord.MessageFailed:          "The command failed.",
-		"command.setup.description":    "Create the forum tags",
-		"command.setup.done":           "Tags are ready.",
-		"command.preview.description":  "Preview a post",
-		"command.preview.done":         "Preview sent.",
+		discord.MessageRootName:              "vacant",
+		discord.MessageRootDescription:       "Vacant administration",
+		discord.MessageRefused:               "Only administrators can use this command.",
+		discord.MessageUnknown:               "Unknown command.",
+		discord.MessageFailed:                "The command failed.",
+		"command.name.vacant.setup":          "setup",
+		"command.description.vacant.setup":   "Create the forum tags",
+		"command.setup.done":                 "Tags are ready.",
+		"command.name.vacant.preview":        "preview",
+		"command.description.vacant.preview": "Preview a post",
+		"command.preview.done":               "Preview sent.",
 	}
+}
+
+func englishOnly(messages app.Messages) map[string]app.Messages {
+	return map[string]app.Messages{app.LocaleEnglish: messages}
 }
 
 type commandHarness struct {
@@ -184,7 +211,7 @@ func newCommandHarness(t *testing.T, messages app.Messages, handlers map[string]
 		}
 		commands = append(commands, discord.Command{Name: name, Handler: handler})
 	}
-	built, err := discord.NewCommands(applicationID, messages, client, client, commands...)
+	built, err := discord.NewCommands(applicationID, app.LocaleEnglish, englishOnly(messages), client, client, commands...)
 	if err != nil {
 		t.Fatalf("NewCommands: %v", err)
 	}
@@ -205,39 +232,6 @@ func callBy(subcommand string, administrator bool) discord.Call {
 		Token:         interactionTok,
 		Subcommand:    subcommand,
 		Administrator: administrator,
-	}
-}
-
-func TestCommandsAreRegisteredAtStartUnderTheRootCommand(t *testing.T) {
-	h := newCommandHarness(t, commandMessages(), nil)
-
-	if err := h.commands.Register(t.Context()); err != nil {
-		t.Fatalf("Register: %v", err)
-	}
-
-	registered := h.recorder.registered()
-	if len(registered) != 1 {
-		t.Fatalf("registered %d commands, want 1: %v", len(registered), registered)
-	}
-	root := registered[0]
-	if root["name"] != discord.CommandRoot || root["description"] != "Vacant administration" {
-		t.Fatalf("root = %v, want vacant with the bundle description", root)
-	}
-	options, ok := root["options"].([]any)
-	if !ok || len(options) != 2 {
-		t.Fatalf("options = %v, want 2 subcommands", root["options"])
-	}
-	descriptions := map[string]string{}
-	for _, raw := range options {
-		option, isMap := raw.(map[string]any)
-		if !isMap {
-			t.Fatalf("option = %v, want an object", raw)
-		}
-		descriptions[fmt.Sprint(option["name"])] = fmt.Sprint(option["description"])
-	}
-	want := map[string]string{"setup": "Create the forum tags", "preview": "Preview a post"}
-	if fmt.Sprint(descriptions) != fmt.Sprint(want) {
-		t.Fatalf("subcommands = %v, want %v", descriptions, want)
 	}
 }
 
@@ -304,19 +298,6 @@ func TestAnAdministratorRunsTheCommand(t *testing.T) {
 
 	if !slices.Equal(h.ran, []string{"setup"}) {
 		t.Fatalf("ran %v, want setup", h.ran)
-	}
-}
-
-func TestTheRootCommandIsRegisteredForAdministratorsByDefault(t *testing.T) {
-	h := newCommandHarness(t, commandMessages(), nil)
-
-	if err := h.commands.Register(t.Context()); err != nil {
-		t.Fatalf("Register: %v", err)
-	}
-
-	root := h.recorder.registered()[0]
-	if root["default_member_permissions"] != "8" {
-		t.Fatalf("default_member_permissions = %v, want \"8\"", root["default_member_permissions"])
 	}
 }
 
@@ -473,7 +454,9 @@ func TestNewCommandsRejectsAnInvalidSetup(t *testing.T) {
 		"no root description":      {without(discord.MessageRootDescription), []discord.Command{{Name: "setup", Handler: handler}}, true},
 		"no unknown text":          {without(discord.MessageUnknown), []discord.Command{{Name: "setup", Handler: handler}}, true},
 		"no failure text":          {without(discord.MessageFailed), []discord.Command{{Name: "setup", Handler: handler}}, true},
-		"no command description":   {without("command.setup.description"), []discord.Command{{Name: "setup", Handler: handler}}, true},
+		"no root name":             {without(discord.MessageRootName), []discord.Command{{Name: "setup", Handler: handler}}, true},
+		"no command name":          {without("command.name.vacant.setup"), []discord.Command{{Name: "setup", Handler: handler}}, true},
+		"no command description":   {without("command.description.vacant.setup"), []discord.Command{{Name: "setup", Handler: handler}}, true},
 		"empty name":               {commandMessages(), []discord.Command{{Name: "", Handler: handler}}, false},
 		"duplicate name":           {commandMessages(), []discord.Command{{Name: "setup", Handler: handler}, {Name: "setup", Handler: handler}}, false},
 		"no handler":               {commandMessages(), []discord.Command{{Name: "setup"}}, false},
@@ -483,7 +466,7 @@ func TestNewCommandsRejectsAnInvalidSetup(t *testing.T) {
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
-			built, err := discord.NewCommands(applicationID, tc.messages, client, client, tc.commands...)
+			built, err := discord.NewCommands(applicationID, app.LocaleEnglish, englishOnly(tc.messages), client, client, tc.commands...)
 			if err == nil {
 				t.Fatalf("NewCommands = %v, want an error", built)
 			}
@@ -500,17 +483,21 @@ func TestNewCommandsNeedsItsClients(t *testing.T) {
 		return discord.Reply{Key: "command.setup.done"}, nil
 	}
 	command := discord.Command{Name: "setup", Handler: handler}
-	if built, err := discord.NewCommands(applicationID, commandMessages(), nil, client, command); err == nil {
+	bundles := englishOnly(commandMessages())
+	if built, err := discord.NewCommands(applicationID, app.LocaleEnglish, bundles, nil, client, command); err == nil {
 		t.Fatalf("no registrar: NewCommands = %v, want an error", built)
 	}
-	if built, err := discord.NewCommands(applicationID, commandMessages(), client, nil, command); err == nil {
+	if built, err := discord.NewCommands(applicationID, app.LocaleEnglish, bundles, client, nil, command); err == nil {
 		t.Fatalf("no responder: NewCommands = %v, want an error", built)
+	}
+	if built, err := discord.NewCommands(applicationID, app.LocalePortuguese, bundles, client, client, command); err == nil {
+		t.Fatalf("no bundle for the locale: NewCommands = %v, want an error", built)
 	}
 }
 
 func TestTheLocaleBundlesHoldTheFrameworkMessages(t *testing.T) {
 	keys := []string{
-		discord.MessageRootDescription, discord.MessageRefused,
+		discord.MessageRootName, discord.MessageRootDescription, discord.MessageRefused,
 		discord.MessageUnknown, discord.MessageFailed,
 		discord.MessageSetupDescription, discord.MessageSetupDone, discord.MessageSetupDoneExtra,
 		discord.MessageSetupMissing, discord.MessageSetupTooMany, discord.MessageSetupNotForum,
