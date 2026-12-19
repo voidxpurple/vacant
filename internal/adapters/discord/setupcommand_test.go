@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/disgoorg/disgo/discord"
@@ -23,7 +24,9 @@ type setupCommandHarness struct {
 	opener  *testkit.FakeForumOpener
 	creator *testkit.FakeForumCreator
 	forum   *testkit.FakeTagForum
-	command adapter.Command
+
+	registrar *testkit.FakeCommandRegistrar
+	command   adapter.Command
 }
 
 func newSetupCommandHarness(t *testing.T, inspector app.ForumInspector, tags ...string) *setupCommandHarness {
@@ -46,7 +49,8 @@ func newSetupCommandHarness(t *testing.T, inspector app.ForumInspector, tags ...
 	if err != nil {
 		t.Fatalf("NewSetupForum: %v", err)
 	}
-	h.command = adapter.NewSetupCommand(setup)
+	h.registrar = testkit.NewFakeCommandRegistrar()
+	h.command = adapter.NewSetupCommand(setup, h.registrar)
 	return h
 }
 
@@ -111,6 +115,63 @@ func TestSetupCommandSummarizesTheTagsItCreatedInAFreshForum(t *testing.T) {
 	want := app.SetupRecord{GuildID: setupGuild, ForumID: setupForum, Locale: app.LocaleEnglish}
 	if err != nil || !found || record != want {
 		t.Fatalf("record = %+v, %v, %v; want %+v", record, found, err, want)
+	}
+}
+
+func TestSetupCommandRegistersTheCommandsOnceForTheGuildWithTheRecordedLocale(t *testing.T) {
+	h := newSetupCommandHarness(t, testkit.NewFakeForumInspector())
+	call := forumCall()
+	call.Options[adapter.OptionLocale] = app.LocalePortuguese
+
+	reply := h.run(t, call)
+
+	want := []testkit.RegisteredCommands{{Locale: app.LocalePortuguese, GuildID: setupGuild}}
+	if got := h.registrar.Calls(); !slices.Equal(got, want) {
+		t.Fatalf("registrations = %v, want %v", got, want)
+	}
+	if reply.Key != adapter.MessageSetupDone {
+		t.Fatalf("reply = %+v, want %q", reply, adapter.MessageSetupDone)
+	}
+}
+
+func TestSetupCommandRegistersInTheRecordedLocaleWhenNoneIsGiven(t *testing.T) {
+	h := newSetupCommandHarness(t, testkit.NewFakeForumInspector())
+	first := forumCall()
+	first.Options[adapter.OptionLocale] = app.LocalePortuguese
+	h.run(t, first)
+
+	h.run(t, adapter.Call{GuildID: setupGuild})
+
+	got := h.registrar.Calls()
+	if len(got) != 2 || got[1].Locale != app.LocalePortuguese {
+		t.Fatalf("registrations = %v, want the second in pt-BR", got)
+	}
+}
+
+func TestSetupCommandKeepsTheRecordAndNamesTheErrorWhenTheRegistrationFails(t *testing.T) {
+	h := newSetupCommandHarness(t, testkit.NewFakeForumInspector())
+	h.registrar.FailWith(errors.New("50001 Missing Access"))
+	call := forumCall()
+	call.Options[adapter.OptionLocale] = app.LocalePortuguese
+
+	reply := h.run(t, call)
+
+	if reply.Key != adapter.MessageSetupCommandsFailed || !strings.Contains(reply.Values["error"], "50001 Missing Access") {
+		t.Fatalf("reply = %+v, want commands_failed naming the Discord error", reply)
+	}
+	want := app.SetupRecord{GuildID: setupGuild, ForumID: setupForum, Locale: app.LocalePortuguese}
+	if record := h.recorded(t); record != want {
+		t.Fatalf("record = %+v, want %+v", record, want)
+	}
+}
+
+func TestSetupCommandDoesNotRegisterWhenSetupDoesNotEndWell(t *testing.T) {
+	h := newSetupCommandHarness(t, testkit.NewFakeForumInspector("Manage Channels"))
+
+	h.run(t, forumCall())
+
+	if got := h.registrar.Calls(); len(got) != 0 {
+		t.Fatalf("registrations = %v, want none", got)
 	}
 }
 

@@ -46,6 +46,7 @@ command.setup.forum_refused: "The bot could not create the forum: {reason}. Noth
 command.setup.reason_community: the server is not a Community server
 forum.name: vacant-jobs
 command.setup.other_guild: The bot is already set up in another server. Nothing was changed.
+command.setup.commands_failed: "Setup is saved, but the bot could not register its commands: {error}. The commands are registered again on the next start or the next setup."
 command.setup.needed: The bot is not set up yet. An administrator must run the setup command first.
 command.preview.description: Preview a sample post without publishing it
 command.name.vacant: vacant
