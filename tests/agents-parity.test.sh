@@ -1,4 +1,5 @@
 #!/bin/sh
+# inputs: .claude/ .opencode/ .agents/ AGENTS.md .github/CODEOWNERS .devsecops/steps/guard.sh docs/runbooks/antigravity-cli.md
 # Verify that the Claude Code, OpenCode and Antigravity CLI agent roles stay
 # in parity and that the tools ask before editing protected files and deny
 # git hook bypasses.
