@@ -219,25 +219,22 @@ func NewRolesDelete(store RoleSetupStore, guild RoleGuild) *RolesDelete {
 }
 
 func (d *RolesDelete) Run(ctx context.Context, guildID string) (RolesDeleteReport, error) {
-	record, err := readRecordedGuild(ctx, d.store, guildID)
+	setup, err := readRecordedGuild(ctx, d.store, guildID)
 	if err != nil {
 		return RolesDeleteReport{}, err
-	}
-	if record.GuildID != guildID {
-		return RolesDeleteReport{}, ErrOtherGuild
 	}
 	recorded, err := d.store.ListRoles(ctx)
 	if err != nil {
 		return RolesDeleteReport{}, fmt.Errorf("read the role records: %w", err)
 	}
-	existing, err := d.guild.Roles(ctx, guildID)
+	existing, err := d.guild.Roles(ctx, setup.GuildID)
 	if err != nil {
 		return RolesDeleteReport{}, fmt.Errorf("read the roles of the guild: %w", err)
 	}
 	var report RolesDeleteReport
 	for _, record := range recorded {
 		if slices.ContainsFunc(existing, func(r GuildRole) bool { return r.ID == record.ID }) {
-			if err := d.guild.DeleteRole(ctx, guildID, record.ID); err != nil {
+			if err := d.guild.DeleteRole(ctx, setup.GuildID, record.ID); err != nil {
 				return report, fmt.Errorf("delete the %s role %q: %w", record.Kind, record.Value, err)
 			}
 			report.Deleted++
