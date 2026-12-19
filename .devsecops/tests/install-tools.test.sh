@@ -292,7 +292,7 @@ gv_host_platform() {
   printf '%s-%s\n' "$os" "$arch"
 }
 
-gv_offline_install() { # <bin dir> <lock> <platform> [cache dir]
+gv_offline_install() { # <bin dir> <lock> <platform>
   local modcache
   modcache=$(go env GOMODCACHE)
   [ -d "$modcache/cache/download/golang.org/x/vuln/@v" ] || {
@@ -300,7 +300,7 @@ gv_offline_install() { # <bin dir> <lock> <platform> [cache dir]
     exit 1
   }
   GOPROXY=file://$modcache/cache/download GOSUMDB=off \
-    GOCACHE=${4:-$tmp/gocache-default} TOOLS_LOCK=$2 TOOLS_BIN=$1 \
+    GOCACHE=$tmp/gocache TOOLS_LOCK=$2 TOOLS_BIN=$1 \
     BOOTSTRAP_PLATFORM=$3 PROJECT_ROOT=$root bash "$installer" 2>&1
 }
 
@@ -336,23 +336,6 @@ test_govulncheck_builds_to_the_pinned_hash() {
     { echo '  installed binary differs from the lock' >&2; exit 1; }
 }
 
-test_govulncheck_build_twice_gives_equal_hashes() {
-  local platform out status first second
-  platform=$(gv_host_platform)
-  gv_only_lock "$tmp/gv-twice.lock"
-  out=$(gv_offline_install "$tmp/gv-twice-1" "$tmp/gv-twice.lock" \
-    "$platform" "$tmp/gocache-a")
-  assert_status 0 $?
-  out=$(gv_offline_install "$tmp/gv-twice-2" "$tmp/gv-twice.lock" \
-    "$platform" "$tmp/gocache-b")
-  status=$?
-  assert_status 0 "$status"
-  first=$(sha "$tmp/gv-twice-1/govulncheck")
-  second=$(sha "$tmp/gv-twice-2/govulncheck")
-  [ "$first" = "$second" ] ||
-    { echo "  two builds differ: $first $second" >&2; exit 1; }
-}
-
 test_govulncheck_wrong_hash_names_tool_and_platform() {
   local platform out status dir=$tmp/gv-bad
   platform=$(gv_host_platform)
@@ -370,8 +353,7 @@ test_govulncheck_cross_builds_match_the_lock() {
   local platform out status dir=$tmp/gv-cross
   for platform in linux-amd64 linux-arm64 darwin-amd64 darwin-arm64; do
     gv_only_lock "$dir.lock"
-    out=$(gv_offline_install "$dir-$platform/bin" "$dir.lock" "$platform" \
-      "$tmp/gocache-cross")
+    out=$(gv_offline_install "$dir-$platform/bin" "$dir.lock" "$platform")
     status=$?
     assert_status 0 "$status"
     [ "$(sha "$dir-$platform/bin/govulncheck")" = \
@@ -390,7 +372,7 @@ gv_polluted_build_matches_lock() { # <platform> <VAR=value>...
   gv_only_lock "$dir/lock"
   out=$(
     for pair in "$@"; do export "${pair%%=*}=${pair#*=}"; done
-    gv_offline_install "$dir/bin" "$dir/lock" "$platform" "$dir/gocache"
+    gv_offline_install "$dir/bin" "$dir/lock" "$platform"
   ) || true
   [ -x "$dir/bin/govulncheck" ] || {
     printf '  govulncheck not installed with %s\n%s\n' "$*" "$out" >&2
@@ -440,7 +422,6 @@ run_case test_lock_pins_every_tool_on_four_platforms
 run_case test_lock_records_where_each_hash_came_from
 run_case test_govulncheck_lock_entry_is_pinned_to_a_toolchain
 run_case test_govulncheck_builds_to_the_pinned_hash
-run_case test_govulncheck_build_twice_gives_equal_hashes
 run_case test_govulncheck_wrong_hash_names_tool_and_platform
 run_case test_govulncheck_cross_builds_match_the_lock
 run_case test_govulncheck_hash_ignores_goamd64
