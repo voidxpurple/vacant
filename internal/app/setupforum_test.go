@@ -2,6 +2,7 @@ package app_test
 
 import (
 	"errors"
+	"fmt"
 	"slices"
 	"testing"
 
@@ -9,49 +10,194 @@ import (
 	"vacant/internal/testkit"
 )
 
-func TestSetupForumCreatesTheTagsInAFreshForum(t *testing.T) {
-	inspector := testkit.NewFakeForumInspector()
-	forum := testkit.NewFakeTagForum()
+const (
+	guildOne  = "100"
+	guildTwo  = "200"
+	forumOne  = "11"
+	forumTwo  = "22"
+	forumMiss = "33"
+)
 
-	report, err := app.NewSetupForum(inspector, syncTagsFor(t, forum)).Run(t.Context())
+type setupHarness struct {
+	store  *testkit.FakeSetupRecords
+	opener *testkit.FakeForumOpener
+	forum  *testkit.FakeTagForum
+	setup  *app.SetupForum
+}
+
+func newSetupHarness(t *testing.T, tags ...string) *setupHarness {
+	t.Helper()
+	h := &setupHarness{
+		store:  testkit.NewFakeSetupRecords(),
+		opener: testkit.NewFakeForumOpener(),
+		forum:  testkit.NewFakeTagForum(tags...),
+	}
+	h.opener.Add(forumOne, testkit.NewFakeForumInspector(), h.forum)
+	bundles := map[string]app.Messages{
+		app.LocaleEnglish:    testkit.TagMessages(),
+		app.LocalePortuguese: testkit.PrefixedTagMessages("pt-"),
+	}
+	setup, err := app.NewSetupForum(h.store, h.opener, bundles, testkit.TagEmoji(t))
+	if err != nil {
+		t.Fatalf("NewSetupForum: %v", err)
+	}
+	h.setup = setup
+	return h
+}
+
+func (h *setupHarness) record(t *testing.T) (app.SetupRecord, bool) {
+	t.Helper()
+	record, found, err := h.store.ReadSetup(t.Context())
+	if err != nil {
+		t.Fatalf("ReadSetup: %v", err)
+	}
+	return record, found
+}
+
+func (h *setupHarness) recorded(t *testing.T) app.SetupRecord {
+	t.Helper()
+	record, found := h.record(t)
+	if !found {
+		return app.SetupRecord{}
+	}
+	return record
+}
+
+func (h *setupHarness) hasRecord(t *testing.T) bool {
+	t.Helper()
+	record, found := h.record(t)
+	return found && record.GuildID != ""
+}
+
+func (h *setupHarness) mustRun(t *testing.T, request app.SetupRequest) {
+	t.Helper()
+	report, err := h.setup.Run(t.Context(), request)
+	if err != nil {
+		t.Fatalf("Run = %+v, %v", report, err)
+	}
+}
+
+func (h *setupHarness) fails(t *testing.T, request app.SetupRequest) error {
+	t.Helper()
+	report, err := h.setup.Run(t.Context(), request)
+	if len(report.Tags.Created) != 0 || len(report.Missing) != 0 {
+		t.Fatalf("a failed run reported %+v", report)
+	}
+	if err != nil {
+		return fmt.Errorf("run setup: %w", err)
+	}
+	return nil
+}
+
+func TestNewSetupForumNeedsATagBundleForEachLocale(t *testing.T) {
+	bundles := map[string]app.Messages{app.LocaleEnglish: {}}
+
+	setup, err := app.NewSetupForum(testkit.NewFakeSetupRecords(), testkit.NewFakeForumOpener(), bundles, testkit.TagEmoji(t))
+
+	if !errors.Is(err, app.ErrMissingMessage) || setup != nil {
+		t.Fatalf("NewSetupForum = %v, %v; want ErrMissingMessage", setup, err)
+	}
+}
+
+func TestSetupForumWithAGivenForumCreatesTheTagsAndRecordsTheChoice(t *testing.T) {
+	h := newSetupHarness(t)
+
+	report, err := h.setup.Run(t.Context(), app.SetupRequest{GuildID: guildOne, ForumID: forumOne})
 	if err != nil {
 		t.Fatalf("Run: %v", err)
 	}
 
-	if len(report.Missing) != 0 {
-		t.Fatalf("missing = %v, want none", report.Missing)
+	if len(report.Tags.Created) != 20 || len(h.forum.TagNames()) != 20 {
+		t.Fatalf("created %d, forum has %d, want 20 and 20", len(report.Tags.Created), len(h.forum.TagNames()))
 	}
-	if len(report.Tags.Created) != 20 || len(forum.TagNames()) != 20 {
-		t.Fatalf("created %d, forum has %d, want 20 and 20", len(report.Tags.Created), len(forum.TagNames()))
+	record, found := h.record(t)
+	want := app.SetupRecord{GuildID: guildOne, ForumID: forumOne, Locale: app.LocaleEnglish}
+	if !found || record != want {
+		t.Fatalf("record = %+v, %v; want %+v", record, found, want)
 	}
 }
 
-func TestSetupForumRunTwiceChangesNothingTheSecondTime(t *testing.T) {
-	forum := testkit.NewFakeTagForum()
-	setup := app.NewSetupForum(testkit.NewFakeForumInspector(), syncTagsFor(t, forum))
-	first, err := setup.Run(t.Context())
-	if err != nil || len(first.Tags.Created) != 20 {
-		t.Fatalf("first Run = %+v, %v; want 20 tags created", first, err)
-	}
+func TestSetupForumCreatesTheTagsInTheLocaleGivenOnTheFirstSetup(t *testing.T) {
+	h := newSetupHarness(t)
 
-	second, err := setup.Run(t.Context())
+	h.mustRun(t, app.SetupRequest{GuildID: guildOne, ForumID: forumOne, Locale: app.LocalePortuguese})
+
+	if !slices.Contains(h.forum.TagNames(), "pt-"+testkit.TagName("backend")) {
+		t.Fatalf("tags = %v, want the pt-BR names", h.forum.TagNames())
+	}
+	if record := h.recorded(t); record.Locale != app.LocalePortuguese {
+		t.Fatalf("record locale = %q, want pt-BR", record.Locale)
+	}
+}
+
+func TestSetupForumWithARecordAndNoOptionKeepsTheRecordedForumAndLocale(t *testing.T) {
+	h := newSetupHarness(t)
+	h.mustRun(t, app.SetupRequest{GuildID: guildOne, ForumID: forumOne, Locale: app.LocalePortuguese})
+
+	report, err := h.setup.Run(t.Context(), app.SetupRequest{GuildID: guildOne})
 	if err != nil {
 		t.Fatalf("second Run: %v", err)
 	}
 
-	if len(second.Tags.Created) != 0 {
-		t.Fatalf("second run created %v, want none", second.Tags.Created)
+	if len(report.Tags.Created) != 0 || h.forum.AddCalls() != 1 || len(h.forum.TagNames()) != 20 {
+		t.Fatalf("second run created %v with %d adds, want nothing new", report.Tags.Created, h.forum.AddCalls())
 	}
-	if forum.AddCalls() != 1 || len(forum.TagNames()) != 20 {
-		t.Fatalf("AddTags called %d times and forum has %d tags, want 1 and 20", forum.AddCalls(), len(forum.TagNames()))
+	record := h.recorded(t)
+	want := app.SetupRecord{GuildID: guildOne, ForumID: forumOne, Locale: app.LocalePortuguese}
+	if record != want {
+		t.Fatalf("record = %+v, want %+v", record, want)
 	}
 }
 
-func TestSetupForumListsEveryMissingPermissionAndChangesNothing(t *testing.T) {
-	inspector := testkit.NewFakeForumInspector("ManageChannels", "ViewChannel")
-	forum := testkit.NewFakeTagForum()
+func TestSetupForumWithAForumGivenReplacesTheRecordedForum(t *testing.T) {
+	h := newSetupHarness(t)
+	second := testkit.NewFakeTagForum()
+	h.opener.Add(forumTwo, testkit.NewFakeForumInspector(), second)
+	h.mustRun(t, app.SetupRequest{GuildID: guildOne, ForumID: forumOne})
 
-	report, err := app.NewSetupForum(inspector, syncTagsFor(t, forum)).Run(t.Context())
+	h.mustRun(t, app.SetupRequest{GuildID: guildOne, ForumID: forumTwo})
+
+	if record := h.recorded(t); record.ForumID != forumTwo || len(second.TagNames()) != 20 {
+		t.Fatalf("record = %+v and %d tags in the new forum, want it to hold the new forum", record, len(second.TagNames()))
+	}
+}
+
+func TestSetupForumWithNoForumAndNoRecordRecordsNothing(t *testing.T) {
+	h := newSetupHarness(t)
+
+	report, err := h.setup.Run(t.Context(), app.SetupRequest{GuildID: guildOne})
+
+	if !errors.Is(err, app.ErrNoForum) || len(report.Tags.Created) != 0 {
+		t.Fatalf("Run = %+v, %v; want ErrNoForum", report, err)
+	}
+	if h.hasRecord(t) || len(h.opener.Opened()) != 0 {
+		t.Fatalf("setup recorded or opened a forum: %v", h.opener.Opened())
+	}
+}
+
+func TestSetupForumInAnotherGuildChangesNothing(t *testing.T) {
+	h := newSetupHarness(t)
+	other := testkit.NewFakeTagForum()
+	h.opener.Add(forumTwo, testkit.NewFakeForumInspector(), other)
+	h.mustRun(t, app.SetupRequest{GuildID: guildOne, ForumID: forumOne})
+
+	err := h.fails(t, app.SetupRequest{GuildID: guildTwo, ForumID: forumTwo, Locale: app.LocalePortuguese})
+
+	if !errors.Is(err, app.ErrOtherGuild) {
+		t.Fatalf("Run error = %v, want ErrOtherGuild", err)
+	}
+	record := h.recorded(t)
+	want := app.SetupRecord{GuildID: guildOne, ForumID: forumOne, Locale: app.LocaleEnglish}
+	if record != want || len(other.TagNames()) != 0 || other.AddCalls() != 0 {
+		t.Fatalf("record = %+v and %v tags in the other forum, want no change", record, other.TagNames())
+	}
+}
+
+func TestSetupForumListsEveryMissingPermissionAndRecordsNothing(t *testing.T) {
+	h := newSetupHarness(t)
+	h.opener.Add(forumOne, testkit.NewFakeForumInspector("ManageChannels", "ViewChannel"), h.forum)
+
+	report, err := h.setup.Run(t.Context(), app.SetupRequest{GuildID: guildOne, ForumID: forumOne})
 	if err != nil {
 		t.Fatalf("Run: %v", err)
 	}
@@ -59,62 +205,90 @@ func TestSetupForumListsEveryMissingPermissionAndChangesNothing(t *testing.T) {
 	if !slices.Equal(report.Missing, []string{"ManageChannels", "ViewChannel"}) {
 		t.Fatalf("missing = %v, want both permissions", report.Missing)
 	}
-	if len(forum.TagNames()) != 0 || forum.AddCalls() != 0 {
-		t.Fatalf("forum changed: %v after %d adds", forum.TagNames(), forum.AddCalls())
+	if h.hasRecord(t) || h.forum.AddCalls() != 0 {
+		t.Fatalf("setup recorded or added tags after a failed check")
 	}
 }
 
-func TestSetupForumNamesTheExtraTagBecauseTheCatalogFillsTheForum(t *testing.T) {
-	forum := testkit.NewFakeTagForum("legacy")
+func TestSetupForumNamesTheExtraTagsAndRecordsNothing(t *testing.T) {
+	h := newSetupHarness(t, "legacy")
 
-	report, err := app.NewSetupForum(testkit.NewFakeForumInspector(), syncTagsFor(t, forum)).Run(t.Context())
+	err := h.fails(t, app.SetupRequest{GuildID: guildOne, ForumID: forumOne})
 
 	var tooMany *app.TooManyTagsError
 	if !errors.As(err, &tooMany) || !slices.Equal(tooMany.Extra, []string{"legacy"}) {
 		t.Fatalf("Run error = %v, want a TooManyTagsError naming legacy", err)
 	}
-	if len(report.Tags.Created) != 0 {
-		t.Fatalf("created %v, want no tag", report.Tags.Created)
+	if h.hasRecord(t) || h.forum.AddCalls() != 0 {
+		t.Fatalf("setup recorded or added tags after a failed check")
 	}
 }
 
-func TestSetupForumNamesTheCLTAndPJTagsOfAForumSetUpBeforeTheContractTypesChanged(t *testing.T) {
-	forum := testkit.NewFakeTagForum(tagsBeforeTheContractTypesChanged()...)
+func TestSetupForumNamesTheCLTAndPJTagsOfAnOldForum(t *testing.T) {
+	h := newSetupHarness(t, tagsBeforeTheContractTypesChanged()...)
 
-	report, err := app.NewSetupForum(testkit.NewFakeForumInspector(), syncTagsFor(t, forum)).Run(t.Context())
+	err := h.fails(t, app.SetupRequest{GuildID: guildOne, ForumID: forumOne})
 
 	var tooMany *app.TooManyTagsError
 	if !errors.As(err, &tooMany) || !slices.Equal(tooMany.Extra, []string{"CLT", "PJ"}) {
 		t.Fatalf("Run error = %v, want a TooManyTagsError naming CLT and PJ", err)
 	}
-	if len(report.Tags.Created) != 0 || forum.AddCalls() != 0 || len(forum.TagNames()) != 19 {
-		t.Fatalf("setup changed the forum: %v, %d adds", forum.TagNames(), forum.AddCalls())
+	if h.forum.AddCalls() != 0 || len(h.forum.TagNames()) != 19 {
+		t.Fatalf("setup changed the forum: %v", h.forum.TagNames())
 	}
 }
 
-func TestSetupForumReportsAnInspectionFailure(t *testing.T) {
+func TestSetupForumReportsAnInspectionFailureAndRecordsNothing(t *testing.T) {
 	boom := errors.New("boom")
-	inspector := testkit.NewFakeForumInspector()
-	inspector.FailWith(boom)
-	forum := testkit.NewFakeTagForum()
+	h := newSetupHarness(t)
+	failing := testkit.NewFakeForumInspector()
+	failing.FailWith(boom)
+	h.opener.Add(forumOne, failing, h.forum)
 
-	report, err := app.NewSetupForum(inspector, syncTagsFor(t, forum)).Run(t.Context())
+	err := h.fails(t, app.SetupRequest{GuildID: guildOne, ForumID: forumOne})
 
-	if !errors.Is(err, boom) || len(report.Missing) != 0 {
-		t.Fatalf("Run = %+v, %v; want the inspection failure", report, err)
+	if !errors.Is(err, boom) {
+		t.Fatalf("Run error = %v, want the inspection failure", err)
 	}
-	if forum.AddCalls() != 0 {
-		t.Fatalf("AddTags called %d times, want 0", forum.AddCalls())
+	if h.hasRecord(t) {
+		t.Fatal("setup recorded after a failed inspection")
 	}
 }
 
-func TestSetupForumPassesOnTheTagSyncFailure(t *testing.T) {
-	forum := testkit.NewFakeTagForum("legacy-1", "legacy-2", "T-backend")
+func TestSetupForumReportsAFailureToOpenTheForum(t *testing.T) {
+	h := newSetupHarness(t)
 
-	report, err := app.NewSetupForum(testkit.NewFakeForumInspector(), syncTagsFor(t, forum)).Run(t.Context())
+	err := h.fails(t, app.SetupRequest{GuildID: guildOne, ForumID: forumMiss})
 
-	var tooMany *app.TooManyTagsError
-	if !errors.As(err, &tooMany) || len(report.Tags.Created) != 0 {
-		t.Fatalf("Run = %+v, %v; want a TooManyTagsError", report, err)
+	if err == nil {
+		t.Fatal("Run succeeded for a forum that cannot be opened")
+	}
+	if h.hasRecord(t) {
+		t.Fatal("setup recorded a forum that cannot be opened")
+	}
+}
+
+func TestSetupForumRefusesAnUnknownLocaleAndChangesNothing(t *testing.T) {
+	h := newSetupHarness(t)
+
+	err := h.fails(t, app.SetupRequest{GuildID: guildOne, ForumID: forumOne, Locale: "fr"})
+
+	if !errors.Is(err, app.ErrInvalidSetupRecord) {
+		t.Fatalf("Run error = %v, want ErrInvalidSetupRecord", err)
+	}
+	if h.forum.AddCalls() != 0 {
+		t.Fatal("setup changed the forum for an unknown locale")
+	}
+}
+
+func TestSetupForumReportsAStoreFailure(t *testing.T) {
+	boom := errors.New("boom")
+	h := newSetupHarness(t)
+	h.store.FailWith(boom)
+
+	err := h.fails(t, app.SetupRequest{GuildID: guildOne, ForumID: forumOne})
+
+	if !errors.Is(err, boom) {
+		t.Fatalf("Run error = %v, want the store failure", err)
 	}
 }

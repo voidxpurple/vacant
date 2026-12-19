@@ -71,8 +71,12 @@ func NewRoleRecord(kind RoleKind, value, id string) (RoleRecord, error) {
 	return RoleRecord{Kind: kind, Value: value, ID: id}, nil
 }
 
-type SetupStore interface {
+type SetupReader interface {
 	ReadSetup(ctx context.Context) (SetupRecord, bool, error)
+}
+
+type SetupStore interface {
+	SetupReader
 	WriteSetup(ctx context.Context, record SetupRecord) error
 }
 

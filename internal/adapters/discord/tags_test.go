@@ -131,6 +131,15 @@ func newForumTags(t *testing.T, server *tagServer) *discord.ForumTags {
 	return tags
 }
 
+func syncTagsFor(t *testing.T, forum app.TagForum) *app.SyncTags {
+	t.Helper()
+	names, err := app.NewTagNames(testkit.TagMessages())
+	if err != nil {
+		t.Fatalf("NewTagNames: %v", err)
+	}
+	return app.NewSyncTags(forum, names, testkit.TagEmoji(t))
+}
+
 func TestForumTagsListsTheNamesOfTheForum(t *testing.T) {
 	server := newTagServer(tagRecord{ID: "11", Name: "backend"}, tagRecord{ID: "12", Name: "remote"})
 	tags := newForumTags(t, server)

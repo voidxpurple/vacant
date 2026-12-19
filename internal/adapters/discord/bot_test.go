@@ -247,8 +247,28 @@ func TestARegistrationFailureIsReturnedByStart(t *testing.T) {
 	}
 }
 
-func TestAnInteractionForVacantReachesTheCommandsThroughCallFromEvent(t *testing.T) {
+func TestBeforeTheFirstSetupAnotherCommandAnswersNeededAndOnlySetupRuns(t *testing.T) {
 	h := newBotHarness(t, nil)
+	if err := h.bot.Start(t.Context()); err != nil {
+		t.Fatalf("Start: %v", err)
+	}
+
+	h.handler(h.gateway, gateway.EventTypeInteractionCreate, 5, interactionEvent(t, "preview"))
+	h.bot.Close(t.Context())
+
+	if text := h.recorder.replyText(t); !strings.Contains(text, "not set up yet") {
+		t.Fatalf("reply = %q, want the command.setup.needed text", text)
+	}
+	for _, reply := range h.recorder.replies() {
+		data, _ := reply["data"].(map[string]any)
+		if flags, _ := data["flags"].(float64); int(flags)&64 == 0 {
+			t.Fatalf("reply = %v, want it ephemeral", reply)
+		}
+	}
+}
+
+func TestAnInteractionForVacantReachesTheCommandsThroughCallFromEvent(t *testing.T) {
+	h := newBotHarnessWith(t, nil, setupStore(t, app.LocaleEnglish))
 	if err := h.bot.Start(t.Context()); err != nil {
 		t.Fatalf("Start: %v", err)
 	}
@@ -288,7 +308,7 @@ func TestAnyOtherEventDoesNothing(t *testing.T) {
 }
 
 func TestAFailingCommandIsLoggedAndTheBotKeepsRunning(t *testing.T) {
-	h := newBotHarness(t, nil)
+	h := newBotHarnessWith(t, nil, setupStore(t, app.LocaleEnglish))
 	if err := h.bot.Start(t.Context()); err != nil {
 		t.Fatalf("Start: %v", err)
 	}
