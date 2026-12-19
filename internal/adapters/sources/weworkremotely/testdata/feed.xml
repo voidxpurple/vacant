@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:media="http://search.yahoo.com/mrss">
+  <channel>
+    <title>Fixture feed</title>
+    <link>https://weworkremotely.com/remote-jobs.rss</link>
+    <description>Fixture feed</description>
+    <language>en-US</language>
+    <ttl>60</ttl>
+    <item>
+      <title>Example Company One: Backend Engineer</title>
+      <region>Anywhere in the World</region>
+      <country></country>
+      <state></state>
+      <skills>Go, PostgreSQL, and Docker</skills>
+      <category>Back-End Programming</category>
+      <type>Full-Time</type>
+      <description>&lt;p&gt;fixture&lt;/p&gt;</description>
+      <pubDate>Fri, 18 Dec 2026 10:30:00 +0000</pubDate>
+      <expires_at>Sun, 17 Jan 2027 10:30:00 +0000</expires_at>
+      <guid>https://weworkremotely.com/remote-jobs/example-company-one-backend-engineer</guid>
+      <link>https://weworkremotely.com/remote-jobs/example-company-one-backend-engineer?utm_source=rss</link>
+    </item>
+    <item>
+      <title>Example Company Two: Part Time: Support Agent</title>
+      <region>USA Only</region>
+      <country>Canada</country>
+      <state>Ontario</state>
+      <skills></skills>
+      <category>Customer Support</category>
+      <type>Contract</type>
+      <description>&lt;p&gt;fixture&lt;/p&gt;</description>
+      <pubDate>Thu, 17 Dec 2026 16:06:01 +0000</pubDate>
+      <expires_at>Sat, 16 Jan 2027 16:06:01 +0000</expires_at>
+      <guid>https://weworkremotely.com/remote-jobs/example-company-two-part-time-support-agent</guid>
+      <link>https://weworkremotely.com/remote-jobs/example-company-two-part-time-support-agent?utm_source=rss</link>
+    </item>
+    <item>
+      <title>Example Company Three: Data Analyst</title>
+      <region>Europe Only</region>
+      <country>Poland</country>
+      <state></state>
+      <skills>SQL and Statistics</skills>
+      <category>All Other Remote</category>
+      <type>Full-Time</type>
+      <description>&lt;p&gt;fixture&lt;/p&gt;</description>
+      <pubDate>Wed, 16 Dec 2026 09:40:00 +0000</pubDate>
+      <expires_at>Fri, 15 Jan 2027 09:40:00 +0000</expires_at>
+      <guid>https://weworkremotely.com/remote-jobs/example-company-three-data-analyst</guid>
+      <link>https://weworkremotely.com/remote-jobs/example-company-three-data-analyst?utm_source=rss</link>
+    </item>
+  </channel>
+</rss>
