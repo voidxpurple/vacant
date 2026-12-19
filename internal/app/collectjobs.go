@@ -22,6 +22,9 @@ type SourceReport struct {
 
 	PublishFailed int
 	PublishErr    error
+
+	GoneFailed int
+	GoneErr    error
 }
 
 type CollectReport struct {
@@ -34,6 +37,7 @@ type CollectJobs struct {
 	policy     domain.LanguagePolicy
 	repository JobRepository
 	publish    *PublishJob
+	gone       *GoneJobs
 }
 
 func NewCollectJobs(
@@ -42,6 +46,7 @@ func NewCollectJobs(
 	policy domain.LanguagePolicy,
 	repository JobRepository,
 	publish *PublishJob,
+	gone *GoneJobs,
 ) *CollectJobs {
 	return &CollectJobs{
 		sources:    sources,
@@ -49,7 +54,16 @@ func NewCollectJobs(
 		policy:     policy,
 		repository: repository,
 		publish:    publish,
+		gone:       gone,
 	}
+}
+
+func declarationOf(source JobSource) GoneDeclaration {
+	declarer, ok := source.(GoneDeclarer)
+	if !ok {
+		return GoneDeclaration{}
+	}
+	return declarer.Gone()
 }
 
 type queuedJob struct {
@@ -62,22 +76,39 @@ type queuedJob struct {
 func (c *CollectJobs) Run(ctx context.Context) (CollectReport, error) {
 	var report CollectReport
 	var queue []queuedJob
+	var observations []goneObservation
 	seen := map[domain.Fingerprint]bool{}
 	for _, source := range c.sources {
 		if err := ctx.Err(); err != nil {
 			return report, fmt.Errorf("collect jobs: %w", err)
 		}
-		sourceReport, queued := c.collect(ctx, source, seen)
+		sourceReport, queued, observed := c.collect(ctx, source, seen)
 		for i := range queued {
 			queued[i].source = len(report.Sources)
 		}
 		queue = append(queue, queued...)
 		report.Sources = append(report.Sources, sourceReport)
+		observations = append(observations, observed)
 	}
 	if err := c.publishInOrder(ctx, &report, queue); err != nil {
 		return report, err
 	}
+	c.handleGone(ctx, &report, observations)
 	return report, nil
+}
+
+func (c *CollectJobs) handleGone(ctx context.Context, report *CollectReport, observations []goneObservation) {
+	if c.gone == nil {
+		return
+	}
+	for i, source := range c.sources {
+		if !observations[i].fetched {
+			continue
+		}
+		result := c.gone.run(ctx, declarationOf(source), observations[i])
+		report.Sources[i].GoneFailed = result.failed
+		report.Sources[i].GoneErr = result.err
+	}
 }
 
 func salaryRank(kind domain.SalaryKind) int {
@@ -122,22 +153,26 @@ const (
 	outcomeDuplicate
 	outcomeRejected
 	outcomeFailed
+	outcomeClosed
 )
 
 func (c *CollectJobs) collect(
 	ctx context.Context, source JobSource, seen map[domain.Fingerprint]bool,
-) (SourceReport, []queuedJob) {
+) (SourceReport, []queuedJob, goneObservation) {
 	report := SourceReport{Source: source.Name()}
+	observed := goneObservation{source: report.Source}
 	raws, err := source.Fetch(ctx)
 	if err != nil {
 		report.Err = fmt.Errorf("fetch %s: %w", report.Source, err)
-		return report, nil
+		return report, nil, observed
 	}
+	observed.fetched = true
 	report.Fetched = len(raws)
+	byStatus := declarationOf(source).Mode == GoneByStatus
 	var failures []error
 	var queued []queuedJob
 	for _, raw := range raws {
-		result, next, err := c.process(ctx, raw, seen)
+		result, next, err := c.process(ctx, raw, seen, &observed, byStatus)
 		switch result {
 		case outcomeQueued:
 			queued = append(queued, next)
@@ -148,14 +183,27 @@ func (c *CollectJobs) collect(
 		case outcomeFailed:
 			report.Failed++
 			failures = append(failures, err)
+		case outcomeClosed:
 		}
 	}
 	report.Err = errors.Join(failures...)
-	return report, queued
+	observed.complete = report.Failed == 0
+	return report, queued, observed
+}
+
+func (c *CollectJobs) isGone(ctx context.Context, fingerprint domain.Fingerprint) (bool, error) {
+	if c.gone == nil {
+		return false, nil
+	}
+	gone, err := c.gone.repository.IsGone(ctx, fingerprint)
+	if err != nil {
+		return false, fmt.Errorf("check gone %s: %w", fingerprint, err)
+	}
+	return gone, nil
 }
 
 func (c *CollectJobs) process(
-	ctx context.Context, raw RawJob, seen map[domain.Fingerprint]bool,
+	ctx context.Context, raw RawJob, seen map[domain.Fingerprint]bool, observed *goneObservation, byStatus bool,
 ) (outcome, queuedJob, error) {
 	candidate, err := c.extract(raw)
 	if err != nil {
@@ -169,6 +217,18 @@ func (c *CollectJobs) process(
 		}
 		result, rejectErr := c.reject(ctx, raw, invalid.Reason)
 		return result, queuedJob{}, rejectErr
+	}
+	observed.seen = append(observed.seen, job.Fingerprint())
+	if byStatus && raw.Closed {
+		observed.closed = append(observed.closed, job.Fingerprint())
+		return outcomeClosed, queuedJob{}, nil
+	}
+	gone, err := c.isGone(ctx, job.Fingerprint())
+	if err != nil {
+		return outcomeFailed, queuedJob{}, err
+	}
+	if gone {
+		return outcomeDuplicate, queuedJob{}, nil
 	}
 	evaluation := c.policy.Evaluate(job.Area(), job.StackLanguages(), candidate.Frameworks)
 	if evaluation.Rejected() {

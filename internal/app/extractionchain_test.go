@@ -424,7 +424,7 @@ func TestChainFeedsCollectJobsAndStoresTheRejectionReason(t *testing.T) {
 	publisher := testkit.NewFakePublisher()
 	useCase := app.NewCollectJobs(
 		[]app.JobSource{source}, testChain(t).Extract, chainPolicy(t), repository,
-		publishJobFor(t, repository, publisher),
+		publishJobFor(t, repository, publisher), nil,
 	)
 
 	report, err := useCase.Run(t.Context())

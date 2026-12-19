@@ -35,7 +35,7 @@ func newEndToEnd(t *testing.T, raws []app.RawJob, candidates map[string]app.Cand
 		publisher:  publisher,
 		useCase: app.NewCollectJobs(
 			[]app.JobSource{source}, extractorFrom(candidates), newPolicy(t), repository,
-			publishJobFor(t, repository, publisher),
+			publishJobFor(t, repository, publisher), nil,
 		),
 	}
 }

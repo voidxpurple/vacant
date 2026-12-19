@@ -61,6 +61,10 @@ func (s *FakeSource) Fetch(ctx context.Context) ([]app.RawJob, error) {
 
 func (s *FakeSource) Fetches() int { return s.fetches }
 
+func (s *FakeSource) SetJobs(jobs []app.RawJob) { s.jobs = jobs }
+
+func (s *FakeSource) FailWith(err error) { s.err = err }
+
 type StoredRejection struct {
 	Raw    app.RawJob
 	Reason domain.RejectionReason
@@ -74,12 +78,18 @@ type FakeRepository struct {
 	clock        app.Clock
 	err          error
 	recordThread error
+
+	gone    map[domain.Fingerprint]goneRecord
+	missed  map[domain.Fingerprint]int
+	goneErr error
 }
 
 func NewFakeRepository() *FakeRepository {
 	return &FakeRepository{
 		jobs:    map[domain.Fingerprint]domain.Job{},
 		threads: map[domain.Fingerprint]string{},
+		gone:    map[domain.Fingerprint]goneRecord{},
+		missed:  map[domain.Fingerprint]int{},
 	}
 }
 

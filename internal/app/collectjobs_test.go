@@ -104,7 +104,7 @@ func newHarness(t *testing.T, candidates map[string]app.Candidate, sources ...ap
 		repository: repository,
 		publisher:  publisher,
 		useCase: app.NewCollectJobs(
-			sources, extractorFrom(candidates), newPolicy(t), repository, publishJobFor(t, repository, publisher),
+			sources, extractorFrom(candidates), newPolicy(t), repository, publishJobFor(t, repository, publisher), nil,
 		),
 	}
 }
@@ -392,7 +392,7 @@ func TestCollectJobsUsesTheFrameworksOfTheCandidate(t *testing.T) {
 	useCase := app.NewCollectJobs(
 		[]app.JobSource{source},
 		extractorFrom(map[string]app.Candidate{url: withNest}),
-		policy, repository, publishJobFor(t, repository, publisher),
+		policy, repository, publishJobFor(t, repository, publisher), nil,
 	)
 
 	report, err := useCase.Run(t.Context())

@@ -112,6 +112,8 @@ func run(
 			Sleep:      scheduler.SleepContext,
 			Random:     rand.Float64,
 			Log:        log,
+
+			GoneAfterMissedRuns: cfg.GoneAfterMissedRuns,
 		})
 		if err != nil {
 			log.ErrorContext(ctx, "collection stopped", "error", err)
