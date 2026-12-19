@@ -27,7 +27,8 @@ const (
 	MessageSetupForumRefused = "command.setup.forum_refused"
 	MessageSetupOtherGuild   = "command.setup.other_guild"
 
-	MessageSetupTagCollision = "command.setup.tag_collision"
+	MessageSetupTagCollision  = "command.setup.tag_collision"
+	MessageSetupRoleCollision = "command.setup.role_collision"
 
 	MessageSetupCommandsFailed = "command.setup.commands_failed"
 
@@ -58,7 +59,12 @@ func NewSetupCommand(setup *app.SetupForum, registrar CommandRegistrar) Command 
 			var tooMany *app.TooManyTagsError
 			var refused *app.ForumRefusedError
 			var collision *app.TagNameCollisionError
+			var roleCollision *app.RoleNameCollisionError
 			switch {
+			case errors.As(err, &roleCollision):
+				return Reply{Key: MessageSetupRoleCollision, Values: map[string]string{
+					"roles": strings.Join(roleCollision.Names, listSeparator),
+				}}, nil
 			case errors.As(err, &collision):
 				return Reply{Key: MessageSetupTagCollision, Values: map[string]string{
 					"tags": strings.Join(collision.Names, listSeparator),
