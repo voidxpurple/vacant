@@ -14,6 +14,13 @@ type RawJob struct {
 	Company     string
 	Body        string
 	PublishedAt time.Time
+
+	Location       string
+	ApplyLink      string
+	SalaryMin      string
+	SalaryMax      string
+	SalaryCurrency string
+	SalaryPeriod   string
 }
 
 type Candidate struct {

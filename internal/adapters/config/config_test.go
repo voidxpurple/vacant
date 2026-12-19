@@ -92,7 +92,6 @@ func TestLoad(t *testing.T) {
 		name        string
 		env         map[string]string
 		wantErr     string
-		wantSalary  bool
 		wantRevealS string
 	}{
 		{
@@ -106,27 +105,9 @@ func TestLoad(t *testing.T) {
 			wantErr: "DISCORD_TOKEN",
 		},
 		{
-			name:        "require salary defaults to true",
+			name:        "valid environment",
 			env:         discordEnv(nil),
-			wantSalary:  true,
 			wantRevealS: testSecret,
-		},
-		{
-			name:        "require salary false",
-			env:         discordEnv(map[string]string{"REQUIRE_SALARY": "false"}),
-			wantSalary:  false,
-			wantRevealS: testSecret,
-		},
-		{
-			name:        "require salary true",
-			env:         discordEnv(map[string]string{"REQUIRE_SALARY": "true"}),
-			wantSalary:  true,
-			wantRevealS: testSecret,
-		},
-		{
-			name:    "invalid require salary names the variable",
-			env:     discordEnv(map[string]string{"REQUIRE_SALARY": "maybe"}),
-			wantErr: "REQUIRE_SALARY",
 		},
 	}
 	for _, tt := range tests {
@@ -148,10 +129,6 @@ func TestLoad(t *testing.T) {
 			if err != nil {
 				t.Fatalf("Load: %v", err)
 			}
-			if cfg.RequireSalary != tt.wantSalary {
-				t.Errorf("RequireSalary = %v, want %v",
-					cfg.RequireSalary, tt.wantSalary)
-			}
 			if got := cfg.DiscordToken.Reveal(); got != tt.wantRevealS {
 				t.Errorf("Reveal = %q, want %q", got, tt.wantRevealS)
 			}
@@ -161,7 +138,7 @@ func TestLoad(t *testing.T) {
 
 func TestLoadErrorCarriesNoValue(t *testing.T) {
 	const raw = "maybe-raw-value"
-	cfg, err := Load(lookupFrom(discordEnv(map[string]string{"REQUIRE_SALARY": raw})))
+	cfg, err := Load(lookupFrom(discordEnv(map[string]string{"MESSAGE_LOCALE": raw})))
 	if err == nil {
 		t.Fatal("want an error, got nil")
 	}
@@ -178,7 +155,7 @@ func TestLoadErrorCarriesNoValue(t *testing.T) {
 }
 
 func TestConfigIsRedacted(t *testing.T) {
-	cfg := Config{DiscordToken: NewSecret(testSecret), RequireSalary: true}
+	cfg := Config{DiscordToken: NewSecret(testSecret)}
 	for _, verb := range []string{"%v", "%+v", "%#v"} {
 		for name, v := range map[string]any{"value": cfg, "pointer": &cfg} {
 			out := fmt.Sprintf(verb, v)

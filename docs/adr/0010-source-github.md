@@ -351,6 +351,9 @@ on, the salary rule alone leaves about one job in 15 posts, a few a month
 at the volume seen. In `DevOps-Brasil/Vagas`, 1 of 8 newest issues carries
 the label for a stated salary.
 
+Note, 2026-12-18: the switch REQUIRE_SALARY no longer exists. A job without a
+salary is accepted with the salary kind none and ranks below the others.
+
 ## Options
 
 - **Build the adapter for all candidates.** Rejected: two candidates have no
