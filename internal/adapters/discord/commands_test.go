@@ -97,22 +97,36 @@ func (d *discordRecorder) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		var body []map[string]any
 		d.check(json.NewDecoder(r.Body).Decode(&body))
 		d.guildRegisters = append(d.guildRegisters, body...)
-		d.check(json.NewEncoder(w).Encode([]map[string]any{{
-			"id": "601", "application_id": fmt.Sprint(applicationID), "version": "1",
-			"type": 1, "name": discordRootName, "description": "kept", "guild_id": "1",
-		}}))
+		out := make([]map[string]any, 0, len(body))
+		for i, cmd := range body {
+			name, _ := cmd["name"].(string)
+			if name == "" {
+				name = discordRootName
+			}
+			out = append(out, map[string]any{
+				"id": fmt.Sprintf("%d", 601+i), "application_id": fmt.Sprint(applicationID), "version": "1",
+				"type": 1, "name": name, "description": "kept", "guild_id": "1",
+			})
+		}
+		d.check(json.NewEncoder(w).Encode(out))
+	case r.Method == http.MethodDelete && strings.Contains(r.URL.Path, "/commands/"):
+		w.WriteHeader(http.StatusNoContent)
 	case r.Method == http.MethodPut && strings.HasSuffix(r.URL.Path, fmt.Sprintf("/applications/%d/commands", applicationID)):
 		var body []map[string]any
 		d.check(json.NewDecoder(r.Body).Decode(&body))
 		d.registers = append(d.registers, body...)
-		if len(body) == 0 {
-			d.check(json.NewEncoder(w).Encode([]map[string]any{}))
-			return
+		out := make([]map[string]any, 0, len(body))
+		for i, cmd := range body {
+			name, _ := cmd["name"].(string)
+			if name == "" {
+				name = discordRootName
+			}
+			out = append(out, map[string]any{
+				"id": fmt.Sprintf("%d", 600+i), "application_id": fmt.Sprint(applicationID), "version": "1",
+				"type": 1, "name": name, "description": "kept",
+			})
 		}
-		d.check(json.NewEncoder(w).Encode([]map[string]any{{
-			"id": "600", "application_id": fmt.Sprint(applicationID), "version": "1",
-			"type": 1, "name": discordRootName, "description": "kept",
-		}}))
+		d.check(json.NewEncoder(w).Encode(out))
 	case r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, fmt.Sprintf("/interactions/%d/%s/callback", interactionID, interactionTok)):
 		var body map[string]any
 		d.check(json.NewDecoder(r.Body).Decode(&body))

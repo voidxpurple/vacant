@@ -34,10 +34,12 @@ var subcommandName = regexp.MustCompile(`^[a-z0-9_-]{1,32}$`)
 type Call struct {
 	InteractionID snowflake.ID
 	Token         string
+	Root          string
 	Group         string
 	Subcommand    string
 	Administrator bool
 	GuildID       string
+	UserID        string
 	Options       map[string]string
 }
 
@@ -56,10 +58,19 @@ type Option struct {
 }
 
 type Command struct {
+	Root    string
 	Group   string
 	Name    string
 	Options []Option
 	Handler Handler
+	Public  bool
+}
+
+func (c Command) root() string {
+	if c.Root == "" {
+		return CommandRoot
+	}
+	return c.Root
 }
 
 func (c Command) path() string {
@@ -70,13 +81,20 @@ func (c Command) path() string {
 }
 
 func (c Command) matches(messages app.Messages, call Call) bool {
-	if messages[nameKey(c.path())] != call.Subcommand {
+	root := call.Root
+	if root == "" {
+		root = CommandRoot
+	}
+	if root != c.root() {
+		return false
+	}
+	if messages[rootNameKey(c.root(), c.path())] != call.Subcommand {
 		return false
 	}
 	if c.Group == "" {
 		return call.Group == ""
 	}
-	return messages[nameKey(c.Group)] == call.Group
+	return messages[rootNameKey(c.root(), c.Group)] == call.Group
 }
 
 type Registrar interface {
@@ -170,30 +188,36 @@ func checkOptions(command Command) error {
 	return nil
 }
 
-func optionNameKey(command string, option string) string { return nameKey(command) + "." + option }
-
-func optionDescriptionKey(command string, option string) string {
-	return descriptionKey(command) + "." + option
+func optionNameKey(root, command, option string) string {
+	return rootNameKey(root, command) + "." + option
 }
 
-func choiceKey(command string, option string, choice string) string {
-	return "command.choice." + CommandRoot + "." + command + "." + option + "." + choice
+func optionDescriptionKey(root, command, option string) string {
+	return rootDescriptionKey(root, command) + "." + option
+}
+
+func choiceKey(root, command, option, choice string) string {
+	return "command.choice." + root + "." + command + "." + option + "." + choice
 }
 
 func checkBundle(messages app.Messages, commands []Command) error {
-	required := []string{
-		MessageRootName, MessageRootDescription, MessageRefused, MessageUnknown, MessageFailed,
-	}
+	required := []string{MessageRefused, MessageUnknown, MessageFailed}
+	roots := map[string]bool{}
 	for _, command := range commands {
+		root := command.root()
+		if !roots[root] {
+			required = append(required, rootMessageNameKey(root), rootMessageDescriptionKey(root))
+			roots[root] = true
+		}
 		path := command.path()
 		if command.Group != "" {
-			required = append(required, nameKey(command.Group), descriptionKey(command.Group))
+			required = append(required, rootNameKey(root, command.Group), rootDescriptionKey(root, command.Group))
 		}
-		required = append(required, nameKey(path), descriptionKey(path))
+		required = append(required, rootNameKey(root, path), rootDescriptionKey(root, path))
 		for _, option := range command.Options {
-			required = append(required, optionNameKey(path, option.Name), optionDescriptionKey(path, option.Name))
+			required = append(required, optionNameKey(root, path, option.Name), optionDescriptionKey(root, path, option.Name))
 			for _, choice := range option.Choices {
-				required = append(required, choiceKey(path, option.Name, choice))
+				required = append(required, choiceKey(root, path, option.Name, choice))
 			}
 		}
 	}
@@ -205,9 +229,13 @@ func checkBundle(messages app.Messages, commands []Command) error {
 	return nil
 }
 
-func nameKey(name string) string { return MessageRootName + "." + name }
+func rootMessageNameKey(root string) string        { return "command.name." + root }
+func rootMessageDescriptionKey(root string) string { return "command.description." + root }
 
-func descriptionKey(name string) string { return MessageRootDescription + "." + name }
+func rootNameKey(root, name string) string { return rootMessageNameKey(root) + "." + name }
+func rootDescriptionKey(root, name string) string {
+	return rootMessageDescriptionKey(root) + "." + name
+}
 
 func (c *Commands) messages() app.Messages {
 	c.mu.RLock()
@@ -216,46 +244,74 @@ func (c *Commands) messages() app.Messages {
 }
 
 func (c *Commands) build(messages app.Messages) []discord.ApplicationCommandCreate {
-	options := make([]discord.ApplicationCommandOption, 0, len(c.commands))
+	type rootBuild struct {
+		root    string
+		options []discord.ApplicationCommandOption
+		admin   bool
+	}
+	roots := []string{}
+	byRoot := map[string]*rootBuild{}
+	for _, command := range c.commands {
+		root := command.root()
+		b, ok := byRoot[root]
+		if !ok {
+			b = &rootBuild{root: root, admin: !command.Public}
+			byRoot[root] = b
+			roots = append(roots, root)
+		}
+		if !command.Public {
+			b.admin = true
+		}
+	}
 	groupAt := map[string]int{}
 	for _, command := range c.commands {
+		b := byRoot[command.root()]
 		path := command.path()
 		sub := discord.ApplicationCommandOptionSubCommand{
-			Name:        messages[nameKey(path)],
-			Description: messages[descriptionKey(path)],
+			Name:        messages[rootNameKey(command.root(), path)],
+			Description: messages[rootDescriptionKey(command.root(), path)],
 			Options:     buildOptions(command, messages),
 		}
 		if command.Group == "" {
-			options = append(options, sub)
+			b.options = append(b.options, sub)
 			continue
 		}
-		index, found := groupAt[command.Group]
+		key := command.root() + "\x00" + command.Group
+		index, found := groupAt[key]
 		if !found {
-			index = len(options)
-			groupAt[command.Group] = index
-			options = append(options, discord.ApplicationCommandOptionSubCommandGroup{
-				Name:        messages[nameKey(command.Group)],
-				Description: messages[descriptionKey(command.Group)],
+			index = len(b.options)
+			groupAt[key] = index
+			b.options = append(b.options, discord.ApplicationCommandOptionSubCommandGroup{
+				Name:        messages[rootNameKey(command.root(), command.Group)],
+				Description: messages[rootDescriptionKey(command.root(), command.Group)],
 			})
 		}
-		group := options[index].(discord.ApplicationCommandOptionSubCommandGroup)
+		group := b.options[index].(discord.ApplicationCommandOptionSubCommandGroup)
 		group.Options = append(group.Options, sub)
-		options[index] = group
+		b.options[index] = group
 	}
-	administrators := discord.PermissionAdministrator
-	return []discord.ApplicationCommandCreate{discord.SlashCommandCreate{
-		Name:                     messages[MessageRootName],
-		Description:              messages[MessageRootDescription],
-		Options:                  options,
-		DefaultMemberPermissions: omit.NewPtr(administrators),
-	}}
+	creates := make([]discord.ApplicationCommandCreate, 0, len(roots))
+	for _, root := range roots {
+		b := byRoot[root]
+		create := discord.SlashCommandCreate{
+			Name:        messages[rootMessageNameKey(root)],
+			Description: messages[rootMessageDescriptionKey(root)],
+			Options:     b.options,
+		}
+		if b.admin {
+			administrators := discord.PermissionAdministrator
+			create.DefaultMemberPermissions = omit.NewPtr(administrators)
+		}
+		creates = append(creates, create)
+	}
+	return creates
 }
 
 func buildOptions(command Command, messages app.Messages) []discord.ApplicationCommandOption {
 	options := make([]discord.ApplicationCommandOption, len(command.Options))
 	for i, option := range command.Options {
-		name := messages[optionNameKey(command.path(), option.Name)]
-		description := messages[optionDescriptionKey(command.path(), option.Name)]
+		name := messages[optionNameKey(command.root(), command.path(), option.Name)]
+		description := messages[optionDescriptionKey(command.root(), command.path(), option.Name)]
 		if len(option.ChannelTypes) > 0 {
 			options[i] = discord.ApplicationCommandOptionChannel{
 				Name: name, Description: description, ChannelTypes: slices.Clone(option.ChannelTypes),
@@ -265,7 +321,7 @@ func buildOptions(command Command, messages app.Messages) []discord.ApplicationC
 		choices := make([]discord.ApplicationCommandOptionChoiceString, len(option.Choices))
 		for j, choice := range option.Choices {
 			choices[j] = discord.ApplicationCommandOptionChoiceString{
-				Name: messages[choiceKey(command.path(), option.Name, choice)], Value: choice,
+				Name: messages[choiceKey(command.root(), command.path(), option.Name, choice)], Value: choice,
 			}
 		}
 		options[i] = discord.ApplicationCommandOptionString{Name: name, Description: description, Choices: choices}
@@ -336,21 +392,22 @@ func unsent(returned []discord.ApplicationCommand, sent []discord.ApplicationCom
 
 func (c *Commands) Handle(ctx context.Context, call Call) error {
 	messages := c.messages()
-	if !call.Administrator {
-		return c.respond(ctx, call, messages[MessageRefused])
-	}
 	index := slices.IndexFunc(c.commands, func(command Command) bool {
 		return command.matches(messages, call)
 	})
 	if index < 0 {
 		return c.respond(ctx, call, messages[MessageUnknown])
 	}
+	command := c.commands[index]
+	if !command.Public && !call.Administrator {
+		return c.respond(ctx, call, messages[MessageRefused])
+	}
 	if err := c.deferResponse(ctx, call); err != nil {
 		return err
 	}
-	name := c.commands[index].path()
-	call.Options = canonicalOptions(c.commands[index], messages, call.Options)
-	reply, err := c.commands[index].Handler(ctx, call)
+	name := command.path()
+	call.Options = canonicalOptions(command, messages, call.Options)
+	reply, err := command.Handler(ctx, call)
 	if err != nil {
 		return c.failed(ctx, call, messages, fmt.Errorf("command %s: %w", name, err))
 	}
@@ -373,7 +430,7 @@ func (c *Commands) Handle(ctx context.Context, call Call) error {
 func canonicalOptions(command Command, messages app.Messages, sent map[string]string) map[string]string {
 	options := make(map[string]string, len(command.Options))
 	for _, option := range command.Options {
-		if value, ok := sent[messages[optionNameKey(command.path(), option.Name)]]; ok {
+		if value, ok := sent[messages[optionNameKey(command.root(), command.path(), option.Name)]]; ok {
 			options[option.Name] = value
 		}
 	}
@@ -456,12 +513,16 @@ func CallFromEvent(data gateway.EventData) (Call, bool) {
 		return Call{}, false
 	}
 	slash, ok := command.Data.(discord.SlashCommandInteractionData)
-	if !ok || slash.CommandName() != CommandRoot || slash.SubCommandName == nil {
+	if !ok || slash.SubCommandName == nil {
+		return Call{}, false
+	}
+	if slash.CommandName() != CommandRoot && slash.CommandName() != NotifyRoot {
 		return Call{}, false
 	}
 	call := Call{
 		InteractionID: command.ID(),
 		Token:         command.Token(),
+		Root:          slash.CommandName(),
 		Subcommand:    *slash.SubCommandName,
 		Options:       sentOptions(slash),
 	}
@@ -474,5 +535,6 @@ func CallFromEvent(data gateway.EventData) (Call, bool) {
 	if member := command.Member(); member != nil {
 		call.Administrator = member.Permissions.Has(discord.PermissionAdministrator)
 	}
+	call.UserID = command.User().ID.String()
 	return call, true
 }

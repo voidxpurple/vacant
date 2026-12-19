@@ -124,8 +124,10 @@ func NewBot(
 	}
 	rolesSetupCommand := RequireSetup(store, NewRolesSetupCommand(rolesSetup))
 	rolesDeleteCommand := RequireSetup(store, NewRolesDeleteCommand(app.NewRolesDelete(store, guildRoles)))
+	notify := app.NewNotify(store, guildRoles)
+	notifyCommands := NewNotifyCommands(notify)
 	commands, err := NewCommands(applicationID, locale, bundles, client, client,
-		setup, preview, rolesSetupCommand, rolesDeleteCommand)
+		append([]Command{setup, preview, rolesSetupCommand, rolesDeleteCommand}, notifyCommands...)...)
 	if err != nil {
 		return nil, fmt.Errorf("commands: %w", err)
 	}
