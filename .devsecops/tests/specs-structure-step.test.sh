@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# inputs: .devsecops/steps/specs-structure.sh specs/
 # Self-tests for the specs-structure step (R-036): a numbered folder under
 # specs/ without spec.md, tasks.md or contracts/ fails it and the message
 # names the folder and what is missing; specs/_template and loose files are

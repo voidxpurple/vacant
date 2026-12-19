@@ -1,4 +1,5 @@
 #!/bin/sh
+# inputs: hooks/post-commit
 # Self-tests for hooks/post-commit with a fixture guard: a passing and a
 # failing graph, three commits where only the second is bad, and a
 # missing guard step.

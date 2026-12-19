@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# inputs: .devsecops/install-tools.sh .devsecops/tools.lock
 # Self-tests of tools.lock and the tool installer (R-029). Fixture archives
 # only: no network. The tampered case swaps the binary inside an archive.
 set -u

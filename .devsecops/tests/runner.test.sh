@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# inputs: .devsecops/engine.sh
 # Self-tests for the pipeline runner: DAG blocking, the four labels and
 # their colors, the three modes, the exit code and graph validation.
 set -u
@@ -134,6 +135,56 @@ cat > "$tmp/steps/mark-blocked-both.sh" <<'STEP'
 printf 'ran\n' > "$MARKER_BLOCKED_BOTH"
 exit 0
 STEP
+
+mkdir -p "$tmp/proj/.devsecops/steps"
+
+cat > "$tmp/proj/.devsecops/steps/guarded.sh" <<'STEP'
+#!/usr/bin/env bash
+printf 'ran\n' > "$MARKER_GUARDED"
+exit 0
+STEP
+
+cat > "$tmp/proj/.devsecops/steps/plain.sh" <<'STEP'
+#!/usr/bin/env bash
+printf 'ran\n' > "$MARKER_PLAIN"
+exit 0
+STEP
+
+cat > "$tmp/proj/.devsecops/steps/after.sh" <<'STEP'
+#!/usr/bin/env bash
+printf 'ran\n' > "$MARKER_AFTER"
+exit 0
+STEP
+
+# inputs_graph <changed paths, one per line, or unknown>: a graph with a
+# step that declares inputs, a step that declares none and a dependent.
+# missing points the variable at a file that does not exist.
+inputs_graph() {
+  local changed=$1
+  export RUNNER_COLOR=never
+  export PROJECT_ROOT=$tmp/proj
+  export RUNNER_MODE=ci
+  export MARKER_GUARDED="$tmp/marker-guarded"
+  export MARKER_PLAIN="$tmp/marker-plain"
+  export MARKER_AFTER="$tmp/marker-after"
+  unset PIPELINE_CHANGED_FILE
+  if [ "$changed" = missing ]; then
+    export PIPELINE_CHANGED_FILE=$tmp/missing
+  elif [ "$changed" != unknown ]; then
+    printf '%s' "$changed" > "$tmp/changed"
+    export PIPELINE_CHANGED_FILE=$tmp/changed
+  fi
+  # shellcheck source=../logging.sh
+  source "$logging"
+  # shellcheck source=../engine.sh
+  source "$engine"
+  engine_add_step guarded "Guarded step" "" \
+    "$tmp/proj/.devsecops/steps/guarded.sh" "internal/ docs/*.md"
+  engine_add_step plain "Plain step" "" "$tmp/proj/.devsecops/steps/plain.sh"
+  engine_add_step after "After guarded" "guarded" \
+    "$tmp/proj/.devsecops/steps/after.sh" "internal/"
+  engine_run
+}
 
 run_graph() {
   local color=${1:-never}
@@ -293,6 +344,65 @@ test_graph_errors() {
   assert_contains "$output" "script not found"
 }
 
+test_input_skip() {
+  local output status
+  rm -f "$tmp"/marker-*
+  output=$(inputs_graph $'README.md\nspecs/a.md\n')
+  status=$?
+  assert_status 0 "$status"
+  assert_line_count "$output" '[SKIP] Guarded step: no input changed' 1
+  assert_line_count "$output" '[SKIP] After guarded: no input changed' 1
+  assert_line_count "$output" '[ OK ] Plain step (' 1
+  assert_file_absent "$tmp/marker-guarded"
+  assert_file_absent "$tmp/marker-after"
+  assert_file_present "$tmp/marker-plain"
+}
+
+assert_runs_on() {
+  local output
+  rm -f "$tmp"/marker-*
+  output=$(inputs_graph "$1"$'\n')
+  assert_not_contains "$output" '[SKIP] Guarded step'
+  assert_file_present "$tmp/marker-guarded"
+}
+
+test_input_match_runs() {
+  assert_runs_on 'internal/domain/job.go' || exit 1
+  assert_runs_on 'docs/a.md' || exit 1
+}
+
+test_implicit_inputs_run() {
+  assert_runs_on '.devsecops/steps/guarded.sh' || exit 1
+  assert_runs_on '.devsecops/runner.sh' || exit 1
+  assert_runs_on '.devsecops/engine.sh' || exit 1
+  assert_runs_on '.devsecops/logging.sh' || exit 1
+  assert_runs_on '.devsecops/lib/go.sh' || exit 1
+}
+
+test_no_declared_input_runs() {
+  local output
+  rm -f "$tmp"/marker-*
+  output=$(inputs_graph $'unrelated.txt\n')
+  assert_file_present "$tmp/marker-plain"
+  output=$(inputs_graph '')
+  assert_file_present "$tmp/marker-plain"
+  assert_contains "$output" '[SKIP] Guarded step: no input changed'
+}
+
+test_unknown_changed_paths_run_everything() {
+  local output
+  rm -f "$tmp"/marker-*
+  output=$(inputs_graph unknown)
+  assert_not_contains "$output" 'no input changed'
+  assert_file_present "$tmp/marker-guarded"
+  assert_file_present "$tmp/marker-plain"
+  assert_file_present "$tmp/marker-after"
+  rm -f "$tmp"/marker-*
+  output=$(inputs_graph missing)
+  assert_not_contains "$output" 'no input changed'
+  assert_file_present "$tmp/marker-guarded"
+}
+
 run_test() {
   local name=$1 fn=$2
   total=$((total + 1))
@@ -309,6 +419,12 @@ run_test "labels and headers use the toolkit colors" test_colors
 run_test "plain output has no ANSI escapes" test_no_colors
 run_test "unknown modes are rejected with usage" test_modes
 run_test "invalid graphs are rejected" test_graph_errors
+run_test "a step with no changed input is skipped" test_input_skip
+run_test "a changed input runs the step" test_input_match_runs
+run_test "a changed implicit input runs the step" test_implicit_inputs_run
+run_test "a step with no declared input always runs" test_no_declared_input_runs
+run_test "unknown changed paths run every step" \
+  test_unknown_changed_paths_run_everything
 
 printf '\n%d test(s), %d failure(s)\n' "$total" "$failures"
 [ "$failures" -eq 0 ]

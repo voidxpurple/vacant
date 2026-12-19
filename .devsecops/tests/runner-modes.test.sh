@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# inputs: .devsecops/steps/ specs/001-governance/spec.md
 # Self-tests of the steps each runner mode registers (R-021). The real runner
 # is copied next to stub steps, so the graph is checked without running Go.
 set -u
@@ -134,6 +135,122 @@ test_spec_states_the_modes() {
     $r021 == *'A red test commit must compile'* ]]
 }
 
+# changed_repo <name>: a repository with a copy of the runner whose only
+# steps are two markers, one that reads src/ and one that reads docs/, and
+# a ref origin/main at the first commit.
+changed_repo() {
+  local dir=$tmp/$1 name
+  mkdir -p "$dir/.devsecops/steps" "$dir/src" "$dir/docs"
+  cp "$root/.devsecops/engine.sh" "$root/.devsecops/logging.sh" \
+    "$dir/.devsecops/"
+  sed '/^register_step "pre-push ci" self-tests/,$d' \
+    "$root/.devsecops/runner.sh" >"$dir/.devsecops/runner.sh"
+  for name in reads-src reads-docs reads-nothing; do
+    printf '#!/usr/bin/env bash\nexit 0\n' \
+      >"$dir/.devsecops/steps/$name.sh"
+  done
+  printf '%s\n' \
+    'register_step "pre-commit pre-push ci" reads-src "Reads src" "" \' \
+    '  "$SCRIPT_DIR/steps/reads-src.sh" "src/"' \
+    'register_step "pre-commit pre-push ci" reads-docs "Reads docs" "" \' \
+    '  "$SCRIPT_DIR/steps/reads-docs.sh" "docs/"' \
+    'register_step "pre-commit pre-push ci" reads-nothing "Reads nothing" "" \' \
+    '  "$SCRIPT_DIR/steps/reads-nothing.sh"' \
+    'engine_run' 'exit $?' >>"$dir/.devsecops/runner.sh"
+  printf 'a\n' >"$dir/src/a.txt"
+  printf 'a\n' >"$dir/docs/a.txt"
+  gitq "$1" init -q
+  gitq "$1" add -A
+  gitq "$1" commit -q -m base
+}
+
+gitq() {
+  local name=$1
+  shift
+  GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null git -C "$tmp/$name" \
+    -c user.name=t -c user.email=t@example.test -c commit.gpgsign=false \
+    -c init.defaultBranch=main "$@"
+}
+
+run_changed() {
+  local name=$1
+  shift
+  (cd "$tmp/$name" && env "$@" RUNNER_COLOR=never \
+    bash .devsecops/runner.sh "${MODE:?}" 2>&1)
+}
+
+test_pre_commit_uses_the_staged_files() {
+  local out
+  changed_repo staged
+  printf 'b\n' >"$tmp/staged/docs/a.txt"
+  printf 'b\n' >"$tmp/staged/src/a.txt"
+  gitq staged add docs/a.txt
+  out=$(MODE=pre-commit run_changed staged)
+  [[ $out == *'[SKIP] Reads src: no input changed'* ]] || return 1
+  [[ $out == *'[ OK ] Reads docs'* ]] || return 1
+  [[ $out == *'[ OK ] Reads nothing'* ]] || return 1
+}
+
+test_pre_push_uses_the_files_since_the_merge_base() {
+  local out
+  changed_repo pushed
+  gitq pushed update-ref refs/remotes/origin/main HEAD
+  printf 'b\n' >"$tmp/pushed/src/a.txt"
+  gitq pushed commit -q -am change
+  out=$(MODE=pre-push run_changed pushed)
+  [[ $out == *'[ OK ] Reads src'* ]] || return 1
+  [[ $out == *'[SKIP] Reads docs: no input changed'* ]] || return 1
+  [[ $out == *'[ OK ] Reads nothing'* ]] || return 1
+}
+
+test_pre_push_counts_an_uncommitted_file() {
+  local out
+  changed_repo dirty
+  gitq dirty update-ref refs/remotes/origin/main HEAD
+  printf 'b\n' >"$tmp/dirty/docs/a.txt"
+  printf 'b\n' >"$tmp/dirty/src/new.txt"
+  out=$(MODE=pre-push run_changed dirty)
+  [[ $out == *'[ OK ] Reads src'* ]] || return 1
+  [[ $out == *'[ OK ] Reads docs'* ]] || return 1
+}
+
+test_pre_push_without_origin_main_runs_everything() {
+  local out
+  changed_repo noorigin
+  out=$(MODE=pre-push run_changed noorigin)
+  [[ $out != *'no input changed'* ]] || return 1
+  [[ $out == *'[ OK ] Reads src'* && $out == *'[ OK ] Reads docs'* ]]
+}
+
+test_ci_uses_the_files_since_pipeline_base() {
+  local out base
+  changed_repo pr
+  base=$(gitq pr rev-parse HEAD)
+  printf 'b\n' >"$tmp/pr/docs/a.txt"
+  gitq pr commit -q -am change
+  out=$(MODE=ci run_changed pr PIPELINE_BASE="$base")
+  [[ $out == *'[ OK ] Reads docs'* ]] || return 1
+  [[ $out == *'[SKIP] Reads src: no input changed'* ]] || return 1
+}
+
+test_ci_without_pipeline_base_runs_everything() {
+  local out
+  changed_repo push
+  printf 'b\n' >"$tmp/push/docs/a.txt"
+  gitq push commit -q -am change
+  out=$(MODE=ci run_changed push PIPELINE_BASE=)
+  [[ $out != *'no input changed'* ]] || return 1
+  [[ $out == *'[ OK ] Reads src'* && $out == *'[ OK ] Reads docs'* ]]
+}
+
+test_ci_ignores_a_stale_changed_file_variable() {
+  local out
+  changed_repo stale
+  printf 'x\n' >"$tmp/stale-list"
+  out=$(MODE=ci run_changed stale PIPELINE_CHANGED_FILE="$tmp/stale-list")
+  [[ $out != *'no input changed'* ]]
+}
+
 run_case test_pre_commit_steps
 run_case test_pre_push_steps
 run_case test_no_step_in_both_local_modes
@@ -145,6 +262,13 @@ run_case test_every_mode_passes_with_stubs
 run_case test_unregistered_dependency_is_a_graph_error
 run_case test_go_test_does_not_depend_on_go_build
 run_case test_spec_states_the_modes
+run_case test_pre_commit_uses_the_staged_files
+run_case test_pre_push_uses_the_files_since_the_merge_base
+run_case test_pre_push_counts_an_uncommitted_file
+run_case test_pre_push_without_origin_main_runs_everything
+run_case test_ci_uses_the_files_since_pipeline_base
+run_case test_ci_without_pipeline_base_runs_everything
+run_case test_ci_ignores_a_stale_changed_file_variable
 
 printf '%d/%d passed\n' "$((total - failures))" "$total"
 exit $((failures > 0))

@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# inputs: .devsecops/steps/astgrep.sh config/ast-grep/ .devsecops/tools.lock
 # Self-tests of the ast-grep step (R-028): the rule-test harness and the
 # scan of Go and shell sources. Fixture trees only.
 set -u

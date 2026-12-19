@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# inputs: .devsecops/steps/guard.sh allowed_signers
 # Self-tests for the guard step: protected changes need an allowed signature.
 # Signing keys are generated inside the fixture; no owner private key is read.
 set -u

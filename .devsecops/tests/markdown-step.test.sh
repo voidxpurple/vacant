@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# inputs: .devsecops/steps/markdown.sh .devsecops/tools.lock
 # Self-tests for the Markdown step: a long line, a suppression comment and a
 # relaxed config fail it; clean Markdown passes; the runner registers it in
 # pre-commit, pre-push and ci. Fixtures only.

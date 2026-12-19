@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# inputs: .devsecops/steps/dependencies.sh
 # Self-tests for the dependencies step: a module without an entry, an entry
 # with an empty field and an entry for a module no longer in go.mod fail it;
 # matching fixtures pass. Registration in the runner is asserted by

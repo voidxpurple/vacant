@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# inputs: .devsecops/lib/staged.sh
 # Self-tests for the staged-file filter of pre-commit (lib/staged.sh).
 set -u
 LC_ALL=C
