@@ -1,0 +1,53 @@
+{
+  "apiVersion": "2.4.1",
+  "friendlyNotice": "Thanks for using the API. Please credit the source.",
+  "jobCount": 3,
+  "nextCursor": null,
+  "hasMore": false,
+  "jobs": [
+    {
+      "id": 900001,
+      "url": "https://jobs.example/listing/backend-engineer",
+      "jobTitle": "Backend Engineer",
+      "companyName": "Example Company One",
+      "jobIndustry": ["Software Engineering"],
+      "jobType": ["Full-Time"],
+      "jobGeo": "Anywhere",
+      "jobLevel": "Senior",
+      "jobExcerpt": "alpha bravo charlie delta echo foxtrot golf hotel india juliet kilo lima mike november oscar papa quebec romeo sierra tango uniform victor whiskey xray yankee zulu alpha bravo charlie delta echo foxtrot golf hotel india juliet kilo lima mike november oscar papa quebec romeo sierra tango uniform victor whiskey xray yankee zulu alpha bravo charlie delta echo foxtrot golf hotel india juliet kilo lima mike november oscar papa quebec romeo sierra tango uniform victor whiskey xray yankee zulu alpha bravo charlie delta echo foxtrot golf hotel india juliet kilo lima mike november oscar papa quebec",
+      "pubDate": "2026-12-18T10:30:00+00:00",
+      "salaryMin": 60000,
+      "salaryMax": 90000,
+      "salaryCurrency": "USD",
+      "salaryPeriod": "yearly"
+    },
+    {
+      "id": 900002,
+      "url": "https://jobs.example/listing/platform-engineer",
+      "jobTitle": "Platform Engineer",
+      "companyName": "Example Company Two",
+      "jobIndustry": ["DevOps & Infrastructure", "Software Engineering"],
+      "jobType": ["Contract", "Part-Time"],
+      "jobGeo": "LATAM",
+      "jobLevel": "Midweight",
+      "jobExcerpt": "Short summary.",
+      "pubDate": "2026-12-18T08:00:00+00:00",
+      "salaryMin": 25,
+      "salaryMax": 40,
+      "salaryCurrency": "",
+      "salaryPeriod": "weekly"
+    },
+    {
+      "id": 900003,
+      "url": "https://jobs.example/listing/data-engineer",
+      "jobTitle": "Data Engineer",
+      "companyName": "Example Company Three",
+      "jobIndustry": ["Data Science & Analytics"],
+      "jobType": ["Full-Time"],
+      "jobGeo": "Brazil, Mexico, Argentina",
+      "jobLevel": "Junior",
+      "jobExcerpt": "Another short summary.",
+      "pubDate": "2026-12-17T16:45:00+00:00"
+    }
+  ]
+}
