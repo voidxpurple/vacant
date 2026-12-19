@@ -1,0 +1,281 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"log/slog"
+	"reflect"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"vacant/internal/adapters/scheduler"
+	"vacant/internal/app"
+	"vacant/internal/domain"
+)
+
+type fakeSource struct {
+	name  string
+	fetch func() ([]app.RawJob, error)
+	mu    sync.Mutex
+	calls int
+}
+
+func (s *fakeSource) Name() string { return s.name }
+
+func (s *fakeSource) Fetch(context.Context) ([]app.RawJob, error) {
+	s.mu.Lock()
+	s.calls++
+	s.mu.Unlock()
+	return s.fetch()
+}
+
+func (s *fakeSource) fetched() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.calls
+}
+
+var (
+	errBoom     = errors.New("boom")
+	errDisk     = errors.New("disk")
+	errNoClient = errors.New("no client")
+)
+
+func emptySource(name string) *fakeSource {
+	return &fakeSource{name: name, fetch: func() ([]app.RawJob, error) { return nil, nil }}
+}
+
+func failingSource(name string) *fakeSource {
+	return &fakeSource{name: name, fetch: func() ([]app.RawJob, error) { return nil, errBoom }}
+}
+
+func entryOf(source *fakeSource, enabled bool) sourceEntry {
+	return sourceEntry{
+		Name:    source.name,
+		Enabled: enabled,
+		Open: func() (sourceKit, error) {
+			return sourceKit{
+				Source:  source,
+				Extract: func(app.RawJob) (app.Candidate, error) { return app.Candidate{}, nil },
+				Policy:  domain.LanguagePolicy{},
+			}, nil
+		},
+	}
+}
+
+type fixedClock struct {
+	mu  sync.Mutex
+	now time.Time
+}
+
+func (c *fixedClock) Now() time.Time {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.now
+}
+
+func (c *fixedClock) advance(d time.Duration) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.now = c.now.Add(d)
+}
+
+type fakeSetup struct {
+	record app.SetupRecord
+	found  bool
+	err    error
+}
+
+func (f fakeSetup) ReadSetup(context.Context) (app.SetupRecord, bool, error) {
+	return f.record, f.found, f.err
+}
+
+type noRoles struct{}
+
+func (noRoles) ListRoles(context.Context) ([]app.RoleRecord, error) { return nil, nil }
+
+type noRepository struct{}
+
+func (noRepository) IsPublished(context.Context, domain.Fingerprint) (bool, error) {
+	return false, nil
+}
+func (noRepository) SaveJob(context.Context, domain.Job) error { return nil }
+func (noRepository) SaveRejection(context.Context, app.RawJob, domain.RejectionReason) error {
+	return nil
+}
+func (noRepository) RecordThread(context.Context, domain.Fingerprint, string) error { return nil }
+
+type noPublisher struct{}
+
+func (noPublisher) Publish(context.Context, app.Post) (string, error) { return "", nil }
+
+func messagesFor(t *testing.T) map[string]app.Messages {
+	t.Helper()
+	bundles, emoji, err := loadTexts()
+	if err != nil || reflect.DeepEqual(emoji, app.TagEmoji{}) {
+		t.Fatalf("loadTexts: emoji table %v, error %v", emoji, err)
+	}
+	return bundles
+}
+
+func runCollection(
+	t *testing.T, setup fakeSetup, entries []sourceEntry, cycles int,
+) (string, error) {
+	t.Helper()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	clock := &fixedClock{now: time.Date(2026, 12, 19, 12, 0, 0, 0, time.UTC)}
+	slept := 0
+	sleep := func(_ context.Context, d time.Duration) error {
+		clock.advance(d)
+		slept++
+		if slept > cycles {
+			cancel()
+		}
+		return nil
+	}
+	var out bytes.Buffer
+	log := slog.New(slog.NewJSONHandler(&out, nil))
+	err := startCollection(ctx, collectionDeps{
+		Setup:      setup,
+		Bundles:    messagesFor(t),
+		Repository: noRepository{},
+		Roles:      noRoles{},
+		Publisher:  noPublisher{},
+		Entries:    entries,
+		Clock:      clock,
+		Sleep:      scheduler.Sleep(sleep),
+		Random:     func() float64 { return 0 },
+		Log:        log,
+	})
+	return out.String(), err
+}
+
+var recorded = fakeSetup{
+	record: app.SetupRecord{GuildID: "1", ForumID: "2", Locale: app.LocaleEnglish},
+	found:  true,
+}
+
+func TestCollectionRunsOnlyTheEnabledSource(t *testing.T) {
+	on, off := emptySource("on"), emptySource("off")
+
+	log, err := runCollection(t, recorded, []sourceEntry{entryOf(on, true), entryOf(off, false)}, 1)
+
+	if err != nil || strings.Contains(log, `"source":"off"`) {
+		t.Fatalf("err = %v, log:\n%s; want a clean run of the enabled source only", err, log)
+	}
+	if on.fetched() == 0 || off.fetched() != 0 {
+		t.Fatalf("fetches: enabled %d, disabled %d; want only the enabled one", on.fetched(), off.fetched())
+	}
+}
+
+func TestCollectionKeepsRunningTheOtherSourcesWhenOneFails(t *testing.T) {
+	bad, good := failingSource("bad"), emptySource("good")
+
+	log, err := runCollection(t, recorded, []sourceEntry{entryOf(bad, true), entryOf(good, true)}, 2)
+
+	if err != nil {
+		t.Fatalf("startCollection: %v", err)
+	}
+	if bad.fetched() == 0 || good.fetched() == 0 {
+		t.Fatalf("fetches: bad %d, good %d; want both to run", bad.fetched(), good.fetched())
+	}
+	if !strings.Contains(log, "bad") || !strings.Contains(log, `"level":"ERROR"`) {
+		t.Errorf("the failure of bad is not logged:\n%s", log)
+	}
+}
+
+func TestCollectionWithoutASetupRecordRunsNothingAndSaysSetupIsNeeded(t *testing.T) {
+	source := emptySource("on")
+
+	log, err := runCollection(t, fakeSetup{}, []sourceEntry{entryOf(source, true)}, 2)
+
+	if err != nil {
+		t.Fatalf("startCollection: %v", err)
+	}
+	if source.fetched() != 0 {
+		t.Fatalf("the source ran %d times without a record", source.fetched())
+	}
+	if n := strings.Count(log, "/vacant setup"); n != 1 {
+		t.Errorf("log names /vacant setup %d times, want 1:\n%s", n, log)
+	}
+}
+
+func TestCollectionWithARecordRunsTheSource(t *testing.T) {
+	source := emptySource("on")
+
+	log, err := runCollection(t, recorded, []sourceEntry{entryOf(source, true)}, 1)
+
+	if err != nil || source.fetched() == 0 || strings.Contains(log, "/vacant setup") {
+		t.Fatalf("err = %v, fetches = %d, log:\n%s; want the source to run", err, source.fetched(), log)
+	}
+}
+
+func TestCollectionStopsWithAnErrorWhenTheRecordCannotBeRead(t *testing.T) {
+	source := emptySource("on")
+
+	log, err := runCollection(t, fakeSetup{err: errDisk}, []sourceEntry{entryOf(source, true)}, 1)
+
+	if !errors.Is(err, errDisk) || source.fetched() != 0 || strings.Contains(log, "source collected") {
+		t.Fatalf("err = %v, fetches = %d, log:\n%s; want the read error and no run", err, source.fetched(), log)
+	}
+}
+
+func TestApprovedSourcesHoldTheTwoRepositoriesInPriorityOrderBothOff(t *testing.T) {
+	got := approvedSources()
+
+	names := make([]string, 0, len(got))
+	for _, entry := range got {
+		names = append(names, entry.Name)
+		if entry.Enabled {
+			t.Errorf("%s is enabled without an extractor for its form", entry.Name)
+		}
+	}
+	want := "github:backend-br/vagas,github:DevOps-Brasil/Vagas"
+	if strings.Join(names, ",") != want {
+		t.Fatalf("names = %v, want %s", names, want)
+	}
+}
+
+func TestCollectionWithNoEnabledSourceSaysSoAndReturns(t *testing.T) {
+	log, err := runCollection(t, recorded, []sourceEntry{entryOf(emptySource("off"), false)}, 1)
+
+	if err != nil || !strings.Contains(log, "no source is enabled") {
+		t.Fatalf("err = %v, log:\n%s; want the no-source line", err, log)
+	}
+}
+
+func TestCollectionStopsWhenAnEnabledSourceCannotBeOpened(t *testing.T) {
+	broken := sourceEntry{
+		Name:    "broken",
+		Enabled: true,
+		Open:    func() (sourceKit, error) { return sourceKit{}, errNoClient },
+	}
+
+	log, err := runCollection(t, recorded, []sourceEntry{broken}, 1)
+
+	if !errors.Is(err, errNoClient) || strings.Contains(log, "source collected") {
+		t.Fatalf("err = %v, log:\n%s; want the open error and no run", err, log)
+	}
+}
+
+func TestCollectionStopsWhenTheRecordedLocaleHasNoBundle(t *testing.T) {
+	odd := fakeSetup{record: app.SetupRecord{GuildID: "1", ForumID: "2", Locale: "xx"}, found: true}
+
+	source := emptySource("on")
+
+	log, err := runCollection(t, odd, []sourceEntry{entryOf(source, true)}, 1)
+
+	if err == nil || source.fetched() != 0 || strings.Contains(log, "source collected") {
+		t.Fatalf("err = %v, fetches = %d; want a missing bundle error and no run", err, source.fetched())
+	}
+}
+
+func TestSystemClockTellsTheTimeNow(t *testing.T) {
+	if (systemClock{}).Now().IsZero() {
+		t.Fatal("the system clock returned the zero time")
+	}
+}
