@@ -5,6 +5,7 @@
 set -u
 LC_ALL=C
 export LC_ALL
+unset GITHUB_STEP_SUMMARY
 
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd) || exit 1
 step=$root/.devsecops/steps/self-tests.sh
@@ -163,6 +164,150 @@ test_slowest_files_are_listed_slowest_first() {
   assert_contains "$first" 'tests/b.test.sh'
 }
 
+test_summary_table_lists_every_file_and_the_total() {
+  fixture summary tests:a.test.sh:0 tests:b.test.sh:1 hooks/tests:c.test.sh:0
+  printf '#!/usr/bin/env bash\nsleep 0.3\n' >"$tmp/summary/tests/a.test.sh"
+  local file=$tmp/summary.md rc
+  GITHUB_STEP_SUMMARY=$file run_step summary >/dev/null
+  rc=$?
+  assert_status 1 "$rc"
+  local text
+  text=$(<"$file")
+  assert_matches "$text" \
+    $'\\| tests/a.test.sh \\| [0-9]+\\.[0-9] \\| passed \\|'
+  assert_matches "$text" \
+    $'\\| tests/b.test.sh \\| [0-9]+\\.[0-9] \\| failed \\|'
+  assert_matches "$text" \
+    $'\\| hooks/tests/c.test.sh \\| [0-9]+\\.[0-9] \\| passed \\|'
+  assert_matches "$text" $'\\| Total \\| [0-9]+\\.[0-9] \\| failed \\|'
+  local first
+  first=$(grep -m1 -E '^\| (tests|hooks)/' "$file")
+  assert_contains "$first" 'tests/a.test.sh'
+}
+
+test_summary_table_is_appended_not_replaced() {
+  fixture append tests:a.test.sh:0
+  local file=$tmp/append.md
+  printf 'earlier line\n' >"$file"
+  GITHUB_STEP_SUMMARY=$file run_step append >/dev/null
+  assert_contains "$(<"$file")" 'earlier line'
+  assert_contains "$(<"$file")" '| tests/a.test.sh |'
+}
+
+test_nothing_is_written_without_the_summary_variable() {
+  fixture nosummary tests:a.test.sh:0
+  mkdir -p "$tmp/nosummary-cwd"
+  local out rc
+  out=$(cd "$tmp/nosummary-cwd" && run_step nosummary)
+  rc=$?
+  assert_status 0 "$rc"
+  assert_contains "$out" '1 test file(s) passed'
+  [[ -z $(ls -A "$tmp/nosummary-cwd") ]] || return 1
+  [[ $(find "$tmp/nosummary" -type f | wc -l) -eq 1 ]] || return 1
+}
+
+# partner_fixture <name>: two files that each wait for the marker of the
+# other, so they pass only when they run together.
+partner_fixture() {
+  local name=$1 me other
+  mkdir -p "$tmp/$name/tests"
+  for me in a b; do
+    other=b
+    [[ $me == b ]] && other=a
+    printf '#!/usr/bin/env bash\n: >"%s/%s.%s"\nfor _ in {1..50}; do\n' \
+      "$tmp/$name" "$name" "$me" >"$tmp/$name/tests/$me.test.sh"
+    printf '  [ -e "%s/%s.%s" ] && exit 0\n  sleep 0.1\ndone\nexit 1\n' \
+      "$tmp/$name" "$name" "$other" >>"$tmp/$name/tests/$me.test.sh"
+  done
+}
+
+test_two_jobs_run_two_files_together() {
+  partner_fixture pair2
+  local rc
+  SELF_TESTS_JOBS=2 run_step pair2 >/dev/null
+  rc=$?
+  assert_status 0 "$rc"
+}
+
+# log_fixture <name>: two files that log start and end with a pause between.
+log_fixture() {
+  local name=$1 me
+  mkdir -p "$tmp/$name/tests"
+  for me in a b; do
+    printf '#!/usr/bin/env bash\necho "start %s" >>"%s/log"\nsleep 0.2\n' \
+      "$me" "$tmp/$name" >"$tmp/$name/tests/$me.test.sh"
+    printf 'echo "end %s" >>"%s/log"\n' \
+      "$me" "$tmp/$name" >>"$tmp/$name/tests/$me.test.sh"
+  done
+}
+
+assert_one_at_a_time() {
+  local want=$'start a\nend a\nstart b\nend b'
+  [[ $(<"$tmp/$1/log") == "$want" ]] || {
+    printf '  files overlapped:\n' >&2
+    sed 's/^/    /' "$tmp/$1/log" >&2
+    return 1
+  }
+}
+
+test_one_job_runs_the_files_one_at_a_time() {
+  log_fixture serial1
+  SELF_TESTS_JOBS=1 run_step serial1 >/dev/null
+  assert_one_at_a_time serial1
+}
+
+test_a_job_count_below_one_is_taken_as_one() {
+  log_fixture serial0
+  SELF_TESTS_JOBS=0 run_step serial0 >/dev/null
+  assert_one_at_a_time serial0 || return 1
+  log_fixture serialx
+  SELF_TESTS_JOBS=abc run_step serialx >/dev/null
+  assert_one_at_a_time serialx
+}
+
+test_parallel_output_is_whole_and_in_sorted_order() {
+  mkdir -p "$tmp/whole/tests"
+  local name
+  for name in a b c d; do
+    printf '#!/usr/bin/env bash\nprintf "%s line 1\\n"\nsleep 0.1\n' \
+      "$name" >"$tmp/whole/tests/$name.test.sh"
+    printf 'printf "%s line 2\\n"\nsleep 0.1\nprintf "%s line 3\\n"\n' \
+      "$name" "$name" >>"$tmp/whole/tests/$name.test.sh"
+  done
+  local out rc
+  out=$(SELF_TESTS_JOBS=4 run_step whole)
+  rc=$?
+  assert_status 0 "$rc"
+  local want got
+  want=$(for name in a b c d; do
+    printf '%s line 1\n%s line 2\n%s line 3\n' "$name" "$name" "$name"
+  done)
+  got=$(grep -E '^[a-d] line' <<<"$out")
+  [[ $got == "$want" ]] || {
+    printf '  output mixed or out of order:\n%s\n' "$got" >&2
+    return 1
+  }
+  local order
+  order=$(grep -oE 'running tests/[a-d]' <<<"$out" | tr '\n' ' ')
+  local sorted='running tests/a running tests/b '
+  sorted+='running tests/c running tests/d '
+  [[ $order == "$sorted" ]] || {
+    printf '  running lines out of order: %s\n' "$order" >&2
+    return 1
+  }
+}
+
+test_a_failing_file_does_not_stop_the_others_in_parallel() {
+  fixture pfail tests:a.test.sh:1 tests:b.test.sh:0 tests:c.test.sh:0
+  local out rc
+  out=$(SELF_TESTS_JOBS=3 run_step pfail)
+  rc=$?
+  assert_status 1 "$rc"
+  assert_contains "$out" 'ran b.test.sh'
+  assert_contains "$out" 'ran c.test.sh'
+  assert_contains "$out" '1 test file(s) failed'
+}
+
 test_empty_directory_fails() {
   mkdir -p "$tmp/empty/tests"
   local out rc
@@ -222,6 +367,14 @@ run_case test_prints_the_time_of_a_passing_file
 run_case test_prints_the_time_of_a_failing_file_and_goes_on
 run_case test_prints_the_total_and_the_five_slowest_files
 run_case test_slowest_files_are_listed_slowest_first
+run_case test_summary_table_lists_every_file_and_the_total
+run_case test_summary_table_is_appended_not_replaced
+run_case test_nothing_is_written_without_the_summary_variable
+run_case test_two_jobs_run_two_files_together
+run_case test_one_job_runs_the_files_one_at_a_time
+run_case test_a_job_count_below_one_is_taken_as_one
+run_case test_parallel_output_is_whole_and_in_sorted_order
+run_case test_a_failing_file_does_not_stop_the_others_in_parallel
 run_case test_empty_directory_fails
 run_case test_missing_project_root_fails
 run_case test_runner_labels_a_failing_self_test_fail
