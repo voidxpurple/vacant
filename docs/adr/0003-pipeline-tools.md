@@ -8,6 +8,10 @@ Note, 2026-12-07: `.golangci.yml` turns off exactly two revive rules,
 bans the comments they demand. Every other linter and revive rule stays at
 its default, and nothing else may be relaxed. The decision is as below.
 
+Note, 2026-12-19: the macOS and ARM entries were removed from the lock
+because only Linux on x86_64 is supported; adding one back needs its hashes
+and its cross build again.
+
 ## Question
 
 Which tools run the Go pipeline with the smallest dependency cost?

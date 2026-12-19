@@ -35,12 +35,10 @@ detect_platform() {
   local os arch
   case $(uname -s) in
     Linux) os=linux ;;
-    Darwin) os=darwin ;;
     *) fail 'unsupported platform: operating system' ;;
   esac
   case $(uname -m) in
     x86_64 | amd64) arch=amd64 ;;
-    arm64 | aarch64) arch=arm64 ;;
     *) fail 'unsupported platform: CPU architecture' ;;
   esac
   printf '%s-%s\n' "$os" "$arch"
@@ -129,7 +127,7 @@ build_go_tool() {
 platform=${BOOTSTRAP_PLATFORM:-}
 [[ -n $platform ]] || platform=$(detect_platform)
 case $platform in
-  linux-amd64 | linux-arm64 | darwin-amd64 | darwin-arm64) ;;
+  linux-amd64) ;;
   *) fail "unsupported platform: $platform" ;;
 esac
 

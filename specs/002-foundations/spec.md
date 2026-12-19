@@ -45,7 +45,7 @@ release. Milestones: M1 and M5.
 - **Testing:** unit tests on the domain; use cases with fakes; golden files
   for rendered posts; fixtures for every source; an in-process end-to-end
   test with a fake source and a fake Discord (R-020).
-- **CI:** one Linux job runs `ci` mode. Developers can work on Linux, macOS
+- **CI:** one Linux job runs `ci` mode. Developers can work on Linux on x86_64
   or WSL.
 
 ## 4. Requirements
