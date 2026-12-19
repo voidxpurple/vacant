@@ -6,10 +6,20 @@
 # reason) and anything else = FAIL.
 #
 # Dependencies are declared before the step that uses them, so an unknown
-# id or a cycle is rejected when the step is added. The scheduler is
-# sequential and needs bash 4.3 or later. A step runs when every dependency is
-# OK or SKIP; a FAIL or BLOCKED dependency blocks it and the step does not
-# run.
+# id or a cycle is rejected when the step is added. The scheduler needs bash
+# 4.3 or later (wait -n) and GNU tools: the maintainer works on Linux only. A
+# step starts, as a background job, when every dependency is OK or SKIP and a
+# slot is free; at most PIPELINE_JOBS steps run at once (default nproc, one
+# when that is not available, never below 1). A FAIL or BLOCKED dependency
+# blocks the step and it does not run; a failing step never stops a running
+# one. [STEP i/N] label - Running prints when a step starts and its result
+# line when it ends, whatever the order of the others; the summary keeps the
+# order of registration.
+#
+# The output of a step goes to a temporary file that is shown only on a
+# failure, except its progress lines: a line that starts with the marker
+# '@progress ' is shown at once as 'label: text'. A step prints one with
+# engine_progress <text>.
 #
 # A step may declare the paths it reads (pathspecs, 5th argument of
 # engine_add_step). PIPELINE_CHANGED_FILE names a file with one changed path
@@ -24,6 +34,8 @@ set -u
 
 ENGINE_SKIP_CODE=10
 ENGINE_TAIL_LINES=25
+ENGINE_PROGRESS_MARK='@progress '
+ENGINE_JOBS=1
 ENGINE_IDS=()
 ENGINE_LABEL=()
 ENGINE_DEPS=()
@@ -160,40 +172,87 @@ engine_announce() {
   printf '[STEP %d/%d] %s - %s\n' "$(($1 + 1))" "${#ENGINE_IDS[@]}" "$2" "$3"
 }
 
-# engine_run_step <index>: runs one step and prints its one label line.
-engine_run_step() {
+# engine_progress <text>: a step prints a progress line the engine shows at
+# once. Outside the engine it prints the text alone.
+engine_progress() {
+  if [[ -n ${PIPELINE_ENGINE:-} ]]; then
+    printf '%s%s\n' "$ENGINE_PROGRESS_MARK" "$*"
+  else
+    printf '%s\n' "$*"
+  fi
+}
+
+# engine_set_jobs: reads PIPELINE_JOBS; a missing or invalid value means nproc
+# (one when that is not available) and a value below 1 means 1.
+engine_set_jobs() {
+  local jobs=${PIPELINE_JOBS:-}
+  if [[ ! $jobs =~ ^[0-9]+$ ]]; then
+    jobs=$(nproc 2>/dev/null) || jobs=1
+    [[ $jobs =~ ^[0-9]+$ ]] || jobs=1
+  fi
+  ((jobs >= 1)) || jobs=1
+  ENGINE_JOBS=$jobs
+}
+
+# engine_skip_step <index>: a step with no changed input; it takes no slot.
+engine_skip_step() {
+  ENGINE_STATE[$1]=SKIP
+  ENGINE_DETAIL[$1]='no input changed'
+  printf '%s %s: %s (0s)\n' "$(state_tag SKIP)" "${ENGINE_LABEL[$1]}" \
+    "${ENGINE_DETAIL[$1]}"
+}
+
+# engine_show_progress <label>: copies the progress lines of stdin to stdout.
+engine_show_progress() {
+  local line
+  while IFS= read -r line; do
+    printf '%s: %s\n' "$1" "${line#"$ENGINE_PROGRESS_MARK"}"
+  done
+}
+
+# engine_start_step <index>: starts a step as a background job. The job writes
+# '<state> <seconds> <detail>' to <id>.res when it ends.
+engine_start_step() {
   local index=$1 id=${ENGINE_IDS[$1]} label=${ENGINE_LABEL[$1]}
   local script=${ENGINE_SCRIPT[$1]} out="$ENGINE_TMP/$id.out"
-  local started=$SECONDS rc state detail='' elapsed
-  if engine_step_skippable "$index"; then
-    ENGINE_STATE[$index]=SKIP
-    ENGINE_DETAIL[$index]='no input changed'
-    printf '%s %s: %s (0s)\n' "$(state_tag SKIP)" "$label" \
-      "${ENGINE_DETAIL[$index]}"
-    return 0
-  fi
+  ENGINE_STATE[$index]=RUNNING
   engine_announce "$index" "$label" "Running"
   (
-    cd "$PROJECT_ROOT" || exit 1
-    bash "$script"
-  ) >"$out" 2>&1
-  rc=$?
-  elapsed=$((SECONDS - started))
-  case $rc in
-    0) state=OK ;;
-    "$ENGINE_SKIP_CODE")
-      state=SKIP
-      detail=$(awk 'NF { print; exit }' "$out")
-      [[ -n $detail ]] || detail='no reason given'
-      ;;
-    *)
-      state=FAIL
-      detail="exit $rc"
-      ;;
-  esac
-  ENGINE_STATE[$index]=$state
-  ENGINE_DETAIL[$index]=$detail
-  printf '%s %s%s (%ss)\n' "$(state_tag "$state")" "$label" \
+    local started=$SECONDS rc state detail='' elapsed
+    (
+      cd "$PROJECT_ROOT" || exit 1
+      PIPELINE_ENGINE=1 bash "$script"
+    ) 2>&1 | tee "$out" |
+      grep --line-buffered "^$ENGINE_PROGRESS_MARK" |
+      engine_show_progress "$label"
+    rc=${PIPESTATUS[0]}
+    elapsed=$((SECONDS - started))
+    case $rc in
+      0) state=OK ;;
+      "$ENGINE_SKIP_CODE")
+        state=SKIP
+        detail=$(awk 'NF { print; exit }' "$out")
+        [[ -n $detail ]] || detail='no reason given'
+        ;;
+      *)
+        state=FAIL
+        detail="exit $rc"
+        ;;
+    esac
+    printf '%s %s %s\n' "$state" "$elapsed" "$detail" >"$ENGINE_TMP/$id.tmp"
+    mv "$ENGINE_TMP/$id.tmp" "$ENGINE_TMP/$id.res"
+  ) &
+}
+
+# engine_collect <index>: reads the result of a finished step and prints its
+# result line. Succeeds when the step has ended.
+engine_collect() {
+  local res="$ENGINE_TMP/${ENGINE_IDS[$1]}.res" state elapsed detail
+  [[ -f $res ]] || return 1
+  read -r state elapsed detail <"$res"
+  ENGINE_STATE[$1]=$state
+  ENGINE_DETAIL[$1]=$detail
+  printf '%s %s%s (%ss)\n' "$(state_tag "$state")" "${ENGINE_LABEL[$1]}" \
     "${detail:+: $detail}" "$elapsed"
 }
 
@@ -249,27 +308,54 @@ engine_summary() {
 
 # engine_run: runs the graph, prints the summary and returns 1 on failure.
 engine_run() {
-  local total=${#ENGINE_IDS[@]} i id verdict dep
+  local total=${#ENGINE_IDS[@]} i id verdict running=0 pending moved
+  pending=$total
   [[ -n ${PROJECT_ROOT:-} ]] || engine_die "PROJECT_ROOT is not set"
   ENGINE_TMP=$(mktemp -d "${TMPDIR:-/tmp}/vacant-pipeline.XXXXXX") ||
     engine_die "cannot create a temporary directory"
-  trap 'rm -rf "$ENGINE_TMP" "${RUNNER_CHANGED_TMP:-}"' EXIT
+  trap 'kill $(jobs -p) 2>/dev/null; rm -rf "$ENGINE_TMP" "${RUNNER_CHANGED_TMP:-}"' EXIT
+  trap 'exit 130' INT TERM
+  engine_set_jobs
   ENGINE_START=$SECONDS
   header "pipeline: ${RUNNER_MODE:-?}"
-  for ((i = 0; i < total; i++)); do
-    id=${ENGINE_IDS[$i]}
-    verdict=$(engine_deps_verdict "$i")
-    case $verdict in
-      ready) engine_run_step "$i" ;;
-      wait) engine_die "step '$id': dependency still pending (graph order bug)" ;;
-      blocked:*)
-        dep=${verdict#blocked:}
-        engine_block "$i" "$dep"
-        ;;
-      *)
-        engine_die "step '$id': invalid dependency verdict '$verdict'"
-        ;;
-    esac
+  while ((pending > 0 || running > 0)); do
+    moved=0
+    for ((i = 0; i < total; i++)); do
+      [[ ${ENGINE_STATE[$i]} == PENDING ]] || continue
+      id=${ENGINE_IDS[$i]}
+      verdict=$(engine_deps_verdict "$i")
+      case $verdict in
+        wait) ;;
+        blocked:*)
+          engine_block "$i" "${verdict#blocked:}"
+          pending=$((pending - 1))
+          moved=1
+          ;;
+        ready)
+          if engine_step_skippable "$i"; then
+            engine_skip_step "$i"
+            pending=$((pending - 1))
+            moved=1
+          elif ((running < ENGINE_JOBS)); then
+            engine_start_step "$i"
+            pending=$((pending - 1))
+            running=$((running + 1))
+            moved=1
+          fi
+          ;;
+        *)
+          engine_die "step '$id': invalid dependency verdict '$verdict'"
+          ;;
+      esac
+    done
+    ((moved)) && continue
+    ((running > 0)) ||
+      engine_die "steps are pending and none can start (graph order bug)"
+    wait -n
+    for ((i = 0; i < total; i++)); do
+      [[ ${ENGINE_STATE[$i]} == RUNNING ]] || continue
+      engine_collect "$i" && running=$((running - 1))
+    done
   done
   engine_summary
 }

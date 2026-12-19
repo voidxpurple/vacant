@@ -33,6 +33,19 @@ if ((${#files[@]} == 0)); then
   exit 1
 fi
 
+priority=(install-tools go-steps go-test-step agents-parity-cases
+  go-coverage-step)
+ordered=()
+for name in "${priority[@]}"; do
+  for file in "${files[@]}"; do
+    [[ ${file##*/} == "$name.test.sh" ]] && ordered+=("$file")
+  done
+done
+for file in "${files[@]}"; do
+  [[ " ${ordered[*]:-} " == *" $file "* ]] || ordered+=("$file")
+done
+files=("${ordered[@]}")
+
 seconds() {
   local ms=$(($1 / 1000000))
   printf '%d.%d' $((ms / 1000)) $((ms % 1000 / 100))
@@ -45,11 +58,13 @@ work=$(mktemp -d "${TMPDIR:-/tmp}/vacant-self-tests-step.XXXXXX") || exit 1
 trap 'rm -rf "$work"' EXIT HUP INT TERM
 
 run_file() {
-  local index=$1 file=$2 start rc
+  local index=$1 file=$2 start rc elapsed
   start=$(date +%s%N)
   bash "$file" >"$work/$index.out" 2>"$work/$index.err"
   rc=$?
-  printf '%d %d\n' "$rc" $(($(date +%s%N) - start)) >"$work/$index.res"
+  elapsed=$(($(date +%s%N) - start))
+  printf '%d %d\n' "$rc" "$elapsed" >"$work/$index.res"
+  engine_progress "ended ${file#"$root/"} in $(seconds "$elapsed")s"
 }
 
 # declared_inputs <file>: the inputs of the first declaration in its first
@@ -82,6 +97,7 @@ for index in "${!files[@]}"; do
   while (($(jobs -rp | wc -l) >= max_jobs)); do
     wait -n
   done
+  engine_progress "starting ${files[$index]#"$root/"}"
   run_file "$index" "${files[$index]}" &
 done
 wait

@@ -44,12 +44,12 @@ joined() {
 
 test_pre_commit_steps() {
   [[ $(joined pre-commit) == \
-    'go-format markdown specs-structure secrets astgrep ast-rules-catalog go-build go-vet go-lint' ]]
+    'go-build go-format markdown specs-structure secrets astgrep ast-rules-catalog go-vet go-lint' ]]
 }
 
 test_pre_push_steps() {
   [[ $(joined pre-push) == \
-    'self-tests guard dependencies go-test go-coverage sbom vulnerability' ]]
+    'self-tests go-test guard dependencies go-coverage sbom vulnerability' ]]
 }
 
 test_no_step_is_registered_for_ci_alone() {
