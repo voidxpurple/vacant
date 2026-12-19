@@ -1,0 +1,297 @@
+package jobicy
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"net/url"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"vacant/internal/adapters/sources/etiquette"
+	"vacant/internal/app"
+)
+
+const (
+	sourceName      = "jobicy"
+	feedQuery       = "count=100&geo=latam"
+	maxFeedRequests = 3
+	maxExcerptUnits = 300
+	statusBatchSize = 100
+	statusClosed    = "closed"
+	listSeparator   = ", "
+)
+
+var (
+	ErrRateLimited   = errors.New("jobicy rate limit")
+	ErrUnexpected    = errors.New("unexpected jobicy response")
+	ErrInvalidConfig = errors.New("invalid jobicy source config")
+)
+
+var (
+	_ app.JobSource    = (*Source)(nil)
+	_ app.GoneDeclarer = (*Source)(nil)
+)
+
+type Config struct {
+	BaseURL string
+	Clock   app.Clock
+}
+
+type Source struct {
+	client *etiquette.Client
+	clock  app.Clock
+	base   string
+
+	mu           sync.Mutex
+	blockedUntil time.Time
+}
+
+type page struct {
+	NextCursor *string    `json:"nextCursor"`
+	Jobs       *[]listing `json:"jobs"`
+}
+
+type feedJob struct {
+	id  string
+	raw app.RawJob
+}
+
+type listing struct {
+	ID             json.Number `json:"id"`
+	URL            string      `json:"url"`
+	Title          string      `json:"jobTitle"`
+	Company        string      `json:"companyName"`
+	Industry       []string    `json:"jobIndustry"`
+	Types          []string    `json:"jobType"`
+	Geo            string      `json:"jobGeo"`
+	Level          string      `json:"jobLevel"`
+	Excerpt        string      `json:"jobExcerpt"`
+	PubDate        string      `json:"pubDate"`
+	SalaryMin      json.Number `json:"salaryMin"`
+	SalaryMax      json.Number `json:"salaryMax"`
+	SalaryCurrency string      `json:"salaryCurrency"`
+	SalaryPeriod   string      `json:"salaryPeriod"`
+}
+
+type statusAnswer struct {
+	Jobs *[]struct {
+		ID     json.Number `json:"id"`
+		Status string      `json:"status"`
+	} `json:"jobs"`
+}
+
+func NewSource(client *etiquette.Client, cfg Config) (*Source, error) {
+	if cfg.BaseURL == "" || cfg.Clock == nil {
+		return nil, fmt.Errorf("%w: base URL and clock are required", ErrInvalidConfig)
+	}
+	return &Source{client: client, clock: cfg.Clock, base: strings.TrimRight(cfg.BaseURL, "/")}, nil
+}
+
+func (s *Source) Name() string {
+	return sourceName
+}
+
+func (s *Source) Gone() app.GoneDeclaration {
+	return app.GoneDeclaration{Mode: app.GoneByStatus, Action: app.GoneActionClose}
+}
+
+func (s *Source) Fetch(ctx context.Context) ([]app.RawJob, error) {
+	var found []feedJob
+	cursor := ""
+	for requests := 0; requests < maxFeedRequests; requests++ {
+		answer, err := s.get(ctx, s.feedURL(cursor))
+		if err != nil {
+			return nil, fmt.Errorf("fetch %s: %w", sourceName, err)
+		}
+		if answer.NotModified {
+			if requests == 0 {
+				return nil, nil
+			}
+			break
+		}
+		batch, next, err := parseFeed(answer.Body)
+		if err != nil {
+			return nil, fmt.Errorf("fetch %s: %w", sourceName, err)
+		}
+		found = append(found, batch...)
+		if next == "" {
+			break
+		}
+		cursor = next
+	}
+	jobs, err := s.withStatus(ctx, found)
+	if err != nil {
+		return nil, fmt.Errorf("fetch %s: %w", sourceName, err)
+	}
+	return jobs, nil
+}
+
+func (s *Source) feedURL(cursor string) string {
+	target := s.base + "/api/jobs?" + feedQuery
+	if cursor != "" {
+		target += "&cursor=" + url.QueryEscape(cursor)
+	}
+	return target
+}
+
+func (s *Source) get(ctx context.Context, target string) (etiquette.Response, error) {
+	if until, blocked := s.blocked(); blocked {
+		return etiquette.Response{}, fmt.Errorf("%w: no request before %s", ErrRateLimited, until.Format(time.RFC3339))
+	}
+	resp, err := s.client.Get(ctx, target)
+	if err != nil {
+		return etiquette.Response{}, fmt.Errorf("request %s: %w", target, err)
+	}
+	if resp.NotModified || resp.StatusCode == http.StatusOK {
+		return resp, nil
+	}
+	if resp.StatusCode == http.StatusTooManyRequests || resp.StatusCode == http.StatusServiceUnavailable {
+		if until, ok := s.retryAfter(resp.Header.Get("Retry-After")); ok {
+			s.block(until)
+			return etiquette.Response{}, fmt.Errorf("%w: status %d, retry after %s",
+				ErrRateLimited, resp.StatusCode, until.Format(time.RFC3339))
+		}
+		if resp.StatusCode == http.StatusTooManyRequests {
+			return etiquette.Response{}, fmt.Errorf("%w: status %d", ErrRateLimited, resp.StatusCode)
+		}
+	}
+	return etiquette.Response{}, fmt.Errorf("%w: status %d", ErrUnexpected, resp.StatusCode)
+}
+
+func (s *Source) retryAfter(value string) (time.Time, bool) {
+	value = strings.TrimSpace(value)
+	if seconds, err := strconv.Atoi(value); err == nil && seconds >= 0 {
+		return s.clock.Now().Add(time.Duration(seconds) * time.Second), true
+	}
+	if date, err := http.ParseTime(value); err == nil {
+		return date, true
+	}
+	return time.Time{}, false
+}
+
+func (s *Source) block(until time.Time) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if until.After(s.blockedUntil) {
+		s.blockedUntil = until
+	}
+}
+
+func (s *Source) blocked() (time.Time, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.blockedUntil, s.clock.Now().Before(s.blockedUntil)
+}
+
+func parseFeed(body []byte) ([]feedJob, string, error) {
+	if len(bytes.TrimSpace(body)) == 0 {
+		return nil, "", fmt.Errorf("%w: empty body", ErrUnexpected)
+	}
+	var answer page
+	if err := json.Unmarshal(body, &answer); err != nil {
+		return nil, "", fmt.Errorf("%w: decode feed: %w", ErrUnexpected, err)
+	}
+	if answer.Jobs == nil {
+		return nil, "", fmt.Errorf("%w: no jobs list", ErrUnexpected)
+	}
+	jobs := make([]feedJob, 0, len(*answer.Jobs))
+	for i, item := range *answer.Jobs {
+		raw, err := item.toRawJob()
+		if err != nil {
+			return nil, "", fmt.Errorf("%w: job %d: %w", ErrUnexpected, i, err)
+		}
+		jobs = append(jobs, feedJob{id: item.ID.String(), raw: raw})
+	}
+	next := ""
+	if answer.NextCursor != nil {
+		next = *answer.NextCursor
+	}
+	return jobs, next, nil
+}
+
+func (l listing) toRawJob() (app.RawJob, error) {
+	if l.ID == "" || l.URL == "" || strings.TrimSpace(l.Title) == "" {
+		return app.RawJob{}, errors.New("no id, URL or title")
+	}
+	published, err := time.Parse(time.RFC3339, l.PubDate)
+	if err != nil {
+		return app.RawJob{}, fmt.Errorf("publication date: %w", err)
+	}
+	return app.RawJob{
+		SourceName:     sourceName,
+		SourceURL:      l.URL,
+		Title:          l.Title,
+		Company:        l.Company,
+		Body:           cutExcerpt(l.Excerpt),
+		PublishedAt:    published.UTC(),
+		Location:       l.Geo,
+		Level:          l.Level,
+		Type:           strings.Join(l.Types, listSeparator),
+		Category:       strings.Join(l.Industry, listSeparator),
+		ApplyLink:      l.URL,
+		SalaryMin:      l.SalaryMin.String(),
+		SalaryMax:      l.SalaryMax.String(),
+		SalaryCurrency: l.SalaryCurrency,
+		SalaryPeriod:   l.SalaryPeriod,
+	}, nil
+}
+
+func cutExcerpt(text string) string {
+	units := []rune(text)
+	if len(units) <= maxExcerptUnits {
+		return text
+	}
+	return string(units[:maxExcerptUnits])
+}
+
+func (s *Source) withStatus(ctx context.Context, found []feedJob) ([]app.RawJob, error) {
+	jobs := make([]app.RawJob, 0, len(found))
+	for _, item := range found {
+		jobs = append(jobs, item.raw)
+	}
+	for start := 0; start < len(found); start += statusBatchSize {
+		end := min(start+statusBatchSize, len(found))
+		ids := make([]string, 0, end-start)
+		for _, item := range found[start:end] {
+			ids = append(ids, item.id)
+		}
+		closed, err := s.closedIn(ctx, ids)
+		if err != nil {
+			return nil, err
+		}
+		for i := start; i < end; i++ {
+			jobs[i].Closed = closed[found[i].id]
+		}
+	}
+	return jobs, nil
+}
+
+func (s *Source) closedIn(ctx context.Context, ids []string) (map[string]bool, error) {
+	resp, err := s.get(ctx, s.base+"/api/jobs/status?ids="+strings.Join(ids, ","))
+	if err != nil {
+		return nil, fmt.Errorf("status check: %w", err)
+	}
+	if resp.NotModified {
+		return nil, nil
+	}
+	var answer statusAnswer
+	if err := json.Unmarshal(resp.Body, &answer); err != nil {
+		return nil, fmt.Errorf("%w: decode status answer: %w", ErrUnexpected, err)
+	}
+	if answer.Jobs == nil {
+		return nil, fmt.Errorf("%w: status answer has no jobs list", ErrUnexpected)
+	}
+	closed := make(map[string]bool)
+	for _, item := range *answer.Jobs {
+		if item.Status == statusClosed {
+			closed[item.ID.String()] = true
+		}
+	}
+	return closed, nil
+}

@@ -2,11 +2,14 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"time"
 
 	"vacant/internal/adapters/scheduler"
+	"vacant/internal/adapters/sources/etiquette"
+	"vacant/internal/adapters/sources/jobicy"
 	"vacant/internal/app"
 	"vacant/internal/domain"
 )
@@ -23,11 +26,25 @@ type sourceEntry struct {
 	Open    func() (sourceKit, error)
 }
 
+var errNoExtractor = errors.New("source has no extractor")
+
+const jobicyBaseURL = "https://jobicy.com"
+
 func approvedSources() []sourceEntry {
 	return []sourceEntry{
 		{Name: "github:backend-br/vagas"},
 		{Name: "github:DevOps-Brasil/Vagas"},
+		{Name: "jobicy", Open: openJobicy},
 	}
+}
+
+func openJobicy() (sourceKit, error) {
+	client := etiquette.NewClient(etiquette.DefaultClientConfig(""), systemClock{}, etiquette.SleepContext)
+	source, err := jobicy.NewSource(client, jobicy.Config{BaseURL: jobicyBaseURL, Clock: systemClock{}})
+	if err != nil {
+		return sourceKit{}, fmt.Errorf("jobicy source: %w", err)
+	}
+	return sourceKit{Source: source}, nil
 }
 
 type systemClock struct{}
@@ -94,6 +111,9 @@ func startCollection(ctx context.Context, deps collectionDeps) error {
 		kit, err := entry.Open()
 		if err != nil {
 			return fmt.Errorf("open source %s: %w", entry.Name, err)
+		}
+		if kit.Extract == nil {
+			return fmt.Errorf("open source %s: %w", entry.Name, errNoExtractor)
 		}
 		collect := app.NewCollectJobs(
 			[]app.JobSource{kit.Source}, kit.Extract, kit.Policy, deps.Repository, publish, gone)
