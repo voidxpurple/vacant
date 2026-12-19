@@ -64,12 +64,14 @@ func (s *FakeSource) Fetches() int { return s.fetches }
 type StoredRejection struct {
 	Raw    app.RawJob
 	Reason domain.RejectionReason
+	At     time.Time
 }
 
 type FakeRepository struct {
 	jobs         map[domain.Fingerprint]domain.Job
 	threads      map[domain.Fingerprint]string
 	rejections   []StoredRejection
+	clock        app.Clock
 	err          error
 	recordThread error
 }
@@ -79,6 +81,12 @@ func NewFakeRepository() *FakeRepository {
 		jobs:    map[domain.Fingerprint]domain.Job{},
 		threads: map[domain.Fingerprint]string{},
 	}
+}
+
+func NewFakeRepositoryWithClock(clock app.Clock) *FakeRepository {
+	r := NewFakeRepository()
+	r.clock = clock
+	return r
 }
 
 func (r *FakeRepository) FailWith(err error) { r.err = err }
@@ -107,7 +115,18 @@ func (r *FakeRepository) SaveRejection(_ context.Context, raw app.RawJob, reason
 	if r.err != nil {
 		return r.err
 	}
-	r.rejections = append(r.rejections, StoredRejection{Raw: raw, Reason: reason})
+	var at time.Time
+	if r.clock != nil {
+		at = r.clock.Now()
+	}
+	for i, stored := range r.rejections {
+		if stored.Raw.SourceName == raw.SourceName && stored.Raw.SourceURL == raw.SourceURL &&
+			stored.Reason == reason {
+			r.rejections[i].At = at
+			return nil
+		}
+	}
+	r.rejections = append(r.rejections, StoredRejection{Raw: raw, Reason: reason, At: at})
 	return nil
 }
 
