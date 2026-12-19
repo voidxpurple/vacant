@@ -46,13 +46,17 @@ type Bot struct {
 	commands  *Commands
 	publisher *ForumPublisher
 	log       *slog.Logger
+	locale    string
+	guildID   string
 	runCtx    context.Context
 	inflight  sync.WaitGroup
 }
 
 func NewBot(
+	ctx context.Context,
 	cfg config.Config,
-	messages app.Messages,
+	store app.SetupStore,
+	bundles map[string]app.Messages,
 	emoji app.TagEmoji,
 	log *slog.Logger,
 	opts ...BotOption,
@@ -60,6 +64,18 @@ func NewBot(
 	settings := botSettings{create: gateway.New}
 	for _, opt := range opts {
 		opt(&settings)
+	}
+	record, found, err := store.ReadSetup(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("read the setup record: %w", err)
+	}
+	locale, guildID := app.LocaleEnglish, ""
+	if found {
+		locale, guildID = record.Locale, record.GuildID
+	}
+	messages, ok := bundles[locale]
+	if !ok {
+		return nil, fmt.Errorf("no message bundle for the locale %q", locale)
 	}
 	client := NewREST(cfg.DiscordToken.Reveal(), settings.restOpts...)
 	forumID := snowflake.ID(cfg.ForumChannelID)
@@ -83,7 +99,7 @@ func NewBot(
 	}
 	setup := NewSetupCommand(app.NewSetupForum(inspector, app.NewSyncTags(tags, names, emoji)))
 	preview := NewPreviewCommand(app.NewPreviewPost(renderer))
-	commands, err := NewCommands(applicationID, messages, client, client, setup, preview)
+	commands, err := NewCommands(applicationID, locale, bundles, client, client, setup, preview)
 	if err != nil {
 		return nil, fmt.Errorf("commands: %w", err)
 	}
@@ -92,7 +108,7 @@ func NewBot(
 	if err != nil {
 		return nil, fmt.Errorf("forum publisher: %w", err)
 	}
-	bot := &Bot{commands: commands, publisher: publisher, log: log}
+	bot := &Bot{commands: commands, publisher: publisher, log: log, locale: locale, guildID: guildID}
 	bot.session = NewSession(cfg.DiscordToken, log, settings.create, WithEventHandler(bot.onEvent))
 	return bot, nil
 }
@@ -100,12 +116,13 @@ func NewBot(
 func Serve(
 	ctx context.Context,
 	cfg config.Config,
-	messages app.Messages,
+	store app.SetupStore,
+	bundles map[string]app.Messages,
 	emoji app.TagEmoji,
 	log *slog.Logger,
 	opts ...BotOption,
 ) error {
-	bot, err := NewBot(cfg, messages, emoji, log, opts...)
+	bot, err := NewBot(ctx, cfg, store, bundles, emoji, log, opts...)
 	if err != nil {
 		return err
 	}
@@ -128,7 +145,7 @@ func (b *Bot) Start(ctx context.Context) error {
 	if err := b.session.Connect(ctx); err != nil {
 		return err
 	}
-	if err := b.commands.Register(ctx); err != nil {
+	if err := b.commands.Register(ctx, b.locale, b.guildID); err != nil {
 		return fmt.Errorf("register the commands: %w", err)
 	}
 	b.log.InfoContext(ctx, "discord commands registered")

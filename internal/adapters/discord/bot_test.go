@@ -18,7 +18,6 @@ import (
 
 	"vacant/internal/adapters/config"
 	"vacant/internal/adapters/discord"
-	"vacant/internal/adapters/locale"
 	"vacant/internal/app"
 	"vacant/internal/testkit"
 )
@@ -101,11 +100,31 @@ func botConfig() config.Config {
 		DiscordToken:   config.NewSecret(canary),
 		ForumChannelID: 1000,
 		ApplicationID:  uint64(applicationID),
-		MessageLocale:  "en",
 	}
 }
 
+func setupStore(t *testing.T, recordedLocale string) *testkit.FakeSetupRecords {
+	t.Helper()
+	store := testkit.NewFakeSetupRecords()
+	if recordedLocale == "" {
+		return store
+	}
+	record, err := app.NewSetupRecord("1", "1000", recordedLocale)
+	if err != nil {
+		t.Fatalf("NewSetupRecord: %v", err)
+	}
+	if err := store.WriteSetup(t.Context(), record); err != nil {
+		t.Fatalf("WriteSetup: %v", err)
+	}
+	return store
+}
+
 func newBotHarness(t *testing.T, openErr error) *botHarness {
+	t.Helper()
+	return newBotHarnessWith(t, openErr, setupStore(t, ""))
+}
+
+func newBotHarnessWith(t *testing.T, openErr error, store app.SetupStore) *botHarness {
 	t.Helper()
 	order := &orderLog{}
 	h := &botHarness{
@@ -118,15 +137,11 @@ func newBotHarness(t *testing.T, openErr error) *botHarness {
 	}
 	srv := testkit.NewServer(t, orderedRecorder{discordRecorder: h.recorder, order: order})
 	h.serverURL = srv.URL
-	messages, err := locale.Load("en")
-	if err != nil {
-		t.Fatalf("Load: %v", err)
-	}
 	create := func(_ string, handler gateway.EventHandlerFunc, _ ...gateway.ConfigOpt) gateway.Gateway {
 		h.handler = handler
 		return h.gateway
 	}
-	bot, err := discord.NewBot(botConfig(), messages, testkit.TagEmoji(t), slog.New(slog.NewTextHandler(h.logs, nil)),
+	bot, err := discord.NewBot(t.Context(), botConfig(), store, bundles(t), testkit.TagEmoji(t), slog.New(slog.NewTextHandler(h.logs, nil)),
 		discord.WithRESTURL(srv.URL), discord.WithGateway(create))
 	if err != nil {
 		t.Fatalf("NewBot: %v", err)
@@ -137,7 +152,13 @@ func newBotHarness(t *testing.T, openErr error) *botHarness {
 
 func interactionEvent(t *testing.T, subcommand string) gateway.EventInteractionCreate {
 	t.Helper()
+	return interactionEventIn(t, subcommand, "pt-BR")
+}
+
+func interactionEventIn(t *testing.T, subcommand, clientLocale string) gateway.EventInteractionCreate {
+	t.Helper()
 	payload := strings.Replace(interactionPayload, `"name": "setup"`, `"name": "`+subcommand+`"`, 1)
+	payload = strings.Replace(payload, `"locale": "pt-BR"`, `"locale": "`+clientLocale+`"`, 1)
 	var event gateway.EventInteractionCreate
 	if err := json.Unmarshal([]byte(payload), &event); err != nil {
 		t.Fatalf("decode the event: %v", err)
@@ -161,6 +182,46 @@ func TestStartRegistersTheCommandsAfterTheSessionConnects(t *testing.T) {
 	}
 	if options, _ := registered[0]["options"].([]any); len(options) != 2 {
 		t.Fatalf("subcommands = %v, want setup and preview", registered[0]["options"])
+	}
+}
+
+func TestAStartWithARecordRegistersTheGuildCommandsInItsLocaleAndEmptiesTheGlobalList(t *testing.T) {
+	h := newBotHarnessWith(t, nil, setupStore(t, app.LocalePortuguese))
+
+	if err := h.bot.Start(t.Context()); err != nil {
+		t.Fatalf("Start: %v", err)
+	}
+
+	guild := h.recorder.guildRegistered()
+	if len(guild) != 1 {
+		t.Fatalf("guild commands = %v, want the root", guild)
+	}
+	var names []string
+	for _, option := range guild[0]["options"].([]any) {
+		names = append(names, fmt.Sprint(option.(map[string]any)["name"]))
+	}
+	if fmt.Sprint(names) != "[configurar previa]" {
+		t.Fatalf("subcommands = %v, want the pt-BR names", names)
+	}
+	if global := h.recorder.registered(); len(global) != 0 {
+		t.Fatalf("global commands sent = %v, want an empty list", global)
+	}
+	event := interactionEventIn(t, "previa", "en-US")
+	h.handler(h.gateway, gateway.EventTypeInteractionCreate, 5, event)
+	h.bot.Close(t.Context())
+	if text := h.recorder.replyText(t); !strings.Contains(text, "vaga de exemplo") {
+		t.Fatalf("reply = %q, want the pt-BR preview although the interaction says en-US", text)
+	}
+}
+
+func TestAStoreFailureStopsTheBotBeforeAnyRegistration(t *testing.T) {
+	store := testkit.NewFakeSetupRecords()
+	store.FailWith(errBoom)
+
+	bot, err := discord.NewBot(t.Context(), botConfig(), store, bundles(t), testkit.TagEmoji(t), slog.New(slog.DiscardHandler))
+
+	if !errors.Is(err, errBoom) {
+		t.Fatalf("NewBot = %v, %v; want the store failure", bot, err)
 	}
 }
 
@@ -265,13 +326,10 @@ func TestTheRESTClientDoesNotRetryA429OnItsOwn(t *testing.T) {
 }
 
 func TestNewBotNamesAMissingMessage(t *testing.T) {
-	messages, err := locale.Load("en")
-	if err != nil {
-		t.Fatalf("Load: %v", err)
-	}
-	delete(messages, "post.tag.area.qa")
+	all := bundles(t)
+	delete(all[app.LocaleEnglish], "post.tag.area.qa")
 
-	bot, err := discord.NewBot(botConfig(), messages, testkit.TagEmoji(t), slog.New(slog.DiscardHandler))
+	bot, err := discord.NewBot(t.Context(), botConfig(), setupStore(t, ""), all, testkit.TagEmoji(t), slog.New(slog.DiscardHandler))
 
 	if !errors.Is(err, app.ErrMissingMessage) {
 		t.Fatalf("NewBot = %v, %v; want ErrMissingMessage", bot, err)
@@ -288,12 +346,8 @@ func TestTheBotHoldsTheForumPublisher(t *testing.T) {
 
 func serveFor(ctx context.Context, t *testing.T, h *botHarness) error {
 	t.Helper()
-	messages, err := locale.Load("en")
-	if err != nil {
-		t.Fatalf("Load: %v", err)
-	}
 	log := slog.New(startedHandler{Handler: slog.NewTextHandler(io.Discard, nil), started: h.started, once: &sync.Once{}})
-	err = discord.Serve(ctx, botConfig(), messages, testkit.TagEmoji(t), log,
+	err := discord.Serve(ctx, botConfig(), setupStore(t, ""), bundles(t), testkit.TagEmoji(t), log,
 		discord.WithRESTURL(h.serverURL), discord.WithGateway(func(_ string, handler gateway.EventHandlerFunc, _ ...gateway.ConfigOpt) gateway.Gateway {
 			h.handler = handler
 			return h.gateway
@@ -335,7 +389,8 @@ func TestServeReturnsTheStartFailureAndClosesTheSession(t *testing.T) {
 }
 
 func TestServeRefusesABundleWithAMissingMessage(t *testing.T) {
-	err := discord.Serve(t.Context(), botConfig(), app.Messages{}, testkit.TagEmoji(t), slog.New(slog.DiscardHandler))
+	empty := map[string]app.Messages{app.LocaleEnglish: {}}
+	err := discord.Serve(t.Context(), botConfig(), setupStore(t, ""), empty, testkit.TagEmoji(t), slog.New(slog.DiscardHandler))
 
 	if !errors.Is(err, app.ErrMissingMessage) {
 		t.Fatalf("Serve error = %v, want ErrMissingMessage", err)
@@ -343,14 +398,7 @@ func TestServeRefusesABundleWithAMissingMessage(t *testing.T) {
 }
 
 func TestTheRealGatewayAndTheRealRESTClientNeedNoNetworkUntilStart(t *testing.T) {
-	messages, err := locale.Load("pt-BR")
-	if err != nil {
-		t.Fatalf("Load: %v", err)
-	}
-	cfg := botConfig()
-	cfg.MessageLocale = "pt-BR"
-
-	bot, err := discord.NewBot(cfg, messages, testkit.TagEmoji(t), slog.New(slog.DiscardHandler))
+	bot, err := discord.NewBot(t.Context(), botConfig(), setupStore(t, app.LocalePortuguese), bundles(t), testkit.TagEmoji(t), slog.New(slog.DiscardHandler))
 	if err != nil {
 		t.Fatalf("NewBot: %v", err)
 	}

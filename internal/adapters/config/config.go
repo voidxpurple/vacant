@@ -9,18 +9,12 @@ const (
 	envDiscordToken   = "DISCORD_TOKEN"
 	envForumChannelID = "DISCORD_FORUM_CHANNEL_ID"
 	envApplicationID  = "DISCORD_APPLICATION_ID"
-	envMessageLocale  = "MESSAGE_LOCALE"
-
-	DefaultMessageLocale = "pt-BR"
 )
-
-func MessageLocales() []string { return []string{DefaultMessageLocale, "en"} }
 
 type Config struct {
 	DiscordToken   Secret
 	ForumChannelID uint64
 	ApplicationID  uint64
-	MessageLocale  string
 }
 
 type VariableError struct {
@@ -45,19 +39,6 @@ func requiredID(lookup func(string) (string, bool), name string) (uint64, error)
 	return id, nil
 }
 
-func messageLocale(lookup func(string) (string, bool)) (string, error) {
-	raw, ok := lookup(envMessageLocale)
-	if !ok || raw == "" {
-		return DefaultMessageLocale, nil
-	}
-	for _, locale := range MessageLocales() {
-		if raw == locale {
-			return raw, nil
-		}
-	}
-	return "", &VariableError{Name: envMessageLocale, Reason: "must be pt-BR or en"}
-}
-
 func Load(lookup func(string) (string, bool)) (Config, error) {
 	token, ok := lookup(envDiscordToken)
 	if !ok || token == "" {
@@ -73,15 +54,10 @@ func Load(lookup func(string) (string, bool)) (Config, error) {
 	if err != nil {
 		return Config{}, err
 	}
-	locale, err := messageLocale(lookup)
-	if err != nil {
-		return Config{}, err
-	}
 
 	return Config{
 		DiscordToken:   NewSecret(token),
 		ForumChannelID: forumChannelID,
 		ApplicationID:  applicationID,
-		MessageLocale:  locale,
 	}, nil
 }

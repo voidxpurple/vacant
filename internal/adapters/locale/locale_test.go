@@ -11,7 +11,6 @@ import (
 	"testing"
 	"time"
 
-	"vacant/internal/adapters/config"
 	"vacant/internal/adapters/discord"
 	"vacant/internal/adapters/locale"
 	"vacant/internal/app"
@@ -21,7 +20,7 @@ import (
 const specDir = "../../../specs/004-publish-jobs/contracts/messages"
 
 func TestEveryConfiguredLocaleLoadsABundleThatBuildsTheRendererAndTheTags(t *testing.T) {
-	for _, name := range config.MessageLocales() {
+	for _, name := range []string{app.LocalePortuguese, app.LocaleEnglish} {
 		t.Run(name, func(t *testing.T) {
 			messages, err := locale.Load(name)
 			if err != nil {
@@ -120,7 +119,7 @@ func TestAnUnknownLocaleIsRefused(t *testing.T) {
 }
 
 func TestTheEmbeddedBundlesAreCopiesOfTheSpecFiles(t *testing.T) {
-	for _, name := range config.MessageLocales() {
+	for _, name := range []string{app.LocalePortuguese, app.LocaleEnglish} {
 		t.Run(name, func(t *testing.T) {
 			specPath := filepath.Join(specDir, name+".yaml")
 			embeddedPath := filepath.Join("messages", name+".yaml")
@@ -195,7 +194,7 @@ func TestEveryLocaleRendersTheSalaryLineOfTheThreeKinds(t *testing.T) {
 		t.Fatalf("NewSalary: %v", err)
 	}
 	salaries := map[string]domain.Salary{"fixed": fixed, "range": ranged, "none": {}}
-	for _, name := range config.MessageLocales() {
+	for _, name := range []string{app.LocalePortuguese, app.LocaleEnglish} {
 		messages, err := locale.Load(name)
 		if err != nil {
 			t.Fatalf("Load %s: %v", name, err)
@@ -225,7 +224,7 @@ func TestEveryLocaleRendersTheSalaryLineOfTheThreeKinds(t *testing.T) {
 }
 
 func TestABundleWithoutTheNoSalaryLabelIsRefused(t *testing.T) {
-	for _, name := range config.MessageLocales() {
+	for _, name := range []string{app.LocalePortuguese, app.LocaleEnglish} {
 		t.Run(name, func(t *testing.T) {
 			messages, err := locale.Load(name)
 			if err != nil {

@@ -38,12 +38,14 @@ func TestLoadReadsTheDiscordIdsAndTheBundleChoice(t *testing.T) {
 	if cfg.ForumChannelID != 1000 || cfg.ApplicationID != 500 {
 		t.Fatalf("ids = %d, %d; want 1000, 500", cfg.ForumChannelID, cfg.ApplicationID)
 	}
-	if cfg.MessageLocale != "pt-BR" {
-		t.Fatalf("MessageLocale = %q, want the default pt-BR", cfg.MessageLocale)
-	}
-	cfg, err = Load(lookupFrom(discordEnv(map[string]string{"MESSAGE_LOCALE": "en"})))
-	if err != nil || cfg.MessageLocale != "en" {
-		t.Fatalf("Load = %+v, %v; want the en bundle", cfg, err)
+}
+
+func TestLoadDoesNotReadTheMessageLocale(t *testing.T) {
+	for _, raw := range []string{"en", "pt-BR", "fr"} {
+		cfg, err := Load(lookupFrom(discordEnv(map[string]string{"MESSAGE_LOCALE": raw})))
+		if err != nil || cfg.ForumChannelID != 1000 {
+			t.Fatalf("Load with MESSAGE_LOCALE=%s = %+v, %v; want the variable ignored", raw, cfg, err)
+		}
 	}
 }
 
@@ -51,7 +53,6 @@ func TestLoadNamesTheDiscordKeyThatIsMissingOrInvalid(t *testing.T) {
 	cases := map[string]map[string]string{
 		"DISCORD_FORUM_CHANNEL_ID": {"DISCORD_FORUM_CHANNEL_ID": ""},
 		"DISCORD_APPLICATION_ID":   {"DISCORD_APPLICATION_ID": "0"},
-		"MESSAGE_LOCALE":           {"MESSAGE_LOCALE": "fr"},
 	}
 	for name, extra := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -138,7 +139,7 @@ func TestLoad(t *testing.T) {
 
 func TestLoadErrorCarriesNoValue(t *testing.T) {
 	const raw = "maybe-raw-value"
-	cfg, err := Load(lookupFrom(discordEnv(map[string]string{"MESSAGE_LOCALE": raw})))
+	cfg, err := Load(lookupFrom(discordEnv(map[string]string{"DISCORD_APPLICATION_ID": raw})))
 	if err == nil {
 		t.Fatal("want an error, got nil")
 	}

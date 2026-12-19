@@ -73,11 +73,11 @@ func previewHarness(t *testing.T) *commandHarness {
 	t.Helper()
 	messages := commandMessages()
 	messages[discord.MessagePreviewDone] = "Preview only.\n{title}\nTags: {tags}\n{body}"
-	messages[discord.MessagePreviewDescription] = "Preview a sample post"
+	messages["command.description.vacant.preview"] = "Preview a sample post"
 	h := &commandHarness{recorder: &discordRecorder{t: t}}
 	srv := testkit.NewServer(t, h.recorder)
 	client := clientFor(srv.URL)
-	built, err := discord.NewCommands(applicationID, messages, client, client, previewCommand(t))
+	built, err := discord.NewCommands(applicationID, app.LocaleEnglish, englishOnly(messages), client, client, previewCommand(t))
 	if err != nil {
 		t.Fatalf("NewCommands: %v", err)
 	}
