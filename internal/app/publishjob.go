@@ -33,7 +33,7 @@ func NewPublishJob(
 	}
 }
 
-func notificationRoleIDs(records []RoleRecord, job domain.Job) []string {
+func NotificationRoleIDs(records []RoleRecord, job domain.Job) []string {
 	var ids []string
 	for _, wanted := range []RoleRecord{
 		{Kind: RoleKindArea, Value: string(job.Area())},
@@ -62,7 +62,7 @@ func (p *PublishJob) Run(ctx context.Context, job domain.Job, evaluation domain.
 	if err != nil {
 		return fmt.Errorf("read the notification roles for %s: %w", fingerprint, err)
 	}
-	post, err := p.renderer.RenderMentioning(job, evaluation, notificationRoleIDs(records, job))
+	post, err := p.renderer.RenderMentioning(job, evaluation, NotificationRoleIDs(records, job))
 	if err != nil {
 		return fmt.Errorf("render %s: %w", fingerprint, err)
 	}

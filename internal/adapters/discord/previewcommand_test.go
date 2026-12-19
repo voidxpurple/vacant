@@ -32,6 +32,8 @@ func rendererForPreview(t *testing.T) app.PostRenderer {
 		app.MessageLanguageWarning: "Warning: {languages}",
 		app.MessageTitleWorldwide:  "Worldwide",
 		app.MessageSalaryNone:      "Not informed",
+		app.MessageTitleClosed:     "[Closed]",
+		app.MessageNoticeGone:      "This job is no longer available.",
 	}
 	maps.Copy(messages, testkit.TagMessages())
 	renderer, err := app.NewPostRenderer(messages)

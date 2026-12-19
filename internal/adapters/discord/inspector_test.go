@@ -114,13 +114,27 @@ func newInspector(t *testing.T, server *inspectorServer) *discord.ForumInspector
 var allRequired = []disgo.Permissions{
 	disgo.PermissionViewChannel, disgo.PermissionSendMessages,
 	disgo.PermissionSendMessagesInThreads, disgo.PermissionEmbedLinks,
-	disgo.PermissionManageChannels,
+	disgo.PermissionManageChannels, disgo.PermissionManageThreads,
 }
 
-func TestForumInspectorReportsEmbedLinksWhenTheOtherFourAreGranted(t *testing.T) {
-	fourOfFive := disgo.PermissionViewChannel | disgo.PermissionSendMessages |
-		disgo.PermissionSendMessagesInThreads | disgo.PermissionManageChannels
-	inspector := newInspector(t, &inspectorServer{botRole: fourOfFive})
+func TestForumInspectorReportsManageThreadsWhenTheOtherFiveAreGranted(t *testing.T) {
+	inspector := newInspector(t, &inspectorServer{botRole: disgo.Permissions(0).Add(allRequired[:5]...)})
+
+	missing, err := inspector.MissingPermissions(t.Context())
+	if err != nil {
+		t.Fatalf("MissingPermissions: %v", err)
+	}
+
+	if !slices.Equal(missing, []string{"ManageThreads"}) {
+		t.Fatalf("missing = %v, want [ManageThreads]", missing)
+	}
+}
+
+func TestForumInspectorReportsEmbedLinksWhenTheOtherFiveAreGranted(t *testing.T) {
+	fiveOfSix := disgo.PermissionViewChannel | disgo.PermissionSendMessages |
+		disgo.PermissionSendMessagesInThreads | disgo.PermissionManageChannels |
+		disgo.PermissionManageThreads
+	inspector := newInspector(t, &inspectorServer{botRole: fiveOfSix})
 
 	missing, err := inspector.MissingPermissions(t.Context())
 	if err != nil {
@@ -156,7 +170,7 @@ func TestForumInspectorListsEachMissingPermissionInOrder(t *testing.T) {
 		t.Fatalf("MissingPermissions: %v", err)
 	}
 
-	want := []string{"SendMessagesInThreads", "EmbedLinks", "ManageChannels"}
+	want := []string{"SendMessagesInThreads", "EmbedLinks", "ManageChannels", "ManageThreads"}
 	if !slices.Equal(missing, want) {
 		t.Fatalf("missing = %v, want %v", missing, want)
 	}

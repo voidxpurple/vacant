@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf16"
 
 	"vacant/internal/adapters/discord"
 	"vacant/internal/adapters/locale"
@@ -53,6 +54,21 @@ func TestEveryConfiguredLocaleLoadsABundleThatBuildsTheRendererAndTheTags(t *tes
 				t.Fatalf("NewRolesSetup = %v, %v; want the 20 role names in the bundle", roles, err)
 			}
 		})
+	}
+}
+
+func TestTheClosedMarkerAndTheGoneNoticeFitTheirLimits(t *testing.T) {
+	for _, name := range []string{app.LocalePortuguese, app.LocaleEnglish} {
+		messages, err := locale.Load(name)
+		if err != nil {
+			t.Fatalf("Load %s: %v", name, err)
+		}
+		if got := len(utf16.Encode([]rune(messages[app.MessageTitleClosed]))); got < 1 || got > 12 {
+			t.Errorf("%s: the marker has %d UTF-16 units, want 1 to 12", name, got)
+		}
+		if got := len(utf16.Encode([]rune(messages[app.MessageNoticeGone]))); got < 1 || got > 100 {
+			t.Errorf("%s: the notice has %d UTF-16 units, want 1 to 100", name, got)
+		}
 	}
 }
 
