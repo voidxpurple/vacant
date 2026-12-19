@@ -63,6 +63,15 @@ Discord and the decision stand.
   setting a post to archived or locked requires it, that deleting a thread
   requires it, and that only holders of it can unarchive a locked thread.
 
+Note, 2026-12-19: the renderer builds the mention line. A role id is a
+snowflake of at most 19 digits, so a mention `<@&id>` has at most 22 units
+and the line holds 22 + 1 + 22 + 1 = 46 units, within the 50 budgeted. The
+total stays 1846, at most 2000. The renderer counts the line in the body
+before it cuts the summary or the stack, so the line is never cut, and a
+test renders the largest job with two mentions. The message sets
+`allowed_mentions` with no parse kind, no user and exactly the role ids of
+the post.
+
 ## Question
 
 What are the exact Discord limits for forum channels and posts, does the

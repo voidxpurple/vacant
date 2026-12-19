@@ -764,3 +764,89 @@ func TestPostRendererKeepsItsOwnCopyOfTheMessages(t *testing.T) {
 		t.Fatalf("the renderer follows later changes of the map:\n%s", body)
 	}
 }
+
+const (
+	areaRoleID  = "1234567890123456789"
+	levelRoleID = "9876543210987654321"
+)
+
+func mentionLine() string { return "<@&" + areaRoleID + "> <@&" + levelRoleID + ">\n" }
+
+func TestPostRendererPutsTheRoleMentionsInOneLineBeforeTheFirstField(t *testing.T) {
+	job, evaluation := acceptedJob(t, domain.LanguageGo)
+	renderer := rendererFor(t, englishMessages())
+
+	post, err := renderer.RenderMentioning(job, evaluation, []string{areaRoleID, levelRoleID})
+	if err != nil {
+		t.Fatalf("RenderMentioning: %v", err)
+	}
+
+	if !strings.HasPrefix(post.Body, mentionLine()+"Company:") {
+		t.Fatalf("body = %q, want the mention line, then the first field", post.Body)
+	}
+	if !slices.Equal(post.RoleIDs, []string{areaRoleID, levelRoleID}) {
+		t.Fatalf("RoleIDs = %v, want both roles", post.RoleIDs)
+	}
+}
+
+func TestPostRendererWithoutRolesHasNoMentionLine(t *testing.T) {
+	job, evaluation := acceptedJob(t, domain.LanguageGo)
+	renderer := rendererFor(t, englishMessages())
+
+	post, err := renderer.RenderMentioning(job, evaluation, nil)
+	if err != nil {
+		t.Fatalf("RenderMentioning: %v", err)
+	}
+
+	if want := render(t, renderer, job, evaluation); post.Body != want.Body || len(post.RoleIDs) != 0 {
+		t.Fatalf("post = %+v, want the body of Render and no role", post)
+	}
+}
+
+func TestPostRendererNeverTakesAMentionFromTheSourceText(t *testing.T) {
+	job := jobWith(t, func(c *domain.JobCandidate) {
+		c.Company = "@everyone <@&555> <@777>"
+		c.Summary = "@here <@&555> <@777> @everyone"
+	})
+	renderer := rendererFor(t, englishMessages())
+
+	post, err := renderer.RenderMentioning(job, domain.LanguageEvaluation{}, []string{areaRoleID})
+	if err != nil {
+		t.Fatalf("RenderMentioning: %v", err)
+	}
+
+	if !slices.Equal(post.RoleIDs, []string{areaRoleID}) {
+		t.Fatalf("RoleIDs = %v, want only the recorded role", post.RoleIDs)
+	}
+}
+
+func TestPostRendererFitsTheLargestJobWithTwoRoleMentions(t *testing.T) {
+	job, evaluation := maximumJob(t)
+	renderer := rendererFor(t, longestLabels())
+
+	post, err := renderer.RenderMentioning(job, evaluation, []string{areaRoleID, levelRoleID})
+	if err != nil {
+		t.Fatalf("RenderMentioning: %v", err)
+	}
+
+	if got := units(post.Body); got > maxBodyUnits {
+		t.Fatalf("body has %d units, want at most %d", got, maxBodyUnits)
+	}
+	if !strings.HasPrefix(post.Body, mentionLine()) || !strings.Contains(post.Body, job.ApplyLink()) {
+		t.Fatal("the mention line or the apply link is not whole")
+	}
+}
+
+func TestPostRendererKeepsTheMentionLineWhenTheSummaryIsCut(t *testing.T) {
+	job, evaluation := maximumJob(t)
+	renderer := rendererFor(t, messagesWithLabelsOf(60))
+
+	post, err := renderer.RenderMentioning(job, evaluation, []string{areaRoleID, levelRoleID})
+	if err != nil {
+		t.Fatalf("RenderMentioning: %v", err)
+	}
+
+	if units(post.Body) > maxBodyUnits || !strings.HasPrefix(post.Body, mentionLine()) {
+		t.Fatalf("body has %d units and starts %q", units(post.Body), post.Body[:60])
+	}
+}

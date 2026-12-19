@@ -181,6 +181,63 @@ func appliedTags(t *testing.T, body map[string]any) []string {
 	return tags
 }
 
+func allowedMentions(t *testing.T, body map[string]any) map[string]any {
+	t.Helper()
+	message, ok := body["message"].(map[string]any)
+	if !ok {
+		t.Fatalf("message = %v, want an object", body["message"])
+	}
+	allowed, ok := message["allowed_mentions"].(map[string]any)
+	if !ok {
+		t.Fatalf("allowed_mentions = %v, want an object", message["allowed_mentions"])
+	}
+	return allowed
+}
+
+func TestForumPublisherAllowsExactlyTheRolesOfThePost(t *testing.T) {
+	h := newPublishHarnessWithTags(t)
+	post := forumPost()
+	post.RoleIDs = []string{"2001", "2002"}
+
+	got, err := h.publisher.Publish(t.Context(), post)
+	if err != nil || got != threadID {
+		t.Fatalf("Publish = %q, %v, want thread %q", got, err, threadID)
+	}
+
+	allowed := allowedMentions(t, h.server.createdPosts()[0])
+	if parse, _ := allowed["parse"].([]any); len(parse) != 0 {
+		t.Fatalf("parse = %v, want no parse kind", allowed["parse"])
+	}
+	roles, _ := allowed["roles"].([]any)
+	if fmt.Sprint(roles) != "[2001 2002]" {
+		t.Fatalf("roles = %v, want [2001 2002]", allowed["roles"])
+	}
+	if users, _ := allowed["users"].([]any); len(users) != 0 {
+		t.Fatalf("users = %v, want none", allowed["users"])
+	}
+}
+
+func TestForumPublisherAllowsNobodyWhenThePostHasNoRole(t *testing.T) {
+	h := newPublishHarnessWithTags(t)
+
+	got, err := h.publisher.Publish(t.Context(), forumPost())
+	if err != nil || got != threadID {
+		t.Fatalf("Publish = %q, %v, want thread %q", got, err, threadID)
+	}
+
+	allowed := allowedMentions(t, h.server.createdPosts()[0])
+	for _, key := range []string{"parse", "roles", "users"} {
+		if list, ok := allowed[key].([]any); !ok || len(list) != 0 {
+			t.Fatalf("%s = %v, want an empty list", key, allowed[key])
+		}
+	}
+}
+
+func newPublishHarnessWithTags(t *testing.T) *publisherHarness {
+	t.Helper()
+	return newPublisherHarness(t, &forumServer{tags: standardTags()}, defaultRetry())
+}
+
 func TestForumPublisherCreatesOneThreadWithTheAppliedTags(t *testing.T) {
 	h := newPublisherHarness(t, &forumServer{tags: standardTags()}, defaultRetry())
 	post := forumPost()
