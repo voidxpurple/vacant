@@ -12,6 +12,8 @@ post.field.summary: Summary
 post.warning.language: "Warning: the job also names languages outside the community policy: {languages}"
 post.title.worldwide: Worldwide
 post.salary.none: Not informed
+post.title.closed: "[Closed]"
+post.notice.gone: This job is no longer available.
 post.tag.area.backend: Backend
 post.tag.area.frontend: Frontend
 post.tag.area.fullstack: Fullstack

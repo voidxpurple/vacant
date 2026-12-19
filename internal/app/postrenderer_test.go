@@ -45,13 +45,18 @@ func postMessages() app.Messages {
 		app.MessageLanguageWarning: "Warning: the job also names languages outside the community policy: {languages}",
 		app.MessageTitleWorldwide:  "Worldwide",
 		app.MessageSalaryNone:      "Not informed",
+		app.MessageTitleClosed:     "[Closed]",
+		app.MessageNoticeGone:      "This job is no longer available.",
 	}
 }
 
 func messagesWithLabelsOf(length int) app.Messages {
 	messages := englishMessages()
 	for _, key := range app.PostMessageKeys() {
-		if key != app.MessageLanguageWarning && key != app.MessageTitleWorldwide && key != app.MessageSalaryNone {
+		switch key {
+		case app.MessageLanguageWarning, app.MessageTitleWorldwide, app.MessageSalaryNone,
+			app.MessageTitleClosed, app.MessageNoticeGone:
+		default:
 			messages[key] = strings.Repeat("x", length)
 		}
 	}
@@ -743,8 +748,8 @@ func TestNewPostRendererRequiresEveryMessage(t *testing.T) {
 
 func TestPostMessageKeysAreDistinctAndPrefixed(t *testing.T) {
 	keys := app.PostMessageKeys()
-	if len(keys) != 14 {
-		t.Fatalf("%d keys, want 14 (11 fields, the warning, the worldwide and the no-salary label)", len(keys))
+	if len(keys) != 16 {
+		t.Fatalf("%d keys, want 16 (11 fields, the warning, the worldwide and the no-salary label, the marker and the notice)", len(keys))
 	}
 	seen := map[string]bool{}
 	for _, key := range keys {

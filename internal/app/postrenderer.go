@@ -28,6 +28,8 @@ const (
 	MessageLanguageWarning = "post.warning.language"
 	MessageTitleWorldwide  = "post.title.worldwide"
 	MessageSalaryNone      = "post.salary.none"
+	MessageTitleClosed     = "post.title.closed"
+	MessageNoticeGone      = "post.notice.gone"
 )
 
 const (
@@ -64,6 +66,7 @@ func PostMessageKeys() []string {
 		MessageWorkModel, MessageSalary, MessageCountryLanguage, MessageStack,
 		MessageSourceDate, MessageApplyLink, MessageSummary,
 		MessageLanguageWarning, MessageTitleWorldwide, MessageSalaryNone,
+		MessageTitleClosed, MessageNoticeGone,
 	}
 }
 
@@ -89,11 +92,29 @@ func (r PostRenderer) RenderMentioning(
 	evaluation domain.LanguageEvaluation,
 	roleIDs []string,
 ) (Post, error) {
-	title, err := r.renderTitle(job)
+	return r.renderPost(job, evaluation, roleIDs, "", "")
+}
+
+func (r PostRenderer) RenderClosed(
+	job domain.Job,
+	evaluation domain.LanguageEvaluation,
+	roleIDs []string,
+) (Post, error) {
+	return r.renderPost(job, evaluation, roleIDs,
+		r.messages[MessageTitleClosed]+" ", r.messages[MessageNoticeGone]+"\n")
+}
+
+func (r PostRenderer) renderPost(
+	job domain.Job,
+	evaluation domain.LanguageEvaluation,
+	roleIDs []string,
+	titleMarker, bodyNotice string,
+) (Post, error) {
+	title, err := r.renderTitle(job, titleMarker)
 	if err != nil {
 		return Post{}, err
 	}
-	body, err := r.renderBody(job, evaluation, mentionLine(roleIDs))
+	body, err := r.renderBody(job, evaluation, bodyNotice+mentionLine(roleIDs))
 	if err != nil {
 		return Post{}, err
 	}
@@ -167,9 +188,9 @@ func (r PostRenderer) scopeToken(location domain.Location) string {
 	}
 }
 
-func (r PostRenderer) renderTitle(job domain.Job) (string, error) {
+func (r PostRenderer) renderTitle(job domain.Job, marker string) (string, error) {
 	names := languageNames(job.StackLanguages())
-	head := "[" + strings.ToUpper(job.Language().Primary()) + "][" + r.scopeToken(job.Location()) + "] "
+	head := marker + "[" + strings.ToUpper(job.Language().Primary()) + "][" + r.scopeToken(job.Location()) + "] "
 	head += "[" + string(job.Level()) + "] " + string(job.Area())
 	if len(names) > 0 {
 		head += " · " + strings.Join(names[:min(len(names), maxTitleLanguages)], ", ")

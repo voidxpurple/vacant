@@ -12,6 +12,8 @@ post.field.summary: Resumo
 post.warning.language: "Atenção: a vaga também cita linguagens fora da política da comunidade: {languages}"
 post.title.worldwide: Mundo
 post.salary.none: Não informado
+post.title.closed: "[Encerrada]"
+post.notice.gone: Esta vaga não está mais disponível.
 post.tag.area.backend: Backend
 post.tag.area.frontend: Frontend
 post.tag.area.fullstack: Fullstack
