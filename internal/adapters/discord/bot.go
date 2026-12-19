@@ -81,24 +81,20 @@ func NewBot(
 	forumID := snowflake.ID(cfg.ForumChannelID)
 	applicationID := snowflake.ID(cfg.ApplicationID)
 
-	tags, err := NewForumTags(forumID, client)
+	opener, err := NewForumOpener(applicationID, client, client, client)
 	if err != nil {
-		return nil, fmt.Errorf("forum tags: %w", err)
-	}
-	names, err := app.NewTagNames(messages)
-	if err != nil {
-		return nil, fmt.Errorf("tag names: %w", err)
-	}
-	inspector, err := NewForumInspector(forumID, applicationID, client, client, client)
-	if err != nil {
-		return nil, fmt.Errorf("forum inspector: %w", err)
+		return nil, fmt.Errorf("forum opener: %w", err)
 	}
 	renderer, err := app.NewPostRenderer(messages)
 	if err != nil {
 		return nil, fmt.Errorf("post renderer: %w", err)
 	}
-	setup := NewSetupCommand(app.NewSetupForum(inspector, app.NewSyncTags(tags, names, emoji)))
-	preview := NewPreviewCommand(app.NewPreviewPost(renderer))
+	setupForum, err := app.NewSetupForum(store, opener, bundles, emoji)
+	if err != nil {
+		return nil, fmt.Errorf("setup: %w", err)
+	}
+	setup := NewSetupCommand(setupForum)
+	preview := RequireSetup(store, NewPreviewCommand(app.NewPreviewPost(renderer)))
 	commands, err := NewCommands(applicationID, locale, bundles, client, client, setup, preview)
 	if err != nil {
 		return nil, fmt.Errorf("commands: %w", err)

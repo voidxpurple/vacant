@@ -60,6 +60,10 @@ type ForumInspector interface {
 	MissingPermissions(ctx context.Context) ([]string, error)
 }
 
+type ForumOpener interface {
+	OpenForum(forumID string) (ForumInspector, TagForum, error)
+}
+
 type Clock interface {
 	Now() time.Time
 }

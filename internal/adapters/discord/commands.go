@@ -36,6 +36,8 @@ type Call struct {
 	Token         string
 	Subcommand    string
 	Administrator bool
+	GuildID       string
+	Options       map[string]string
 }
 
 type Reply struct {
@@ -45,8 +47,15 @@ type Reply struct {
 
 type Handler func(ctx context.Context, call Call) (Reply, error)
 
+type Option struct {
+	Name         string
+	ChannelTypes []discord.ChannelType
+	Choices      []string
+}
+
 type Command struct {
 	Name    string
+	Options []Option
 	Handler Handler
 }
 
@@ -97,6 +106,9 @@ func NewCommands(
 		case command.Handler == nil:
 			return nil, fmt.Errorf("command %q has no handler", command.Name)
 		}
+		if err := checkOptions(command); err != nil {
+			return nil, err
+		}
 		seen[command.Name] = true
 	}
 	for name, messages := range bundles {
@@ -114,12 +126,45 @@ func NewCommands(
 	}, nil
 }
 
+func checkOptions(command Command) error {
+	seen := make(map[string]bool, len(command.Options))
+	for _, option := range command.Options {
+		isChannel, isString := len(option.ChannelTypes) > 0, len(option.Choices) > 0
+		switch {
+		case !subcommandName.MatchString(option.Name):
+			return fmt.Errorf("option %q of command %q must be 1 to 32 lower-case letters, digits, - or _", option.Name, command.Name)
+		case seen[option.Name]:
+			return fmt.Errorf("option %q of command %q is declared twice", option.Name, command.Name)
+		case isChannel == isString:
+			return fmt.Errorf("option %q of command %q needs channel types or choices, and not both", option.Name, command.Name)
+		}
+		seen[option.Name] = true
+	}
+	return nil
+}
+
+func optionNameKey(command string, option string) string { return nameKey(command) + "." + option }
+
+func optionDescriptionKey(command string, option string) string {
+	return descriptionKey(command) + "." + option
+}
+
+func choiceKey(command string, option string, choice string) string {
+	return "command.choice." + CommandRoot + "." + command + "." + option + "." + choice
+}
+
 func checkBundle(messages app.Messages, commands []Command) error {
 	required := []string{
 		MessageRootName, MessageRootDescription, MessageRefused, MessageUnknown, MessageFailed,
 	}
 	for _, command := range commands {
 		required = append(required, nameKey(command.Name), descriptionKey(command.Name))
+		for _, option := range command.Options {
+			required = append(required, optionNameKey(command.Name, option.Name), optionDescriptionKey(command.Name, option.Name))
+			for _, choice := range option.Choices {
+				required = append(required, choiceKey(command.Name, option.Name, choice))
+			}
+		}
 	}
 	for _, key := range required {
 		if messages[key] == "" {
@@ -145,6 +190,7 @@ func (c *Commands) build(messages app.Messages) []discord.ApplicationCommandCrea
 		options[i] = discord.ApplicationCommandOptionSubCommand{
 			Name:        messages[nameKey(command.Name)],
 			Description: messages[descriptionKey(command.Name)],
+			Options:     buildOptions(command, messages),
 		}
 	}
 	administrators := discord.PermissionAdministrator
@@ -154,6 +200,28 @@ func (c *Commands) build(messages app.Messages) []discord.ApplicationCommandCrea
 		Options:                  options,
 		DefaultMemberPermissions: omit.NewPtr(administrators),
 	}}
+}
+
+func buildOptions(command Command, messages app.Messages) []discord.ApplicationCommandOption {
+	options := make([]discord.ApplicationCommandOption, len(command.Options))
+	for i, option := range command.Options {
+		name := messages[optionNameKey(command.Name, option.Name)]
+		description := messages[optionDescriptionKey(command.Name, option.Name)]
+		if len(option.ChannelTypes) > 0 {
+			options[i] = discord.ApplicationCommandOptionChannel{
+				Name: name, Description: description, ChannelTypes: slices.Clone(option.ChannelTypes),
+			}
+			continue
+		}
+		choices := make([]discord.ApplicationCommandOptionChoiceString, len(option.Choices))
+		for j, choice := range option.Choices {
+			choices[j] = discord.ApplicationCommandOptionChoiceString{
+				Name: messages[choiceKey(command.Name, option.Name, choice)], Value: choice,
+			}
+		}
+		options[i] = discord.ApplicationCommandOptionString{Name: name, Description: description, Choices: choices}
+	}
+	return options
 }
 
 func (c *Commands) Register(ctx context.Context, locale, guildID string) error {
@@ -232,6 +300,7 @@ func (c *Commands) Handle(ctx context.Context, call Call) error {
 		return err
 	}
 	name := c.commands[index].Name
+	call.Options = canonicalOptions(c.commands[index], messages, call.Options)
 	reply, err := c.commands[index].Handler(ctx, call)
 	if err != nil {
 		return c.failed(ctx, call, messages, fmt.Errorf("command %s: %w", name, err))
@@ -240,6 +309,16 @@ func (c *Commands) Handle(ctx context.Context, call Call) error {
 		return c.failed(ctx, call, messages, fmt.Errorf("command %s: %w: %s", name, app.ErrMissingMessage, reply.Key))
 	}
 	return c.replace(ctx, call, fill(messages[reply.Key], reply.Values))
+}
+
+func canonicalOptions(command Command, messages app.Messages, sent map[string]string) map[string]string {
+	options := make(map[string]string, len(command.Options))
+	for _, option := range command.Options {
+		if value, ok := sent[messages[optionNameKey(command.Name, option.Name)]]; ok {
+			options[option.Name] = value
+		}
+	}
+	return options
 }
 
 func (c *Commands) deferResponse(ctx context.Context, call Call) error {
@@ -290,6 +369,19 @@ func (c *Commands) respond(ctx context.Context, call Call, text string) error {
 	return nil
 }
 
+func sentOptions(slash discord.SlashCommandInteractionData) map[string]string {
+	options := make(map[string]string, len(slash.Options))
+	for name, option := range slash.Options {
+		switch option.Type {
+		case discord.ApplicationCommandOptionTypeString:
+			options[name] = option.String()
+		case discord.ApplicationCommandOptionTypeChannel:
+			options[name] = option.Snowflake().String()
+		}
+	}
+	return options
+}
+
 func CallFromEvent(data gateway.EventData) (Call, bool) {
 	var interaction discord.Interaction
 	switch event := data.(type) {
@@ -312,6 +404,10 @@ func CallFromEvent(data gateway.EventData) (Call, bool) {
 		InteractionID: command.ID(),
 		Token:         command.Token(),
 		Subcommand:    *slash.SubCommandName,
+		Options:       sentOptions(slash),
+	}
+	if guild := command.GuildID(); guild != nil {
+		call.GuildID = guild.String()
 	}
 	if member := command.Member(); member != nil {
 		call.Administrator = member.Permissions.Has(discord.PermissionAdministrator)

@@ -7,18 +7,26 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/disgoorg/disgo/discord"
+
 	"vacant/internal/app"
 )
 
 const (
 	SetupName = "setup"
 
-	MessageSetupDescription = "command.setup.description"
-	MessageSetupDone        = "command.setup.done"
-	MessageSetupDoneExtra   = "command.setup.done_extra"
-	MessageSetupMissing     = "command.setup.missing"
-	MessageSetupTooMany     = "command.setup.too_many"
-	MessageSetupNotForum    = "command.setup.not_forum"
+	OptionForum  = "forum"
+	OptionLocale = "locale"
+
+	MessageSetupDescription  = "command.setup.description"
+	MessageSetupDone         = "command.setup.done"
+	MessageSetupDoneExtra    = "command.setup.done_extra"
+	MessageSetupMissing      = "command.setup.missing"
+	MessageSetupTooMany      = "command.setup.too_many"
+	MessageSetupNotForum     = "command.setup.not_forum"
+	MessageSetupForumRefused = "command.setup.forum_refused"
+	MessageSetupOtherGuild   = "command.setup.other_guild"
+	MessageSetupNeeded       = "command.setup.needed"
 )
 
 const listSeparator = ", "
@@ -26,8 +34,17 @@ const listSeparator = ", "
 func NewSetupCommand(setup *app.SetupForum) Command {
 	return Command{
 		Name: SetupName,
-		Handler: func(ctx context.Context, _ Call) (Reply, error) {
-			report, err := setup.Run(ctx)
+		Options: []Option{
+			{Name: OptionForum, ChannelTypes: []discord.ChannelType{discord.ChannelTypeGuildForum}},
+			{Name: OptionLocale, Choices: []string{app.LocalePortuguese, app.LocaleEnglish}},
+		},
+		Handler: func(ctx context.Context, call Call) (Reply, error) {
+			request := app.SetupRequest{
+				GuildID: call.GuildID,
+				ForumID: call.Options[OptionForum],
+				Locale:  call.Options[OptionLocale],
+			}
+			report, err := setup.Run(ctx, request)
 			var tooMany *app.TooManyTagsError
 			switch {
 			case errors.As(err, &tooMany):
@@ -36,6 +53,10 @@ func NewSetupCommand(setup *app.SetupForum) Command {
 				}}, nil
 			case errors.Is(err, ErrNotAForum):
 				return Reply{Key: MessageSetupNotForum}, nil
+			case errors.Is(err, app.ErrOtherGuild):
+				return Reply{Key: MessageSetupOtherGuild}, nil
+			case errors.Is(err, app.ErrNoForum):
+				return Reply{Key: MessageSetupForumRefused}, nil
 			case err != nil:
 				return Reply{}, fmt.Errorf("set up the forum: %w", err)
 			case len(report.Missing) > 0:
@@ -54,4 +75,19 @@ func NewSetupCommand(setup *app.SetupForum) Command {
 			return Reply{Key: MessageSetupDone, Values: values}, nil
 		},
 	}
+}
+
+func RequireSetup(reader app.SetupReader, command Command) Command {
+	inner := command.Handler
+	command.Handler = func(ctx context.Context, call Call) (Reply, error) {
+		record, found, err := reader.ReadSetup(ctx)
+		if err != nil {
+			return Reply{}, fmt.Errorf("read the setup record: %w", err)
+		}
+		if !found || record == (app.SetupRecord{}) {
+			return Reply{Key: MessageSetupNeeded}, nil
+		}
+		return inner(ctx, call)
+	}
+	return command
 }

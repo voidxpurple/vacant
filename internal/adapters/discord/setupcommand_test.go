@@ -1,138 +1,203 @@
 package discord_test
 
 import (
+	"context"
 	"errors"
+	"slices"
 	"testing"
 
-	"vacant/internal/adapters/discord"
+	"github.com/disgoorg/disgo/discord"
+
+	adapter "vacant/internal/adapters/discord"
 	"vacant/internal/app"
 	"vacant/internal/testkit"
 )
 
-func syncTagsFor(t *testing.T, forum app.TagForum) *app.SyncTags {
+const (
+	setupGuild = "1"
+	setupForum = "1000"
+)
+
+type setupCommandHarness struct {
+	store   *testkit.FakeSetupRecords
+	opener  *testkit.FakeForumOpener
+	forum   *testkit.FakeTagForum
+	command adapter.Command
+}
+
+func newSetupCommandHarness(t *testing.T, inspector app.ForumInspector, tags ...string) *setupCommandHarness {
 	t.Helper()
-	names, err := app.NewTagNames(testkit.TagMessages())
-	if err != nil {
-		t.Fatalf("NewTagNames: %v", err)
+	h := &setupCommandHarness{
+		store:  testkit.NewFakeSetupRecords(),
+		opener: testkit.NewFakeForumOpener(),
+		forum:  testkit.NewFakeTagForum(tags...),
 	}
-	return app.NewSyncTags(forum, names, testkit.TagEmoji(t))
+	h.opener.Add(setupForum, inspector, h.forum)
+	setup, err := app.NewSetupForum(h.store, h.opener, map[string]app.Messages{
+		app.LocaleEnglish:    testkit.TagMessages(),
+		app.LocalePortuguese: testkit.PrefixedTagMessages("pt-"),
+	}, testkit.TagEmoji(t))
+	if err != nil {
+		t.Fatalf("NewSetupForum: %v", err)
+	}
+	h.command = adapter.NewSetupCommand(setup)
+	return h
 }
 
-func setupCommandFor(t *testing.T, inspector app.ForumInspector, forum app.TagForum) discord.Command {
+func (h *setupCommandHarness) run(t *testing.T, call adapter.Call) adapter.Reply {
 	t.Helper()
-	return discord.NewSetupCommand(app.NewSetupForum(inspector, syncTagsFor(t, forum)))
+	reply, err := h.command.Handler(t.Context(), call)
+	if err != nil {
+		t.Fatalf("Handler: %v", err)
+	}
+	return reply
 }
 
-func TestSetupCommandIsNamedSetup(t *testing.T) {
-	command := setupCommandFor(t, testkit.NewFakeForumInspector(), testkit.NewFakeTagForum())
+func (h *setupCommandHarness) recorded(t *testing.T) app.SetupRecord {
+	t.Helper()
+	record, found, err := h.store.ReadSetup(t.Context())
+	if err != nil {
+		t.Fatalf("ReadSetup: %v", err)
+	}
+	if !found {
+		return app.SetupRecord{}
+	}
+	return record
+}
+
+func (h *setupCommandHarness) hasRecord(t *testing.T) bool {
+	return h.recorded(t) != app.SetupRecord{}
+}
+
+func forumCall() adapter.Call {
+	return adapter.Call{GuildID: setupGuild, Options: map[string]string{adapter.OptionForum: setupForum}}
+}
+
+func TestSetupCommandIsNamedSetupWithTheForumAndLocaleOptions(t *testing.T) {
+	command := newSetupCommandHarness(t, testkit.NewFakeForumInspector()).command
 
 	if command.Name != "setup" || command.Handler == nil {
 		t.Fatalf("command = %+v, want setup with a handler", command)
 	}
+	want := []adapter.Option{
+		{Name: "forum", ChannelTypes: []discord.ChannelType{discord.ChannelTypeGuildForum}},
+		{Name: "locale", Choices: []string{app.LocalePortuguese, app.LocaleEnglish}},
+	}
+	if len(command.Options) != 2 ||
+		command.Options[0].Name != want[0].Name || !slices.Equal(command.Options[0].ChannelTypes, want[0].ChannelTypes) ||
+		command.Options[1].Name != want[1].Name || !slices.Equal(command.Options[1].Choices, want[1].Choices) {
+		t.Fatalf("options = %+v, want %+v", command.Options, want)
+	}
 }
 
 func TestSetupCommandSummarizesTheTagsItCreatedInAFreshForum(t *testing.T) {
-	forum := testkit.NewFakeTagForum()
-	command := setupCommandFor(t, testkit.NewFakeForumInspector(), forum)
+	h := newSetupCommandHarness(t, testkit.NewFakeForumInspector())
 
-	reply, err := command.Handler(t.Context(), discord.Call{})
-	if err != nil {
-		t.Fatalf("Handler: %v", err)
-	}
+	reply := h.run(t, forumCall())
 
-	if reply.Key != discord.MessageSetupDone {
-		t.Fatalf("reply key = %q, want %q", reply.Key, discord.MessageSetupDone)
+	if reply.Key != adapter.MessageSetupDone {
+		t.Fatalf("reply key = %q, want %q", reply.Key, adapter.MessageSetupDone)
 	}
 	if reply.Values["created"] != "20" || reply.Values["total"] != "20" {
 		t.Fatalf("values = %v, want 20 created of 20", reply.Values)
 	}
-	if len(forum.TagNames()) != 20 {
-		t.Fatalf("forum has %d tags, want 20", len(forum.TagNames()))
+	record, found, err := h.store.ReadSetup(t.Context())
+	want := app.SetupRecord{GuildID: setupGuild, ForumID: setupForum, Locale: app.LocaleEnglish}
+	if err != nil || !found || record != want {
+		t.Fatalf("record = %+v, %v, %v; want %+v", record, found, err, want)
 	}
 }
 
 func TestSetupCommandRunTwiceChangesNothingTheSecondTime(t *testing.T) {
-	forum := testkit.NewFakeTagForum()
-	command := setupCommandFor(t, testkit.NewFakeForumInspector(), forum)
-	first, err := command.Handler(t.Context(), discord.Call{})
-	if err != nil || first.Values["created"] != "20" {
-		t.Fatalf("first Handler = %+v, %v; want 20 created", first, err)
+	h := newSetupCommandHarness(t, testkit.NewFakeForumInspector())
+	if first := h.run(t, forumCall()); first.Values["created"] != "20" {
+		t.Fatalf("first reply = %+v, want 20 created", first)
 	}
 
-	reply, err := command.Handler(t.Context(), discord.Call{})
-	if err != nil {
-		t.Fatalf("second Handler: %v", err)
-	}
+	reply := h.run(t, adapter.Call{GuildID: setupGuild})
 
-	if reply.Values["created"] != "0" || forum.AddCalls() != 1 || len(forum.TagNames()) != 20 {
+	if reply.Values["created"] != "0" || h.forum.AddCalls() != 1 || len(h.forum.TagNames()) != 20 {
 		t.Fatalf("second run = %v, %d adds, %d tags; want 0 created, 1 add, 20 tags",
-			reply.Values, forum.AddCalls(), len(forum.TagNames()))
+			reply.Values, h.forum.AddCalls(), len(h.forum.TagNames()))
+	}
+}
+
+func TestSetupCommandRecordsTheLocaleOption(t *testing.T) {
+	h := newSetupCommandHarness(t, testkit.NewFakeForumInspector())
+	call := forumCall()
+	call.Options[adapter.OptionLocale] = app.LocalePortuguese
+
+	h.run(t, call)
+
+	if record := h.recorded(t); record.Locale != app.LocalePortuguese {
+		t.Fatalf("record locale = %q, want pt-BR", record.Locale)
+	}
+}
+
+func TestSetupCommandWithNoForumAndNoRecordRefusesAndRecordsNothing(t *testing.T) {
+	h := newSetupCommandHarness(t, testkit.NewFakeForumInspector())
+
+	reply := h.run(t, adapter.Call{GuildID: setupGuild})
+
+	if reply.Key != adapter.MessageSetupForumRefused {
+		t.Fatalf("reply key = %q, want %q", reply.Key, adapter.MessageSetupForumRefused)
+	}
+	if h.hasRecord(t) || len(h.opener.Opened()) != 0 {
+		t.Fatal("setup recorded or opened a forum")
+	}
+}
+
+func TestSetupCommandInAnotherGuildAnswersOtherGuildAndChangesNothing(t *testing.T) {
+	h := newSetupCommandHarness(t, testkit.NewFakeForumInspector())
+	h.run(t, forumCall())
+	other := forumCall()
+	other.GuildID = "2"
+
+	reply := h.run(t, other)
+
+	if reply.Key != adapter.MessageSetupOtherGuild {
+		t.Fatalf("reply key = %q, want %q", reply.Key, adapter.MessageSetupOtherGuild)
+	}
+	if record := h.recorded(t); record.GuildID != setupGuild {
+		t.Fatalf("record = %+v, want the first guild", record)
 	}
 }
 
 func TestSetupCommandListsEveryMissingPermission(t *testing.T) {
-	forum := testkit.NewFakeTagForum()
-	command := setupCommandFor(t, testkit.NewFakeForumInspector("ViewChannel", "ManageChannels"), forum)
+	h := newSetupCommandHarness(t, testkit.NewFakeForumInspector("ViewChannel", "ManageChannels"))
 
-	reply, err := command.Handler(t.Context(), discord.Call{})
-	if err != nil {
-		t.Fatalf("Handler: %v", err)
-	}
+	reply := h.run(t, forumCall())
 
-	if reply.Key != discord.MessageSetupMissing || reply.Values["permissions"] != "ViewChannel, ManageChannels" {
+	if reply.Key != adapter.MessageSetupMissing || reply.Values["permissions"] != "ViewChannel, ManageChannels" {
 		t.Fatalf("reply = %+v, want the missing permissions listed", reply)
 	}
-	if forum.AddCalls() != 0 {
-		t.Fatalf("AddTags called %d times, want 0", forum.AddCalls())
-	}
-}
-
-func TestSetupCommandNamesASingleExtraTagBecauseTheCatalogFillsTheForum(t *testing.T) {
-	forum := testkit.NewFakeTagForum("legacy")
-	command := setupCommandFor(t, testkit.NewFakeForumInspector(), forum)
-
-	reply, err := command.Handler(t.Context(), discord.Call{})
-	if err != nil {
-		t.Fatalf("Handler: %v", err)
-	}
-
-	if reply.Key != discord.MessageSetupTooMany || reply.Values["extra"] != "legacy" {
-		t.Fatalf("reply = %+v, want the extra tag named", reply)
-	}
-	if forum.AddCalls() != 0 {
-		t.Fatalf("AddTags called %d times, want 0", forum.AddCalls())
+	if h.hasRecord(t) || h.forum.AddCalls() != 0 {
+		t.Fatal("setup recorded or added tags after a failed check")
 	}
 }
 
 func TestSetupCommandNamesTheTagsToRemoveWhenTheForumIsFull(t *testing.T) {
-	forum := testkit.NewFakeTagForum("legacy-1", "legacy-2", "T-backend")
-	command := setupCommandFor(t, testkit.NewFakeForumInspector(), forum)
+	h := newSetupCommandHarness(t, testkit.NewFakeForumInspector(), "legacy-1", "legacy-2", "T-backend")
 
-	reply, err := command.Handler(t.Context(), discord.Call{})
-	if err != nil {
-		t.Fatalf("Handler: %v", err)
-	}
+	reply := h.run(t, forumCall())
 
-	if reply.Key != discord.MessageSetupTooMany || reply.Values["extra"] != "legacy-1, legacy-2" {
+	if reply.Key != adapter.MessageSetupTooMany || reply.Values["extra"] != "legacy-1, legacy-2" {
 		t.Fatalf("reply = %+v, want the tags to remove named", reply)
 	}
-	if forum.AddCalls() != 0 {
-		t.Fatalf("AddTags called %d times, want 0", forum.AddCalls())
+	if h.hasRecord(t) || h.forum.AddCalls() != 0 {
+		t.Fatal("setup recorded or added tags after a failed check")
 	}
 }
 
 func TestSetupCommandSaysWhenTheChannelIsNotAForum(t *testing.T) {
 	inspector := testkit.NewFakeForumInspector()
-	inspector.FailWith(discord.ErrNotAForum)
-	command := setupCommandFor(t, inspector, testkit.NewFakeTagForum())
+	inspector.FailWith(adapter.ErrNotAForum)
+	h := newSetupCommandHarness(t, inspector)
 
-	reply, err := command.Handler(t.Context(), discord.Call{})
-	if err != nil {
-		t.Fatalf("Handler: %v", err)
-	}
+	reply := h.run(t, forumCall())
 
-	if reply.Key != discord.MessageSetupNotForum {
-		t.Fatalf("reply key = %q, want %q", reply.Key, discord.MessageSetupNotForum)
+	if reply.Key != adapter.MessageSetupNotForum {
+		t.Fatalf("reply key = %q, want %q", reply.Key, adapter.MessageSetupNotForum)
 	}
 }
 
@@ -140,11 +205,49 @@ func TestSetupCommandReturnsAnyOtherFailure(t *testing.T) {
 	boom := errors.New("boom")
 	inspector := testkit.NewFakeForumInspector()
 	inspector.FailWith(boom)
-	command := setupCommandFor(t, inspector, testkit.NewFakeTagForum())
+	h := newSetupCommandHarness(t, inspector)
 
-	reply, err := command.Handler(t.Context(), discord.Call{})
+	reply, err := h.command.Handler(t.Context(), forumCall())
 
 	if !errors.Is(err, boom) || reply.Key != "" {
 		t.Fatalf("Handler = %+v, %v; want the failure", reply, err)
+	}
+}
+
+func TestRequireSetupAnswersNeededUntilThereIsARecord(t *testing.T) {
+	store := testkit.NewFakeSetupRecords()
+	ran := 0
+	inner := adapter.Command{Name: "preview", Handler: func(context.Context, adapter.Call) (adapter.Reply, error) {
+		ran++
+		return adapter.Reply{Key: adapter.MessagePreviewDone}, nil
+	}}
+	gated := adapter.RequireSetup(store, inner)
+
+	reply, err := gated.Handler(t.Context(), adapter.Call{})
+	if err != nil || reply.Key != adapter.MessageSetupNeeded || ran != 0 {
+		t.Fatalf("before setup = %+v, %v, ran %d; want the needed reply and no run", reply, err, ran)
+	}
+	record, err := app.NewSetupRecord(setupGuild, setupForum, app.LocaleEnglish)
+	if err != nil {
+		t.Fatalf("NewSetupRecord: %v", err)
+	}
+	if err := store.WriteSetup(t.Context(), record); err != nil {
+		t.Fatalf("WriteSetup: %v", err)
+	}
+	reply, err = gated.Handler(t.Context(), adapter.Call{})
+	if err != nil || reply.Key != adapter.MessagePreviewDone || ran != 1 || gated.Name != "preview" {
+		t.Fatalf("after setup = %+v, %v, ran %d; want the command to run", reply, err, ran)
+	}
+}
+
+func TestRequireSetupReturnsAStoreFailure(t *testing.T) {
+	store := testkit.NewFakeSetupRecords()
+	store.FailWith(errBoom)
+	gated := adapter.RequireSetup(store, adapter.Command{Name: "preview", Handler: func(context.Context, adapter.Call) (adapter.Reply, error) {
+		return adapter.Reply{}, nil
+	}})
+
+	if reply, err := gated.Handler(t.Context(), adapter.Call{}); !errors.Is(err, errBoom) || reply.Key != "" {
+		t.Fatalf("Handler error = %v, want the store failure", err)
 	}
 }

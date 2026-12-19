@@ -7,6 +7,14 @@ import (
 
 func TagName(value string) string { return "T-" + value }
 
+func PrefixedTagMessages(prefix string) app.Messages {
+	messages := app.Messages{}
+	for key, text := range TagMessages() {
+		messages[key] = prefix + text
+	}
+	return messages
+}
+
 func TagMessages() app.Messages {
 	messages := app.Messages{}
 	for _, area := range domain.Areas() {
