@@ -181,7 +181,11 @@ func (p *ForumPublisher) resolveTags(ctx context.Context, forumID snowflake.ID, 
 }
 
 func (p *ForumPublisher) withRetry(ctx context.Context, call func() error) error {
-	backoff := p.retry.Backoff
+	return retryOnRateLimit(ctx, p.retry, p.wait, call)
+}
+
+func retryOnRateLimit(ctx context.Context, retry RetryPolicy, wait Wait, call func() error) error {
+	backoff := retry.Backoff
 	for attempt := 1; ; attempt++ {
 		err := call()
 		if err == nil {
@@ -191,7 +195,7 @@ func (p *ForumPublisher) withRetry(ctx context.Context, call func() error) error
 		if !limited {
 			return err
 		}
-		if attempt >= p.retry.MaxAttempts {
+		if attempt >= retry.MaxAttempts {
 			return fmt.Errorf("%w after %d attempts: %w", ErrRateLimited, attempt, err)
 		}
 		delay := retryAfter
@@ -199,7 +203,7 @@ func (p *ForumPublisher) withRetry(ctx context.Context, call func() error) error
 			delay = backoff
 		}
 		backoff *= 2
-		if waitErr := p.wait(ctx, delay); waitErr != nil {
+		if waitErr := wait(ctx, delay); waitErr != nil {
 			return fmt.Errorf("wait before retry: %w", waitErr)
 		}
 	}
