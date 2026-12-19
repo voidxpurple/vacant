@@ -260,7 +260,43 @@ func TestACollectionRunsTheHimalayasEntryOnlyWhenItsFlagIsOn(t *testing.T) {
 	}
 }
 
-func TestApprovedSourcesHoldTheTwoRepositoriesJobicyAndHimalayasInOrderAllOff(t *testing.T) {
+func TestTheWeWorkRemotelyEntryOpensTheSourceNamedWeWorkRemotelyThatDeclaresNoWayToTellAJobIsGone(t *testing.T) {
+	var entry sourceEntry
+	for _, candidate := range approvedSources() {
+		if candidate.Name == "weworkremotely" {
+			entry = candidate
+		}
+	}
+	if entry.Open == nil || entry.Enabled {
+		t.Fatalf("entry = %+v, want one with a function that opens it and its flag off", entry)
+	}
+
+	kit, err := entry.Open()
+
+	if err != nil || kit.Source == nil || kit.Source.Name() != "weworkremotely" {
+		t.Fatalf("kit = %+v, err = %v, want the source named weworkremotely", kit, err)
+	}
+	declarer, ok := kit.Source.(app.GoneDeclarer)
+	if !ok || declarer.Gone() != (app.GoneDeclaration{Mode: app.GoneNever, Action: app.GoneActionNone}) {
+		t.Fatalf("source = %T, want a declaration of gone never", kit.Source)
+	}
+}
+
+func TestACollectionRunsTheWeWorkRemotelyEntryOnlyWhenItsFlagIsOn(t *testing.T) {
+	for _, enabled := range []bool{false, true} {
+		source := emptySource("weworkremotely")
+		entry := entryOf(source, enabled)
+
+		log, err := runCollection(t, recorded, []sourceEntry{entry}, 1)
+
+		ran := strings.Contains(log, "source collected")
+		if err != nil || ran != enabled {
+			t.Errorf("enabled = %v: ran = %v, err = %v, log:\n%s", enabled, ran, err, log)
+		}
+	}
+}
+
+func TestApprovedSourcesHoldTheTwoRepositoriesJobicyHimalayasAndWeWorkRemotelyInOrderAllOff(t *testing.T) {
 	got := approvedSources()
 
 	names := make([]string, 0, len(got))
@@ -270,7 +306,7 @@ func TestApprovedSourcesHoldTheTwoRepositoriesJobicyAndHimalayasInOrderAllOff(t 
 			t.Errorf("%s is enabled without an extractor for its form", entry.Name)
 		}
 	}
-	want := "github:backend-br/vagas,github:DevOps-Brasil/Vagas,jobicy,himalayas"
+	want := "github:backend-br/vagas,github:DevOps-Brasil/Vagas,jobicy,himalayas,weworkremotely"
 	if strings.Join(names, ",") != want {
 		t.Fatalf("names = %v, want %s", names, want)
 	}

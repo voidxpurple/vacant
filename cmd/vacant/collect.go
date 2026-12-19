@@ -11,6 +11,7 @@ import (
 	"vacant/internal/adapters/sources/etiquette"
 	"vacant/internal/adapters/sources/himalayas"
 	"vacant/internal/adapters/sources/jobicy"
+	"vacant/internal/adapters/sources/weworkremotely"
 	"vacant/internal/app"
 	"vacant/internal/domain"
 )
@@ -30,8 +31,9 @@ type sourceEntry struct {
 var errNoExtractor = errors.New("source has no extractor")
 
 const (
-	jobicyBaseURL    = "https://jobicy.com"
-	himalayasBaseURL = "https://himalayas.app"
+	jobicyBaseURL         = "https://jobicy.com"
+	himalayasBaseURL      = "https://himalayas.app"
+	weWorkRemotelyBaseURL = "https://weworkremotely.com"
 )
 
 func approvedSources() []sourceEntry {
@@ -40,7 +42,17 @@ func approvedSources() []sourceEntry {
 		{Name: "github:DevOps-Brasil/Vagas"},
 		{Name: "jobicy", Open: openJobicy},
 		{Name: "himalayas", Open: openHimalayas},
+		{Name: "weworkremotely", Open: openWeWorkRemotely},
 	}
+}
+
+func openWeWorkRemotely() (sourceKit, error) {
+	client := etiquette.NewClient(etiquette.DefaultClientConfig(""), systemClock{}, etiquette.SleepContext)
+	source, err := weworkremotely.NewSource(client, weworkremotely.Config{BaseURL: weWorkRemotelyBaseURL})
+	if err != nil {
+		return sourceKit{}, fmt.Errorf("weworkremotely source: %w", err)
+	}
+	return sourceKit{Source: source}, nil
 }
 
 func openHimalayas() (sourceKit, error) {
