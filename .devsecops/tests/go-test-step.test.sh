@@ -9,7 +9,7 @@ step=$root/.devsecops/steps/go-test.sh
 runner=$root/.devsecops/runner.sh
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/vacant-gotest.XXXXXX") || exit 1
 trap 'rm -rf "$tmp"' EXIT HUP INT TERM
-export GOFLAGS=-mod=mod GOCACHE=$tmp/cache GOPATH=$tmp/gopath
+export GOFLAGS=-mod=mod GOPATH=$tmp/gopath
 
 failures=0
 total=0
