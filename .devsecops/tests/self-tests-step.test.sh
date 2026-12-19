@@ -8,7 +8,6 @@ export LC_ALL
 
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd) || exit 1
 step=$root/.devsecops/steps/self-tests.sh
-runner=$root/.devsecops/runner.sh
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/vacant-self-tests.XXXXXX") || exit 1
 trap 'rm -rf "$tmp"' EXIT HUP INT TERM
 
@@ -58,6 +57,18 @@ run_case() {
     printf 'FAIL %s\n' "$name"
     failures=$((failures + 1))
   fi
+}
+
+stub_runner() {
+  local copy=$tmp/$1 name
+  mkdir -p "$copy/.devsecops/steps"
+  cp "$root/.devsecops/runner.sh" "$root/.devsecops/engine.sh" \
+    "$root/.devsecops/logging.sh" "$copy/.devsecops/"
+  for name in "$root"/.devsecops/steps/*.sh; do
+    printf '#!/usr/bin/env bash\nexit 0\n' \
+      >"$copy/.devsecops/steps/$(basename "$name")"
+  done
+  cp "$step" "$copy/.devsecops/steps/self-tests.sh"
 }
 
 run_step() {
@@ -117,9 +128,10 @@ test_missing_project_root_fails() {
 # the step is registered for pre-push and ci, not for pre-commit.
 test_runner_labels_a_failing_self_test_fail() {
   fixture runner-fail tests:a.test.sh:1
+  stub_runner stub-fail
   local out rc
   out=$(RUNNER_COLOR=never SELF_TESTS_ROOT=$tmp/runner-fail \
-    bash "$runner" pre-push 2>&1)
+    bash "$tmp/stub-fail/.devsecops/runner.sh" pre-push 2>&1)
   rc=$?
   assert_status 1 "$rc"
   assert_contains "$out" '[FAIL] Self-tests'
@@ -127,16 +139,18 @@ test_runner_labels_a_failing_self_test_fail() {
 
 test_runner_labels_a_passing_self_test_ok_in_ci() {
   fixture runner-ok tests:a.test.sh:0
+  stub_runner stub-ok
   local out
   out=$(RUNNER_COLOR=never SELF_TESTS_ROOT=$tmp/runner-ok \
-    bash "$runner" ci 2>&1)
-  # Other steps may fail in ci: only this step label is checked here.
+    bash "$tmp/stub-ok/.devsecops/runner.sh" ci 2>&1)
   assert_contains "$out" '[ OK ] Self-tests'
 }
 
 test_runner_does_not_run_the_step_in_pre_commit() {
+  stub_runner stub-pre-commit
   local out
-  out=$(RUNNER_COLOR=never bash "$runner" pre-commit 2>&1)
+  out=$(RUNNER_COLOR=never \
+    bash "$tmp/stub-pre-commit/.devsecops/runner.sh" pre-commit 2>&1)
   case $out in
     *'Self-tests'*)
       printf '  step must not run in pre-commit\n' >&2
