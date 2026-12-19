@@ -8,3 +8,7 @@
 *.out
 # Environment variables
 .env
+# Local database
+vacant.db
+vacant.db-wal
+vacant.db-shm
