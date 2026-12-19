@@ -21,6 +21,7 @@ const (
 type setupCommandHarness struct {
 	store   *testkit.FakeSetupRecords
 	opener  *testkit.FakeForumOpener
+	creator *testkit.FakeForumCreator
 	forum   *testkit.FakeTagForum
 	command adapter.Command
 }
@@ -33,9 +34,14 @@ func newSetupCommandHarness(t *testing.T, inspector app.ForumInspector, tags ...
 		forum:  testkit.NewFakeTagForum(tags...),
 	}
 	h.opener.Add(setupForum, inspector, h.forum)
-	setup, err := app.NewSetupForum(h.store, h.opener, map[string]app.Messages{
-		app.LocaleEnglish:    testkit.TagMessages(),
-		app.LocalePortuguese: testkit.PrefixedTagMessages("pt-"),
+	h.creator = testkit.NewFakeForumCreator(h.opener, "77")
+	english := testkit.TagMessages()
+	english[app.ForumNameKey] = "jobs"
+	portuguese := testkit.PrefixedTagMessages("pt-")
+	portuguese[app.ForumNameKey] = "vagas"
+	setup, err := app.NewSetupForum(h.store, h.opener, h.creator, map[string]app.Messages{
+		app.LocaleEnglish:    english,
+		app.LocalePortuguese: portuguese,
 	}, testkit.TagEmoji(t))
 	if err != nil {
 		t.Fatalf("NewSetupForum: %v", err)
@@ -134,16 +140,48 @@ func TestSetupCommandRecordsTheLocaleOption(t *testing.T) {
 	}
 }
 
-func TestSetupCommandWithNoForumAndNoRecordRefusesAndRecordsNothing(t *testing.T) {
+func TestSetupCommandWithNoForumAndNoRecordCreatesTheForumAndRecordsIt(t *testing.T) {
 	h := newSetupCommandHarness(t, testkit.NewFakeForumInspector())
 
 	reply := h.run(t, adapter.Call{GuildID: setupGuild})
 
-	if reply.Key != adapter.MessageSetupForumRefused {
-		t.Fatalf("reply key = %q, want %q", reply.Key, adapter.MessageSetupForumRefused)
+	if reply.Key != adapter.MessageSetupDone {
+		t.Fatalf("reply = %+v, want %q", reply, adapter.MessageSetupDone)
 	}
-	if h.hasRecord(t) || len(h.opener.Opened()) != 0 {
-		t.Fatal("setup recorded or opened a forum")
+	if got := h.creator.Created(); !slices.Equal(got, []testkit.CreatedForum{{GuildID: setupGuild, Name: "jobs"}}) {
+		t.Fatalf("created forums = %v, want one named jobs", got)
+	}
+	if record := h.recorded(t); record.ForumID != "77" {
+		t.Fatalf("record = %+v, want the created forum", record)
+	}
+}
+
+func TestSetupCommandAnswersForumRefusedWithTheDiscordReasonAndRecordsNothing(t *testing.T) {
+	h := newSetupCommandHarness(t, testkit.NewFakeForumInspector())
+	h.creator.FailWith(&app.ForumRefusedError{Code: 50013, Message: "Missing Permissions"})
+
+	reply := h.run(t, adapter.Call{GuildID: setupGuild})
+
+	if reply.Key != adapter.MessageSetupForumRefused || reply.Values["reason"] != "50013 Missing Permissions" {
+		t.Fatalf("reply = %+v, want forum_refused naming the Discord error", reply)
+	}
+	if h.hasRecord(t) {
+		t.Fatal("setup recorded a forum after the refusal")
+	}
+}
+
+func TestSetupCommandAnswersForumRefusedNamingTheCommunityReason(t *testing.T) {
+	h := newSetupCommandHarness(t, testkit.NewFakeForumInspector())
+	h.creator.FailWith(&app.ForumRefusedError{NotCommunity: true})
+
+	reply := h.run(t, adapter.Call{GuildID: setupGuild})
+
+	if reply.Key != adapter.MessageSetupForumRefused ||
+		reply.Localized["reason"] != adapter.MessageSetupReasonCommunity {
+		t.Fatalf("reply = %+v, want forum_refused with the Community reason", reply)
+	}
+	if h.hasRecord(t) {
+		t.Fatal("setup recorded a forum after the refusal")
 	}
 }
 

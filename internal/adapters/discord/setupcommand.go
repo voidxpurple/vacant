@@ -26,7 +26,9 @@ const (
 	MessageSetupNotForum     = "command.setup.not_forum"
 	MessageSetupForumRefused = "command.setup.forum_refused"
 	MessageSetupOtherGuild   = "command.setup.other_guild"
-	MessageSetupNeeded       = "command.setup.needed"
+
+	MessageSetupReasonCommunity = "command.setup.reason_community"
+	MessageSetupNeeded          = "command.setup.needed"
 )
 
 const listSeparator = ", "
@@ -46,6 +48,7 @@ func NewSetupCommand(setup *app.SetupForum) Command {
 			}
 			report, err := setup.Run(ctx, request)
 			var tooMany *app.TooManyTagsError
+			var refused *app.ForumRefusedError
 			switch {
 			case errors.As(err, &tooMany):
 				return Reply{Key: MessageSetupTooMany, Values: map[string]string{
@@ -55,8 +58,8 @@ func NewSetupCommand(setup *app.SetupForum) Command {
 				return Reply{Key: MessageSetupNotForum}, nil
 			case errors.Is(err, app.ErrOtherGuild):
 				return Reply{Key: MessageSetupOtherGuild}, nil
-			case errors.Is(err, app.ErrNoForum):
-				return Reply{Key: MessageSetupForumRefused}, nil
+			case errors.As(err, &refused):
+				return forumRefusedReply(refused), nil
 			case err != nil:
 				return Reply{}, fmt.Errorf("set up the forum: %w", err)
 			case len(report.Missing) > 0:
@@ -75,6 +78,15 @@ func NewSetupCommand(setup *app.SetupForum) Command {
 			return Reply{Key: MessageSetupDone, Values: values}, nil
 		},
 	}
+}
+
+func forumRefusedReply(refused *app.ForumRefusedError) Reply {
+	if refused.NotCommunity {
+		return Reply{Key: MessageSetupForumRefused, Localized: map[string]string{"reason": MessageSetupReasonCommunity}}
+	}
+	return Reply{Key: MessageSetupForumRefused, Values: map[string]string{
+		"reason": fmt.Sprintf("%d %s", refused.Code, refused.Message),
+	}}
 }
 
 func RequireSetup(reader app.SetupReader, command Command) Command {

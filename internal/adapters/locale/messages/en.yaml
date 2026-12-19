@@ -42,7 +42,9 @@ command.setup.done_extra: "Forum ready: {created} tags created. These extra tags
 command.setup.missing: "The bot is missing these permissions in the forum: {permissions}. Nothing was changed."
 command.setup.too_many: "The forum would pass 20 tags. Nothing was changed. Remove these tags by hand and run the command again: {extra}."
 command.setup.not_forum: The chosen channel is not a forum. Nothing was changed.
-command.setup.forum_refused: The bot has no forum to use. Nothing was changed. Choose a forum with the forum option.
+command.setup.forum_refused: "The bot could not create the forum: {reason}. Nothing was changed. Choose a forum with the forum option."
+command.setup.reason_community: the server is not a Community server
+forum.name: vacant-jobs
 command.setup.other_guild: The bot is already set up in another server. Nothing was changed.
 command.setup.needed: The bot is not set up yet. An administrator must run the setup command first.
 command.preview.description: Preview a sample post without publishing it

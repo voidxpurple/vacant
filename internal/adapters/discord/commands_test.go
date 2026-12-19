@@ -502,6 +502,7 @@ func TestTheLocaleBundlesHoldTheFrameworkMessages(t *testing.T) {
 		discord.MessageSetupDescription, discord.MessageSetupDone, discord.MessageSetupDoneExtra,
 		discord.MessageSetupMissing, discord.MessageSetupTooMany, discord.MessageSetupNotForum,
 		discord.MessageSetupForumRefused, discord.MessageSetupOtherGuild, discord.MessageSetupNeeded,
+		discord.MessageSetupReasonCommunity, app.ForumNameKey,
 		discord.MessagePreviewDescription, discord.MessagePreviewDone,
 	}
 	for _, locale := range []string{"pt-BR", "en"} {

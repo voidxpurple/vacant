@@ -64,6 +64,10 @@ type ForumOpener interface {
 	OpenForum(forumID string) (ForumInspector, TagForum, error)
 }
 
+type ForumCreator interface {
+	CreateForum(ctx context.Context, guildID, name string) (string, error)
+}
+
 type Clock interface {
 	Now() time.Time
 }

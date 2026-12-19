@@ -8,8 +8,22 @@ import (
 
 var (
 	ErrOtherGuild = errors.New("setup is recorded for another guild")
-	ErrNoForum    = errors.New("setup has no forum to use")
 )
+
+const ForumNameKey = "forum.name"
+
+type ForumRefusedError struct {
+	NotCommunity bool
+	Code         int
+	Message      string
+}
+
+func (e *ForumRefusedError) Error() string {
+	if e.NotCommunity {
+		return "discord refused the forum: the guild is not a Community guild"
+	}
+	return fmt.Sprintf("discord refused the forum: %d %s", e.Code, e.Message)
+}
 
 type SetupRequest struct {
 	GuildID string
@@ -23,13 +37,15 @@ type SetupReport struct {
 }
 
 type SetupForum struct {
-	store  SetupStore
-	opener ForumOpener
-	names  map[string]TagNames
-	emoji  TagEmoji
+	store   SetupStore
+	opener  ForumOpener
+	creator ForumCreator
+	bundles map[string]Messages
+	names   map[string]TagNames
+	emoji   TagEmoji
 }
 
-func NewSetupForum(store SetupStore, opener ForumOpener, bundles map[string]Messages, emoji TagEmoji) (*SetupForum, error) {
+func NewSetupForum(store SetupStore, opener ForumOpener, creator ForumCreator, bundles map[string]Messages, emoji TagEmoji) (*SetupForum, error) {
 	names := make(map[string]TagNames, len(bundles))
 	for locale, messages := range bundles {
 		tagNames, err := NewTagNames(messages)
@@ -38,7 +54,7 @@ func NewSetupForum(store SetupStore, opener ForumOpener, bundles map[string]Mess
 		}
 		names[locale] = tagNames
 	}
-	return &SetupForum{store: store, opener: opener, names: names, emoji: emoji}, nil
+	return &SetupForum{store: store, opener: opener, creator: creator, bundles: bundles, names: names, emoji: emoji}, nil
 }
 
 func (s *SetupForum) Run(ctx context.Context, request SetupRequest) (SetupReport, error) {
@@ -49,13 +65,20 @@ func (s *SetupForum) Run(ctx context.Context, request SetupRequest) (SetupReport
 	if found && recorded.GuildID != request.GuildID {
 		return SetupReport{}, ErrOtherGuild
 	}
-	record, err := chosenRecord(request, recorded, found)
+	forumID, locale := chosenForumAndLocale(request, recorded, found)
+	names, ok := s.names[locale]
+	if !ok {
+		return SetupReport{}, fmt.Errorf("%w: no tag names for locale %q", ErrInvalidSetupRecord, locale)
+	}
+	if forumID == "" {
+		forumID, err = s.createForum(ctx, request.GuildID, locale)
+		if err != nil {
+			return SetupReport{}, err
+		}
+	}
+	record, err := NewSetupRecord(request.GuildID, forumID, locale)
 	if err != nil {
 		return SetupReport{}, err
-	}
-	names, ok := s.names[record.Locale]
-	if !ok {
-		return SetupReport{}, fmt.Errorf("%w: no tag names for locale %q", ErrInvalidSetupRecord, record.Locale)
 	}
 	inspector, forum, err := s.opener.OpenForum(record.ForumID)
 	if err != nil {
@@ -78,7 +101,19 @@ func (s *SetupForum) Run(ctx context.Context, request SetupRequest) (SetupReport
 	return SetupReport{Tags: tags}, nil
 }
 
-func chosenRecord(request SetupRequest, recorded SetupRecord, found bool) (SetupRecord, error) {
+func (s *SetupForum) createForum(ctx context.Context, guildID, locale string) (string, error) {
+	name := s.bundles[locale][ForumNameKey]
+	if name == "" {
+		return "", fmt.Errorf("%w: %s", ErrMissingMessage, ForumNameKey)
+	}
+	forumID, err := s.creator.CreateForum(ctx, guildID, name)
+	if err != nil {
+		return "", fmt.Errorf("create the forum: %w", err)
+	}
+	return forumID, nil
+}
+
+func chosenForumAndLocale(request SetupRequest, recorded SetupRecord, found bool) (string, string) {
 	forumID, locale := request.ForumID, request.Locale
 	if forumID == "" && found {
 		forumID = recorded.ForumID
@@ -89,8 +124,5 @@ func chosenRecord(request SetupRequest, recorded SetupRecord, found bool) (Setup
 	if locale == "" {
 		locale = LocaleEnglish
 	}
-	if forumID == "" {
-		return SetupRecord{}, ErrNoForum
-	}
-	return NewSetupRecord(request.GuildID, forumID, locale)
+	return forumID, locale
 }

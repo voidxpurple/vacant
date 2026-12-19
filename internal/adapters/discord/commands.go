@@ -41,8 +41,9 @@ type Call struct {
 }
 
 type Reply struct {
-	Key    string
-	Values map[string]string
+	Key       string
+	Values    map[string]string
+	Localized map[string]string
 }
 
 type Handler func(ctx context.Context, call Call) (Reply, error)
@@ -308,7 +309,17 @@ func (c *Commands) Handle(ctx context.Context, call Call) error {
 	if messages[reply.Key] == "" {
 		return c.failed(ctx, call, messages, fmt.Errorf("command %s: %w: %s", name, app.ErrMissingMessage, reply.Key))
 	}
-	return c.replace(ctx, call, fill(messages[reply.Key], reply.Values))
+	values := maps.Clone(reply.Values)
+	if values == nil {
+		values = make(map[string]string, len(reply.Localized))
+	}
+	for name, key := range reply.Localized {
+		if messages[key] == "" {
+			return c.failed(ctx, call, messages, fmt.Errorf("command %s: %w: %s", name, app.ErrMissingMessage, key))
+		}
+		values[name] = messages[key]
+	}
+	return c.replace(ctx, call, fill(messages[reply.Key], values))
 }
 
 func canonicalOptions(command Command, messages app.Messages, sent map[string]string) map[string]string {
