@@ -49,8 +49,8 @@ newcomers.
 
 These steps require Go 1.27.5 (the version in `go.mod`), Git 2.9 or later,
 and Bash. The tool installer also needs `curl`, `awk`, `tar`,
-`unzip`, and either `sha256sum` or `shasum`. It builds `govulncheck` with
-Go and downloads the other pinned tools for Linux on x86_64.
+`unzip`, and `sha256sum`. It builds `govulncheck` with Go and downloads
+the other pinned tools for Linux on x86_64.
 
 1. Set up the clone once:
 
