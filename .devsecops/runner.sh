@@ -83,10 +83,12 @@ register_step "pre-push ci" self-tests "Self-tests" "" \
   "$SCRIPT_DIR/steps/self-tests.sh"
 
 # The steps that start the longest chains come first, so they start first.
-# TestAccentedLettersLiveOnlyInTheBundles in internal/architecture/contracts_test.go
-# walks every file in the repository, so any changed file is an input.
+# The Go tests read Go files, go.mod, go.sum, config/architecture/ and the
+# contracts of specs/003-job-model and specs/004-publish-jobs. A repository
+# path that a new Go test reads must be added to go-test and go-coverage.
 register_step "pre-push ci" go-test "Go test" "" \
-  "$SCRIPT_DIR/steps/go-test.sh"
+  "$SCRIPT_DIR/steps/go-test.sh" \
+  "*.go go.mod go.sum internal/ cmd/ config/architecture/ specs/003-job-model/contracts/ specs/004-publish-jobs/contracts/ .devsecops/tools.lock"
 
 register_step "pre-commit ci" go-build "Go build" "" \
   "$SCRIPT_DIR/steps/go-build.sh" \
@@ -114,6 +116,9 @@ register_step "pre-commit ci" specs-structure "Specs structure" "" \
 register_step "pre-commit ci" secrets "Secrets" "" \
   "$SCRIPT_DIR/steps/secrets.sh"
 
+register_step "pre-commit ci" language "Language" "" \
+  "$SCRIPT_DIR/steps/language.sh"
+
 register_step "pre-commit ci" astgrep "ast-grep" "" \
   "$SCRIPT_DIR/steps/astgrep.sh" \
   "*.go *.sh hooks/ *.yml *.yaml config/ast-grep/ .devsecops/tools.lock"
@@ -131,7 +136,8 @@ register_step "pre-commit ci" go-lint "Go lint" "go-build" \
   "*.go go.mod go.sum internal/ cmd/ *.golangci.* *golangci.* .devsecops/tools.lock"
 
 register_step "pre-push ci" go-coverage "Go coverage" "go-test" \
-  "$SCRIPT_DIR/steps/go-coverage.sh"
+  "$SCRIPT_DIR/steps/go-coverage.sh" \
+  "*.go go.mod go.sum internal/ cmd/ config/architecture/ specs/003-job-model/contracts/ specs/004-publish-jobs/contracts/ .devsecops/tools.lock"
 
 register_step "pre-push ci" sbom "SBOM" "" \
   "$SCRIPT_DIR/steps/sbom.sh" \
