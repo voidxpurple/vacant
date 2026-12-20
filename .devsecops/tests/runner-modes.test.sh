@@ -44,7 +44,7 @@ joined() {
 
 test_pre_commit_steps() {
   [[ $(joined pre-commit) == \
-    'go-build go-format markdown specs-structure secrets astgrep ast-rules-catalog go-vet go-lint' ]]
+    'go-build go-format markdown specs-structure secrets language astgrep ast-rules-catalog go-vet go-lint' ]]
 }
 
 test_pre_push_steps() {
@@ -251,6 +251,51 @@ test_ci_ignores_a_stale_changed_file_variable() {
   [[ $out != *'no input changed'* ]]
 }
 
+go_inputs_repo() {
+  local name=$1 path=$2 dir=$tmp/$1
+  mkdir -p "$dir"
+  cp -R "$tmp/.devsecops" "$dir/"
+  printf 'a\n' >"$dir/seed.txt"
+  gitq "$name" init -q
+  gitq "$name" add -A
+  gitq "$name" commit -q -m base
+  mkdir -p "$dir/$(dirname "$path")"
+  printf 'b\n' >"$dir/$path"
+  gitq "$name" add -A
+  gitq "$name" commit -q -m change
+}
+
+go_steps_skipped() {
+  local name=$1 path=$2 out
+  go_inputs_repo "$name" "$path"
+  out=$(MODE=ci run_changed "$name" PIPELINE_BASE="$(gitq "$name" rev-parse HEAD~1)")
+  [[ $out == *'[SKIP] Go test: no input changed'* &&
+    $out == *'[SKIP] Go coverage: no input changed'* ]]
+}
+
+go_steps_run() {
+  local name=$1 path=$2 out
+  go_inputs_repo "$name" "$path"
+  out=$(MODE=ci run_changed "$name" PIPELINE_BASE="$(gitq "$name" rev-parse HEAD~1)")
+  [[ $out == *'[ OK ] Go test'* && $out == *'[ OK ] Go coverage'* ]]
+}
+
+test_markdown_changes_skip_the_go_steps() {
+  go_steps_skipped skip-docs docs/a.md &&
+    go_steps_skipped skip-spec specs/001-governance/spec.md &&
+    go_steps_skipped skip-readme README.md
+}
+
+test_go_inputs_run_the_go_steps() {
+  go_steps_run run-aliases specs/003-job-model/contracts/aliases.yaml &&
+    go_steps_run run-messages specs/004-publish-jobs/contracts/messages/en.yaml &&
+    go_steps_run run-deps config/architecture/dependencies.yaml &&
+    go_steps_run run-mod go.mod &&
+    go_steps_run run-go internal/x/y.go
+}
+
+run_case test_markdown_changes_skip_the_go_steps
+run_case test_go_inputs_run_the_go_steps
 run_case test_pre_commit_steps
 run_case test_pre_push_steps
 run_case test_no_step_in_both_local_modes

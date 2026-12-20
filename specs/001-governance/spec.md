@@ -72,9 +72,15 @@ Issues cite these rules by id. They also live in `AGENTS.md`.
   can, and a later local mode does not repeat it. `pre-commit` holds the
   checks that keep a bad commit out of the history, because history rewrites
   are forbidden: format, Markdown lint, specs structure, secret scan,
-  ast-grep, AST rules catalog, build, vet and lint. The Go steps, the secret
-  scan and the specs structure step of `pre-commit` judge the staged content,
-  not the working tree. A red test commit must compile: a stub is enough,
+  language scan, ast-grep, AST rules catalog, build, vet and lint. The Go
+  steps, the secret scan, the language scan and the specs structure step of
+  `pre-commit` judge the staged content, not the working tree. The language
+  scan reads every tracked file, so it declares no input. It fails with exit
+  code 1 and prints each path that holds an accented Latin letter (U+00C0 to
+  U+00D6, U+00D8 to U+00F6 or U+00F8 to U+024F), except the files under
+  `specs/004-publish-jobs/contracts/messages/` and
+  `internal/adapters/locale/messages/pt-BR.yaml`; a file that is not valid
+  UTF-8 text is ignored. A red test commit must compile: a stub is enough,
   because `pre-commit` does not run tests. `pre-push` holds the heavier ones:
   self-tests, tests, coverage, dependency registry, guard, SBOM and
   vulnerability scan. `ci` registers every step; `pre-commit` and `pre-push`
@@ -118,7 +124,15 @@ Issues cite these rules by id. They also live in `AGENTS.md`.
   registers every step. Given a step registered for `ci` alone, or registered
   in both `pre-commit` and `pre-push`, then a self-test fails. Given the
   vulnerability scan or the SBOM, then they run in `pre-push` and a failing
-  scan fails the push. Each step prints exactly one of `[ OK ]`, `[FAIL]`,
+  scan fails the push. Given a tracked file outside the two excluded places
+  with an accented letter, then the language scan fails and names the file,
+  and in `pre-commit` the staged content decides; given an accented letter
+  in an excluded place, the multiplication sign, the division sign, the
+  middle dot or the em dash, or a file that is not valid UTF-8 text, then
+  it passes. Given a pull request that changes only Markdown files outside
+  `specs/003-job-model/contracts/` and `specs/004-publish-jobs/contracts/`,
+  then `go-test` and `go-coverage` are skipped with the reason
+  `no input changed`. Each step prints exactly one of `[ OK ]`, `[FAIL]`,
   `[SKIP]` or `[BLOCKED]`. Given steps that depend on each other, then a
   step runs when its dependencies have passed or been skipped. Given steps
   that do not depend on each other, then they run together, up to

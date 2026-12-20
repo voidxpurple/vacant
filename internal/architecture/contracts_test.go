@@ -3,7 +3,6 @@ package architecture_test
 import (
 	"encoding/json"
 	"fmt"
-	"io/fs"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -14,7 +13,6 @@ import (
 	"time"
 	"unicode"
 	"unicode/utf16"
-	"unicode/utf8"
 
 	"go.yaml.in/yaml/v4"
 
@@ -25,7 +23,6 @@ import (
 const (
 	schemaPath = "../../specs/003-job-model/contracts/job.schema.json"
 	bundlesDir = "../../specs/004-publish-jobs/contracts/messages"
-	repoRoot   = "../.."
 )
 
 var accentedLetter = regexp.MustCompile(`[\x{00C0}-\x{00D6}\x{00D8}-\x{00F6}\x{00F8}-\x{024F}]`)
@@ -485,10 +482,7 @@ func TestMessageBundlesCoverThePostTemplate(t *testing.T) {
 	}
 }
 
-const (
-	maxTagNameUnits = 20
-	embeddedBundle  = "internal/adapters/locale/messages/pt-BR.yaml"
-)
+const maxTagNameUnits = 20
 
 func tagNameProblems(locale string, bundle map[string]string) []string {
 	var problems []string
@@ -593,89 +587,6 @@ func TestParseBundleRejectsADuplicateKey(t *testing.T) {
 	bundle, err := parseBundle([]byte("a: x\na: y\n"))
 	if err == nil {
 		t.Fatalf("parseBundle = %v, want an error", bundle)
-	}
-}
-
-func accentedOutsideBundles(root string) ([]string, error) {
-	var found []string
-	tree := os.DirFS(root)
-	err := fs.WalkDir(tree, ".", func(rel string, entry fs.DirEntry, walkErr error) error {
-		if walkErr != nil {
-			return walkErr
-		}
-		if entry.IsDir() {
-			if entry.Name() == ".git" {
-				return fs.SkipDir
-			}
-			return nil
-		}
-		if strings.Contains("/"+rel, "/contracts/messages/") || rel == embeddedBundle {
-			return nil
-		}
-		data, err := fs.ReadFile(tree, rel)
-		if err != nil {
-			return fmt.Errorf("read %s: %w", rel, err)
-		}
-		if utf8.Valid(data) && accentedLetter.Match(data) {
-			found = append(found, rel)
-		}
-		return nil
-	})
-	if err != nil {
-		return nil, fmt.Errorf("scan %s: %w", root, err)
-	}
-	return found, nil
-}
-
-func TestAccentedLettersLiveOnlyInTheBundles(t *testing.T) {
-	found, err := accentedOutsideBundles(repoRoot)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, path := range found {
-		t.Errorf("accented letter outside the bundles: %s", path)
-	}
-}
-
-func TestAccentScanFlagsOnlyFilesOutsideTheBundles(t *testing.T) {
-	root := t.TempDir()
-	eAcute, cCedilla, middleDot, emDash, times := string(rune(0xe9)), string(rune(0xe7)), string(rune(0xb7)), string(rune(0x2014)), string(rune(0xd7))
-	files := map[string]string{
-		"docs/note.md": "caf" + eAcute + "\n",
-		"specs/004/contracts/messages/pt-BR.yaml":          "a: " + cCedilla + "\n",
-		"internal/plain.go":                                "package plain\n",
-		".git/config":                                      "caf" + eAcute + "\n",
-		"docs/symbols.md":                                  "a " + middleDot + " b " + emDash + " c " + times + " d\n",
-		"internal/testdata/binary.bin":                     "\xff\xfe" + eAcute,
-		"specs/004/contracts/messages-other/note.txt":      cCedilla + "\n",
-		"internal/adapters/locale/messages/pt-BR.yaml":     "a: " + cCedilla + "\n",
-		"internal/adapters/locale/messages/other.yaml":     "a: " + cCedilla + "\n",
-		"internal/adapters/locale/other/pt-BR.yaml":        "a: " + cCedilla + "\n",
-		"internal/adapters/locale/messages/sub/pt-BR.yaml": "a: " + cCedilla + "\n",
-	}
-	for rel, content := range files {
-		path := filepath.Join(root, filepath.FromSlash(rel))
-		if err := os.MkdirAll(filepath.Dir(path), 0o750); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
-			t.Fatal(err)
-		}
-	}
-	found, err := accentedOutsideBundles(root)
-	if err != nil {
-		t.Fatal(err)
-	}
-	slices.Sort(found)
-	want := []string{
-		"docs/note.md",
-		"internal/adapters/locale/messages/other.yaml",
-		"internal/adapters/locale/messages/sub/pt-BR.yaml",
-		"internal/adapters/locale/other/pt-BR.yaml",
-		"specs/004/contracts/messages-other/note.txt",
-	}
-	if !slices.Equal(found, want) {
-		t.Fatalf("found = %v, want %v", found, want)
 	}
 }
 
