@@ -27,7 +27,7 @@ type sourceKit struct {
 type sourceEntry struct {
 	Name    string
 	Enabled bool
-	Open    func() (sourceKit, error)
+	Open    func(*etiquette.Client) (sourceKit, error)
 }
 
 var errNoExtractor = errors.New("source has no extractor")
@@ -51,11 +51,15 @@ func approvedSources() []sourceEntry {
 	}
 }
 
-func openLever() (sourceKit, error) {
-	return openLeverFrom(leverCompaniesPath, classifierAliasesPath)
+func newSourceClient(clock app.Clock, sleep scheduler.Sleep) *etiquette.Client {
+	return etiquette.NewClient(etiquette.DefaultClientConfig(version), clock, etiquette.Sleep(sleep))
 }
 
-func openLeverFrom(companiesPath, aliasesPath string) (sourceKit, error) {
+func openLever(client *etiquette.Client) (sourceKit, error) {
+	return openLeverFrom(client, leverCompaniesPath, classifierAliasesPath)
+}
+
+func openLeverFrom(client *etiquette.Client, companiesPath, aliasesPath string) (sourceKit, error) {
 	ctx := context.Background()
 	companies, err := lever.LoadCompanies(ctx, companiesPath)
 	if err != nil {
@@ -69,7 +73,6 @@ func openLeverFrom(companiesPath, aliasesPath string) (sourceKit, error) {
 	if err != nil {
 		return sourceKit{}, fmt.Errorf("lever classifier: %w", err)
 	}
-	client := etiquette.NewClient(etiquette.DefaultClientConfig(""), systemClock{}, etiquette.SleepContext)
 	source, err := lever.NewSource(client, lever.Config{
 		Companies:  companies,
 		Classifier: classifier,
@@ -81,8 +84,7 @@ func openLeverFrom(companiesPath, aliasesPath string) (sourceKit, error) {
 	return sourceKit{Source: source}, nil
 }
 
-func openWeWorkRemotely() (sourceKit, error) {
-	client := etiquette.NewClient(etiquette.DefaultClientConfig(""), systemClock{}, etiquette.SleepContext)
+func openWeWorkRemotely(client *etiquette.Client) (sourceKit, error) {
 	source, err := weworkremotely.NewSource(client, weworkremotely.Config{BaseURL: weWorkRemotelyBaseURL})
 	if err != nil {
 		return sourceKit{}, fmt.Errorf("weworkremotely source: %w", err)
@@ -90,8 +92,7 @@ func openWeWorkRemotely() (sourceKit, error) {
 	return sourceKit{Source: source}, nil
 }
 
-func openHimalayas() (sourceKit, error) {
-	client := etiquette.NewClient(etiquette.DefaultClientConfig(""), systemClock{}, etiquette.SleepContext)
+func openHimalayas(client *etiquette.Client) (sourceKit, error) {
 	source, err := himalayas.NewSource(client, himalayas.Config{BaseURL: himalayasBaseURL, Clock: systemClock{}})
 	if err != nil {
 		return sourceKit{}, fmt.Errorf("himalayas source: %w", err)
@@ -99,8 +100,7 @@ func openHimalayas() (sourceKit, error) {
 	return sourceKit{Source: source}, nil
 }
 
-func openJobicy() (sourceKit, error) {
-	client := etiquette.NewClient(etiquette.DefaultClientConfig(""), systemClock{}, etiquette.SleepContext)
+func openJobicy(client *etiquette.Client) (sourceKit, error) {
 	source, err := jobicy.NewSource(client, jobicy.Config{BaseURL: jobicyBaseURL, Clock: systemClock{}})
 	if err != nil {
 		return sourceKit{}, fmt.Errorf("jobicy source: %w", err)
@@ -164,12 +164,13 @@ func startCollection(ctx context.Context, deps collectionDeps) error {
 		return err
 	}
 
+	client := newSourceClient(deps.Clock, deps.Sleep)
 	var sources []scheduler.Source
 	for _, entry := range deps.Entries {
 		if !entry.Enabled {
 			continue
 		}
-		kit, err := entry.Open()
+		kit, err := entry.Open(client)
 		if err != nil {
 			return fmt.Errorf("open source %s: %w", entry.Name, err)
 		}

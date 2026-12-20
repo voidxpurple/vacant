@@ -4,7 +4,10 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -14,6 +17,8 @@ import (
 	"time"
 
 	"vacant/internal/adapters/scheduler"
+	"vacant/internal/adapters/sources/etiquette"
+	"vacant/internal/adapters/sources/github"
 	"vacant/internal/adapters/sources/lever"
 	"vacant/internal/app"
 	"vacant/internal/domain"
@@ -59,7 +64,7 @@ func entryOf(source *fakeSource, enabled bool) sourceEntry {
 	return sourceEntry{
 		Name:    source.name,
 		Enabled: enabled,
-		Open: func() (sourceKit, error) {
+		Open: func(*etiquette.Client) (sourceKit, error) {
 			return sourceKit{
 				Source:  source,
 				Extract: func(app.RawJob) (app.Candidate, error) { return app.Candidate{}, nil },
@@ -227,6 +232,10 @@ func TestCollectionStopsWithAnErrorWhenTheRecordCannotBeRead(t *testing.T) {
 	}
 }
 
+func testSourceClient() *etiquette.Client {
+	return newSourceClient(systemClock{}, scheduler.SleepContext)
+}
+
 func TestTheHimalayasEntryOpensTheSourceNamedHimalayasThatDeclaresItsJobsGoneByStatusToDelete(t *testing.T) {
 	var entry sourceEntry
 	for _, candidate := range approvedSources() {
@@ -238,7 +247,7 @@ func TestTheHimalayasEntryOpensTheSourceNamedHimalayasThatDeclaresItsJobsGoneByS
 		t.Fatalf("entry = %+v, want one with a function that opens it and its flag off", entry)
 	}
 
-	kit, err := entry.Open()
+	kit, err := entry.Open(testSourceClient())
 
 	if err != nil || kit.Source == nil || kit.Source.Name() != "himalayas" {
 		t.Fatalf("kit = %+v, err = %v, want the source named himalayas", kit, err)
@@ -274,7 +283,7 @@ func TestTheWeWorkRemotelyEntryOpensTheSourceNamedWeWorkRemotelyThatDeclaresNoWa
 		t.Fatalf("entry = %+v, want one with a function that opens it and its flag off", entry)
 	}
 
-	kit, err := entry.Open()
+	kit, err := entry.Open(testSourceClient())
 
 	if err != nil || kit.Source == nil || kit.Source.Name() != "weworkremotely" {
 		t.Fatalf("kit = %+v, err = %v, want the source named weworkremotely", kit, err)
@@ -327,7 +336,7 @@ func TestTheLeverEntryOpensTheSourceNamedLeverThatDeclaresItsJobsGoneByAbsenceTo
 		t.Fatalf("entry = %+v, want one with a function that opens it and its flag off", entry)
 	}
 
-	kit, err := entry.Open()
+	kit, err := entry.Open(testSourceClient())
 
 	if err != nil || kit.Source == nil || kit.Source.Name() != "lever" {
 		t.Fatalf("kit = %+v, err = %v, want the source named lever", kit, err)
@@ -359,7 +368,7 @@ func TestOpenLeverFromFailsWithAnErrorNamingTheMalformedEntry(t *testing.T) {
 		0o600); err != nil {
 		t.Fatal(err)
 	}
-	kit, err := openLeverFrom(companiesPath, "../../specs/003-job-model/contracts/aliases.yaml")
+	kit, err := openLeverFrom(testSourceClient(), companiesPath, "../../specs/003-job-model/contracts/aliases.yaml")
 	var cfgErr *lever.CompanyConfigError
 	if !errors.As(err, &cfgErr) || !strings.Contains(cfgErr.Entry, "broken-co") || !reflect.ValueOf(kit).IsZero() {
 		t.Fatalf("openLeverFrom = %+v, %v; want CompanyConfigError naming broken-co", kit, err)
@@ -377,7 +386,7 @@ func TestTheJobicyEntryOpensTheSourceNamedJobicyThatDeclaresItsJobsGoneByStatus(
 		t.Fatal("the jobicy entry has no function that opens it")
 	}
 
-	kit, err := entry.Open()
+	kit, err := entry.Open(testSourceClient())
 
 	if err != nil || kit.Source == nil || kit.Source.Name() != "jobicy" {
 		t.Fatalf("kit = %+v, err = %v, want the source named jobicy", kit, err)
@@ -392,7 +401,7 @@ func TestCollectionStopsWhenAnEnabledSourceComesWithoutAnExtractor(t *testing.T)
 	entry := sourceEntry{
 		Name:    "jobicy",
 		Enabled: true,
-		Open:    func() (sourceKit, error) { return sourceKit{Source: emptySource("jobicy")}, nil },
+		Open:    func(*etiquette.Client) (sourceKit, error) { return sourceKit{Source: emptySource("jobicy")}, nil },
 	}
 
 	log, err := runCollection(t, recorded, []sourceEntry{entry}, 1)
@@ -414,7 +423,7 @@ func TestCollectionStopsWhenAnEnabledSourceCannotBeOpened(t *testing.T) {
 	broken := sourceEntry{
 		Name:    "broken",
 		Enabled: true,
-		Open:    func() (sourceKit, error) { return sourceKit{}, errNoClient },
+		Open:    func(*etiquette.Client) (sourceKit, error) { return sourceKit{}, errNoClient },
 	}
 
 	log, err := runCollection(t, recorded, []sourceEntry{broken}, 1)
@@ -440,4 +449,185 @@ func TestSystemClockTellsTheTimeNow(t *testing.T) {
 	if (systemClock{}).Now().IsZero() {
 		t.Fatal("the system clock returned the zero time")
 	}
+}
+
+type recordedHostHit struct {
+	path      string
+	userAgent string
+	at        time.Time
+}
+
+func startRecordedHost(t *testing.T, clock *fixedClock) (*httptest.Server, *[]recordedHostHit, *sync.Mutex) {
+	t.Helper()
+	var mu sync.Mutex
+	var hits []recordedHostHit
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		hits = append(hits, recordedHostHit{
+			path:      r.URL.Path,
+			userAgent: r.Header.Get("User-Agent"),
+			at:        clock.Now(),
+		})
+		mu.Unlock()
+		if r.URL.Path == "/robots.txt" {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		body := []byte("[]")
+		if n, err := w.Write(body); err != nil || n != len(body) {
+			t.Errorf("write response: %d of %d bytes: %v", n, len(body), err)
+		}
+	}))
+	t.Cleanup(srv.Close)
+	return srv, &hits, &mu
+}
+
+func githubEntry(baseURL, repo string) sourceEntry {
+	return sourceEntry{
+		Name:    "github:org/" + repo,
+		Enabled: true,
+		Open: func(client *etiquette.Client) (sourceKit, error) {
+			source, err := github.NewSource(client, github.Config{
+				BaseURL: baseURL,
+				Owner:   "org",
+				Repo:    repo,
+			})
+			if err != nil {
+				return sourceKit{}, fmt.Errorf("open github source: %w", err)
+			}
+			return sourceKit{
+				Source:  source,
+				Extract: func(app.RawJob) (app.Candidate, error) { return app.Candidate{}, nil },
+			}, nil
+		},
+	}
+}
+
+func TestCollectionBuildsOneClientAndPassesItToEveryEnabledOpener(t *testing.T) {
+	var opened []*etiquette.Client
+	entry := func(name string, enabled bool) sourceEntry {
+		return sourceEntry{
+			Name:    name,
+			Enabled: enabled,
+			Open: func(client *etiquette.Client) (sourceKit, error) {
+				opened = append(opened, client)
+				return sourceKit{
+					Source:  emptySource(name),
+					Extract: func(app.RawJob) (app.Candidate, error) { return app.Candidate{}, nil },
+				}, nil
+			},
+		}
+	}
+
+	log, err := runCollection(t, recorded, []sourceEntry{
+		entry("first", true),
+		entry("skipped", false),
+		entry("second", true),
+	}, 1)
+
+	if err != nil || strings.Contains(log, `"source":"skipped"`) {
+		t.Fatalf("err = %v, log:\n%s; want a clean run of the enabled sources", err, log)
+	}
+	if len(opened) != 2 || opened[0] == nil || opened[0] != opened[1] {
+		t.Fatalf("opened clients = %v, want two identical non-nil clients", opened)
+	}
+}
+
+func runHostCollection(
+	t *testing.T, makeEntries func(baseURL string) []sourceEntry, minHits int,
+) []recordedHostHit {
+	t.Helper()
+	clock := &fixedClock{now: time.Date(2026, 12, 19, 12, 0, 0, 0, time.UTC)}
+	srv, hits, mu := startRecordedHost(t, clock)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	sleeps := 0
+	sleep := func(_ context.Context, d time.Duration) error {
+		clock.advance(d)
+		sleeps++
+		mu.Lock()
+		done := len(*hits) >= minHits || sleeps > 10
+		mu.Unlock()
+		if done {
+			cancel()
+		}
+		return nil
+	}
+	var out bytes.Buffer
+	err := startCollection(ctx, collectionDeps{
+		Setup:      recorded,
+		Bundles:    messagesFor(t),
+		Repository: noRepository{},
+		Roles:      noRoles{},
+		Publisher:  noPublisher{},
+		Entries:    makeEntries(srv.URL),
+		Clock:      clock,
+		Sleep:      scheduler.Sleep(sleep),
+		Random:     func() float64 { return 0 },
+		Log:        slog.New(slog.NewJSONHandler(&out, nil)),
+	})
+	if err != nil {
+		t.Fatalf("startCollection: %v", err)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	return append([]recordedHostHit(nil), *hits...)
+}
+
+func TestCollectionSpacesRequestsFiveSecondsApartAcrossTwoSourcesOnOneHost(t *testing.T) {
+	got := runHostCollection(t, func(baseURL string) []sourceEntry {
+		return []sourceEntry{
+			githubEntry(baseURL, "first"),
+			githubEntry(baseURL, "second"),
+		}
+	}, 3)
+
+	if len(got) != 3 {
+		t.Fatalf("requests = %+v, want 3 requests (/robots.txt and two sources)", got)
+	}
+	for i := 1; i < len(got); i++ {
+		if gap := got[i].at.Sub(got[i-1].at); gap < 5*time.Second {
+			t.Errorf("request %d (%s) went %v after %d (%s), want at least 5s",
+				i, got[i].path, gap, i-1, got[i-1].path)
+		}
+	}
+}
+
+func TestCollectionSetsUserAgentFromBuildVersion(t *testing.T) {
+	t.Run("default dev", func(t *testing.T) {
+		got := runHostCollection(t, func(baseURL string) []sourceEntry {
+			return []sourceEntry{githubEntry(baseURL, "repo")}
+		}, 2)
+
+		if len(got) != 2 {
+			t.Fatalf("requests = %+v, want 2 requests", got)
+		}
+		want := etiquette.UserAgent("dev")
+		for _, hit := range got {
+			if hit.userAgent != want || !strings.HasPrefix(hit.userAgent, "Vacant/dev ") {
+				t.Errorf("User-Agent on %s = %q, want %q", hit.path, hit.userAgent, want)
+			}
+		}
+	})
+
+	t.Run("set to 1.2.3", func(t *testing.T) {
+		previous := version
+		version = "1.2.3"
+		t.Cleanup(func() { version = previous })
+
+		got := runHostCollection(t, func(baseURL string) []sourceEntry {
+			return []sourceEntry{githubEntry(baseURL, "repo")}
+		}, 2)
+
+		if len(got) != 2 {
+			t.Fatalf("requests = %+v, want 2 requests", got)
+		}
+		want := etiquette.UserAgent("1.2.3")
+		for _, hit := range got {
+			if hit.userAgent != want || !strings.HasPrefix(hit.userAgent, "Vacant/1.2.3 ") {
+				t.Errorf("User-Agent on %s = %q, want %q", hit.path, hit.userAgent, want)
+			}
+		}
+	})
 }
