@@ -171,10 +171,17 @@ func TestACallWithoutOptionsHasNoneAndAGuildlessCallHasNoGuild(t *testing.T) {
 func TestNewCommandsRefusesAnOptionOfNoKind(t *testing.T) {
 	client := clientFor("http://127.0.0.1:1")
 	handler := func(context.Context, adapter.Call) (adapter.Reply, error) { return adapter.Reply{}, nil }
+	minOne := 1
+	auto := func(string) []string { return nil }
 	cases := map[string]adapter.Option{
-		"no kind":   {Name: "forum"},
-		"two kinds": {Name: "forum", ChannelTypes: []discord.ChannelType{discord.ChannelTypeGuildForum}, Choices: []string{"en"}},
-		"bad name":  {Name: "Forum", Choices: []string{"en"}},
+		"no kind":                  {Name: "forum"},
+		"two kinds":                {Name: "forum", ChannelTypes: []discord.ChannelType{discord.ChannelTypeGuildForum}, Choices: []string{"en"}},
+		"bad name":                 {Name: "Forum", Choices: []string{"en"}},
+		"choices and autocomplete": {Name: "forum", Choices: []string{"en"}, Autocomplete: auto},
+		"int with choices":         {Name: "forum", Kind: discord.ApplicationCommandOptionTypeInt, Choices: []string{"en"}},
+		"int with autocomplete":    {Name: "forum", Kind: discord.ApplicationCommandOptionTypeInt, Autocomplete: auto},
+		"channel with min value":   {Name: "forum", ChannelTypes: []discord.ChannelType{discord.ChannelTypeGuildForum}, MinValue: &minOne},
+		"string with min value":    {Name: "forum", Kind: discord.ApplicationCommandOptionTypeString, MinValue: &minOne},
 	}
 	for name, option := range cases {
 		t.Run(name, func(t *testing.T) {
