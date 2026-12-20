@@ -89,13 +89,23 @@ func keepRedirectResponse(*http.Request, []*http.Request) error {
 }
 
 func (c *Client) Get(ctx context.Context, target string) (Response, error) {
+	return c.get(ctx, target, true)
+}
+
+func (c *Client) GetWithoutValidators(ctx context.Context, target string) (Response, error) {
+	return c.get(ctx, target, false)
+}
+
+func (c *Client) get(ctx context.Context, target string, useValidators bool) (Response, error) {
 	next, err := url.Parse(target)
 	if err != nil {
 		return Response{}, fmt.Errorf("parse %s: %w", target, err)
 	}
 	header := http.Header{}
 	header.Set("User-Agent", c.userAgent)
-	setValidators(header, c.known(target))
+	if useValidators {
+		setValidators(header, c.known(target))
+	}
 	for hops := 0; ; hops++ {
 		if err := c.admit(ctx, next); err != nil {
 			return Response{}, fmt.Errorf("get %s: %w", target, err)
