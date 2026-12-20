@@ -1,0 +1,41 @@
+# Deploys to Discloud after the ci workflow passes on a push to main (R-021).
+# It repeats no pipeline step: it runs only when the ci run of the same
+# commit succeeded. This file is a protected path (R-023).
+name: deploy
+
+on:
+  workflow_run:
+    workflows: [ci]
+    types: [completed]
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-discloud
+  cancel-in-progress: false
+
+jobs:
+  discloud:
+    name: deploy to Discloud
+    if: >-
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: discloud
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          persist-credentials: false
+
+      - name: Package the zip
+        run: scripts/package-discloud.sh dist/vacant.zip
+
+      - name: Upload the zip and check the app
+        env:
+          DISCLOUD_TOKEN: ${{ secrets.DISCLOUD_TOKEN }}
+          DISCLOUD_APP_ID: ${{ vars.DISCLOUD_APP_ID }}
+        run: scripts/deploy-discloud.sh dist/vacant.zip
