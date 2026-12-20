@@ -15,6 +15,10 @@ valid:
     //go:embed messages/*.yaml
     var bundles embed.FS
   - |
+    package main
+
+    var version = "dev"
+  - |
     func run() {
         var count int
         count++
@@ -43,3 +47,15 @@ invalid:
         ErrA = errors.New("a")
         counter int
     )
+  - |
+    package app
+
+    var version = "dev"
+  - |
+    package main
+
+    var other = "dev"
+  - |
+    package main
+
+    var version = load()
