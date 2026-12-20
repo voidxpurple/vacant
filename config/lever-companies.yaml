@@ -1,0 +1,7 @@
+# Companies collected from Lever (ADR-019, R-023).
+# Each entry under companies names:
+#   product: lever
+#   site: <board site slug in /v0/postings/{site}>
+#   instance: global | eu
+#   name: <optional company display name; defaults to site>
+companies: []

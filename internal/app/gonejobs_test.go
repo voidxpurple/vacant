@@ -1,6 +1,7 @@
 package app_test
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"log/slog"
@@ -353,5 +354,99 @@ func TestGoneJobsNeedAPositiveNumberOfRuns(t *testing.T) {
 				t.Fatal("NewGoneJobs accepted a non-positive number of runs")
 			}
 		})
+	}
+}
+
+type fakeCompanySource struct {
+	name        string
+	declaration app.GoneDeclaration
+	batches     []app.CompanyCollection
+}
+
+func (s *fakeCompanySource) Name() string { return s.name }
+
+func (s *fakeCompanySource) Gone() app.GoneDeclaration { return s.declaration }
+
+func (s *fakeCompanySource) Fetch(context.Context) ([]app.RawJob, error) { return nil, nil }
+
+func (s *fakeCompanySource) FetchCompanies(context.Context) ([]app.CompanyCollection, error) {
+	return s.batches, nil
+}
+
+func companyCandidate(t *testing.T, company, url string) app.Candidate {
+	t.Helper()
+	c := candidateFor(t, url, domain.LanguageJava)
+	c.Company = company
+	c.SourceName = "lever"
+	return c
+}
+
+func TestCompanySourceTracksGoneByAbsencePerCompanyWithoutTouchingFailedOr304Companies(t *testing.T) {
+	urlA := "https://jobs.example/a/1"
+	urlB := "https://jobs.example/b/1"
+	urlC := "https://jobs.example/c/1"
+	candidates := map[string]app.Candidate{
+		urlA: companyCandidate(t, "Alpha", urlA),
+		urlB: companyCandidate(t, "Beta", urlB),
+		urlC: companyCandidate(t, "Gamma", urlC),
+	}
+	rawOf := func(company, url string) app.RawJob {
+		return app.RawJob{SourceName: "lever", Company: company, SourceURL: url, Title: "Backend Developer"}
+	}
+	source := &fakeCompanySource{
+		name:        "lever",
+		declaration: byAbsenceClose,
+		batches: []app.CompanyCollection{
+			{Company: "Alpha", Jobs: []app.RawJob{rawOf("Alpha", urlA)}, Complete: true},
+			{Company: "Beta", Jobs: []app.RawJob{rawOf("Beta", urlB)}, Complete: true},
+			{Company: "Gamma", Jobs: []app.RawJob{rawOf("Gamma", urlC)}, Complete: true},
+		},
+	}
+	clock := testkit.NewFakeClock(time.Date(2026, 12, 19, 12, 0, 0, 0, time.UTC))
+	repository := testkit.NewFakeRepositoryWithClock(clock)
+	publisher := testkit.NewFakePublisher()
+	poster := testkit.NewFakeGonePoster()
+	gone, err := app.NewGoneJobs(repository, poster, clock, 1, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	if err != nil {
+		t.Fatalf("NewGoneJobs: %v", err)
+	}
+	useCase := app.NewCollectJobs(
+		[]app.JobSource{source}, extractorFrom(candidates), newPolicy(t),
+		repository, publishJobFor(t, repository, publisher), gone,
+	)
+
+	initialReport, err := useCase.Run(t.Context())
+	if err != nil || initialReport.Sources[0].Published != 3 {
+		t.Fatalf("initial Run = %+v, %v; want 3 published", initialReport, err)
+	}
+
+	source.batches = []app.CompanyCollection{
+		{Company: "Alpha", Jobs: nil, Complete: true},
+		{Company: "Beta", Jobs: nil, Complete: false, Err: errBoom},
+		{Company: "Gamma", Jobs: nil, Complete: false, Err: nil},
+	}
+
+	report, err := useCase.Run(t.Context())
+	if err != nil {
+		t.Fatalf("second Run: %v", err)
+	}
+	if report.Sources[0].Err == nil {
+		t.Fatal("expected Beta error in SourceReport.Err")
+	}
+	fp := func(url string) domain.Fingerprint {
+		job, err := domain.NewJob(candidates[url].JobCandidate)
+		if err != nil {
+			t.Fatalf("NewJob: %v", err)
+		}
+		return job.Fingerprint()
+	}
+	if !repository.Gone(fp(urlA)) {
+		t.Fatal("Alpha job should be gone after complete empty collection")
+	}
+	if repository.Gone(fp(urlB)) {
+		t.Fatal("Beta job should not be gone after failed collection")
+	}
+	if repository.Gone(fp(urlC)) {
+		t.Fatal("Gamma job should not be gone after 304 collection")
 	}
 }

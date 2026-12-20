@@ -1,0 +1,86 @@
+[
+  {
+    "id": "00000000-0000-4000-8000-000000000001",
+    "text": "Senior Backend Engineer",
+    "hostedUrl": "https://jobs.example/example-company/00000000-0000-4000-8000-000000000001",
+    "applyUrl": "https://jobs.example/example-company/00000000-0000-4000-8000-000000000001/apply",
+    "createdAt": 1797589800000,
+    "categories": {
+      "commitment": "Full-time",
+      "department": "Engineering",
+      "location": "Remote - Brazil",
+      "team": "Platform",
+      "allLocations": ["Remote - Brazil"]
+    },
+    "workplaceType": "remote",
+    "country": "BR",
+    "descriptionPlain": "Synthetic backend fixture posting open to Brazil.",
+    "description": "<p>Synthetic backend fixture posting open to Brazil.</p>",
+    "salaryRange": {
+      "min": 90000,
+      "max": 120000,
+      "currency": "USD",
+      "interval": "per-year-salary"
+    }
+  },
+  {
+    "id": "00000000-0000-4000-8000-000000000002",
+    "text": "Platform Engineer",
+    "hostedUrl": "https://jobs.example/example-company/00000000-0000-4000-8000-000000000002",
+    "applyUrl": "https://jobs.example/example-company/00000000-0000-4000-8000-000000000002/apply",
+    "createdAt": 1797503400000,
+    "categories": {
+      "commitment": "Full-time",
+      "department": "Engineering",
+      "location": "Remote - United States",
+      "team": "Infrastructure",
+      "allLocations": ["Remote - United States"]
+    },
+    "workplaceType": "remote",
+    "country": "US",
+    "descriptionPlain": "Synthetic US-only fixture posting.",
+    "description": "<p>Synthetic US-only fixture posting.</p>"
+  },
+  {
+    "id": "00000000-0000-4000-8000-000000000003",
+    "text": "Frontend Engineer",
+    "hostedUrl": "https://jobs.example/example-company/00000000-0000-4000-8000-000000000003",
+    "applyUrl": "https://jobs.example/example-company/00000000-0000-4000-8000-000000000003/apply",
+    "createdAt": 1797417000000,
+    "categories": {
+      "commitment": "Contract",
+      "department": "Engineering",
+      "location": "Lisbon, Portugal",
+      "team": "Web",
+      "allLocations": ["Lisbon, Portugal"]
+    },
+    "workplaceType": "hybrid",
+    "country": "PT",
+    "descriptionPlain": "Synthetic hybrid fixture posting in Portugal.",
+    "description": "<p>Synthetic hybrid fixture posting in Portugal.</p>",
+    "salaryRange": {
+      "min": 4000,
+      "max": 5000,
+      "currency": "EUR",
+      "interval": "per-month-salary"
+    }
+  },
+  {
+    "id": "00000000-0000-4000-8000-000000000004",
+    "text": "QA Engineer",
+    "hostedUrl": "https://jobs.example/example-company/00000000-0000-4000-8000-000000000004",
+    "applyUrl": "https://jobs.example/example-company/00000000-0000-4000-8000-000000000004/apply",
+    "createdAt": 1797330600000,
+    "categories": {
+      "commitment": "Full-time",
+      "department": "Quality",
+      "location": "Sao Paulo",
+      "team": "QA",
+      "allLocations": ["Sao Paulo"]
+    },
+    "workplaceType": "on-site",
+    "country": null,
+    "descriptionPlain": "Synthetic onsite fixture posting without country.",
+    "description": "<p>Synthetic onsite fixture posting without country.</p>"
+  }
+]

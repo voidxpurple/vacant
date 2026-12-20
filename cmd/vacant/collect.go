@@ -7,10 +7,12 @@ import (
 	"log/slog"
 	"time"
 
+	"vacant/internal/adapters/config"
 	"vacant/internal/adapters/scheduler"
 	"vacant/internal/adapters/sources/etiquette"
 	"vacant/internal/adapters/sources/himalayas"
 	"vacant/internal/adapters/sources/jobicy"
+	"vacant/internal/adapters/sources/lever"
 	"vacant/internal/adapters/sources/weworkremotely"
 	"vacant/internal/app"
 	"vacant/internal/domain"
@@ -34,6 +36,8 @@ const (
 	jobicyBaseURL         = "https://jobicy.com"
 	himalayasBaseURL      = "https://himalayas.app"
 	weWorkRemotelyBaseURL = "https://weworkremotely.com"
+	leverCompaniesPath    = "config/lever-companies.yaml"
+	classifierAliasesPath = "specs/003-job-model/contracts/aliases.yaml"
 )
 
 func approvedSources() []sourceEntry {
@@ -43,7 +47,38 @@ func approvedSources() []sourceEntry {
 		{Name: "jobicy", Open: openJobicy},
 		{Name: "himalayas", Open: openHimalayas},
 		{Name: "weworkremotely", Open: openWeWorkRemotely},
+		{Name: "lever", Open: openLever},
 	}
+}
+
+func openLever() (sourceKit, error) {
+	return openLeverFrom(leverCompaniesPath, classifierAliasesPath)
+}
+
+func openLeverFrom(companiesPath, aliasesPath string) (sourceKit, error) {
+	ctx := context.Background()
+	companies, err := lever.LoadCompanies(ctx, companiesPath)
+	if err != nil {
+		return sourceKit{}, fmt.Errorf("lever companies: %w", err)
+	}
+	aliases, err := config.LoadClassifierAliases(ctx, aliasesPath)
+	if err != nil {
+		return sourceKit{}, fmt.Errorf("lever classifier aliases: %w", err)
+	}
+	classifier, err := app.NewClassifier(aliases)
+	if err != nil {
+		return sourceKit{}, fmt.Errorf("lever classifier: %w", err)
+	}
+	client := etiquette.NewClient(etiquette.DefaultClientConfig(""), systemClock{}, etiquette.SleepContext)
+	source, err := lever.NewSource(client, lever.Config{
+		Companies:  companies,
+		Classifier: classifier,
+		Clock:      systemClock{},
+	})
+	if err != nil {
+		return sourceKit{}, fmt.Errorf("lever source: %w", err)
+	}
+	return sourceKit{Source: source}, nil
 }
 
 func openWeWorkRemotely() (sourceKit, error) {

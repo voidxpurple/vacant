@@ -567,3 +567,45 @@ func TestClientRejectsAURLWithoutHost(t *testing.T) {
 	}
 	assertNoResponse(t, resp)
 }
+
+func TestClientSendsNoValidatorsWhenAskedWithoutThem(t *testing.T) {
+	const lastModified = "Tue, 15 Dec 2026 10:00:00 GMT"
+	host := startPageHost(t, func(w http.ResponseWriter, r *http.Request, call int) {
+		if call == 1 {
+			w.Header().Set("ETag", `"v1"`)
+			w.Header().Set("Last-Modified", lastModified)
+			w.WriteHeader(http.StatusOK)
+			writeBody(t, w, []byte("first page"))
+			return
+		}
+		if r.Header.Get("If-None-Match") != "" || r.Header.Get("If-Modified-Since") != "" {
+			w.WriteHeader(http.StatusNotModified)
+			return
+		}
+		w.Header().Set("ETag", `"v2"`)
+		w.WriteHeader(http.StatusOK)
+		writeBody(t, w, []byte("fresh page"))
+	})
+	client := newTestClient()
+
+	mustGet(t, client, host.jobsURL)
+	cached, err := client.Get(context.Background(), host.jobsURL)
+	if err != nil || !cached.NotModified {
+		t.Fatalf("conditional Get = %+v, %v; want 304", cached, err)
+	}
+	fresh, err := client.GetWithoutValidators(context.Background(), host.jobsURL)
+	if err != nil {
+		t.Fatalf("GetWithoutValidators: %v", err)
+	}
+	if fresh.NotModified || fresh.StatusCode != http.StatusOK || string(fresh.Body) != "fresh page" {
+		t.Fatalf("fresh = %+v, want 200 with fresh page", fresh)
+	}
+	requests := host.recorded()
+	if got := requests[2]; got.ifNoneMatch != "" || got.ifModifiedSince != "" {
+		t.Errorf("GetWithoutValidators sent validators: %+v", got)
+	}
+	again := mustGet(t, client, host.jobsURL)
+	if !again.NotModified || host.recorded()[3].ifNoneMatch != `"v2"` {
+		t.Fatalf("subsequent Get = %+v, req = %+v; want updated validator v2", again, host.recorded()[3])
+	}
+}

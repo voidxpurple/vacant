@@ -30,12 +30,20 @@ func NewGoneJobs(
 	}, nil
 }
 
-type goneObservation struct {
-	source   string
-	closed   []domain.Fingerprint
+type companyObservation struct {
+	company  string
 	seen     []domain.Fingerprint
-	fetched  bool
 	complete bool
+}
+
+type goneObservation struct {
+	source    string
+	closed    []domain.Fingerprint
+	seen      []domain.Fingerprint
+	fetched   bool
+	complete  bool
+	byCompany bool
+	companies []companyObservation
 }
 
 type goneReport struct {
@@ -64,6 +72,9 @@ func (g *GoneJobs) markGone(ctx context.Context, declaration GoneDeclaration, ob
 	case GoneByStatus:
 		gone = observed.closed
 	case GoneByAbsence:
+		if observed.byCompany {
+			return g.markCompaniesGone(ctx, observed)
+		}
 		if !observed.complete {
 			return nil
 		}
@@ -79,6 +90,40 @@ func (g *GoneJobs) markGone(ctx context.Context, declaration GoneDeclaration, ob
 	case GoneNever:
 		return nil
 	}
+	return g.markAllGone(ctx, gone)
+}
+
+func (g *GoneJobs) markCompaniesGone(ctx context.Context, observed goneObservation) error {
+	repo, ok := g.repository.(CompanyGoneRepository)
+	if !ok {
+		return fmt.Errorf("record the collection of %s: repository %T lacks per-company tracking",
+			observed.source, g.repository)
+	}
+	var gone []domain.Fingerprint
+	var failures []error
+	for _, company := range observed.companies {
+		if !company.complete {
+			continue
+		}
+		missed, err := repo.RecordCompanyCollection(ctx, observed.source, company.company, company.seen)
+		if err != nil {
+			failures = append(failures, fmt.Errorf("record the collection of %s (%s): %w",
+				observed.source, company.company, err))
+			continue
+		}
+		for _, job := range missed {
+			if job.Misses >= g.missedRuns {
+				gone = append(gone, job.Fingerprint)
+			}
+		}
+	}
+	if err := g.markAllGone(ctx, gone); err != nil {
+		failures = append(failures, err)
+	}
+	return errors.Join(failures...)
+}
+
+func (g *GoneJobs) markAllGone(ctx context.Context, gone []domain.Fingerprint) error {
 	var failures []error
 	for _, fingerprint := range gone {
 		if err := g.repository.MarkGone(ctx, fingerprint, g.clock.Now()); err != nil {
