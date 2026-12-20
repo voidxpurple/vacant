@@ -58,7 +58,7 @@ case $url in
     else
       printf '%s' "${STUB_STATUS_BODY:-{\"apps\":{\"container\":\"Online\"}}}" >"$out"
     fi
-    printf '200'
+    printf '%s' "${STUB_STATUS_CODE:-200}"
     ;;
   *)
     printf '{}' >"$out"
@@ -231,6 +231,27 @@ deploy_polls_by_default() {
   [[ $(grep -c '^10$' "$tmp/sleeps.log") -eq 30 ]]
 }
 
+deploy_prints_each_container_value() {
+  STUB_OFFLINE_POLLS=2 DEPLOY_STATUS_TRIES=5 DISCLOUD_TOKEN=t \
+    DISCLOUD_APP_ID=abc run_deploy
+  grep -qx 'deploy-discloud: status 1/5: container=Offline' "$tmp/out.log"
+  grep -qx 'deploy-discloud: status 2/5: container=Offline' "$tmp/out.log"
+  grep -qx 'deploy-discloud: status 3/5: container=Online' "$tmp/out.log"
+}
+
+deploy_prints_no_answer_and_no_body() {
+  if STUB_STATUS_CODE=500 STUB_STATUS_BODY='{"secret":"leak-me"}' \
+    DEPLOY_STATUS_TRIES=2 DISCLOUD_TOKEN=t DISCLOUD_APP_ID=abc \
+    run_deploy; then
+    return 1
+  fi
+  grep -qx 'deploy-discloud: status 1/2: no answer' "$tmp/out.log"
+  grep -qx 'deploy-discloud: status 2/2: no answer' "$tmp/out.log"
+  if grep -q 'leak-me' "$tmp/out.log"; then
+    return 1
+  fi
+}
+
 check 'zip holds the needed files only' package_lists_only_needed
 check 'zip carries the embedded files' package_carries_embedded_files
 check 'real package matches every go:embed pattern' \
@@ -251,6 +272,10 @@ check 'deploy waits for the app to come online after the restart' \
   deploy_waits_for_online
 check 'deploy polls 30 times, 10 seconds apart, by default' \
   deploy_polls_by_default
+check 'deploy prints the container value of each poll' \
+  deploy_prints_each_container_value
+check 'deploy prints no answer and no response body' \
+  deploy_prints_no_answer_and_no_body
 
 printf 'discloud: %d of %d checks failed\n' "$failures" "$total"
 ((failures == 0))

@@ -72,12 +72,21 @@ call PUT "/app/$app_id/restart" 60 || fail 'the restart failed'
 tries=0
 while ((tries < status_tries)); do
   tries=$((tries + 1))
-  if call GET "/app/$app_id/status" 30 &&
-    jq -e '[.apps | if type == "array" then .[] else . end
+  if call GET "/app/$app_id/status" 30; then
+    container=$(jq -r '[.apps | if type == "array" then .[] else . end
+      | .container // "" | tostring] | join(",")' "$body" 2>/dev/null |
+      tr -cd '[:print:]' | cut -c1-60)
+    printf 'deploy-discloud: status %d/%d: container=%s\n' \
+      "$tries" "$status_tries" "$container"
+    if jq -e '[.apps | if type == "array" then .[] else . end
       | .container // "" | ascii_downcase]
       | any(. == "online" or . == "running")' "$body" >/dev/null 2>&1; then
-    printf 'deploy-discloud: the app runs\n'
-    exit 0
+      printf 'deploy-discloud: the app runs\n'
+      exit 0
+    fi
+  else
+    printf 'deploy-discloud: status %d/%d: no answer\n' \
+      "$tries" "$status_tries"
   fi
   sleep "$status_sleep"
 done
