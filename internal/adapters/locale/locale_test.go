@@ -270,3 +270,41 @@ func TestABundleWithoutTheNoSalaryLabelIsRefused(t *testing.T) {
 		})
 	}
 }
+
+func TestEveryLocaleBuildsAndRendersSearchResults(t *testing.T) {
+	for _, name := range []string{app.LocalePortuguese, app.LocaleEnglish} {
+		t.Run(name, func(t *testing.T) {
+			messages, err := locale.Load(name)
+			if err != nil {
+				t.Fatalf("Load %s: %v", name, err)
+			}
+			renderer, err := app.NewSearchResultRenderer(messages)
+			if err != nil {
+				t.Fatalf("NewSearchResultRenderer %s: %v", name, err)
+			}
+
+			empty, err := renderer.Render(app.SearchResult{Total: 0, Page: 1})
+			if err != nil || empty != messages[app.MessageSearchNone] {
+				t.Fatalf("empty = (%q, %v), want %q", empty, err, messages[app.MessageSearchNone])
+			}
+
+			noSalary, err := renderer.Render(app.SearchResult{
+				Hits:  []app.SearchHit{{Job: salaryJob(t, domain.Salary{}), ThreadID: "777"}},
+				Total: 1,
+				Page:  1,
+			})
+			if err != nil {
+				t.Fatalf("no-salary Render: %v", err)
+			}
+			wantLine := "1. <#777> · " + messages[app.MessageSalaryNone]
+			if !slices.Contains(strings.Split(noSalary, "\n"), wantLine) {
+				t.Fatalf("rendered search %q lacks %q", noSalary, wantLine)
+			}
+
+			outOfRange, err := renderer.Render(app.SearchResult{Total: 11, Page: 3})
+			if err != nil || !strings.Contains(outOfRange, "3") || !strings.Contains(outOfRange, "2") {
+				t.Fatalf("outOfRange = (%q, %v), want page 3 and pages 2", outOfRange, err)
+			}
+		})
+	}
+}

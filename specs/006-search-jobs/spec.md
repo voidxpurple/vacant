@@ -36,6 +36,16 @@ Milestone: M4.
     `none` never matches.
   - `keyword` matches title, company and summary, ignoring case and
     accents.
+- **Result format:** the message is plain text of at most 2000 UTF-16 code
+  units (ADR-005). Each hit is one line `<number>. <#thread_id> · <salary>`,
+  numbered across pages (page 2 starts at 11), where `<salary>` follows
+  R-007 of `specs/004-publish-jobs/spec.md` or the bundle key
+  `post.salary.none` when the job has no salary. The last line is the page
+  indicator from the bundle key `search.page`, where `pages` is
+  `ceil(total / 10)`. When `total` is zero, the output is only the text of
+  `search.none`. When `total` is above zero and `page` is past `pages`, the
+  output is only the text of `search.page_out_of_range`. A rendered page over
+  2000 UTF-16 code units fails.
 - **Names:** the command follows the locale recorded by `/vacant setup`,
   like every command (R-018 of `specs/004-publish-jobs/spec.md`): it is
   `/jobs search` in `en`, and without a record, and `/vagas buscar` in
@@ -75,6 +85,15 @@ Milestone: M4.
   - Given a record in `pt-BR` and a member whose client is in English, then
     the command is `/vagas buscar` and the results come from the `pt-BR`
     bundle.
+  - Given ten jobs on page 2, then the output is at most 2000 UTF-16 code
+    units, lines are numbered 11 to 20 as `<number>. <#thread_id> · <salary>`
+    with no title, company, level or area, and a job without a salary shows
+    `post.salary.none` in the recorded locale.
+  - Given matching jobs across multiple pages, then the last line is the
+    page indicator from `search.page` with `page`, `pages` and `total`.
+  - Given zero matches, then the output is only `search.none` in the
+    recorded locale. Given matches above zero and a page past the last page,
+    then the output is only `search.page_out_of_range`.
 
 ## 3. Contracts
 
