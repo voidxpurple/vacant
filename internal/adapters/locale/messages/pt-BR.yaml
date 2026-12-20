@@ -152,3 +152,6 @@ command.choice.notify.remove.level.senior: Sênior
 command.choice.notify.remove.level.specialist: Especialista
 command.notify.done: Seus cargos de notificação foram atualizados.
 command.notify.missing: Esse cargo ainda não foi configurado. Peça a um administrador para rodar /vacant cargos configurar.
+search.page: "Página {page} de {pages} · total: {total}"
+search.none: Nenhuma vaga encontrada para esta busca.
+search.page_out_of_range: A página {page} não existe. A última página é {pages}.

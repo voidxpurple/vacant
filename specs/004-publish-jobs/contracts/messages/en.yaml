@@ -152,3 +152,6 @@ command.choice.notify.remove.level.senior: Senior
 command.choice.notify.remove.level.specialist: Specialist
 command.notify.done: Your notification roles were updated.
 command.notify.missing: That role is not set up yet. Ask an administrator to run /vacant roles setup.
+search.page: "Page {page} of {pages} · total: {total}"
+search.none: No jobs match this search.
+search.page_out_of_range: There is no page {page}. The last page is {pages}.
