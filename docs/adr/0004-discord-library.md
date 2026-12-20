@@ -3,6 +3,11 @@
 Status: accepted
 Date: 2026-12-02
 
+Note, 2026-12-19: the bot now speaks `en` until `/vacant setup` records
+another locale (R-018 of `specs/004-publish-jobs/spec.md`), and the search
+command is `/jobs search` in `en` and `/vagas buscar` in `pt-BR` (R-014 of
+`specs/006-search-jobs/spec.md`). The rest of this decision stands.
+
 ## Question
 
 Which way of talking to Discord fits this bot: `discordgo`, another Go
