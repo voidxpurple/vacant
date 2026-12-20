@@ -51,7 +51,13 @@ case $url in
     printf '%s' "${STUB_COMMIT_CODE:-200}"
     ;;
   */status)
-    printf '%s' "${STUB_STATUS_BODY:-{\"apps\":{\"container\":\"Online\"}}}" >"$out"
+    polls=$(cat "$STUB_DIR/polls" 2>/dev/null || printf 0)
+    printf '%s' $((polls + 1)) >"$STUB_DIR/polls"
+    if ((polls < ${STUB_OFFLINE_POLLS:-0})); then
+      printf '{"apps":{"container":"Offline"}}' >"$out"
+    else
+      printf '%s' "${STUB_STATUS_BODY:-{\"apps\":{\"container\":\"Online\"}}}" >"$out"
+    fi
     printf '200'
     ;;
   *)
@@ -60,13 +66,30 @@ case $url in
     ;;
 esac
 STUB
-chmod +x "$tmp/bin/curl"
+cat >"$tmp/bin/sleep" <<'STUB'
+#!/usr/bin/env bash
+printf '%s\n' "$1" >>"$STUB_DIR/sleeps.log"
+STUB
+chmod +x "$tmp/bin/curl" "$tmp/bin/sleep"
 
-run_deploy() {
+reset_stub() {
   : >"$tmp/stdin.log"
   : >"$tmp/urls.log"
+  : >"$tmp/sleeps.log"
+  printf 0 >"$tmp/polls"
+}
+
+run_deploy() {
+  reset_stub
   PATH=$tmp/bin:$PATH STUB_DIR=$tmp DEPLOY_RETRY_SLEEP=0 \
-    DEPLOY_STATUS_TRIES=2 "$deploy" "$tmp/app.zip" >"$tmp/out.log" 2>&1
+    DEPLOY_STATUS_SLEEP=0 DEPLOY_STATUS_TRIES=${DEPLOY_STATUS_TRIES:-2} \
+    "$deploy" "$tmp/app.zip" >"$tmp/out.log" 2>&1
+}
+
+run_deploy_defaults() {
+  reset_stub
+  PATH=$tmp/bin:$PATH STUB_DIR=$tmp "$deploy" "$tmp/app.zip" \
+    >"$tmp/out.log" 2>&1
 }
 
 mkdir -p "$tmp/root/infra" "$tmp/root/cmd/vacant" \
@@ -193,6 +216,21 @@ deploy_fails_when_app_offline() {
   fi
 }
 
+deploy_waits_for_online() {
+  STUB_OFFLINE_POLLS=3 DEPLOY_STATUS_TRIES=5 DISCLOUD_TOKEN=t \
+    DISCLOUD_APP_ID=abc run_deploy
+  [[ $(grep -c '/status$' "$tmp/urls.log") -eq 4 ]]
+}
+
+deploy_polls_by_default() {
+  if STUB_OFFLINE_POLLS=99 DISCLOUD_TOKEN=t DISCLOUD_APP_ID=abc \
+    run_deploy_defaults; then
+    return 1
+  fi
+  [[ $(grep -c '/status$' "$tmp/urls.log") -eq 30 ]]
+  [[ $(grep -c '^10$' "$tmp/sleeps.log") -eq 30 ]]
+}
+
 check 'zip holds the needed files only' package_lists_only_needed
 check 'zip carries the embedded files' package_carries_embedded_files
 check 'real package matches every go:embed pattern' \
@@ -209,6 +247,10 @@ check 'deploy fails when the upload is rejected' \
   deploy_fails_when_upload_rejected
 check 'deploy retries a transient error' deploy_retries_transient_error
 check 'deploy fails when the app is offline' deploy_fails_when_app_offline
+check 'deploy waits for the app to come online after the restart' \
+  deploy_waits_for_online
+check 'deploy polls 30 times, 10 seconds apart, by default' \
+  deploy_polls_by_default
 
 printf 'discloud: %d of %d checks failed\n' "$failures" "$total"
 ((failures == 0))

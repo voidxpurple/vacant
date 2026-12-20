@@ -4,8 +4,9 @@
 # from DISCLOUD_APP_ID; with either missing the script skips with a notice.
 # The token goes to curl on stdin, so no command line and no log shows it.
 # Usage: scripts/deploy-discloud.sh <zip>
-# DISCLOUD_API_URL, DEPLOY_RETRY_SLEEP and DEPLOY_STATUS_TRIES override the
-# defaults for self-tests.
+# After the restart it polls the status 30 times, 10 seconds apart (about 5
+# minutes). DISCLOUD_API_URL, DEPLOY_RETRY_SLEEP, DEPLOY_STATUS_SLEEP and
+# DEPLOY_STATUS_TRIES override the defaults for self-tests.
 set -u -o pipefail
 LC_ALL=C
 export LC_ALL
@@ -29,7 +30,8 @@ command -v jq >/dev/null 2>&1 || fail 'jq is not installed'
 
 api=${DISCLOUD_API_URL:-https://api.discloud.app/v2}
 retry_sleep=${DEPLOY_RETRY_SLEEP:-5}
-status_tries=${DEPLOY_STATUS_TRIES:-6}
+status_sleep=${DEPLOY_STATUS_SLEEP:-10}
+status_tries=${DEPLOY_STATUS_TRIES:-30}
 body=$(mktemp "${TMPDIR:-/tmp}/vacant-deploy.XXXXXX") ||
   fail 'cannot create a temporary file'
 trap 'rm -f "$body"' EXIT HUP INT TERM
@@ -77,6 +79,6 @@ while ((tries < status_tries)); do
     printf 'deploy-discloud: the app runs\n'
     exit 0
   fi
-  sleep "$retry_sleep"
+  sleep "$status_sleep"
 done
 fail 'the app does not run after the upload'
