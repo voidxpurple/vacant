@@ -12,6 +12,7 @@ import (
 type ContractRepository interface {
 	app.JobRepository
 	app.GoneRepository
+	app.SearchRepository
 }
 
 type RepositoryHarness struct {
@@ -160,6 +161,7 @@ func RunJobRepositoryContract(t *testing.T, open func(tb testing.TB) RepositoryH
 	})
 
 	runGoneContract(t, open)
+	runSearchContract(t, open)
 }
 
 func runGoneContract(t *testing.T, open func(tb testing.TB) RepositoryHarness) {
