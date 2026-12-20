@@ -454,6 +454,17 @@ The model, one sentence each:
     The new rules and the final list of values go in a spec issue, not here;
     the English variant of the extractor waits for that spec change.
 
+Note, 2026-12-20: the switch of item 3 is not a configuration key. R-016
+allows only three environment variables, so the approved repositories and
+their `enabled` flags are a fixed list in the code (`approvedSources` in
+`cmd/vacant/collect.go`), which is the switch of section 8 of ADR-007;
+turning a repository on is a code change reviewed like any other. The M3
+review also found that the adapter reads less than items 4 and 5 decide (no
+`since`, one page, no number or labels) and that neither repository has an
+extractor. The issues #397, #398 and #399 close that gap, #396 gives the
+two repositories one shared client before they are turned on, and #400
+turns the sources on.
+
 ## Consequences
 
 - **Easier.** Two moderated repositories, MIT-licensed, give structured posts

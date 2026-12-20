@@ -56,6 +56,9 @@ numbers are filled in when the issues are created on GitHub.
   Pipeline modes: build, vet and lint in pre-commit, no repeated steps
   Size M. Milestone M0. Blocked by: #8, #9, #11,
   #12, #13, #14, #15.
+- #141
+  Protect nested AGENTS.md and CLAUDE.md, and review ADRs through CODEOWNERS
+  Size S. Milestone M0. Blocked by: #16, #4, #7.
 - #18
   SBOM and vulnerability steps
   Size S. Milestone M0. Blocked by: #6, #3.
@@ -107,10 +110,102 @@ numbers are filled in when the issues are created on GitHub.
   M0 architecture review
   Size S. Milestone M0. Blocked by: #19, #20, #21,
   #22, #23, #24, #25, #29, #28, #114,
-  #132, #135.
+  #132, #135, #141.
+- #157
+  Fix the M0 review findings on ADR-001, spec 002, an AST rule and tasks.md
+  Size S. Milestone M0. Blocked by: #30.
+- #158
+  Guard: stop reading allowed_signers from the working tree
+  Size S. Milestone M0. Blocked by: #16.
+- #161
+  Agents report in the session, never in issue or PR comments
+  Size S. Milestone M0. Blocked by: #29.
+- #163
+  Agents edit protected paths only through the edit tools
+  Size S. Milestone M0. Blocked by: #161.
+- #169
+  Record the live protect-main policy in R-033, the ruleset file and the
+  runbook
+  Size S. Milestone M0. Blocked by: #28.
+- #159
+  Parity test reads the protected list from the guard
+  Size S. Milestone M0. Blocked by: #141.
+- #167
+  Align the PR template and the R-024 acceptance with the new agent rules
+  Size S. Milestone M0. Blocked by: #161.
 - #136
   SBOM step in app mode
   Size XS. Milestone M1. Blocked by: #18, #44.
+- #189
+  No comments in Go code, and remove the existing ones
+  Size M. Milestone M1. Blocked by: #180.
+- #215
+  Move the Go toolchain pin to 1.27.5 (standard library vulnerabilities)
+  Size S. Milestone M2. Blocked by: none.
+- #217
+  Every ci step also runs locally: move the vulnerability scan and the SBOM to
+  pre-push
+  Size M. Milestone M2. Blocked by: none.
+- #218
+  Add the signing key of laporeon to allowed_signers
+  Size XS. Milestone M2. Blocked by: none.
+- #219
+  Run ci every day on main
+  Size XS. Milestone M2. Blocked by: none.
+- #302
+  README: enable the git hooks, install the pinned tools and run the pipeline
+  Size S. Milestone M3. Blocked by: none.
+- #354
+  Self-tests: print the time of each test file in the log
+  Size S. Milestone M3. Blocked by: none.
+- #355
+  Self-tests: no pipeline inside a test and no cold govulncheck build in every
+  case
+  Size S. Milestone M3. Blocked by: none.
+- #358
+  Self-tests: the time of every file in the run summary, and the files in
+  parallel
+  Size M. Milestone M3. Blocked by: none.
+- #362
+  Pipeline: steps run as a graph, show progress while they run, and run only
+  when their inputs changed
+  Size S. Milestone M3. Blocked by: none.
+- #363
+  Pipeline: steps and self-test files declare their inputs and run only when
+  one changed
+  Size M. Milestone M3. Blocked by: #362.
+- #364
+  Pipeline: run the steps as a graph in parallel and show a line when each
+  step and each test file starts and ends
+  Size M. Milestone M3. Blocked by: #363.
+- #365
+  Linux x86_64 only: drop the macOS and ARM platforms from the tool lock, the
+  installer and the spec
+  Size M. Milestone M3. Blocked by: none.
+- #311
+  Makefile: an install target for the git hooks and the pinned tools, and the
+  README steps that use it
+  Size S. Milestone M3. Blocked by: #281, #302.
+- #352
+  Self-tests: stop recompiling Go from zero in every test
+  Size S. Milestone M3. Blocked by: none.
+- #366
+  Antigravity CLI: the four roles and the permission rules, with the parity
+  test
+  Size M. Milestone M3. Blocked by: none.
+- #372
+  Linux x86_64 only, second pass: no GOARM64 and no shasum fallback
+  Size S. Milestone M3. Blocked by: #363.
+- #373
+  CI: restore the Go module and build cache in the pipeline job
+  Size XS. Milestone M3. Blocked by: none.
+- #374
+  Language scan as a pipeline step, so that the Go tests can skip when no Go
+  input changed
+  Size S. Milestone M3. Blocked by: #363.
+- #378
+  Self-tests: shorten the critical path, starting with agents-parity-cases
+  Size M. Milestone M3. Blocked by: #372, #374.
 - #98
   README with the claim, quick start and architecture overview
   Size S. Milestone M5. Blocked by: #57, #82.

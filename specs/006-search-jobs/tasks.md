@@ -6,16 +6,19 @@ numbers are filled in when the issues are created on GitHub.
 
 - #87
   SearchJobs use case and Query model
-  Size M. Milestone M4. Blocked by: #38, #39.
+  Size M. Milestone M4. Blocked by: #38, #39, #246,
+  #244, #262.
 - #88
   Search queries and indexes
-  Size M. Milestone M4. Blocked by: #73, #87.
+  Size M. Milestone M4. Blocked by: #73, #87, #264,
+  #304.
 - #89
   SearchResultRenderer with golden tests
   Size S. Milestone M4. Blocked by: #38, #41, #49.
 - #90
-  Command /vagas buscar
-  Size M. Milestone M4. Blocked by: #55, #87, #89.
+  Search command with the names of the language of the server
+  Size M. Milestone M4. Blocked by: #55, #87, #89,
+  #263, #298.
 - #91
   Search cooldown and result caps
   Size S. Milestone M4. Blocked by: #90, #39.
