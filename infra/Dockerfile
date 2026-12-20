@@ -5,13 +5,14 @@ RUN go mod download
 COPY cmd ./cmd
 COPY internal ./internal
 RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/vacant ./cmd/vacant
+# why: no shell in the final image, so runtime directories are prepared here for UID 1000 (Discloud S22)
+RUN install -d -o 1000 -g 1000 -m 0755 /out/data /out/home/discloud
 
-FROM alpine:3.23@sha256:469c9ea410b9215eaee7976ba6c0639039b444be8e5d638f7abbada189971eb2
-RUN addgroup -S -g 10001 vacant && adduser -S -u 10001 -G vacant -H -s /sbin/nologin vacant
-RUN mkdir /data && chown 10001:10001 /data
+FROM gcr.io/distroless/static:nonroot@sha256:8ce6dd87e9823c5b48dcfb2c8604714ccb351ce59607327bcc4957448da279b5
+COPY --from=build --chown=1000:1000 /out/data /data
+COPY --from=build --chown=1000:1000 /out/home/discloud /home/discloud
 COPY --from=build /out/vacant /usr/local/bin/vacant
 ENV DATABASE_PATH=/data/vacant.db
-USER 10001:10001
-HEALTHCHECK --interval=30s --timeout=3s --start-period=10s --retries=3 \
-  CMD pidof vacant || exit 1
+# why: Discloud starts containers and requires code and volume ownership as UID 1000:1000 (S22)
+USER 1000:1000
 ENTRYPOINT ["/usr/local/bin/vacant"]

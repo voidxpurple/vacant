@@ -195,3 +195,16 @@ version and the sha256 values.
 - **Maintenance cost:** a Go binary with `checksums.txt` for linux and macOS on
   x86_64 and arm64, pinned in `tools.lock`. Watch its release cadence (ADR-003,
   OpenAPI lint and Consequences).
+
+### trivy
+
+- **What it solves:** scans the container image built from `infra/Dockerfile`
+  for known vulnerabilities that have fixes available (R-029, R-034; ADR-003,
+  Container image scan).
+- **Why not the standard library:** no step of the standard library in ADR-003,
+  Context, scans container image layers or OS packages, and `govulncheck` covers
+  Go source dependencies only.
+- **Maintenance cost:** Apache-2.0 release binary for `linux-amd64`, verified
+  against `trivy_0.77.0_checksums.txt` and pinned in `.devsecops/tools.lock`.
+  Runs as an external binary in `ci` only; watch its release cadence (ADR-003,
+  Container image scan).

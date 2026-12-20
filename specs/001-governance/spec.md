@@ -90,7 +90,14 @@ Issues cite these rules by id. They also live in `AGENTS.md`.
   self-tests, tests, coverage, dependency registry, guard, SBOM and
   vulnerability scan. `ci` registers every step; `pre-commit` and `pre-push`
   split those same steps between them and no step is registered in both. No
-  step is registered for `ci` alone: every step runs locally. The runner
+  step is registered for `ci` alone: every step runs locally, with one narrow
+  exception. The step `container-scan` runs in `ci` alone, because building
+  and scanning the container image requires Docker, which is not a
+  prerequisite for contributors, and the daily scheduled `ci` run covers new
+  advisories; no other step may use this exception. `container-scan` builds
+  `infra/Dockerfile` and scans it with `trivy image` (`--scanners vuln`,
+  `--severity UNKNOWN,LOW,MEDIUM,HIGH,CRITICAL`, `--ignore-unfixed`), failing
+  on any fixable advisory, scan error or missing tool. The runner
   schedules the steps of a mode as a graph. A step runs as soon as every
   step it depends on has passed or been skipped. Steps that do not depend on
   each other run at the same time, at most `PIPELINE_JOBS` at once (default:
@@ -126,8 +133,11 @@ Issues cite these rules by id. They also live in `AGENTS.md`.
   counts as part of delivering it, not as a change outside its scope
   (ER-012); a protected file stays uncommitted for a maintainer to sign.
 - **Acceptance:** Given the runner, then it rejects a `verify` mode, and `ci`
-  registers every step. Given a step registered for `ci` alone, or registered
-  in both `pre-commit` and `pre-push`, then a self-test fails. Given the
+  registers every step. Given any step other than `container-scan` registered
+  for `ci` alone, or any step registered in both `pre-commit` and `pre-push`,
+  then a self-test fails. Given `container-scan`, then it runs in `ci` alone,
+  fails on a fixable advisory, a scan error or a missing tool, and is skipped
+  in `ci` on a pull request when none of its inputs changed. Given the
   vulnerability scan or the SBOM, then they run in `pre-push` and a failing
   scan fails the push. Given a tracked file outside the two excluded places
   with an accented letter, then the language scan fails and names the file,
@@ -337,7 +347,10 @@ Issues cite these rules by id. They also live in `AGENTS.md`.
   the main package `cmd/vacant`, so it lists only the modules compiled into
   the application. The SBOM does not include licenses (`-licenses=false`):
   license detection is heuristic and reads module sources, and the SBOM
-  step does not need it.
+  step does not need it. In `ci`, `container-scan` builds `infra/Dockerfile`
+  with `docker` and scans the image with `trivy` (`--scanners vuln`,
+  `--severity UNKNOWN,LOW,MEDIUM,HIGH,CRITICAL`, `--ignore-unfixed`), failing
+  on any fixable vulnerability, scan error or missing tool.
 - **Acceptance:** Given an archive with a different hash, then the install
   fails before extraction. Given a tool binary with a different hash, then
   the install fails. Given a tool built from source, then two builds with
