@@ -9,10 +9,11 @@ numbers are filled in when the issues are created on GitHub.
   Size S. Milestone M2. Blocked by: none.
 - #50
   PostRenderer: Job to title, body and tags (golden tests)
-  Size M. Milestone M2. Blocked by: #38, #41, #49.
+  Size M. Milestone M2. Blocked by: #38, #41, #188,
+  #49.
 - #51
   PublishJob use case
-  Size S. Milestone M2. Blocked by: #39, #50.
+  Size M. Milestone M2. Blocked by: #39, #50, #201.
 - #48
   ADR-004: Discord library or none
   Size M. Milestone M2. Blocked by: #106.
@@ -37,19 +38,103 @@ numbers are filled in when the issues are created on GitHub.
 - #58
   In-process end-to-end: fake source to fake forum
   Size S. Milestone M2. Blocked by: #40, #51.
-- #59
-  M2 architecture review
-  Size S. Milestone M2. Blocked by: #53, #54, #56,
-  #57, #58.
 - #60
   Command /vacant preview
   Size S. Milestone M2. Blocked by: #50, #55.
+- #59
+  M2 architecture review
+  Size S. Milestone M2. Blocked by: #53, #54, #56,
+  #57, #58, #199, #200, #202, #204, #203,
+  #201.
+- #232
+  Forum tag display names come from the locale bundle
+  Size M. Milestone M2. Blocked by: #59, #230.
+- #233
+  Wire the Discord commands and the publisher at start
+  Size M. Milestone M2. Blocked by: #59, #230, #232.
+- #246
+  Publication and search of jobs from outside Brazil: title prefix, tags,
+  notification roles, salary label and order, configuration keys
+  Size M. Milestone M3. Blocked by: #243.
+- #262
+  Jobs that are gone: how a source says it, the marker, closing, locking or
+  deleting the post, search, permission
+  Size M. Milestone M3. Blocked by: #246.
 - #103
-  Archive or lock posts of jobs that are gone
-  Size S. Milestone M6. Blocked by: #101.
-- #105
-  English locale bundle completeness and switch
-  Size S. Milestone M6. Blocked by: #101.
+  Mark jobs as gone and decide the action on each post
+  Size M. Milestone M3. Blocked by: #262, #51, #39.
+- #247
+  Post title prefix and the 20 forum tags
+  Size M. Milestone M3. Blocked by: #246, #244.
+- #261
+  Post salary line and order of publication by salary kind
+  Size S. Milestone M3. Blocked by: #246, #244.
+- #263
+  Command names and the default language follow the language of the server
+  Size M. Milestone M3. Blocked by: #262.
+- #297
+  Names of the commands and of their choices in both bundles, with their tests
+  Size S. Milestone M3. Blocked by: #263.
+- #265
+  Close, lock or delete the post of a job that is gone
+  Size M. Milestone M3. Blocked by: #262, #103, #53,
+  #56.
+- #276
+  Administrative commands only for administrators of the server
+  Size S. Milestone M3. Blocked by: none.
+- #277
+  One standard emoji for each of the 20 forum tags
+  Size S. Milestone M3. Blocked by: none.
+- #278
+  Administrative commands only for administrators, without the maintainer role
+  Size S. Milestone M3. Blocked by: #276, #245.
+- #279
+  Standard emoji on the forum tags
+  Size S. Milestone M3. Blocked by: #277.
+- #280
+  Server configuration by command and notification roles managed by the bot
+  Size M. Milestone M3. Blocked by: #276, #277.
+- #289
+  Store the setup record and the notification role records
+  Size S. Milestone M3. Blocked by: #72, #280, #303.
+- #298
+  Register the commands in the language of the server
+  Size M. Milestone M3. Blocked by: #263, #289, #297.
+- #299
+  Command /vacant setup: the options, the record and the gate on the other
+  commands
+  Size M. Milestone M3. Blocked by: #278, #289, #297,
+  #298, #232.
+- #331
+  Command /vacant setup: create the forum when none is given
+  Size S. Milestone M3. Blocked by: #299.
+- #332
+  Command /vacant setup: register the commands at the end of setup
+  Size S. Milestone M3. Blocked by: #299.
+- #333
+  Command /vacant setup: change the locale and rename the tags
+  Size S. Milestone M3. Blocked by: #299.
+- #251
+  Notification roles: the mentions in posts
+  Size S. Milestone M3. Blocked by: #246, #247, #280,
+  #289, #298, #299.
+- #339
+  Notification roles: the commands that create and delete them, and the
+  runbook
+  Size M. Milestone M3. Blocked by: #278, #298, #299.
+- #340
+  Notification roles: rename them when the locale changes
+  Size S. Milestone M3. Blocked by: #339, #333.
+- #341
+  Notification roles: /notify and /notificar for the members
+  Size S. Milestone M3. Blocked by: #339, #298.
+- #301
+  Runbook and decision record notes after the configuration by command
+  Size S. Milestone M3. Blocked by: #278, #281, #299,
+  #331, #332, #333, #300.
+- #395
+  Wire the gone poster so that the running bot acts on the jobs that are gone
+  Size S. Milestone M5. Blocked by: #265, #82.
 - #108
   Edit the forum post when a job changes
   Size S. Milestone M6. Blocked by: #101.
