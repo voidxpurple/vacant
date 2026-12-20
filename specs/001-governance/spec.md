@@ -71,13 +71,18 @@ Issues cite these rules by id. They also live in `AGENTS.md`.
   `ci`; there is no `verify` mode. A step runs in the earliest mode where it
   can, and a later local mode does not repeat it. `pre-commit` holds the
   checks that keep a bad commit out of the history, because history rewrites
-  are forbidden: format, Markdown lint, specs structure, secret scan,
-  language scan, ast-grep, AST rules catalog, build, vet and lint. The Go
-  steps, the secret scan, the language scan and the specs structure step of
-  `pre-commit` judge the staged content, not the working tree. The language
-  scan reads every tracked file, so it declares no input. It fails with exit
-  code 1 and prints each path that holds an accented Latin letter (U+00C0 to
-  U+00D6, U+00D8 to U+00F6 or U+00F8 to U+024F), except the files under
+  are forbidden: format, Markdown lint, OpenAPI lint, specs structure,
+  secret scan, language scan, ast-grep, AST rules catalog, build, vet and
+  lint. The Go steps, the secret scan, the language scan, the OpenAPI lint
+  step and the specs structure step of `pre-commit` judge the staged content,
+  not the working tree. The OpenAPI lint step runs `vacuum` on
+  `specs/002-foundations/contracts/openapi.yaml` with warnings treated as
+  errors, and rejects relaxed configuration files, `x-lint-ignore`,
+  `x-zally-ignore` and rule-disabling comments; while that contract does not
+  exist, it skips with exit code 10. The language scan reads every tracked
+  file, so it declares no input. It fails with exit code 1 and prints each
+  path that holds an accented Latin letter (U+00C0 to U+00D6, U+00D8 to
+  U+00F6 or U+00F8 to U+024F), except the files under
   `specs/004-publish-jobs/contracts/messages/` and
   `internal/adapters/locale/messages/pt-BR.yaml`; a file that is not valid
   UTF-8 text is ignored. A red test commit must compile: a stub is enough,
@@ -129,7 +134,11 @@ Issues cite these rules by id. They also live in `AGENTS.md`.
   and in `pre-commit` the staged content decides; given an accented letter
   in an excluded place, the multiplication sign, the division sign, the
   middle dot or the em dash, or a file that is not valid UTF-8 text, then
-  it passes. Given a pull request that changes only Markdown files outside
+  it passes. Given an invalid OpenAPI contract, a relaxed configuration file
+  or a rule-disabling comment in the contract, then the OpenAPI lint step
+  fails; given a valid contract, then it passes; while
+  `specs/002-foundations/contracts/openapi.yaml` does not exist, then it
+  skips. Given a pull request that changes only Markdown files outside
   `specs/003-job-model/contracts/` and `specs/004-publish-jobs/contracts/`,
   then `go-test` and `go-coverage` are skipped with the reason
   `no input changed`. Each step prints exactly one of `[ OK ]`, `[FAIL]`,
