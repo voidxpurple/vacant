@@ -155,6 +155,16 @@ a variant of option B, not a new option.
 
 ### C. Discloud
 
+Note, 2026-12-20: on `docs.discloud.com/en/configurations/dockerfile` [S22],
+the Dockerfile flow requires UID `1000:1000` (`USER 1000`), `/home/discloud`
+and the application directory owned by `1000:1000`, `CMD` or `ENTRYPOINT`
+pointing to the code in the image, and `/home/discloud` used as the persistent
+volume for data written at run time (build-time writes there do not stick).
+The documentation does not state whether Discloud runs a shell wrapper inside
+the container, requires an `/etc/passwd` entry for UID `1000`, honors
+`HEALTHCHECK`, or sets or preserves permissions on `/home/discloud` at the
+first mount.
+
 Plans per month, observed by a maintainer on 2026-12-02 on the plans
 page [S6]:
 
