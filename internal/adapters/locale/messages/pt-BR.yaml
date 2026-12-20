@@ -155,3 +155,60 @@ command.notify.missing: Esse cargo ainda não foi configurado. Peça a um admini
 search.page: "Página {page} de {pages} · total: {total}"
 search.none: Nenhuma vaga encontrada para esta busca.
 search.page_out_of_range: A página {page} não existe. A última página é {pages}.
+command.name.jobs: vagas
+command.description.jobs: Buscar vagas publicadas
+command.name.jobs.search: buscar
+command.description.jobs.search: Filtrar vagas publicadas e mostrar os posts correspondentes
+command.name.jobs.search.area: area
+command.description.jobs.search.area: Filtrar por área da vaga
+command.name.jobs.search.level: nivel
+command.description.jobs.search.level: Filtrar por nível de senioridade
+command.name.jobs.search.work_model: modelo_trabalho
+command.description.jobs.search.work_model: Filtrar por modelo de trabalho
+command.name.jobs.search.contract: contrato
+command.description.jobs.search.contract: Filtrar por tipo de contrato
+command.name.jobs.search.language: linguagem
+command.description.jobs.search.language: Filtrar por linguagem de programação
+command.name.jobs.search.currency: moeda
+command.description.jobs.search.currency: Filtrar pelo código da moeda do salário (ISO 4217, ex. BRL, USD)
+command.name.jobs.search.country: pais
+command.description.jobs.search.country: Filtrar pelo código do país (ISO 3166-1, ex. BR, US)
+command.name.jobs.search.minimum_salary: salario_minimo
+command.description.jobs.search.minimum_salary: Salário mínimo em unidades inteiras da moeda
+command.name.jobs.search.period: periodo
+command.description.jobs.search.period: Período do salário mínimo (padrão é mês)
+command.name.jobs.search.keyword: palavra_chave
+command.description.jobs.search.keyword: Buscar no título, empresa ou resumo da vaga
+command.name.jobs.search.page: pagina
+command.description.jobs.search.page: Número da página de resultados (10 por página)
+command.choice.jobs.search.area.backend: Backend
+command.choice.jobs.search.area.frontend: Frontend
+command.choice.jobs.search.area.fullstack: Fullstack
+command.choice.jobs.search.area.gamedev: Games
+command.choice.jobs.search.area.mobile: Mobile
+command.choice.jobs.search.area.devops: DevOps
+command.choice.jobs.search.area.cloud: Cloud
+command.choice.jobs.search.area.infra-sre: Infra / SRE
+command.choice.jobs.search.area.security: Segurança
+command.choice.jobs.search.area.qa: QA
+command.choice.jobs.search.area.low-level: Baixo nível
+command.choice.jobs.search.area.crypto-web3: Cripto / Web3
+command.choice.jobs.search.area.architect: Arquitetura
+command.choice.jobs.search.area.software-engineer: Eng. de software
+command.choice.jobs.search.level.intern: Estagiário
+command.choice.jobs.search.level.trainee: Trainee
+command.choice.jobs.search.level.junior: Júnior
+command.choice.jobs.search.level.mid: Pleno
+command.choice.jobs.search.level.senior: Sênior
+command.choice.jobs.search.level.specialist: Especialista
+command.choice.jobs.search.work_model.remote: Remoto
+command.choice.jobs.search.work_model.hybrid: Híbrido
+command.choice.jobs.search.work_model.onsite: Presencial
+command.choice.jobs.search.contract.employee: Empregado
+command.choice.jobs.search.contract.contractor: Contratado
+command.choice.jobs.search.contract.internship: Estágio
+command.choice.jobs.search.period.hour: Hora
+command.choice.jobs.search.period.month: Mês
+command.choice.jobs.search.period.year: Ano
+command.jobs.invalid_option: "O valor da opção {option} não é válido."
+command.jobs.missing_option: "Informe a opção {option} ao filtrar por salário mínimo."

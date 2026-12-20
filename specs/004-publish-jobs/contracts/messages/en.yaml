@@ -155,3 +155,60 @@ command.notify.missing: That role is not set up yet. Ask an administrator to run
 search.page: "Page {page} of {pages} · total: {total}"
 search.none: No jobs match this search.
 search.page_out_of_range: There is no page {page}. The last page is {pages}.
+command.name.jobs: jobs
+command.description.jobs: Search published jobs
+command.name.jobs.search: search
+command.description.jobs.search: Filter published jobs and show matching posts
+command.name.jobs.search.area: area
+command.description.jobs.search.area: Filter by job area
+command.name.jobs.search.level: level
+command.description.jobs.search.level: Filter by seniority level
+command.name.jobs.search.work_model: work_model
+command.description.jobs.search.work_model: Filter by work model
+command.name.jobs.search.contract: contract
+command.description.jobs.search.contract: Filter by contract type
+command.name.jobs.search.language: language
+command.description.jobs.search.language: Filter by programming language
+command.name.jobs.search.currency: currency
+command.description.jobs.search.currency: Filter by salary currency code (ISO 4217, e.g. BRL, USD)
+command.name.jobs.search.country: country
+command.description.jobs.search.country: Filter by country code (ISO 3166-1, e.g. BR, US)
+command.name.jobs.search.minimum_salary: minimum_salary
+command.description.jobs.search.minimum_salary: Minimum salary in whole units of the currency
+command.name.jobs.search.period: period
+command.description.jobs.search.period: Salary period for minimum salary (defaults to month)
+command.name.jobs.search.keyword: keyword
+command.description.jobs.search.keyword: Search in job title, company or summary
+command.name.jobs.search.page: page
+command.description.jobs.search.page: Result page number (10 results per page)
+command.choice.jobs.search.area.backend: Backend
+command.choice.jobs.search.area.frontend: Frontend
+command.choice.jobs.search.area.fullstack: Fullstack
+command.choice.jobs.search.area.gamedev: Game dev
+command.choice.jobs.search.area.mobile: Mobile
+command.choice.jobs.search.area.devops: DevOps
+command.choice.jobs.search.area.cloud: Cloud
+command.choice.jobs.search.area.infra-sre: Infra / SRE
+command.choice.jobs.search.area.security: Security
+command.choice.jobs.search.area.qa: QA
+command.choice.jobs.search.area.low-level: Low-level
+command.choice.jobs.search.area.crypto-web3: Crypto / Web3
+command.choice.jobs.search.area.architect: Architect
+command.choice.jobs.search.area.software-engineer: Software engineer
+command.choice.jobs.search.level.intern: Intern
+command.choice.jobs.search.level.trainee: Trainee
+command.choice.jobs.search.level.junior: Junior
+command.choice.jobs.search.level.mid: Mid
+command.choice.jobs.search.level.senior: Senior
+command.choice.jobs.search.level.specialist: Specialist
+command.choice.jobs.search.work_model.remote: Remote
+command.choice.jobs.search.work_model.hybrid: Hybrid
+command.choice.jobs.search.work_model.onsite: On-site
+command.choice.jobs.search.contract.employee: Employee
+command.choice.jobs.search.contract.contractor: Contractor
+command.choice.jobs.search.contract.internship: Internship
+command.choice.jobs.search.period.hour: Hour
+command.choice.jobs.search.period.month: Month
+command.choice.jobs.search.period.year: Year
+command.jobs.invalid_option: "The value of the {option} option is not valid."
+command.jobs.missing_option: "Set the {option} option when filtering by minimum salary."
