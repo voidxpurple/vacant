@@ -102,6 +102,10 @@ the filter.
 
 ### 2. Himalayas: hold, rejected until a maintainer decides
 
+Note, 2026-12-20: the maintainer decided on 2026-12-12 to build the Himalayas
+adapter (first note at the top of this ADR), and it is built. The text of
+this section is the evidence and the first ranking, not the current decision.
+
 - **Robots.** `himalayas.app/robots.txt` (200) allows `/` and disallows only
   page and search paths [S4].
 - **Terms.** Clause 30A of the Terms says the ban on robots and scraping does
@@ -142,6 +146,10 @@ the filter.
   which the site does not document; until then Remote OK is deferred.
 
 ### 4. We Work Remotely: defer, no salary field
+
+Note, 2026-12-20: the adapter for We Work Remotely is built, because salary is
+optional in the job model (second note at the top of this ADR). The text of
+this section is the evidence and the first ranking, not the current decision.
 
 - **Robots.** Allows `/` and blocks only account and admin paths [S10].
 - **Terms.** The RSS page says anyone can use the feed, and asks that the
