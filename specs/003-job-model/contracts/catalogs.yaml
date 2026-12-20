@@ -6,6 +6,27 @@ contract_types:
   - internship
 regions:
   - latam
+region_countries:
+  latam:
+    - AR
+    - BO
+    - BR
+    - CL
+    - CO
+    - CR
+    - CU
+    - DO
+    - EC
+    - SV
+    - GT
+    - HN
+    - MX
+    - NI
+    - PA
+    - PY
+    - PE
+    - UY
+    - VE
 work_models:
   - remote
   - hybrid

@@ -150,6 +150,8 @@ func foldAccents(s string) string {
 			return 'o'
 		case r >= 0xf9 && r <= 0xfc:
 			return 'u'
+		case r == 0xfd || r == 0xff:
+			return 'y'
 		}
 		return r
 	}, s)

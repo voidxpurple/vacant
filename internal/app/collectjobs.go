@@ -111,7 +111,7 @@ func (c *CollectJobs) handleGone(ctx context.Context, report *CollectReport, obs
 	}
 }
 
-func salaryRank(kind domain.SalaryKind) int {
+func SalaryKindRank(kind domain.SalaryKind) int {
 	switch kind {
 	case domain.SalaryFixed:
 		return 0
@@ -124,7 +124,7 @@ func salaryRank(kind domain.SalaryKind) int {
 
 func (c *CollectJobs) publishInOrder(ctx context.Context, report *CollectReport, queue []queuedJob) error {
 	slices.SortStableFunc(queue, func(a, b queuedJob) int {
-		return salaryRank(a.job.Salary().Kind()) - salaryRank(b.job.Salary().Kind())
+		return SalaryKindRank(a.job.Salary().Kind()) - SalaryKindRank(b.job.Salary().Kind())
 	})
 	publishFailures := make([][]error, len(report.Sources))
 	for _, queued := range queue {

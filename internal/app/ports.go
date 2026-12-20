@@ -124,6 +124,10 @@ type JobRepository interface {
 	RecordThread(ctx context.Context, fingerprint domain.Fingerprint, threadID string) error
 }
 
+type SearchRepository interface {
+	SearchJobs(ctx context.Context, query Query) (SearchResult, error)
+}
+
 type Publisher interface {
 	Publish(ctx context.Context, post Post) (string, error)
 }

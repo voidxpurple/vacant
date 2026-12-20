@@ -190,8 +190,9 @@ keys. Every one is answered by the tables above; no table is added for it.
 |                               | language); with comma text it would be  |
 |                               | a text search                           |
 | currency                      | `salary_currency`                       |
-| country                       | `country` (see AS-7 for remote jobs)    |
-| minimum salary                | `salary_min` (see AS-8)                 |
+| country                       | `country`, `remote_scope`,              |
+|                               | `remote_region`, `remote_country` (AS-7)|
+| minimum salary                | `salary_max`, `salary_period` (AS-8)    |
 | keyword                       | a text search on the columns of AS-9    |
 | gone jobs left out            | `gone_at` is null                       |
 | key 1: priority language      | `stack_language` against the priority   |
@@ -1094,13 +1095,19 @@ confirms them, or asks for a spec change before the migration issue.
 |       | source_url, reason}` is a key. 005 R-010 does not say it.      |
 | AS-7  | The filter `country` of 006 R-014 means the `country` of an    |
 |       | onsite or hybrid job. Whether it also matches a remote job     |
-|       | whose scope lists that country is not stated.                  |
+|       | whose scope lists that country is not stated. ANSWERED:        |
+|       | matches onsite/hybrid `country`, remote `worldwide`, a         |
+|       | `remote_region` whose `region_countries` contains it, or       |
+|       | `remote_country` containing it.                                |
 | AS-8  | The "minimum salary" filter of 006 R-014 compares which figure |
 |       | (`salary_min`?) and in which period and currency is not        |
 |       | stated; a salary per hour and one per month are not            |
-|       | comparable without a rule.                                     |
+|       | comparable without a rule. ANSWERED: compares `salary_max` (in |
+|       | minor units) for the requested `currency` and `salary_period`  |
+|       | (both required, no conversion); `none` never matches.          |
 | AS-9  | The "keyword" of 006 R-014 searches title, company and summary |
-|       | (not stated).                                                  |
+|       | (not stated). ANSWERED: searches `title`, `company` and        |
+|       | `summary`, ignoring case and accents.                          |
 | AS-10 | "Newest first" in 006 R-014 means `published_at`, the date of  |
 |       | 003 R-001 from the source, and not the time the bot first saw  |
 |       | the job. ANSWERED: it uses `published_at`; no `created_at`.    |
@@ -1120,3 +1127,6 @@ Note, 2026-12-18: AS-6 is no longer an assumption: 005 R-010 says that a
 rejection with the same source name, source link and reason is updated, and
 migration 0002 makes the three columns the key. The answers to AS-11 and
 AS-14 are built in migration 0002 as CHECKs.
+
+Note, 2026-12-20: the maintainer answered AS-7, AS-8 and AS-9 for 006 R-014
+and added `region_countries` to `catalogs.yaml` for `latam`.

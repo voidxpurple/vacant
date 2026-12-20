@@ -130,13 +130,15 @@ These types complete the sketch:
 - **Location of a remote job:** who may apply, as one of three scopes:
   `worldwide`; a region, whose value is a name from the region catalog (at
   least `latam`, the countries of Latin America, Brazil among them); or a
-  list of one or more countries (ISO 3166-1 alpha-2). A region is open to
-  Brazil when its countries include `BR`. A remote job is open to Brazil when
-  its scope is `worldwide`, a region that is open to Brazil, or a list that
-  contains `BR`. When the location text of a remote posting names no scope
-  and the source gives a structured country field on the posting itself, the
-  scope is the list of that one country; a scope in the text keeps priority.
-  No default country is assumed for a source.
+  list of one or more countries (ISO 3166-1 alpha-2). The countries of a
+  region are listed in the `region_countries` key of
+  `contracts/catalogs.yaml`. A region is open to Brazil when its countries
+  include `BR`. A remote job is open to Brazil when its scope is `worldwide`,
+  a region that is open to Brazil, or a list that contains `BR`. When the
+  location text of a remote posting names no scope and the source gives a
+  structured country field on the posting itself, the scope is the list of
+  that one country; a scope in the text keeps priority. No default country
+  is assumed for a source.
 - **Remote job not open to Brazil:** it is rejected with the reason
   `remote-not-open-to-brazil`. This covers a region without `BR`, such as a
   job only for Europe, and a list of countries without `BR`.
