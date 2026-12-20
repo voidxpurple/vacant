@@ -13,57 +13,87 @@ parity=$root/tests/agents-parity.test.sh
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/vacant-parity-cases.XXXXXX") || exit 1
 trap 'rm -rf "$tmp"' EXIT HUP INT TERM
 
-failures=0
-total=0
+seq=0
+started=0
+jobs=$(nproc 2>/dev/null || printf 1)
+case $jobs in
+  '' | *[!0-9]* | 0) jobs=1 ;;
+esac
+
+base=$tmp/base-source
+mkdir -p "$base/.devsecops/steps" "$base/.github" "$base/docs/runbooks" ||
+  exit 1
+cp -R "$root/.claude" "$root/.opencode" "$root/.agents" "$base/" || exit 1
+cp "$root/docs/runbooks/antigravity-cli.md" "$base/docs/runbooks/" || exit 1
+cp "$root/.devsecops/steps/guard.sh" "$base/.devsecops/steps/" || exit 1
+cp "$root/AGENTS.md" "$base/" || exit 1
+cp "$root/.github/CODEOWNERS" "$base/.github/" || exit 1
+
+# fixture NAME: a full copy of the base; never a link, so a redirection into
+# one fixture cannot reach another.
+fixture() {
+  cp -R "$base" "$tmp/$1" || exit 1
+}
+
+# record N OK|FAIL TEXT [OUTFILE]: the result of case N, printed at the end in
+# the order of N.
+record() {
+  if [ "$2" = OK ]; then
+    printf '[ OK ] %s\n' "$3" > "$tmp/res.$1"
+  else
+    printf '[FAIL] %s\n' "$3" > "$tmp/res.$1"
+    [ -z "${4:-}" ] || sed 's/^/    /' "$4" >> "$tmp/res.$1"
+  fi
+}
 
 pass() {
-  total=$((total + 1))
-  printf '[ OK ] %s\n' "$1"
+  seq=$((seq + 1))
+  record "$seq" OK "$1"
 }
 
 miss() {
-  total=$((total + 1))
-  failures=$((failures + 1))
-  printf '[FAIL] %s\n' "$1"
+  seq=$((seq + 1))
+  record "$seq" FAIL "$1" "${2:-}"
 }
 
-fixture() {
-  dir=$tmp/$1
-  mkdir -p "$dir" || exit 1
-  cp -R "$root/.claude" "$root/.opencode" "$root/.agents" "$dir/" ||
-    exit 1
-  mkdir -p "$dir/.devsecops/steps" "$dir/.github" "$dir/docs/runbooks" ||
-    exit 1
-  cp "$root/docs/runbooks/antigravity-cli.md" "$dir/docs/runbooks/" ||
-    exit 1
-  cp "$root/.devsecops/steps/guard.sh" "$dir/.devsecops/steps/" || exit 1
-  cp "$root/AGENTS.md" "$dir/" || exit 1
-  cp "$root/.github/CODEOWNERS" "$dir/.github/" || exit 1
+throttle() {
+  started=$((started + 1))
+  [ $((started % jobs)) -ne 0 ] || wait
 }
 
-run() {
-  AGENTS_PARITY_ROOT=$1 sh "$parity" > "$tmp/out" 2>&1
+# expect_pass NAME FIXTURE: the check must pass.
+expect_pass() {
+  seq=$((seq + 1))
+  (
+    n=$seq
+    if AGENTS_PARITY_ROOT=$tmp/$2 sh "$parity" > "$tmp/out.$n" 2>&1; then
+      record "$n" OK "$1"
+    else
+      record "$n" FAIL "$1" "$tmp/out.$n"
+    fi
+  ) &
+  throttle
 }
 
 # expect_fail NAME FIXTURE MESSAGE: the check must fail and say MESSAGE.
 expect_fail() {
-  if run "$tmp/$2"; then
-    miss "$1: expected a failure"
-  elif grep -Fq -- "$3" "$tmp/out"; then
-    pass "$1"
-  else
-    miss "$1: message lacks '$3'"
-    sed 's/^/    /' "$tmp/out"
-  fi
+  seq=$((seq + 1))
+  lastout=$tmp/out.$seq
+  (
+    n=$seq
+    if AGENTS_PARITY_ROOT=$tmp/$2 sh "$parity" > "$tmp/out.$n" 2>&1; then
+      record "$n" FAIL "$1: expected a failure"
+    elif grep -Fq -- "$3" "$tmp/out.$n"; then
+      record "$n" OK "$1"
+    else
+      record "$n" FAIL "$1: message lacks '$3'" "$tmp/out.$n"
+    fi
+  ) &
+  throttle
 }
 
 fixture base
-if run "$tmp/base"; then
-  pass 'the repository settings pass the parity check'
-else
-  miss 'the repository settings pass the parity check'
-  sed 's/^/    /' "$tmp/out"
-fi
+expect_pass 'the repository settings pass the parity check' base
 
 for path in AGENTS.md CLAUDE.md '.claude/**' '.opencode/**' '.agents/**'; do
   name=${path%/\*\*}
@@ -160,13 +190,13 @@ sed 's|^  allowed_signers$|&\n  new-protected/|' \
   > "$tmp/g-added/.devsecops/steps/guard.sh"
 expect_fail 'a path added to the guard array only' g-added \
   'new-protected'
+wait
 for file in .claude/settings.json .opencode/opencode.jsonc AGENTS.md \
   .github/CODEOWNERS docs/runbooks/antigravity-cli.md; do
-  if grep -F 'new-protected' "$tmp/out" | grep -Fq -- "$file"; then
+  if grep -F 'new-protected' "$lastout" | grep -Fq -- "$file"; then
     pass "the failure names $file"
   else
-    miss "the failure names $file"
-    sed 's/^/    /' "$tmp/out"
+    miss "the failure names $file" "$lastout"
   fi
 done
 
@@ -242,5 +272,15 @@ grep -Fv ':(glob)**/.agents/**' "$root/.devsecops/steps/guard.sh" \
 expect_fail 'the guard without .agents while the files protect it' \
   g-agents-dir '.agents is in'
 
-printf '\n%d test(s), %d failure(s)\n' "$total" "$failures"
+wait
+
+failures=0
+n=1
+while [ "$n" -le "$seq" ]; do
+  cat "$tmp/res.$n"
+  grep -q '^\[FAIL\]' "$tmp/res.$n" && failures=$((failures + 1))
+  n=$((n + 1))
+done
+
+printf '\n%d test(s), %d failure(s)\n' "$seq" "$failures"
 [ "$failures" -eq 0 ]
