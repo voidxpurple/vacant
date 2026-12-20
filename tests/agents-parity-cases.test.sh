@@ -277,8 +277,13 @@ wait
 failures=0
 n=1
 while [ "$n" -le "$seq" ]; do
-  cat "$tmp/res.$n"
-  grep -q '^\[FAIL\]' "$tmp/res.$n" && failures=$((failures + 1))
+  if [ ! -s "$tmp/res.$n" ]; then
+    printf '[FAIL] case %d: no result\n' "$n"
+    failures=$((failures + 1))
+  else
+    cat "$tmp/res.$n"
+    grep -q '^\[FAIL\]' "$tmp/res.$n" && failures=$((failures + 1))
+  fi
   n=$((n + 1))
 done
 
