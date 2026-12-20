@@ -69,14 +69,52 @@ run_deploy() {
     DEPLOY_STATUS_TRIES=2 "$deploy" "$tmp/app.zip" >"$tmp/out.log" 2>&1
 }
 
-mkdir -p "$tmp/root/infra" "$tmp/root/cmd/vacant" "$tmp/root/internal/x"
+mkdir -p "$tmp/root/infra" "$tmp/root/cmd/vacant" \
+  "$tmp/root/internal/x/migrations" "$tmp/root/internal/x/msgs" \
+  "$tmp/root/internal/x/testdata"
 cp "$root/infra/Dockerfile" "$tmp/root/infra/"
 cp "$root/discloud.config" "$tmp/root/"
 touch "$tmp/root/go.mod" "$tmp/root/go.sum" "$tmp/root/.env" \
   "$tmp/root/vacant.db" "$tmp/root/cmd/vacant/main.go" \
-  "$tmp/root/cmd/vacant/main_test.go" "$tmp/root/internal/x/x.go"
-mkdir -p "$tmp/root/.git"
-touch "$tmp/root/.git/config"
+  "$tmp/root/cmd/vacant/main_test.go" "$tmp/root/internal/x/x.go" \
+  "$tmp/root/internal/x/migrations/0001_init.sql" \
+  "$tmp/root/internal/x/msgs/en.yaml" "$tmp/root/internal/x/tags.yaml" \
+  "$tmp/root/internal/x/testdata/case.json"
+printf '//go:embed migrations/*.sql msgs/*.yaml\n' >"$tmp/root/internal/x/x.go"
+git -C "$tmp/root" init -q
+git -C "$tmp/root" add cmd internal go.mod go.sum infra discloud.config
+
+package_carries_embedded_files() {
+  PACKAGE_ROOT=$tmp/root "$package" "$tmp/app.zip" >/dev/null
+  list=$(unzip -Z1 "$tmp/app.zip")
+  grep -qx 'internal/x/migrations/0001_init.sql' <<<"$list"
+  grep -qx 'internal/x/msgs/en.yaml' <<<"$list"
+  grep -qx 'internal/x/tags.yaml' <<<"$list"
+  if grep -q 'testdata' <<<"$list"; then
+    return 1
+  fi
+}
+
+real_package_matches_every_embed() {
+  "$package" "$tmp/real.zip" >/dev/null
+  mkdir -p "$tmp/real"
+  unzip -q -o "$tmp/real.zip" -d "$tmp/real"
+  local count=0 file dir line pattern
+  while IFS= read -r file; do
+    dir=$(dirname "$file")
+    while IFS= read -r line; do
+      for pattern in ${line#//go:embed }; do
+        pattern=${pattern#all:}
+        count=$((count + 1))
+        (cd "$dir" && compgen -G "$pattern" >/dev/null) || {
+          printf '  no file for //go:embed %s in %s\n' "$pattern" "$file" >&2
+          return 1
+        }
+      done
+    done < <(grep '^//go:embed ' "$file")
+  done < <(find "$tmp/real/cmd" "$tmp/real/internal" -name '*.go')
+  ((count > 0))
+}
 
 package_lists_only_needed() {
   PACKAGE_ROOT=$tmp/root "$package" "$tmp/app.zip" >/dev/null
@@ -156,6 +194,9 @@ deploy_fails_when_app_offline() {
 }
 
 check 'zip holds the needed files only' package_lists_only_needed
+check 'zip carries the embedded files' package_carries_embedded_files
+check 'real package matches every go:embed pattern' \
+  real_package_matches_every_embed
 check 'zip points the database at the volume' package_points_database_at_volume
 check 'packaging fails without the database line' \
   package_fails_without_database_line

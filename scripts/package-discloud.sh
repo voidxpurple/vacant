@@ -42,8 +42,10 @@ awk '
   fail 'infra/Dockerfile has no DATABASE_PATH line to point at the volume'
 
 cp discloud.config go.mod go.sum "$stage/" || fail 'cannot copy files'
-find cmd internal -type f -name '*.go' ! -name '*_test.go' \
-  -print0 | while IFS= read -r -d '' file; do
+git ls-files -z cmd internal | while IFS= read -r -d '' file; do
+  case $file in
+    *_test.go | testdata/* | */testdata/*) continue ;;
+  esac
   mkdir -p "$stage/$(dirname "$file")" && cp "$file" "$stage/$file" ||
     exit 1
 done || fail 'cannot copy the sources'
