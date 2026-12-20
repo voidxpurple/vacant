@@ -52,11 +52,11 @@ test_pre_push_steps() {
     'self-tests go-test guard dependencies go-coverage sbom vulnerability' ]]
 }
 
-test_no_step_is_registered_for_ci_alone() {
+test_only_container_scan_is_registered_for_ci_alone() {
   local alone
   alone=$(comm -23 <(ids ci | sort) \
     <({ ids pre-commit; ids pre-push; } | sort -u))
-  [[ -z $alone ]]
+  [[ $alone == container-scan ]]
 }
 
 mutated_runner_ids() {
@@ -74,7 +74,8 @@ test_a_ci_only_step_is_detected() {
   local alone
   alone=$(comm -23 \
     <(mutated_runner_ids 's/"pre-push ci" sbom/"ci" sbom/' ci | sort) \
-    <({ ids pre-commit; mutated_runner_ids 's/"pre-push ci" sbom/"ci" sbom/' pre-push; } | sort -u))
+    <({ ids pre-commit; mutated_runner_ids 's/"pre-push ci" sbom/"ci" sbom/' pre-push; } | sort -u) |
+    grep -vxF container-scan)
   [[ $alone == sbom ]]
 }
 
@@ -132,7 +133,8 @@ test_spec_states_the_modes() {
   r021=$(awk '/^### R-021/ { on = 1; next } /^### R-022/ { on = 0 } on' \
     "$root/specs/001-governance/spec.md" | tr '\n' ' ' | tr -s ' ')
   [[ $r021 == *'build, vet and lint'* &&
-    $r021 == *'A red test commit must compile'* ]]
+    $r021 == *'A red test commit must compile'* &&
+    $r021 == *'container-scan'* ]]
 }
 
 # changed_repo <name>: a repository with a copy of the runner whose only
@@ -324,13 +326,44 @@ test_openapi_inputs_skip_and_run() {
   [[ $out == *'[ OK ] OpenAPI'* ]]
 }
 
+test_container_scan_inputs_skip_and_run() {
+  local out
+  go_inputs_repo container-skip README.md
+  out=$(MODE=ci run_changed container-skip PIPELINE_BASE="$(gitq container-skip rev-parse HEAD~1)")
+  [[ $out == *'[SKIP] Container scan: no input changed'* ]] || return 1
+
+  local path name
+  for path in infra/Dockerfile .dockerignore go.mod go.sum \
+    .devsecops/tools.lock; do
+    name=container-${path##*/}
+    go_inputs_repo "$name" "$path"
+    out=$(MODE=ci run_changed "$name" PIPELINE_BASE="$(gitq "$name" rev-parse HEAD~1)")
+    [[ $out == *'[ OK ] Container scan'* ]] || return 1
+  done
+
+  local dir=$tmp/container-script
+  mkdir -p "$dir"
+  cp -R "$tmp/.devsecops" "$dir/"
+  printf 'a\n' >"$dir/seed.txt"
+  gitq container-script init -q
+  gitq container-script add -A
+  gitq container-script commit -q -m base
+  printf '#!/usr/bin/env bash\n# touched\nexit 0\n' \
+    >"$dir/.devsecops/steps/container-scan.sh"
+  gitq container-script add -A
+  gitq container-script commit -q -m change
+  out=$(MODE=ci run_changed container-script PIPELINE_BASE="$(gitq container-script rev-parse HEAD~1)")
+  [[ $out == *'[ OK ] Container scan'* ]]
+}
+
 run_case test_markdown_changes_skip_the_go_steps
 run_case test_go_inputs_run_the_go_steps
 run_case test_openapi_inputs_skip_and_run
+run_case test_container_scan_inputs_skip_and_run
 run_case test_pre_commit_steps
 run_case test_pre_push_steps
 run_case test_no_step_in_both_local_modes
-run_case test_no_step_is_registered_for_ci_alone
+run_case test_only_container_scan_is_registered_for_ci_alone
 run_case test_a_ci_only_step_is_detected
 run_case test_a_step_in_both_local_modes_is_detected
 run_case test_ci_registers_every_step

@@ -118,3 +118,18 @@ source = "built from the module with go install -trimpath; no release asset (ADR
 
 [tools.govulncheck.sha256]
 linux-amd64 = "95abbf2ed9d4a175964dcdb15ae9f21d4584b6dc84d115fbc1a1aaba29f88bda"
+
+[tools.trivy]
+version = "0.77.0"
+repo = "aquasecurity/trivy"
+tag = "v0.77.0"
+source = "https://github.com/aquasecurity/trivy/releases/download/v0.77.0/trivy_0.77.0_checksums.txt"
+
+[tools.trivy.asset]
+linux-amd64 = "trivy_0.77.0_Linux-64bit.tar.gz"
+
+[tools.trivy.archive-sha256]
+linux-amd64 = "c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6"
+
+[tools.trivy.sha256]
+linux-amd64 = "ced1c210b96d6c27142c6d08b2abcd5a818cc3248c9d98deb23e8f93ed39ac37"

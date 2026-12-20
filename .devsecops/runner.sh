@@ -151,6 +151,10 @@ register_step "pre-push ci" vulnerability "Vulnerability scan" "" \
   "$SCRIPT_DIR/steps/vulnerability.sh" \
   "*.go go.mod go.sum internal/ cmd/ .devsecops/tools.lock"
 
+register_step "ci" container-scan "Container scan" "" \
+  "$SCRIPT_DIR/steps/container-scan.sh" \
+  "infra/Dockerfile .dockerignore go.mod go.sum .devsecops/tools.lock .devsecops/steps/container-scan.sh"
+
 engine_run
 status=$?
 rm -f "$RUNNER_CHANGED_TMP"
