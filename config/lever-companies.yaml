@@ -4,4 +4,80 @@
 #   site: <board site slug in /v0/postings/{site}>
 #   instance: global | eu
 #   name: <optional company display name; defaults to site>
-companies: []
+companies:
+  - product: lever
+    site: airtm
+    instance: global
+    name: Airtm
+  - product: lever
+    site: bluelightconsulting
+    instance: global
+    name: Bluelight Consulting
+  - product: lever
+    site: bv
+    instance: global
+    name: Banco BV
+  - product: lever
+    site: ciandt
+    instance: global
+    name: CI&T
+  - product: lever
+    site: coderio
+    instance: global
+    name: Coderio
+  - product: lever
+    site: lalamove
+    instance: global
+    name: Lalamove
+  - product: lever
+    site: lodgify
+    instance: global
+    name: Lodgify
+  - product: lever
+    site: luxurypresence
+    instance: global
+    name: Luxury Presence
+  - product: lever
+    site: massive-rocket
+    instance: global
+    name: Massive Rocket
+  - product: lever
+    site: megaport
+    instance: global
+    name: Megaport
+  - product: lever
+    site: metabase
+    instance: global
+    name: Metabase
+  - product: lever
+    site: muttdata
+    instance: global
+    name: Mutt Data
+  - product: lever
+    site: neon
+    instance: global
+    name: Neon
+  - product: lever
+    site: oowlish
+    instance: global
+    name: Oowlish
+  - product: lever
+    site: weloglobal
+    instance: global
+    name: Welo Global
+  - product: lever
+    site: zippi
+    instance: global
+    name: Zippi
+  - product: lever
+    site: hkr
+    instance: eu
+    name: HKR.TEAM
+  - product: lever
+    site: lionbridge
+    instance: eu
+    name: Lionbridge
+  - product: lever
+    site: symphony
+    instance: eu
+    name: Symphony
