@@ -94,6 +94,33 @@ func TestOnlyRegionsWithBrazilAreOpenToBrazil(t *testing.T) {
 	}
 }
 
+func TestRegionCountriesReturnsCopyAndEmptyForUnknown(t *testing.T) {
+	countries := domain.RegionLatam.Countries()
+	if len(countries) == 0 {
+		t.Fatal("RegionLatam.Countries() returned empty")
+	}
+	br, err := domain.NewCountry("BR")
+	if err != nil {
+		t.Fatalf("NewCountry: %v", err)
+	}
+	hasBR := false
+	for _, c := range countries {
+		if c == br {
+			hasBR = true
+		}
+	}
+	if !hasBR {
+		t.Fatalf("RegionLatam.Countries() = %v, want BR included", countries)
+	}
+	countries[0] = domain.Country{}
+	if domain.RegionLatam.Countries()[0] == (domain.Country{}) {
+		t.Fatal("Countries exposes its backing slice")
+	}
+	if got := domain.Region("unknown").Countries(); len(got) != 0 {
+		t.Fatalf("unknown region Countries() = %v, want empty", got)
+	}
+}
+
 func TestParseUnknownValueNamesTheCatalog(t *testing.T) {
 	area, errArea := domain.ParseArea("nonsense")
 	level, errLevel := domain.ParseLevel("nonsense")

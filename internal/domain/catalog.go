@@ -63,6 +63,21 @@ const RegionLatam Region = "latam"
 
 func (r Region) OpenToBrazil() bool { return r == RegionLatam }
 
+func (r Region) Countries() []Country {
+	if r != RegionLatam {
+		return nil
+	}
+	codes := []string{
+		"AR", "BO", "BR", "CL", "CO", "CR", "CU", "DO", "EC", "SV",
+		"GT", "HN", "MX", "NI", "PA", "PY", "PE", "UY", "VE",
+	}
+	out := make([]Country, len(codes))
+	for i, code := range codes {
+		out[i] = Country{code: code}
+	}
+	return out
+}
+
 type WorkModel string
 
 const (

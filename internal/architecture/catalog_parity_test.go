@@ -1,15 +1,112 @@
 package architecture_test
 
 import (
+	"bytes"
 	"fmt"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+
+	"go.yaml.in/yaml/v4"
 
 	"vacant/internal/domain"
 )
 
 const catalogsPath = "../../specs/003-job-model/contracts/catalogs.yaml"
+
+type catalogsFile struct {
+	ContractTypes   []string            `yaml:"contract_types"`
+	Regions         []string            `yaml:"regions"`
+	RegionCountries map[string][]string `yaml:"region_countries"`
+	WorkModels      []string            `yaml:"work_models"`
+	Levels          []string            `yaml:"levels"`
+	Areas           []string            `yaml:"areas"`
+}
+
+func parseCatalogs(data []byte) (map[string][]string, map[string][]string, error) {
+	var parsed catalogsFile
+	dec := yaml.NewDecoder(bytes.NewReader(data))
+	dec.KnownFields(true)
+	if err := dec.Decode(&parsed); err != nil {
+		return nil, nil, fmt.Errorf("decode catalogs yaml: %w", err)
+	}
+	lists := map[string][]string{
+		"contract_types": parsed.ContractTypes,
+		"regions":        parsed.Regions,
+		"work_models":    parsed.WorkModels,
+		"levels":         parsed.Levels,
+		"areas":          parsed.Areas,
+	}
+	return lists, parsed.RegionCountries, nil
+}
+
+func loadCatalogs(t *testing.T, path string) (map[string][]string, map[string][]string) {
+	t.Helper()
+	data, err := os.ReadFile(filepath.Clean(path))
+	if err != nil {
+		t.Fatal(err)
+	}
+	lists, regionCountries, err := parseCatalogs(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return lists, regionCountries
+}
+
+func goRegionCountries() map[string][]string {
+	out := make(map[string][]string, len(domain.Regions()))
+	for _, r := range domain.Regions() {
+		countries := r.Countries()
+		codes := make([]string, len(countries))
+		for i, c := range countries {
+			codes[i] = c.Code()
+		}
+		out[string(r)] = codes
+	}
+	return out
+}
+
+func compareRegionCountries(goSide, yamlSide map[string][]string) []string {
+	var diffs []string
+	for region, want := range goSide {
+		got, ok := yamlSide[region]
+		if !ok {
+			diffs = append(diffs, fmt.Sprintf("region_countries: %q is in Go and not in YAML", region))
+			continue
+		}
+		for _, code := range repeated(want) {
+			diffs = append(diffs, fmt.Sprintf("region_countries.%s: %q appears twice in Go", region, code))
+		}
+		for _, code := range repeated(got) {
+			diffs = append(diffs, fmt.Sprintf("region_countries.%s: %q appears twice in YAML", region, code))
+		}
+		for _, code := range got {
+			if country, err := domain.NewCountry(code); err != nil || country.Code() != code {
+				diffs = append(diffs, fmt.Sprintf("region_countries.%s: %q is not a valid ISO 3166-1 alpha-2 code", region, code))
+			}
+			if !slices.Contains(want, code) {
+				diffs = append(diffs, fmt.Sprintf("region_countries.%s: %q is in YAML and not in Go", region, code))
+			}
+		}
+		for _, code := range want {
+			if !slices.Contains(got, code) {
+				diffs = append(diffs, fmt.Sprintf("region_countries.%s: %q is in Go and not in YAML", region, code))
+			}
+		}
+	}
+	for region := range yamlSide {
+		if _, ok := goSide[region]; !ok {
+			diffs = append(diffs, fmt.Sprintf("region_countries: %q is in YAML and not in Go", region))
+		}
+	}
+	if !slices.Contains(yamlSide[string(domain.RegionLatam)], "BR") {
+		diffs = append(diffs, "region_countries.latam: BR must be included")
+	}
+	slices.Sort(diffs)
+	return diffs
+}
 
 func goCatalogs() map[string][]string {
 	conv := func(n int, f func(int) string) []string {
@@ -73,9 +170,73 @@ func compareCatalogs(goSide, yamlSide map[string][]string) []string {
 }
 
 func TestCatalogParity(t *testing.T) {
-	yamlSide := loadLists(t, catalogsPath)
+	yamlSide, regionCountries := loadCatalogs(t, catalogsPath)
 	for _, d := range compareCatalogs(goCatalogs(), yamlSide) {
 		t.Error(d)
+	}
+	for _, d := range compareRegionCountries(goRegionCountries(), regionCountries) {
+		t.Error(d)
+	}
+}
+
+func TestRegionCountriesParityFailsOnMismatchOrInvalidCode(t *testing.T) {
+	tests := []struct {
+		name string
+		goRC map[string][]string
+		yaml map[string][]string
+		want string
+	}{
+		{
+			"missing region in YAML",
+			map[string][]string{"latam": {"BR"}},
+			map[string][]string{},
+			`region_countries: "latam" is in Go and not in YAML`,
+		},
+		{
+			"extra region in YAML",
+			map[string][]string{"latam": {"BR"}},
+			map[string][]string{"latam": {"BR"}, "eu": {"DE"}},
+			`region_countries: "eu" is in YAML and not in Go`,
+		},
+		{
+			"invalid ISO code",
+			map[string][]string{"latam": {"BR"}},
+			map[string][]string{"latam": {"BR", "XX"}},
+			`region_countries.latam: "XX" is not a valid ISO 3166-1 alpha-2 code`,
+		},
+		{
+			"duplicate in YAML",
+			map[string][]string{"latam": {"BR"}},
+			map[string][]string{"latam": {"BR", "BR"}},
+			`region_countries.latam: "BR" appears twice in YAML`,
+		},
+		{
+			"BR missing from latam",
+			map[string][]string{"latam": {"AR"}},
+			map[string][]string{"latam": {"AR"}},
+			`region_countries.latam: BR must be included`,
+		},
+		{
+			"mismatch between Go and YAML",
+			map[string][]string{"latam": {"BR", "AR"}},
+			map[string][]string{"latam": {"BR"}},
+			`region_countries.latam: "AR" is in Go and not in YAML`,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			diffs := compareRegionCountries(tt.goRC, tt.yaml)
+			if !slices.Contains(diffs, tt.want) {
+				t.Fatalf("diffs = %v, want %q included", diffs, tt.want)
+			}
+		})
+	}
+}
+
+func TestParseCatalogsRejectsUnknownKey(t *testing.T) {
+	lists, rc, err := parseCatalogs([]byte("unknown:\n  - x\n"))
+	if err == nil || lists != nil || rc != nil {
+		t.Fatalf("parseCatalogs = (%v, %v, %v), want error", lists, rc, err)
 	}
 }
 
