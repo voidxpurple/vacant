@@ -131,7 +131,7 @@ func (r *JobRepository) PendingGoneActions(ctx context.Context, source string) (
 	}
 	pending := make([]app.GoneJob, 0, len(stored))
 	for _, row := range stored {
-		job, err := r.rebuildJob(ctx, row)
+		job, err := rebuildJob(ctx, r.db, row)
 		if err != nil {
 			return nil, fmt.Errorf("list gone posts: rebuild %s: %w", row.fingerprint, err)
 		}
@@ -139,6 +139,15 @@ func (r *JobRepository) PendingGoneActions(ctx context.Context, source string) (
 	}
 	return pending, nil
 }
+
+type querier interface {
+	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
+}
+
+const storedJobColumns = `fingerprint, title, company, source_name, source_url,
+	apply_link, summary, contract_type, work_model, area, level, salary_kind, language,
+	thread_id, salary_currency, salary_period, country, remote_scope, remote_region,
+	salary_min, salary_max, published_at`
 
 type storedJob struct {
 	fingerprint, title, company, sourceName, sourceURL, applyLink, summary string
@@ -149,11 +158,18 @@ type storedJob struct {
 	attempts                                                               int
 }
 
+func (s *storedJob) scanColumns(extra ...any) []any {
+	cols := []any{
+		&s.fingerprint, &s.title, &s.company, &s.sourceName, &s.sourceURL,
+		&s.applyLink, &s.summary, &s.contractType, &s.workModel, &s.area, &s.level, &s.salaryKind,
+		&s.language, &s.threadID, &s.salaryCurrency, &s.salaryPeriod, &s.country, &s.remoteScope,
+		&s.remoteRegion, &s.salaryMin, &s.salaryMax, &s.publishedAt,
+	}
+	return append(cols, extra...)
+}
+
 func (r *JobRepository) pendingRows(ctx context.Context, source string) ([]storedJob, error) {
-	rows, err := r.db.QueryContext(ctx, `SELECT fingerprint, title, company, source_name, source_url,
-			apply_link, summary, contract_type, work_model, area, level, salary_kind, language,
-			thread_id, salary_currency, salary_period, country, remote_scope, remote_region,
-			salary_min, salary_max, published_at, action_attempts
+	rows, err := r.db.QueryContext(ctx, `SELECT `+storedJobColumns+`, action_attempts
 		FROM job
 		WHERE source_name = ? AND action_state = 'pending'
 		ORDER BY gone_at, fingerprint`, source)
@@ -163,10 +179,7 @@ func (r *JobRepository) pendingRows(ctx context.Context, source string) ([]store
 	var stored []storedJob
 	for rows.Next() {
 		var s storedJob
-		if err := rows.Scan(&s.fingerprint, &s.title, &s.company, &s.sourceName, &s.sourceURL,
-			&s.applyLink, &s.summary, &s.contractType, &s.workModel, &s.area, &s.level, &s.salaryKind,
-			&s.language, &s.threadID, &s.salaryCurrency, &s.salaryPeriod, &s.country, &s.remoteScope,
-			&s.remoteRegion, &s.salaryMin, &s.salaryMax, &s.publishedAt, &s.attempts); err != nil {
+		if err := rows.Scan(s.scanColumns(&s.attempts)...); err != nil {
 			return nil, errors.Join(fmt.Errorf("list gone posts: scan: %w", err), rows.Close())
 		}
 		stored = append(stored, s)
@@ -180,12 +193,12 @@ func (r *JobRepository) pendingRows(ctx context.Context, source string) ([]store
 	return stored, nil
 }
 
-func (r *JobRepository) rebuildJob(ctx context.Context, s storedJob) (domain.Job, error) {
+func rebuildJob(ctx context.Context, q querier, s storedJob) (domain.Job, error) {
 	salary, err := rebuildSalary(s)
 	if err != nil {
 		return domain.Job{}, err
 	}
-	location, err := r.rebuildLocation(ctx, s)
+	location, err := rebuildLocation(ctx, q, s)
 	if err != nil {
 		return domain.Job{}, err
 	}
@@ -193,7 +206,7 @@ func (r *JobRepository) rebuildJob(ctx context.Context, s storedJob) (domain.Job
 	if err != nil {
 		return domain.Job{}, fmt.Errorf("language: %w", err)
 	}
-	stack, err := r.childValues(ctx, stackLanguageQuery, s.fingerprint)
+	stack, err := childValues(ctx, q, stackLanguageQuery, s.fingerprint)
 	if err != nil {
 		return domain.Job{}, err
 	}
@@ -251,7 +264,7 @@ func rebuildSalary(s storedJob) (domain.Salary, error) {
 	return salary, nil
 }
 
-func (r *JobRepository) rebuildLocation(ctx context.Context, s storedJob) (domain.Location, error) {
+func rebuildLocation(ctx context.Context, q querier, s storedJob) (domain.Location, error) {
 	if s.country.Valid {
 		country, err := domain.NewCountry(s.country.String)
 		if err != nil {
@@ -270,7 +283,7 @@ func (r *JobRepository) rebuildLocation(ctx context.Context, s storedJob) (domai
 			return domain.Location{}, fmt.Errorf("remote region scope: %w", err)
 		}
 	case domain.ScopeCountries:
-		codes, err := r.childValues(ctx, remoteCountryQuery, s.fingerprint)
+		codes, err := childValues(ctx, q, remoteCountryQuery, s.fingerprint)
 		if err != nil {
 			return domain.Location{}, err
 		}
@@ -296,8 +309,8 @@ const (
 	remoteCountryQuery = "SELECT country FROM remote_country WHERE fingerprint = ? ORDER BY country"
 )
 
-func (r *JobRepository) childValues(ctx context.Context, query, fingerprint string) ([]string, error) {
-	rows, err := r.db.QueryContext(ctx, query, fingerprint)
+func childValues(ctx context.Context, q querier, query, fingerprint string) ([]string, error) {
+	rows, err := q.QueryContext(ctx, query, fingerprint)
 	if err != nil {
 		return nil, fmt.Errorf("read child rows: %w", err)
 	}
