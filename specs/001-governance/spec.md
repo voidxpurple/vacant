@@ -176,8 +176,9 @@ Issues cite these rules by id. They also live in `AGENTS.md`.
   maintainer, it drops that commit with `git reset` (never `--hard`) and
   commits again correctly, or it adds a new commit that fixes it. A protected
   file that the issue truly needs is not something to work around: the agent
-  leaves that change uncommitted in the working tree, finishes the rest and
-  lists the paths in the pull request (ER-007).
+  leaves that change uncommitted in the working tree, finishes the rest,
+  lists the paths and shows the diff in the session, and says nothing about
+  it in the pull request (ER-007).
   Protected paths: `AGENTS.md` and `CLAUDE.md` at any depth, `specs/*/spec.md`,
   `.claude/`, `.opencode/` and `.agents/` at any depth, `.devsecops/`,
   `hooks/`, `config/`, `.github/`,
