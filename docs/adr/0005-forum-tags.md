@@ -72,6 +72,11 @@ test renders the largest job with two mentions. The message sets
 `allowed_mentions` with no parse kind, no user and exactly the role ids of
 the post.
 
+Note, 2026-12-19 (second): the bot now speaks `en` until `/vacant setup`
+records another locale (R-018 of `specs/004-publish-jobs/spec.md`), instead
+of defaulting to `pt-BR`. The UTF-16 count and the rest of this decision
+stand.
+
 ## Question
 
 What are the exact Discord limits for forum channels and posts, does the
