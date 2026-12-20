@@ -303,6 +303,70 @@ func TestLeverReportSendsTheUserAgentOfTheProjectAndWaitsFiveSecondsBetweenReque
 	}
 }
 
+const threeCompanies = twoCompanies + `  - product: lever
+    site: gamma
+    instance: global
+`
+
+func TestLeverReportWithSiteRestrictsTheReportToTheNamedCompanies(t *testing.T) {
+	rig := newLeverReportRig(t, threeCompanies, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/v0/postings/gamma" {
+			writeBoard(t, w, leverBoard(leverPosting(1, "remote", "US", "Remote - United States")))
+			return
+		}
+		writeBoard(t, w, leverBoard(leverPosting(2, "remote", "BR", "Remote - Brazil")))
+	})
+
+	stdout := rig.runClean(t, "-site", "gamma,alpha")
+
+	want := "site=alpha instance=global read=1 kept=1 dropped=0\n" +
+		"site=gamma instance=global read=1 kept=0 dropped=1 remote-not-open-to-brazil=1\n" +
+		"total companies=2 failed=0 read=2 kept=1 dropped=1 remote-not-open-to-brazil=1\n"
+	if stdout != want {
+		t.Fatalf("stdout:\n%s\nwant:\n%s", stdout, want)
+	}
+	rig.mu.Lock()
+	defer rig.mu.Unlock()
+	for _, request := range rig.requests {
+		if request.path == "/v0/postings/beta" {
+			t.Errorf("request to beta, which was not named: %+v", rig.requests)
+		}
+	}
+}
+
+func TestLeverReportWithSiteCombinesWithLocationsAndCoversOnlyTheNamedCompanies(t *testing.T) {
+	rig := newLeverReportRig(t, threeCompanies, func(w http.ResponseWriter, r *http.Request) {
+		location := "Remote - Canada"
+		if r.URL.Path == "/v0/postings/gamma" {
+			location = "Remote - United States"
+		}
+		writeBoard(t, w, leverBoard(leverPosting(1, "remote", "US", location)))
+	})
+
+	stdout := rig.runClean(t, "-locations", "-site", "gamma")
+
+	if !strings.Contains(stdout, "total companies=1 failed=0 read=1 kept=0 dropped=1") ||
+		!strings.Contains(stdout, "  1 \"Remote - United States\"\n") || strings.Contains(stdout, "Canada") {
+		t.Fatalf("stdout:\n%s", stdout)
+	}
+}
+
+func TestLeverReportWithAnUnknownSiteExitsTwoPrintsTheUsageAndSendsNoRequest(t *testing.T) {
+	rig := newLeverReportRig(t, threeCompanies, func(w http.ResponseWriter, _ *http.Request) {
+		writeBoard(t, w, leverBoard())
+	})
+
+	stdout, stderr, code := rig.run(t, "-site", "alpha,nowhere")
+
+	if code != 2 || stdout != "" || !strings.Contains(stderr, `"nowhere"`) ||
+		!strings.Contains(stderr, "usage: vacant lever-report") {
+		t.Fatalf("code = %d, stdout = %q, stderr = %q", code, stdout, stderr)
+	}
+	if len(rig.requests) != 0 {
+		t.Errorf("requests = %+v, want none", rig.requests)
+	}
+}
+
 func TestLeverReportUsageSaysTheLocationsMustNotBePastedAndExitsZeroOnHelp(t *testing.T) {
 	rig := newLeverReportRig(t, twoCompanies, func(http.ResponseWriter, *http.Request) {})
 

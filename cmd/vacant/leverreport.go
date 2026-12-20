@@ -21,12 +21,17 @@ const (
 	maxLocationsPerReason = 5
 )
 
-const leverReportUsage = `usage: vacant lever-report [-locations]
+const leverReportUsage = `usage: vacant lever-report [-locations] [-site NAME[,NAME...]]
 
 Fetches every company of config/lever-companies.yaml with the Lever adapter and
 prints, for each company, the postings read, the postings kept and the postings
 dropped for each rejection reason, then one total line. It sends real requests
 at one per five seconds for each host. It writes nothing and needs no token.
+
+  -site NAME[,NAME...]
+        only the companies with these site names, as written in the list,
+        separated by commas. The total line and -locations cover only them.
+        A name that is not in the list exits with code 2 and sends no request.
 
   -locations
         also print, for each rejection reason, up to five distinct location
@@ -146,6 +151,7 @@ func runLeverReport(
 		}
 	}
 	showLocations := flags.Bool("locations", false, "")
+	sites := flags.String("site", "", "")
 	if err := flags.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return 0
@@ -156,6 +162,14 @@ func runLeverReport(
 	if err != nil {
 		reportFailure(stderr, err)
 		return 1
+	}
+	if *sites != "" {
+		companies, err = selectLeverSites(companies, *sites)
+		if err != nil {
+			reportFailure(stderr, err)
+			flags.Usage()
+			return 2
+		}
 	}
 
 	out := &reportWriter{out: stdout}
@@ -186,6 +200,20 @@ func runLeverReport(
 		return 1
 	}
 	return 0
+}
+
+func selectLeverSites(companies []lever.Company, names string) ([]lever.Company, error) {
+	wanted := map[string]bool{}
+	for name := range strings.SplitSeq(names, ",") {
+		name = strings.TrimSpace(name)
+		if !slices.ContainsFunc(companies, func(c lever.Company) bool { return c.Site == name }) {
+			return nil, fmt.Errorf("site %q is not in the list of Lever companies", name)
+		}
+		wanted[name] = true
+	}
+	return slices.DeleteFunc(slices.Clone(companies), func(c lever.Company) bool {
+		return !wanted[c.Site]
+	}), nil
 }
 
 func reportFailure(stderr io.Writer, err error) {
