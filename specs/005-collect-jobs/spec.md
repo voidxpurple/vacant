@@ -207,7 +207,7 @@ Intervals of the sources with a decision:
 
 The longest run counts the robots.txt fetch. The Lever figure is the cap
 of 200 board requests plus one robots.txt fetch for each of the two hosts,
-at most 10 pages per company. The status checks of Jobicy
+at most 40 pages per company. The status checks of Jobicy
 are not measured; its adapter counts them in the same bound. TabNews,
 GitLab, LinkedIn, APInfo and the other rejected or deferred sources have no
 adapter and no interval.
