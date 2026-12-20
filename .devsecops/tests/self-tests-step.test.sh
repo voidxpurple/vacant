@@ -483,6 +483,91 @@ test_a_skipped_file_is_not_a_slowest_file() {
   assert_not_contains "$tail" 'a.test.sh'
 }
 
+test_progress_lines_mark_the_start_and_the_end_of_each_file() {
+  fixture progress tests:a.test.sh:0 tests:b.test.sh:1
+  local out
+  out=$(PIPELINE_ENGINE=1 SELF_TESTS_JOBS=1 run_step progress)
+  assert_matches "$out" $'@progress starting tests/a.test.sh\n'
+  assert_matches "$out" \
+    $'@progress ended tests/a.test.sh in [0-9]+\\.[0-9]s\n'
+  assert_matches "$out" $'@progress starting tests/b.test.sh\n'
+  assert_matches "$out" \
+    $'@progress ended tests/b.test.sh in [0-9]+\\.[0-9]s\n'
+  assert_not_contains "$out" '@progress self-tests:'
+}
+
+test_progress_lines_are_plain_outside_the_engine() {
+  fixture plain-progress tests:a.test.sh:0
+  local out
+  out=$(
+    unset PIPELINE_ENGINE
+    SELF_TESTS_JOBS=1 run_step plain-progress
+  )
+  assert_matches "$out" $'starting tests/a.test.sh\n'
+  assert_matches "$out" $'ended tests/a.test.sh in [0-9]+\\.[0-9]s\n'
+  assert_not_contains "$out" '@progress'
+}
+
+test_the_start_line_comes_before_the_file_ends() {
+  mkdir -p "$tmp/live/tests"
+  printf '#!/usr/bin/env bash\nfor _ in $(seq 1 100); do\n' \
+    >"$tmp/live/tests/a.test.sh"
+  printf '  [ -e "%s/live/go" ] && exit 0\n  sleep 0.05\ndone\nexit 1\n' \
+    "$tmp" >>"$tmp/live/tests/a.test.sh"
+  local log=$tmp/live.log seen=0 i rc
+  PIPELINE_ENGINE=1 run_step live >"$log" 2>&1 &
+  local pid=$!
+  for i in $(seq 1 100); do
+    if grep -qF 'starting tests/a.test.sh' "$log"; then
+      seen=1
+      break
+    fi
+    sleep 0.05
+  done
+  : >"$tmp/live/go"
+  wait "$pid"
+  rc=$?
+  assert_status 0 "$rc"
+  [ "$seen" -eq 1 ] || return 1
+}
+
+test_the_files_start_in_the_priority_order() {
+  local name
+  mkdir -p "$tmp/order/tests"
+  for name in zeta alpha go-coverage-step install-tools go-steps \
+    agents-parity-cases go-test-step; do
+    printf '#!/usr/bin/env bash\nexit 0\n' >"$tmp/order/tests/$name.test.sh"
+  done
+  local out got want
+  out=$(PIPELINE_ENGINE=1 SELF_TESTS_JOBS=1 run_step order)
+  got=$(grep -oE 'starting tests/[a-z-]+' <<<"$out" | sed 's/.*tests\///' |
+    tr '\n' ' ')
+  want='install-tools go-steps go-test-step agents-parity-cases '
+  want+='go-coverage-step alpha zeta '
+  [[ $got == "$want" ]] || {
+    printf '  start order: %s\n' "$got" >&2
+    return 1
+  }
+}
+
+test_a_priority_name_with_no_file_is_ignored() {
+  fixture noprio tests:b.test.sh:0 tests:a.test.sh:0
+  local out rc got
+  out=$(
+    unset PIPELINE_ENGINE
+    SELF_TESTS_JOBS=1 run_step noprio
+  )
+  rc=$?
+  assert_status 0 "$rc"
+  got=$(grep -oE 'starting tests/[a-z]' <<<"$out" | tr '\n' ' ')
+  [[ $got == 'starting tests/a starting tests/b ' ]] || return 1
+}
+
+run_case test_progress_lines_mark_the_start_and_the_end_of_each_file
+run_case test_progress_lines_are_plain_outside_the_engine
+run_case test_the_start_line_comes_before_the_file_ends
+run_case test_the_files_start_in_the_priority_order
+run_case test_a_priority_name_with_no_file_is_ignored
 run_case test_runs_every_test_file_in_all_three_directories
 run_case test_ignores_files_without_the_test_suffix
 run_case test_failing_test_fails_and_the_others_still_run

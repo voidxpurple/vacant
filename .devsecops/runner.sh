@@ -82,6 +82,16 @@ register_step() {
 register_step "pre-push ci" self-tests "Self-tests" "" \
   "$SCRIPT_DIR/steps/self-tests.sh"
 
+# The steps that start the longest chains come first, so they start first.
+# TestAccentedLettersLiveOnlyInTheBundles in internal/architecture/contracts_test.go
+# walks every file in the repository, so any changed file is an input.
+register_step "pre-push ci" go-test "Go test" "" \
+  "$SCRIPT_DIR/steps/go-test.sh"
+
+register_step "pre-commit ci" go-build "Go build" "" \
+  "$SCRIPT_DIR/steps/go-build.sh" \
+  "*.go go.mod go.sum internal/ cmd/ .devsecops/tools.lock"
+
 register_step "pre-push ci" guard "Guard" "" \
   "$SCRIPT_DIR/steps/guard.sh"
 
@@ -112,10 +122,6 @@ register_step "pre-commit ci" ast-rules-catalog "AST rules catalog" "" \
   "$SCRIPT_DIR/steps/ast-rules-catalog.sh" \
   "config/ast-grep/rules/ docs/AST-RULES.md"
 
-register_step "pre-commit ci" go-build "Go build" "" \
-  "$SCRIPT_DIR/steps/go-build.sh" \
-  "*.go go.mod go.sum internal/ cmd/ .devsecops/tools.lock"
-
 register_step "pre-commit ci" go-vet "Go vet" "go-build" \
   "$SCRIPT_DIR/steps/go-vet.sh" \
   "*.go go.mod go.sum internal/ cmd/ .devsecops/tools.lock"
@@ -123,11 +129,6 @@ register_step "pre-commit ci" go-vet "Go vet" "go-build" \
 register_step "pre-commit ci" go-lint "Go lint" "go-build" \
   "$SCRIPT_DIR/steps/go-lint.sh" \
   "*.go go.mod go.sum internal/ cmd/ *.golangci.* *golangci.* .devsecops/tools.lock"
-
-# TestAccentedLettersLiveOnlyInTheBundles in internal/architecture/contracts_test.go
-# walks every file in the repository, so any changed file is an input.
-register_step "pre-push ci" go-test "Go test" "" \
-  "$SCRIPT_DIR/steps/go-test.sh"
 
 register_step "pre-push ci" go-coverage "Go coverage" "go-test" \
   "$SCRIPT_DIR/steps/go-coverage.sh"
