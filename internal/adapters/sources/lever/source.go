@@ -508,27 +508,42 @@ func (s *Source) filterPosting(
 func (s *Source) filterRemote(
 	location, countryCode string,
 ) (domain.WorkModel, string, domain.RejectionReason, bool) {
-	scope, ok := app.ExtractRemoteScope(location)
-	if !ok {
-		return "", "", domain.ReasonCountryMissing, false
+	if scope, ok := app.ExtractRemoteScope(location); ok {
+		if !scope.OpenToBrazil() {
+			return "", "", domain.ReasonRemoteNotOpenToBrazil, false
+		}
+		return domain.WorkModelRemote, countryCode, "", true
 	}
-	if !scope.OpenToBrazil() {
+	country, reason, ok := parseCountryCode(countryCode)
+	if !ok {
+		return "", "", reason, false
+	}
+	scope, err := domain.CountriesScope(country)
+	if err != nil || !scope.OpenToBrazil() {
 		return "", "", domain.ReasonRemoteNotOpenToBrazil, false
 	}
-	return domain.WorkModelRemote, countryCode, "", true
+	return domain.WorkModelRemote, country.Code(), "", true
 }
 
 func filterCountryModel(
 	model domain.WorkModel, countryCode string,
 ) (domain.WorkModel, string, domain.RejectionReason, bool) {
+	country, reason, ok := parseCountryCode(countryCode)
+	if !ok {
+		return "", "", reason, false
+	}
+	return model, country.Code(), "", true
+}
+
+func parseCountryCode(countryCode string) (domain.Country, domain.RejectionReason, bool) {
 	if countryCode == "" {
-		return "", "", domain.ReasonCountryMissing, false
+		return domain.Country{}, domain.ReasonCountryMissing, false
 	}
 	country, err := domain.NewCountry(countryCode)
 	if err != nil {
-		return "", "", domain.ReasonCountryUnknown, false
+		return domain.Country{}, domain.ReasonCountryUnknown, false
 	}
-	return model, country.Code(), "", true
+	return country, "", true
 }
 
 func joinNonEmpty(parts ...string) string {
