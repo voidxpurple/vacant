@@ -314,18 +314,44 @@ func TestMessageBundlesHaveValidCommandNames(t *testing.T) {
 func TestMessageBundlesNameTheCommandsOfTheSpec(t *testing.T) {
 	want := map[string]map[string]string{
 		"en": {
-			"command.name.vacant":              "vacant",
-			"command.name.vacant.setup":        "setup",
-			"command.name.vacant.setup.forum":  "forum",
-			"command.name.vacant.setup.locale": "locale",
-			"command.name.vacant.preview":      "preview",
+			"command.name.vacant":                     "vacant",
+			"command.name.vacant.setup":               "setup",
+			"command.name.vacant.setup.forum":         "forum",
+			"command.name.vacant.setup.locale":        "locale",
+			"command.name.vacant.preview":             "preview",
+			"command.name.jobs":                       "jobs",
+			"command.name.jobs.search":                "search",
+			"command.name.jobs.search.area":           "area",
+			"command.name.jobs.search.level":          "level",
+			"command.name.jobs.search.work_model":     "work_model",
+			"command.name.jobs.search.contract":       "contract",
+			"command.name.jobs.search.language":       "language",
+			"command.name.jobs.search.currency":       "currency",
+			"command.name.jobs.search.country":        "country",
+			"command.name.jobs.search.minimum_salary": "minimum_salary",
+			"command.name.jobs.search.period":         "period",
+			"command.name.jobs.search.keyword":        "keyword",
+			"command.name.jobs.search.page":           "page",
 		},
 		"pt-BR": {
-			"command.name.vacant":              "vacant",
-			"command.name.vacant.setup":        "configurar",
-			"command.name.vacant.setup.forum":  "forum",
-			"command.name.vacant.setup.locale": "idioma",
-			"command.name.vacant.preview":      "previa",
+			"command.name.vacant":                     "vacant",
+			"command.name.vacant.setup":               "configurar",
+			"command.name.vacant.setup.forum":         "forum",
+			"command.name.vacant.setup.locale":        "idioma",
+			"command.name.vacant.preview":             "previa",
+			"command.name.jobs":                       "vagas",
+			"command.name.jobs.search":                "buscar",
+			"command.name.jobs.search.area":           "area",
+			"command.name.jobs.search.level":          "nivel",
+			"command.name.jobs.search.work_model":     "modelo_trabalho",
+			"command.name.jobs.search.contract":       "contrato",
+			"command.name.jobs.search.language":       "linguagem",
+			"command.name.jobs.search.currency":       "moeda",
+			"command.name.jobs.search.country":        "pais",
+			"command.name.jobs.search.minimum_salary": "salario_minimo",
+			"command.name.jobs.search.period":         "periodo",
+			"command.name.jobs.search.keyword":        "palavra_chave",
+			"command.name.jobs.search.page":           "pagina",
 		},
 	}
 	for locale, names := range want {
@@ -341,6 +367,12 @@ func TestMessageBundlesNameTheCommandsOfTheSpec(t *testing.T) {
 		}
 		for _, value := range []string{"en", "pt-BR"} {
 			key := commandChoicePrefix + "vacant.setup.locale." + value
+			if strings.TrimSpace(bundle[key]) == "" {
+				t.Errorf("%s lacks %q", locale, key)
+			}
+		}
+		for _, value := range []string{"hour", "month", "year"} {
+			key := commandChoicePrefix + "jobs.search.period." + value
 			if strings.TrimSpace(bundle[key]) == "" {
 				t.Errorf("%s lacks %q", locale, key)
 			}

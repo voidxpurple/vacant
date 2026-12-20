@@ -12,6 +12,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/disgoorg/disgo/gateway"
 	"github.com/disgoorg/disgo/rest"
@@ -19,6 +20,7 @@ import (
 	"vacant/internal/adapters/config"
 	"vacant/internal/adapters/discord"
 	"vacant/internal/app"
+	"vacant/internal/domain"
 	"vacant/internal/testkit"
 )
 
@@ -62,6 +64,7 @@ type botHarness struct {
 	gateway  *orderedGateway
 	handler  gateway.EventHandlerFunc
 	logs     *strings.Builder
+	repo     *testkit.FakeRepository
 
 	serverURL string
 	started   chan struct{}
@@ -134,11 +137,13 @@ func newBotHarness(t *testing.T, openErr error) *botHarness {
 func newBotHarnessWith(t *testing.T, openErr error, store app.RecordStore) *botHarness {
 	t.Helper()
 	order := &orderLog{}
+	repo := testkit.NewFakeRepository()
 	h := &botHarness{
 		recorder: &discordRecorder{t: t},
 		order:    order,
 		gateway:  &orderedGateway{order: order, openErr: openErr},
 		logs:     &strings.Builder{},
+		repo:     repo,
 
 		started: make(chan struct{}),
 	}
@@ -149,7 +154,7 @@ func newBotHarnessWith(t *testing.T, openErr error, store app.RecordStore) *botH
 		return h.gateway
 	}
 	bot, err := discord.NewBot(t.Context(), botConfig(), store, bundles(t), testkit.TagEmoji(t), slog.New(slog.NewTextHandler(h.logs, nil)),
-		discord.WithRESTURL(srv.URL), discord.WithGateway(create))
+		discord.WithRESTURL(srv.URL), discord.WithGateway(create), discord.WithSearchRepository(repo))
 	if err != nil {
 		t.Fatalf("NewBot: %v", err)
 	}
@@ -184,20 +189,22 @@ func TestStartRegistersTheCommandsAfterTheSessionConnects(t *testing.T) {
 		t.Fatalf("order = %v, want the session open and then the registration", got)
 	}
 	registered := h.recorder.registered()
-	if len(registered) != 2 {
-		t.Fatalf("registered = %v, want the vacant and notify commands", registered)
+	if len(registered) != 3 {
+		t.Fatalf("registered = %v, want vacant, notify and jobs commands", registered)
 	}
-	var root, notify map[string]any
+	var root, notify, jobs map[string]any
 	for _, command := range registered {
 		switch command["name"] {
 		case discord.CommandRoot:
 			root = command
 		case "notify":
 			notify = command
+		case discord.SearchRoot:
+			jobs = command
 		}
 	}
-	if root == nil || notify == nil {
-		t.Fatalf("registered = %v, want vacant and notify", registered)
+	if root == nil || notify == nil || jobs == nil {
+		t.Fatalf("registered = %v, want vacant, notify and jobs", registered)
 	}
 	options, _ := root["options"].([]any)
 	if len(options) != 3 {
@@ -212,6 +219,10 @@ func TestStartRegistersTheCommandsAfterTheSessionConnects(t *testing.T) {
 	if len(notifyOptions) != 2 {
 		t.Fatalf("notify options = %v, want add and remove", notify["options"])
 	}
+	jobsOptions, _ := jobs["options"].([]any)
+	if len(jobsOptions) != 1 || jobsOptions[0].(map[string]any)["name"] != "search" {
+		t.Fatalf("jobs options = %v, want search subcommand", jobs["options"])
+	}
 }
 
 func TestAStartWithARecordRegistersTheGuildCommandsInItsLocaleAndEmptiesTheGlobalList(t *testing.T) {
@@ -222,17 +233,26 @@ func TestAStartWithARecordRegistersTheGuildCommandsInItsLocaleAndEmptiesTheGloba
 	}
 
 	guild := h.recorder.guildRegistered()
-	if len(guild) != 2 {
-		t.Fatalf("guild commands = %v, want vacant and notify", guild)
+	if len(guild) != 3 {
+		t.Fatalf("guild commands = %v, want vacant, notificar and vagas", guild)
 	}
-	var root map[string]any
+	var root, notify, vagas map[string]any
 	for _, command := range guild {
-		if command["name"] == "vacant" {
+		switch command["name"] {
+		case "vacant":
 			root = command
+		case "notificar":
+			notify = command
+		case "vagas":
+			vagas = command
 		}
 	}
-	if root == nil {
-		t.Fatalf("guild commands = %v, want the vacant root", guild)
+	if root == nil || notify == nil || vagas == nil {
+		t.Fatalf("guild commands = %v, want vacant, notificar and vagas", guild)
+	}
+	vagasSubs, _ := vagas["options"].([]any)
+	if len(vagasSubs) != 1 || vagasSubs[0].(map[string]any)["name"] != "buscar" {
+		t.Fatalf("vagas options = %v, want buscar", vagas["options"])
 	}
 	var names []string
 	for _, option := range root["options"].([]any) {
@@ -261,7 +281,7 @@ func TestTheApplicationIdComesFromDiscordBeforeTheCommandsAreRegistered(t *testi
 	if err := h.bot.Start(t.Context()); err != nil {
 		t.Fatalf("Start: %v", err)
 	}
-	if registered := h.recorder.registered(); len(registered) != 2 {
+	if registered := h.recorder.registered(); len(registered) != 3 {
 		t.Fatalf("registered = %v, want the commands under the id Discord returned", registered)
 	}
 }
@@ -509,6 +529,58 @@ func TestServeRefusesABundleWithAMissingMessage(t *testing.T) {
 
 	if !errors.Is(err, app.ErrMissingMessage) {
 		t.Fatalf("Serve error = %v, want ErrMissingMessage", err)
+	}
+}
+
+func TestBeforeTheFirstSetupSearchAnswersNeededAndRunsNoSearch(t *testing.T) {
+	h := newBotHarness(t, nil)
+	searchJobSeed(t, h.repo, "1001", "Senior Go", "Acme", "",
+		domain.AreaBackend, domain.LevelSenior, domain.WorkModelRemote, domain.ContractEmployee,
+		domain.RemoteLocation(domain.WorldwideScope()), domain.Salary{},
+		[]domain.ProgrammingLanguage{domain.LanguageGo}, time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC))
+	if err := h.bot.Start(t.Context()); err != nil {
+		t.Fatalf("Start: %v", err)
+	}
+
+	h.handler(h.gateway, gateway.EventTypeInteractionCreate, 5, slashSearchInteractionEvent(t, "jobs", "search", "en-US", nil))
+	h.bot.Close(t.Context())
+
+	if text := h.recorder.replyText(t); !strings.Contains(text, "not set up yet") {
+		t.Fatalf("reply = %q, want the command.setup.needed text", text)
+	}
+}
+
+func TestAnInteractionForSearchAndAutocompleteReachesSearchCommandThroughBot(t *testing.T) {
+	h := newBotHarnessWith(t, nil, setupStore(t, app.LocalePortuguese))
+	searchJobSeed(t, h.repo, "1001", "Senior Go", "Acme", "",
+		domain.AreaBackend, domain.LevelSenior, domain.WorkModelRemote, domain.ContractEmployee,
+		domain.RemoteLocation(domain.WorldwideScope()), domain.Salary{},
+		[]domain.ProgrammingLanguage{domain.LanguageGo}, time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC))
+	if err := h.bot.Start(t.Context()); err != nil {
+		t.Fatalf("Start: %v", err)
+	}
+
+	h.handler(h.gateway, gateway.EventTypeInteractionCreate, 5, slashSearchInteractionEvent(t, "vagas", "buscar", "en-US", []map[string]any{
+		{"type": 3, "name": "area", "value": "backend"},
+	}))
+	h.bot.Close(t.Context())
+
+	text := h.recorder.replyText(t)
+	if !strings.Contains(text, "<#1001>") || !strings.Contains(text, bundles(t)[app.LocalePortuguese][app.MessageSalaryNone]) {
+		t.Fatalf("reply = %q, want pt-BR search results although interaction locale is en-US", text)
+	}
+
+	autoHarness := newBotHarnessWith(t, nil, setupStore(t, app.LocalePortuguese))
+	if err := autoHarness.bot.Start(t.Context()); err != nil {
+		t.Fatalf("Start autoHarness: %v", err)
+	}
+	autoHarness.handler(autoHarness.gateway, gateway.EventTypeInteractionCreate, 6,
+		autocompleteSearchEvent(t, "vagas", "buscar", "linguagem", "go", "en-US"))
+	autoHarness.bot.Close(t.Context())
+
+	replies := autoHarness.recorder.replies()
+	if len(replies) != 1 || replies[0]["type"] != float64(8) {
+		t.Fatalf("autocomplete replies = %v, want type 8 result", replies)
 	}
 }
 

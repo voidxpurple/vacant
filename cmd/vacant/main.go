@@ -140,7 +140,7 @@ func run(
 	defer stopBackups()
 
 	log.InfoContext(ctx, "bot starting")
-	if err := serve(ctx, cfg, records, bundles, emoji, log, collect); err != nil {
+	if err := serve(ctx, cfg, records, bundles, emoji, log, collect, discord.WithSearchRepository(repository)); err != nil {
 		log.ErrorContext(ctx, "bot failed", "error", err)
 		return 1
 	}

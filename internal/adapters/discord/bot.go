@@ -27,9 +27,14 @@ type botSettings struct {
 	restOpts []rest.ClientConfigOpt
 	create   gateway.CreateFunc
 	started  func(ctx context.Context, publisher app.Publisher)
+	search   app.SearchRepository
 }
 
 type BotOption func(*botSettings)
+
+func WithSearchRepository(repository app.SearchRepository) BotOption {
+	return func(s *botSettings) { s.search = repository }
+}
 
 func WithStarted(started func(ctx context.Context, publisher app.Publisher)) BotOption {
 	return func(s *botSettings) { s.started = started }
@@ -126,8 +131,15 @@ func NewBot(
 	rolesDeleteCommand := RequireSetup(store, NewRolesDeleteCommand(app.NewRolesDelete(store, guildRoles)))
 	notify := app.NewNotify(store, guildRoles)
 	notifyCommands := NewNotifyCommands(notify)
-	commands, err := NewCommands(applicationID, locale, bundles, client, client,
-		append([]Command{setup, preview, rolesSetupCommand, rolesDeleteCommand}, notifyCommands...)...)
+	allCommands := append([]Command{setup, preview, rolesSetupCommand, rolesDeleteCommand}, notifyCommands...)
+	if settings.search != nil {
+		searchCommand, err := NewSearchCommand(app.NewSearchJobs(settings.search), bundles)
+		if err != nil {
+			return nil, fmt.Errorf("search command: %w", err)
+		}
+		allCommands = append(allCommands, RequireSetup(store, searchCommand))
+	}
+	commands, err := NewCommands(applicationID, locale, bundles, client, client, allCommands...)
 	if err != nil {
 		return nil, fmt.Errorf("commands: %w", err)
 	}
@@ -190,6 +202,8 @@ func Serve(
 
 func (b *Bot) Publisher() app.Publisher { return b.publisher }
 
+func (b *Bot) CommandRoots() []string { return b.commands.Roots() }
+
 func (b *Bot) Start(ctx context.Context) error {
 	b.runCtx = ctx
 	if err := b.session.Connect(ctx); err != nil {
@@ -211,15 +225,23 @@ func (b *Bot) onEvent(eventType gateway.EventType, data gateway.EventData) {
 	if eventType != gateway.EventTypeInteractionCreate {
 		return
 	}
-	call, ok := CallFromEvent(data)
-	if !ok {
+	if call, ok := CallFromEvent(data); ok {
+		b.inflight.Add(1)
+		go func() {
+			defer b.inflight.Done()
+			if err := b.commands.Handle(b.runCtx, call); err != nil {
+				b.log.ErrorContext(b.runCtx, "command failed", "command", call.Subcommand, "error", err)
+			}
+		}()
 		return
 	}
-	b.inflight.Add(1)
-	go func() {
-		defer b.inflight.Done()
-		if err := b.commands.Handle(b.runCtx, call); err != nil {
-			b.log.ErrorContext(b.runCtx, "command failed", "command", call.Subcommand, "error", err)
-		}
-	}()
+	if auto, ok := AutocompleteFromEvent(data); ok {
+		b.inflight.Add(1)
+		go func() {
+			defer b.inflight.Done()
+			if err := b.commands.HandleAutocomplete(b.runCtx, auto); err != nil {
+				b.log.ErrorContext(b.runCtx, "autocomplete failed", "command", auto.Subcommand, "error", err)
+			}
+		}()
+	}
 }

@@ -651,3 +651,73 @@ func TestOtherEventsAndOtherCommandsAreNotCalls(t *testing.T) {
 		t.Fatalf("CallFromEvent(other) = %+v, want none", call)
 	}
 }
+
+func interactionWithRootAndIntOption(t *testing.T, root, sub, optName string, optVal int) gateway.EventInteractionCreate {
+	t.Helper()
+	payload := fmt.Sprintf(`{
+	  "id": "%d", "application_id": "%d", "type": 2, "token": "%s",
+	  "version": 1, "guild_id": "1", "channel_id": "2", "locale": "en-US",
+	  "member": {"user": {"id": "42", "username": "dan", "discriminator": "0"}, "roles": [], "permissions": "0"},
+	  "data": {"id": "600", "name": %q, "type": 1,
+	           "options": [{"type": 1, "name": %q, "options": [{"type": 4, "name": %q, "value": %d}]}]}
+	}`, interactionID, applicationID, interactionTok, root, sub, optName, optVal)
+	var event gateway.EventInteractionCreate
+	if err := json.Unmarshal([]byte(payload), &event); err != nil {
+		t.Fatalf("decode event: %v", err)
+	}
+	return event
+}
+
+func TestCallFromEventAcceptsLocalizedRootsAndIntOptions(t *testing.T) {
+	for _, tc := range []struct {
+		root string
+		sub  string
+	}{
+		{"vacant", "setup"},
+		{"notify", "add"},
+		{"notificar", "adicionar"},
+		{"jobs", "search"},
+		{"vagas", "buscar"},
+	} {
+		t.Run(tc.root, func(t *testing.T) {
+			event := interactionWithRootAndIntOption(t, tc.root, tc.sub, "pagina", 3)
+
+			call, ok := discord.CallFromEvent(event)
+
+			if !ok || call.Root != tc.root || call.Subcommand != tc.sub || call.Options["pagina"] != "3" {
+				t.Fatalf("CallFromEvent = %+v, %v", call, ok)
+			}
+		})
+	}
+}
+
+func TestCommandsMatchLocalizedRootNames(t *testing.T) {
+	recorder := &discordRecorder{t: t}
+	srv := testkit.NewServer(t, recorder)
+	allBundles := bundles(t)
+	store := notifyStore(t)
+	addNotifyRole(t, store, app.RoleKindArea, "backend", "r-backend")
+	commands, err := discord.NewCommands(applicationID, app.LocalePortuguese, allBundles, clientFor(srv.URL), clientFor(srv.URL),
+		discord.NewNotifyCommands(app.NewNotify(store, &fakeMemberRoles{}))...)
+	if err != nil {
+		t.Fatalf("NewCommands: %v", err)
+	}
+
+	payload := strings.Replace(interactionPayload, `"name": "vacant"`, `"name": "notificar"`, 1)
+	payload = strings.Replace(payload, `"name": "setup"`, `"name": "adicionar"`, 1)
+	payload = strings.Replace(payload, `"options": []`, `"options": [{"type": 3, "name": "area", "value": "backend"}]`, 1)
+	var event gateway.EventInteractionCreate
+	if err := json.Unmarshal([]byte(payload), &event); err != nil {
+		t.Fatalf("decode event: %v", err)
+	}
+	call, ok := discord.CallFromEvent(event)
+	if !ok {
+		t.Fatal("CallFromEvent(notificar) = false")
+	}
+	if err := commands.Handle(t.Context(), call); err != nil {
+		t.Fatalf("Handle: %v", err)
+	}
+	if got := recorder.replyText(t); got != allBundles[app.LocalePortuguese][discord.MessageNotifyDone] {
+		t.Fatalf("reply = %q, want %q", got, allBundles[app.LocalePortuguese][discord.MessageNotifyDone])
+	}
+}

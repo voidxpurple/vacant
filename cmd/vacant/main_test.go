@@ -3,11 +3,16 @@ package main
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"maps"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -41,6 +46,7 @@ type serveCall struct {
 	cfg     config.Config
 	bundles map[string]app.Messages
 	emoji   app.TagEmoji
+	opts    []discord.BotOption
 	err     error
 
 	record   app.SetupRecord
@@ -55,10 +61,10 @@ func (s *serveCall) serve(
 	bundles map[string]app.Messages,
 	emoji app.TagEmoji,
 	_ *slog.Logger,
-	_ ...discord.BotOption,
+	opts ...discord.BotOption,
 ) error {
 	s.calls++
-	s.cfg, s.bundles, s.emoji = cfg, bundles, emoji
+	s.cfg, s.bundles, s.emoji, s.opts = cfg, bundles, emoji, opts
 	s.record, s.recorded, s.readErr = store.ReadSetup(ctx)
 	return s.err
 }
@@ -238,5 +244,48 @@ func TestRunWithSignalsFailsFast(t *testing.T) {
 	var out bytes.Buffer
 	if code := runWithSignals(nil, lookupFrom(nil), &out); code == 0 {
 		t.Fatal("code = 0, want non-zero")
+	}
+}
+
+func TestRunPassesSearchRepositorySoBotRegistersJobsCommand(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		if r.Method == http.MethodGet && strings.HasSuffix(r.URL.Path, "/applications/@me") {
+			if err := json.NewEncoder(w).Encode(map[string]string{"id": "500", "name": "vacant"}); err != nil {
+				t.Errorf("write application: %v", err)
+			}
+			return
+		}
+		w.WriteHeader(http.StatusNotFound)
+	}))
+	defer srv.Close()
+
+	var out bytes.Buffer
+	var roots []string
+	serve := func(
+		ctx context.Context,
+		cfg config.Config,
+		store app.RecordStore,
+		bundles map[string]app.Messages,
+		emoji app.TagEmoji,
+		log *slog.Logger,
+		opts ...discord.BotOption,
+	) error {
+		bot, err := discord.NewBot(ctx, cfg, store, bundles, emoji, log,
+			append(opts, discord.WithRESTURL(srv.URL))...)
+		if err != nil {
+			return fmt.Errorf("new bot: %w", err)
+		}
+		defer bot.Close(ctx)
+		roots = bot.CommandRoots()
+		return nil
+	}
+
+	code := run(context.Background(), nil, lookupFrom(validEnv(t, nil)), &out, serve)
+	if code != 0 {
+		t.Fatalf("code = %d, output = %q", code, out.String())
+	}
+	if !slices.Contains(roots, discord.SearchRoot) {
+		t.Fatalf("roots = %v, want %q", roots, discord.SearchRoot)
 	}
 }

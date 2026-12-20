@@ -2,11 +2,13 @@ package discord
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 
@@ -27,6 +29,8 @@ const (
 	MessageRefused         = "command.refused"
 	MessageUnknown         = "command.unknown"
 	MessageFailed          = "command.failed"
+
+	maxAutocompleteChoices = 25
 )
 
 var subcommandName = regexp.MustCompile(`^[a-z0-9_-]{1,32}$`)
@@ -40,6 +44,7 @@ type Call struct {
 	Administrator bool
 	GuildID       string
 	UserID        string
+	Locale        string
 	Options       map[string]string
 }
 
@@ -47,14 +52,30 @@ type Reply struct {
 	Key       string
 	Values    map[string]string
 	Localized map[string]string
+	Text      string
 }
 
 type Handler func(ctx context.Context, call Call) (Reply, error)
 
+type AutocompleteFunc func(query string) []string
+
 type Option struct {
 	Name         string
+	Kind         discord.ApplicationCommandOptionType
 	ChannelTypes []discord.ChannelType
 	Choices      []string
+	Autocomplete AutocompleteFunc
+	MinValue     *int
+}
+
+type AutocompleteCall struct {
+	InteractionID snowflake.ID
+	Token         string
+	Root          string
+	Group         string
+	Subcommand    string
+	Option        string
+	Query         string
 }
 
 type Command struct {
@@ -85,7 +106,7 @@ func (c Command) matches(messages app.Messages, call Call) bool {
 	if root == "" {
 		root = CommandRoot
 	}
-	if root != c.root() {
+	if messages[rootMessageNameKey(c.root())] != root {
 		return false
 	}
 	if messages[rootNameKey(c.root(), c.path())] != call.Subcommand {
@@ -136,12 +157,13 @@ func NewCommands(
 	}
 	seen := make(map[string]bool, len(commands))
 	for _, command := range commands {
+		key := command.root() + "\x00" + command.path()
 		switch {
 		case !subcommandName.MatchString(command.Name):
 			return nil, fmt.Errorf("command name %q must be 1 to 32 lower-case letters, digits, - or _", command.Name)
 		case command.Group != "" && !subcommandName.MatchString(command.Group):
 			return nil, fmt.Errorf("group name %q must be 1 to 32 lower-case letters, digits, - or _", command.Group)
-		case seen[command.path()]:
+		case seen[key]:
 			return nil, fmt.Errorf("command %q is declared twice", command.path())
 		case command.Handler == nil:
 			return nil, fmt.Errorf("command %q has no handler", command.path())
@@ -149,10 +171,10 @@ func NewCommands(
 		if err := checkOptions(command); err != nil {
 			return nil, err
 		}
-		seen[command.path()] = true
+		seen[key] = true
 	}
 	for _, command := range commands {
-		if command.Group != "" && seen[command.Group] {
+		if command.Group != "" && seen[command.root()+"\x00"+command.Group] {
 			return nil, fmt.Errorf("group %q has the name of a command", command.Group)
 		}
 	}
@@ -174,18 +196,54 @@ func NewCommands(
 func checkOptions(command Command) error {
 	seen := make(map[string]bool, len(command.Options))
 	for _, option := range command.Options {
-		isChannel, isString := len(option.ChannelTypes) > 0, len(option.Choices) > 0
-		switch {
-		case !subcommandName.MatchString(option.Name):
-			return fmt.Errorf("option %q of command %q must be 1 to 32 lower-case letters, digits, - or _", option.Name, command.Name)
-		case seen[option.Name]:
+		if err := validateOption(command.Name, option); err != nil {
+			return err
+		}
+		if seen[option.Name] {
 			return fmt.Errorf("option %q of command %q is declared twice", option.Name, command.Name)
-		case isChannel == isString:
-			return fmt.Errorf("option %q of command %q needs channel types or choices, and not both", option.Name, command.Name)
 		}
 		seen[option.Name] = true
 	}
 	return nil
+}
+
+func validateOption(command string, option Option) error {
+	if !subcommandName.MatchString(option.Name) {
+		return fmt.Errorf("option %q of command %q must be 1 to 32 lower-case letters, digits, - or _", option.Name, command)
+	}
+	hasChannel := len(option.ChannelTypes) > 0
+	hasChoices := len(option.Choices) > 0
+	hasAutocomplete := option.Autocomplete != nil
+	switch option.Kind {
+	case 0:
+		modes := 0
+		for _, active := range []bool{hasChannel, hasChoices, hasAutocomplete} {
+			if active {
+				modes++
+			}
+		}
+		if modes != 1 || option.MinValue != nil {
+			return fmt.Errorf("option %q of command %q needs one option kind", option.Name, command)
+		}
+		return nil
+	case discord.ApplicationCommandOptionTypeChannel:
+		if !hasChannel || hasChoices || hasAutocomplete || option.MinValue != nil {
+			return fmt.Errorf("option %q of command %q is not a valid channel option", option.Name, command)
+		}
+		return nil
+	case discord.ApplicationCommandOptionTypeString:
+		if hasChannel || option.MinValue != nil || (hasChoices && hasAutocomplete) {
+			return fmt.Errorf("option %q of command %q is not a valid string option", option.Name, command)
+		}
+		return nil
+	case discord.ApplicationCommandOptionTypeInt:
+		if hasChannel || hasChoices || hasAutocomplete {
+			return fmt.Errorf("option %q of command %q is not a valid int option", option.Name, command)
+		}
+		return nil
+	default:
+		return fmt.Errorf("option %q of command %q has unsupported kind %d", option.Name, command, option.Kind)
+	}
 }
 
 func optionNameKey(root, command, option string) string {
@@ -241,6 +299,23 @@ func (c *Commands) messages() app.Messages {
 	c.mu.RLock()
 	defer c.mu.RUnlock()
 	return c.bundles[c.locale]
+}
+
+func (c *Commands) state() (string, app.Messages) {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	return c.locale, c.bundles[c.locale]
+}
+
+func (c *Commands) Roots() []string {
+	roots := make([]string, 0, len(c.commands))
+	for _, command := range c.commands {
+		root := command.root()
+		if !slices.Contains(roots, root) {
+			roots = append(roots, root)
+		}
+	}
+	return roots
 }
 
 func (c *Commands) build(messages app.Messages) []discord.ApplicationCommandCreate {
@@ -312,19 +387,30 @@ func buildOptions(command Command, messages app.Messages) []discord.ApplicationC
 	for i, option := range command.Options {
 		name := messages[optionNameKey(command.root(), command.path(), option.Name)]
 		description := messages[optionDescriptionKey(command.root(), command.path(), option.Name)]
-		if len(option.ChannelTypes) > 0 {
+		switch {
+		case len(option.ChannelTypes) > 0:
 			options[i] = discord.ApplicationCommandOptionChannel{
 				Name: name, Description: description, ChannelTypes: slices.Clone(option.ChannelTypes),
 			}
-			continue
-		}
-		choices := make([]discord.ApplicationCommandOptionChoiceString, len(option.Choices))
-		for j, choice := range option.Choices {
-			choices[j] = discord.ApplicationCommandOptionChoiceString{
-				Name: messages[choiceKey(command.root(), command.path(), option.Name, choice)], Value: choice,
+		case option.Kind == discord.ApplicationCommandOptionTypeInt:
+			options[i] = discord.ApplicationCommandOptionInt{
+				Name: name, Description: description, MinValue: option.MinValue,
 			}
+		case option.Autocomplete != nil:
+			options[i] = discord.ApplicationCommandOptionString{
+				Name: name, Description: description, Autocomplete: true,
+			}
+		case len(option.Choices) > 0:
+			choices := make([]discord.ApplicationCommandOptionChoiceString, len(option.Choices))
+			for j, choice := range option.Choices {
+				choices[j] = discord.ApplicationCommandOptionChoiceString{
+					Name: messages[choiceKey(command.root(), command.path(), option.Name, choice)], Value: choice,
+				}
+			}
+			options[i] = discord.ApplicationCommandOptionString{Name: name, Description: description, Choices: choices}
+		default:
+			options[i] = discord.ApplicationCommandOptionString{Name: name, Description: description}
 		}
-		options[i] = discord.ApplicationCommandOptionString{Name: name, Description: description, Choices: choices}
 	}
 	return options
 }
@@ -391,7 +477,7 @@ func unsent(returned []discord.ApplicationCommand, sent []discord.ApplicationCom
 }
 
 func (c *Commands) Handle(ctx context.Context, call Call) error {
-	messages := c.messages()
+	locale, messages := c.state()
 	index := slices.IndexFunc(c.commands, func(command Command) bool {
 		return command.matches(messages, call)
 	})
@@ -406,10 +492,14 @@ func (c *Commands) Handle(ctx context.Context, call Call) error {
 		return err
 	}
 	name := command.path()
+	call.Locale = locale
 	call.Options = canonicalOptions(command, messages, call.Options)
 	reply, err := command.Handler(ctx, call)
 	if err != nil {
 		return c.failed(ctx, call, messages, fmt.Errorf("command %s: %w", name, err))
+	}
+	if reply.Key == "" && reply.Text != "" {
+		return c.replace(ctx, call, reply.Text)
 	}
 	if messages[reply.Key] == "" {
 		return c.failed(ctx, call, messages, fmt.Errorf("command %s: %w: %s", name, app.ErrMissingMessage, reply.Key))
@@ -493,9 +583,22 @@ func sentOptions(slash discord.SlashCommandInteractionData) map[string]string {
 			options[name] = option.String()
 		case discord.ApplicationCommandOptionTypeChannel:
 			options[name] = option.Snowflake().String()
+		case discord.ApplicationCommandOptionTypeInt:
+			var value int64
+			if err := json.Unmarshal(option.Value, &value); err == nil {
+				options[name] = strconv.FormatInt(value, 10)
+			}
 		}
 	}
 	return options
+}
+
+func isKnownRoot(name string) bool {
+	switch name {
+	case CommandRoot, NotifyRoot, "notificar", "jobs", "vagas":
+		return true
+	}
+	return false
 }
 
 func CallFromEvent(data gateway.EventData) (Call, bool) {
@@ -516,7 +619,7 @@ func CallFromEvent(data gateway.EventData) (Call, bool) {
 	if !ok || slash.SubCommandName == nil {
 		return Call{}, false
 	}
-	if slash.CommandName() != CommandRoot && slash.CommandName() != NotifyRoot {
+	if !isKnownRoot(slash.CommandName()) {
 		return Call{}, false
 	}
 	call := Call{
@@ -536,5 +639,87 @@ func CallFromEvent(data gateway.EventData) (Call, bool) {
 		call.Administrator = member.Permissions.Has(discord.PermissionAdministrator)
 	}
 	call.UserID = command.User().ID.String()
+	return call, true
+}
+
+func (c *Commands) HandleAutocomplete(ctx context.Context, call AutocompleteCall) error {
+	messages := c.messages()
+	choices := c.autocompleteChoices(messages, call)
+	result := make([]discord.AutocompleteChoice, 0, min(len(choices), maxAutocompleteChoices))
+	for _, choice := range choices {
+		if len(result) >= maxAutocompleteChoices {
+			break
+		}
+		result = append(result, discord.AutocompleteChoiceString{Name: choice, Value: choice})
+	}
+	response := discord.InteractionResponse{
+		Type: discord.InteractionResponseTypeAutocompleteResult,
+		Data: discord.AutocompleteResult{Choices: result},
+	}
+	if err := c.responder.CreateInteractionResponse(call.InteractionID, call.Token, response, rest.WithCtx(ctx)); err != nil {
+		return fmt.Errorf("respond to autocomplete %s: %w", call.InteractionID, err)
+	}
+	return nil
+}
+
+func (c *Commands) autocompleteChoices(messages app.Messages, call AutocompleteCall) []string {
+	match := Call{Root: call.Root, Group: call.Group, Subcommand: call.Subcommand}
+	index := slices.IndexFunc(c.commands, func(command Command) bool {
+		return command.matches(messages, match)
+	})
+	if index < 0 {
+		return nil
+	}
+	command := c.commands[index]
+	for _, option := range command.Options {
+		if option.Autocomplete == nil {
+			continue
+		}
+		if messages[optionNameKey(command.root(), command.path(), option.Name)] == call.Option {
+			return option.Autocomplete(call.Query)
+		}
+	}
+	return nil
+}
+
+func AutocompleteFromEvent(data gateway.EventData) (AutocompleteCall, bool) {
+	var interaction discord.Interaction
+	switch event := data.(type) {
+	case gateway.EventInteractionCreate:
+		interaction = event.Interaction
+	case *gateway.EventInteractionCreate:
+		interaction = event.Interaction
+	default:
+		return AutocompleteCall{}, false
+	}
+	auto, ok := interaction.(discord.AutocompleteInteraction)
+	if !ok {
+		return AutocompleteCall{}, false
+	}
+	payload := auto.Data
+	if payload.SubCommandName == nil || !isKnownRoot(payload.CommandName) {
+		return AutocompleteCall{}, false
+	}
+	focused := payload.Focused()
+	if focused.Name == "" || focused.Type != discord.ApplicationCommandOptionTypeString {
+		return AutocompleteCall{}, false
+	}
+	var query string
+	if len(focused.Value) > 0 {
+		if err := json.Unmarshal(focused.Value, &query); err != nil {
+			return AutocompleteCall{}, false
+		}
+	}
+	call := AutocompleteCall{
+		InteractionID: auto.ID(),
+		Token:         auto.Token(),
+		Root:          payload.CommandName,
+		Subcommand:    *payload.SubCommandName,
+		Option:        focused.Name,
+		Query:         query,
+	}
+	if payload.SubCommandGroupName != nil {
+		call.Group = *payload.SubCommandGroupName
+	}
 	return call, true
 }
