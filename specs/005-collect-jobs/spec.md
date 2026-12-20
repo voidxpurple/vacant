@@ -187,10 +187,10 @@ pending, posts it and records the thread id, which makes it published.
   seconds, robots.txt fetches included. A `Retry-After` ends the run and
   never makes it wait (ADR-007, section 6). Lever reads 50 jobs per page,
   and each page of a company is one request (ADR-019). The adapter caps a
-  company at 10 pages and a run at 200 requests of boards, plus one
+  company at 40 pages and a run at 200 requests of boards, plus one
   robots.txt fetch for each of the two Lever hosts, so at most 202
   requests and 50 min 30 s, below the interval of 1 hour. A company whose
-  board fills 10 pages of 50 jobs, and any company after the run reaches 200
+  board fills 40 pages of 50 jobs, and any company after the run reaches 200
   requests, is an unsuccessful collection and no job of it is marked gone.
 - **Order:** when the loop is free, the source with the earliest due time
   runs first; on a tie, the first by name runs first (ADR-015). A source
