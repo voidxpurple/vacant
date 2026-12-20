@@ -283,8 +283,12 @@ func (r PostRenderer) renderBody(job domain.Job, evaluation domain.LanguageEvalu
 }
 
 func (r PostRenderer) salaryText(salary domain.Salary) string {
+	return salaryText(r.messages, salary)
+}
+
+func salaryText(messages Messages, salary domain.Salary) string {
 	if salary.Kind() == domain.SalaryNone {
-		return r.messages[MessageSalaryNone]
+		return messages[MessageSalaryNone]
 	}
 	return formatSalary(salary)
 }
