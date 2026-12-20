@@ -595,7 +595,7 @@ func sentOptions(slash discord.SlashCommandInteractionData) map[string]string {
 
 func isKnownRoot(name string) bool {
 	switch name {
-	case CommandRoot, NotifyRoot, "notificar", "jobs", "vagas":
+	case CommandRoot, NotifyRoot, "notificar", SearchRoot, SearchRootPortuguese:
 		return true
 	}
 	return false

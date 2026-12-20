@@ -1,6 +1,6 @@
 # 004: Publish jobs to the Discord forum
 
-> Status: v0 (draft, owner approval pending) | Date: 2026-11-30
+> Status: v0 (approved by the maintainers) | Date: 2026-11-30
 > Protected file: changes only in a commit signed by a maintainer.
 > Paths that start with `contracts/` are relative to this folder.
 
