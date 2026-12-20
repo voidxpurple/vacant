@@ -273,7 +273,7 @@ func TestLeverReportSaysWhenTheCapOfPagesWasReached(t *testing.T) {
 
 	stdout := rig.runClean(t)
 
-	if !strings.Contains(stdout, "cap reached: maximum pages per company (10)") ||
+	if !strings.Contains(stdout, "cap reached: maximum pages per company (40)") ||
 		!strings.Contains(stdout, "total companies=1 failed=1") {
 		t.Fatalf("stdout:\n%s", stdout)
 	}

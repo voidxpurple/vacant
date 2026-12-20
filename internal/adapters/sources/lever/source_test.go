@@ -380,6 +380,29 @@ func TestFetchPaginatesSeriallyNeverFasterThanOnePerFiveSeconds(t *testing.T) {
 	}
 }
 
+func TestFetchReadsABoardOf1321PostingsIn27Requests(t *testing.T) {
+	r := newRig(t, []lever.Company{globalCompany("big-co", "Big Co")},
+		func(w http.ResponseWriter, req *http.Request, _ int) {
+			skip, err := strconv.Atoi(req.URL.Query().Get("skip"))
+			if err != nil {
+				t.Errorf("skip = %q: %v", req.URL.Query().Get("skip"), err)
+			}
+			writeText(t, w, []byte(pageJSON(min(50, 1321-skip), skip+1)))
+		}, nopRespond)
+
+	batches, err := r.source.FetchCompanies(context.Background())
+
+	if err != nil {
+		t.Fatalf("FetchCompanies: %v", err)
+	}
+	if len(batches) != 1 || batches[0].Err != nil || !batches[0].Complete || len(batches[0].Jobs) != 1321 {
+		t.Fatalf("batch = %+v, want nil err, complete, 1321 jobs", batches)
+	}
+	if got := len(r.globalHost.requests()); got != 27 {
+		t.Fatalf("requests = %d, want 27", got)
+	}
+}
+
 func TestFilterRulesForWorkplaceTypes(t *testing.T) {
 	cases := map[string]struct {
 		item       string
