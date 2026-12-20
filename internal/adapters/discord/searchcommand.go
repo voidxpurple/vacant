@@ -206,7 +206,7 @@ func parseSearchMinSalary(raw string, query *app.Query) *app.QueryError {
 	}
 	whole, err := strconv.ParseInt(trimmed, 10, 64)
 	if err != nil {
-		return &app.QueryError{Field: "minimum_salary", Reason: "must-not-be-negative"}
+		return &app.QueryError{Field: "minimum_salary", Reason: "not-a-number"}
 	}
 	if whole < 0 {
 		query.MinSalary = whole
