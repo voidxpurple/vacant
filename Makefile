@@ -5,7 +5,7 @@ SHELL := /bin/bash
 
 TOOLS_BIN ?= $(HOME)/.local/bin
 
-.PHONY: help install run build test
+.PHONY: help install run build test lever-report
 
 help:
 	@grep -E '^[a-zA-Z_-]+:.*## .*$$' $(MAKEFILE_LIST) | sort | awk 'BEGIN {FS = ":.*## "}; {printf "\033[36m%-30s\033[0m %s\n", $$1, $$2}'
@@ -34,6 +34,9 @@ run: ## Start the bot locally
 build: ## Build the bot into bin/
 	@mkdir -p bin
 	go build -o bin/vacant ./cmd/vacant
+
+lever-report: ## Report what the Lever list yields; real requests; ARGS=-locations
+	go run ./cmd/vacant lever-report $(ARGS)
 
 test: ## Run Go tests with pipeline flags
 	go test -v -race -shuffle=on -count=1 ./...
