@@ -19,9 +19,12 @@ func codesOf(countries []domain.Country) []string {
 func TestExtractRemoteScopeWorldwide(t *testing.T) {
 	cases := []string{
 		"Remote, worldwide",
+		"Worldwide",
 		"Remoto, qualquer lugar",
 		"Remote - Anywhere",
+		"Anywhere",
 		"Remote, anywhere in the world",
+		"Anywhere in the world",
 		"Remote (Global)",
 		"Remoto, qualquer lugar do mundo",
 		"WORLDWIDE",
@@ -52,6 +55,8 @@ func TestExtractRemoteScopeRegion(t *testing.T) {
 		"Remote (LatAm)",
 		"Remoto, Latinoamerica",
 		"LATAM, Latin America",
+		"Anywhere in Latin America",
+		"Anywhere in LATAM",
 	}
 	for _, text := range cases {
 		t.Run(text, func(t *testing.T) {
@@ -61,6 +66,9 @@ func TestExtractRemoteScopeRegion(t *testing.T) {
 			}
 			if scope.Kind() != domain.ScopeRegion || scope.Region() != domain.RegionLatam {
 				t.Fatalf("ExtractRemoteScope(%q) = %q %q, want region latam", text, scope.Kind(), scope.Region())
+			}
+			if !scope.OpenToBrazil() {
+				t.Fatalf("ExtractRemoteScope(%q) is not open to Brazil", text)
 			}
 		})
 	}
@@ -78,6 +86,7 @@ func TestExtractRemoteScopeCountries(t *testing.T) {
 		{"Remote, United States and Canada only", []string{"US", "CA"}},
 		{"Remoto, somente Portugal", []string{"PT"}},
 		{"Remote, UK", []string{"GB"}},
+		{"Anywhere in UK", []string{"GB"}},
 		{"Remote - Brazil only", []string{"BR"}},
 		{"Remote, Portugal; Spain", []string{"PT", "ES"}},
 		{"Remoto, apenas Brasil", []string{"BR"}},
@@ -103,7 +112,7 @@ func TestExtractRemoteScopeCountries(t *testing.T) {
 }
 
 func TestExtractRemoteScopeKeepsBrazilOutOfAListThatDoesNotNameIt(t *testing.T) {
-	for _, text := range []string{"Remote, US only", "Remote, Portugal and Spain"} {
+	for _, text := range []string{"Remote, US only", "Remote, Portugal and Spain", "Anywhere in UK"} {
 		scope, ok := app.ExtractRemoteScope(text)
 		if !ok {
 			t.Fatalf("ExtractRemoteScope(%q) found no scope", text)
@@ -126,9 +135,12 @@ func TestExtractRemoteScopeFindsNoScopeWhenNothingIsClear(t *testing.T) {
 		"Sao Paulo",
 		"Remote, any timezone",
 		"Remote, Europe only",
+		"Anywhere in Europe",
 		"Remote, worldwide or Brazil",
 		"Remote, LATAM or Portugal",
+		"Anywhere in Latin America or Portugal",
 		"Remote, worldwide, LATAM",
+		"Worldwide, Anywhere in Latin America",
 		"Remote, Brazil, Latin America",
 		"Remote, somewhere nice",
 	}

@@ -34,9 +34,12 @@ func ExtractRemoteScope(location string) (domain.RemoteScope, bool) {
 	var regions []domain.Region
 	var countries []domain.Country
 	for _, phrase := range scopePhrases(location) {
-		switch {
-		case isWorldwidePhrase(phrase):
+		if isWorldwidePhrase(phrase) {
 			worldwide = true
+			continue
+		}
+		phrase = stripAnywhereIn(phrase)
+		switch {
 		case regionPhrases()[phrase] != "":
 			regions = append(regions, regionPhrases()[phrase])
 		default:
@@ -92,6 +95,18 @@ func trimScopeFiller(words []string) []string {
 		words = words[:len(words)-1]
 	}
 	return words
+}
+
+func stripAnywhereIn(phrase string) string {
+	rest, ok := strings.CutPrefix(phrase, "anywhere in ")
+	if !ok {
+		return phrase
+	}
+	words := trimScopeFiller(strings.Fields(rest))
+	if len(words) == 0 {
+		return phrase
+	}
+	return strings.Join(words, " ")
 }
 
 func isWorldwidePhrase(phrase string) bool {

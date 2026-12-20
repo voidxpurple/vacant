@@ -421,6 +421,10 @@ func TestFilterRulesForWorkplaceTypes(t *testing.T) {
 			postingJSON(3, "remote", "BR", "Remote - Brazil, Argentina", ""),
 			true, "",
 		},
+		"remote anywhere in Latin America": {
+			postingJSON(11, "remote", "", "Anywhere in Latin America", ""),
+			true, "",
+		},
 		"onsite with country": {
 			postingJSON(4, "on-site", "DE", "Berlin", ""),
 			true, "",
