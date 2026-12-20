@@ -186,10 +186,12 @@ pending, posts it and records the thread id, which makes it published.
   that took less, so a run takes at most its request count times 15
   seconds, robots.txt fetches included. A `Retry-After` ends the run and
   never makes it wait (ADR-007, section 6). Lever reads 50 jobs per page,
-  and each page of a company is one request (ADR-019), so each further
-  page of a company adds one request and up to 15 seconds. Neither this
-  spec nor ADR-019 caps the pages of a company, so the longest run of
-  Lever has no upper bound.
+  and each page of a company is one request (ADR-019). The adapter caps a
+  company at 10 pages and a run at 200 requests of boards, plus one
+  robots.txt fetch for each of the two Lever hosts, so at most 202
+  requests and 50 min 30 s, below the interval of 1 hour. A company whose
+  board fills 10 pages of 50 jobs, and any company after the run reaches 200
+  requests, is an unsuccessful collection and no job of it is marked gone.
 - **Order:** when the loop is free, the source with the earliest due time
   runs first; on a tie, the first by name runs first (ADR-015). A source
   due during the run of another waits until that run ends, then runs in
@@ -201,11 +203,11 @@ Intervals of the sources with a decision:
 | --- | --- | --- | --- |
 | GitHub | ADR-010 | 1 hour | 5 requests, 1 min 15 s |
 | Jobicy | ADR-014 | 1 hour | 4 requests, 1 min, plus status checks |
-| Lever | ADR-019 | 1 hour | 51 requests, 12 min 45 s, plus pages |
+| Lever | ADR-019 | 1 hour | 202 requests, 50 min 30 s |
 
-The longest run counts the robots.txt fetch. The Lever figure is for 50
-companies whose boards fit in one page of 50 jobs; each further page adds
-one request and up to 15 seconds, with no cap. The status checks of Jobicy
+The longest run counts the robots.txt fetch. The Lever figure is the cap
+of 200 board requests plus one robots.txt fetch for each of the two hosts,
+at most 10 pages per company. The status checks of Jobicy
 are not measured; its adapter counts them in the same bound. TabNews,
 GitLab, LinkedIn, APInfo and the other rejected or deferred sources have no
 adapter and no interval.
