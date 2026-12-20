@@ -482,6 +482,34 @@ func TestMessageBundlesCoverThePostTemplate(t *testing.T) {
 	}
 }
 
+func TestMessageBundlesCoverTheSearchResultTemplate(t *testing.T) {
+	placeholders := map[string][]string{
+		app.MessageSearchPage:           {"{page}", "{pages}", "{total}"},
+		app.MessageSearchPageOutOfRange: {"{page}", "{pages}"},
+	}
+	for _, locale := range []string{"pt-BR", "en"} {
+		bundle := loadBundle(t, locale)
+		for _, key := range app.SearchMessageKeys() {
+			if _, ok := bundle[key]; !ok {
+				t.Errorf("%s lacks %q (R-014, R-018)", locale, key)
+			}
+		}
+		for key, tokens := range placeholders {
+			for _, token := range tokens {
+				if !strings.Contains(bundle[key], token) {
+					t.Errorf("%s: %s lacks %s", locale, key, token)
+				}
+			}
+		}
+		renderer, err := app.NewSearchResultRenderer(bundle)
+		if err != nil {
+			t.Errorf("%s bundle cannot build a SearchResultRenderer: %v", locale, err)
+		} else if reflect.ValueOf(renderer).IsZero() {
+			t.Errorf("%s bundle built an empty SearchResultRenderer", locale)
+		}
+	}
+}
+
 const maxTagNameUnits = 20
 
 func tagNameProblems(locale string, bundle map[string]string) []string {
