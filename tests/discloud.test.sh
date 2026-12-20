@@ -1,0 +1,173 @@
+#!/usr/bin/env bash
+# inputs: scripts/package-discloud.sh scripts/deploy-discloud.sh discloud.config infra/Dockerfile
+# Self-tests of the Discloud package and deploy scripts (R-021, ER-009).
+# A stub curl on PATH: no network and no token.
+set -u
+LC_ALL=C
+export LC_ALL
+
+root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd) || exit 1
+package=$root/scripts/package-discloud.sh
+deploy=$root/scripts/deploy-discloud.sh
+tmp=$(mktemp -d "${TMPDIR:-/tmp}/vacant-discloud.XXXXXX") || exit 1
+trap 'rm -rf "$tmp"' EXIT HUP INT TERM
+
+failures=0
+total=0
+
+check() {
+  local name=$1
+  shift
+  total=$((total + 1))
+  local status
+  (set -e; "$@")
+  status=$?
+  if ((status == 0)); then
+    printf '[ OK ] discloud: %s\n' "$name"
+  else
+    printf '[FAIL] discloud: %s\n' "$name" >&2
+    failures=$((failures + 1))
+  fi
+}
+
+mkdir -p "$tmp/bin"
+cat >"$tmp/bin/curl" <<'STUB'
+#!/usr/bin/env bash
+out=
+url=
+while (($#)); do
+  case $1 in
+    -o) out=$2; shift ;;
+    -*) ;;
+    *) url=$1 ;;
+  esac
+  shift
+done
+cat >>"$STUB_DIR/stdin.log"
+printf '%s\n' "$url" >>"$STUB_DIR/urls.log"
+case $url in
+  */commit)
+    printf '{}' >"$out"
+    printf '%s' "${STUB_COMMIT_CODE:-200}"
+    ;;
+  */status)
+    printf '%s' "${STUB_STATUS_BODY:-{\"apps\":{\"container\":\"Online\"}}}" >"$out"
+    printf '200'
+    ;;
+  *)
+    printf '{}' >"$out"
+    printf '200'
+    ;;
+esac
+STUB
+chmod +x "$tmp/bin/curl"
+
+run_deploy() {
+  : >"$tmp/stdin.log"
+  : >"$tmp/urls.log"
+  PATH=$tmp/bin:$PATH STUB_DIR=$tmp DEPLOY_RETRY_SLEEP=0 \
+    DEPLOY_STATUS_TRIES=2 "$deploy" "$tmp/app.zip" >"$tmp/out.log" 2>&1
+}
+
+mkdir -p "$tmp/root/infra" "$tmp/root/cmd/vacant" "$tmp/root/internal/x"
+cp "$root/infra/Dockerfile" "$tmp/root/infra/"
+cp "$root/discloud.config" "$tmp/root/"
+touch "$tmp/root/go.mod" "$tmp/root/go.sum" "$tmp/root/.env" \
+  "$tmp/root/vacant.db" "$tmp/root/cmd/vacant/main.go" \
+  "$tmp/root/cmd/vacant/main_test.go" "$tmp/root/internal/x/x.go"
+mkdir -p "$tmp/root/.git"
+touch "$tmp/root/.git/config"
+
+package_lists_only_needed() {
+  PACKAGE_ROOT=$tmp/root "$package" "$tmp/app.zip" >/dev/null
+  list=$(unzip -Z1 "$tmp/app.zip")
+  grep -qx 'Dockerfile' <<<"$list"
+  grep -qx 'discloud.config' <<<"$list"
+  grep -qx 'cmd/vacant/main.go' <<<"$list"
+  if grep -Eq '(^|/)\.env|\.db|\.git|snapshot|_test\.go' <<<"$list"; then
+    return 1
+  fi
+}
+
+package_points_database_at_volume() {
+  unzip -p "$tmp/app.zip" Dockerfile |
+    grep -qx 'ENV DATABASE_PATH=/home/discloud/vacant.db'
+}
+
+package_fails_without_database_line() {
+  mkdir -p "$tmp/bad/infra"
+  cp -R "$tmp/root/." "$tmp/bad/"
+  printf 'FROM scratch\n' >"$tmp/bad/infra/Dockerfile"
+  if PACKAGE_ROOT=$tmp/bad "$package" "$tmp/bad.zip" >/dev/null 2>&1; then
+    return 1
+  fi
+}
+
+config_has_no_secret() {
+  grep -qx 'MAIN=Dockerfile' "$root/discloud.config"
+  if grep -Eiq 'token|secret|password' "$root/discloud.config"; then
+    return 1
+  fi
+}
+
+deploy_skips_without_token() {
+  : >"$tmp/urls.log"
+  DISCLOUD_TOKEN='' DISCLOUD_APP_ID=1 PATH=$tmp/bin:$PATH "$deploy" \
+    "$tmp/app.zip" >"$tmp/out.log" 2>&1
+  grep -q '^::notice::' "$tmp/out.log"
+  [[ ! -s $tmp/urls.log ]]
+}
+
+deploy_skips_without_app_id() {
+  DISCLOUD_TOKEN=t DISCLOUD_APP_ID='' PATH=$tmp/bin:$PATH "$deploy" \
+    "$tmp/app.zip" >"$tmp/out.log" 2>&1
+  grep -q '^::notice::' "$tmp/out.log"
+}
+
+deploy_uploads_and_checks() {
+  DISCLOUD_TOKEN=sekret-value DISCLOUD_APP_ID=abc run_deploy
+  grep -q '/app/abc/commit$' "$tmp/urls.log"
+  grep -q '/app/abc/status$' "$tmp/urls.log"
+  grep -q 'api-token: sekret-value' "$tmp/stdin.log"
+  if grep -q 'sekret-value' "$tmp/out.log" "$tmp/urls.log"; then
+    return 1
+  fi
+}
+
+deploy_fails_when_upload_rejected() {
+  if STUB_COMMIT_CODE=401 DISCLOUD_TOKEN=t DISCLOUD_APP_ID=abc run_deploy; then
+    return 1
+  fi
+  [[ $(grep -c '/commit$' "$tmp/urls.log") -eq 1 ]]
+}
+
+deploy_retries_transient_error() {
+  if STUB_COMMIT_CODE=503 DISCLOUD_TOKEN=t DISCLOUD_APP_ID=abc run_deploy; then
+    return 1
+  fi
+  [[ $(grep -c '/commit$' "$tmp/urls.log") -eq 3 ]]
+}
+
+deploy_fails_when_app_offline() {
+  if STUB_STATUS_BODY='{"apps":{"container":"Offline"}}' \
+    DISCLOUD_TOKEN=t DISCLOUD_APP_ID=abc run_deploy; then
+    return 1
+  fi
+}
+
+check 'zip holds the needed files only' package_lists_only_needed
+check 'zip points the database at the volume' package_points_database_at_volume
+check 'packaging fails without the database line' \
+  package_fails_without_database_line
+check 'discloud.config holds no secret' config_has_no_secret
+check 'deploy skips without a token' deploy_skips_without_token
+check 'deploy skips without an app id' deploy_skips_without_app_id
+check 'deploy uploads and checks the status without leaking the token' \
+  deploy_uploads_and_checks
+check 'deploy fails when the upload is rejected' \
+  deploy_fails_when_upload_rejected
+check 'deploy retries a transient error' deploy_retries_transient_error
+check 'deploy fails when the app is offline' deploy_fails_when_app_offline
+
+printf 'discloud: %d of %d checks failed\n' "$failures" "$total"
+((failures == 0))

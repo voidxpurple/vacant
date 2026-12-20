@@ -4,6 +4,7 @@
 .DS_Store
 # Go build output
 /bin/
+/dist/
 *.test
 *.out
 # Environment variables
