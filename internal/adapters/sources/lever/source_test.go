@@ -417,6 +417,34 @@ func TestFilterRulesForWorkplaceTypes(t *testing.T) {
 			postingJSON(2, "remote", "", "Remote", ""),
 			false, domain.ReasonCountryMissing,
 		},
+		"remote with Remoto and no country": {
+			postingJSON(12, "remote", "", "Remoto", ""),
+			false, domain.ReasonCountryMissing,
+		},
+		"remote with Remoto and country BR": {
+			postingJSON(13, "remote", "BR", "Remoto", ""),
+			true, "",
+		},
+		"remote with Sao Paulo, Remote and country BR": {
+			postingJSON(14, "remote", "BR", "Sao Paulo, Remote", ""),
+			true, "",
+		},
+		"remote with Remoto and country US": {
+			postingJSON(15, "remote", "US", "Remoto", ""),
+			false, domain.ReasonRemoteNotOpenToBrazil,
+		},
+		"remote with Remoto and unknown country": {
+			postingJSON(16, "remote", "ZZ", "Remoto", ""),
+			false, domain.ReasonCountryUnknown,
+		},
+		"remote with scope Brazil and country US": {
+			postingJSON(17, "remote", "US", "Remote - Brazil", ""),
+			true, "",
+		},
+		"remote with scope US and country BR": {
+			postingJSON(18, "remote", "BR", "Remote - United States", ""),
+			false, domain.ReasonRemoteNotOpenToBrazil,
+		},
 		"remote with Brazil": {
 			postingJSON(3, "remote", "BR", "Remote - Brazil, Argentina", ""),
 			true, "",
@@ -448,6 +476,14 @@ func TestFilterRulesForWorkplaceTypes(t *testing.T) {
 		"unspecified naming remote open to Brazil": {
 			postingJSON(9, "unspecified", "BR", "Remote, Brazil", ""),
 			true, "",
+		},
+		"unspecified naming remote without scope and country BR": {
+			postingJSON(19, "unspecified", "BR", "Remoto", ""),
+			true, "",
+		},
+		"unspecified naming remote without scope and country US": {
+			postingJSON(20, "unspecified", "US", "Sao Paulo, Remote", ""),
+			false, domain.ReasonRemoteNotOpenToBrazil,
 		},
 		"unspecified naming hybrid with country": {
 			postingJSON(10, "unspecified", "BR", "Hybrid, Sao Paulo", ""),
@@ -499,6 +535,64 @@ func testExtractionChain(t *testing.T) *app.ExtractionChain {
 		t.Fatalf("NewClassifier: %v", err)
 	}
 	return app.NewExtractionChain(stack, classifier)
+}
+
+func TestRemotePostingWithCountryBRAndNoScopeInTextSurvivesAdapterAndChain(t *testing.T) {
+	cases := map[string]struct {
+		workplace string
+		location  string
+	}{
+		"remote with Remoto": {
+			workplace: "remote",
+			location:  "Remoto",
+		},
+		"remote with Sao Paulo, Remote": {
+			workplace: "remote",
+			location:  "Sao Paulo, Remote",
+		},
+		"unspecified naming remote": {
+			workplace: "unspecified",
+			location:  "Remoto",
+		},
+	}
+	const body = "We are looking for you to join our company. Contract: CLT. " +
+		"You will have experience with the team and your skills for this role."
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			item := fmt.Sprintf(
+				`{"id":"id-br","text":"Senior Backend Developer (Java)",`+
+					`"hostedUrl":"https://jobs.example/co/br","applyUrl":"https://jobs.example/co/br/apply",`+
+					`"createdAt":1797589800000,"categories":{"commitment":"Full-time","location":%s},`+
+					`"workplaceType":%s,"country":"BR","descriptionPlain":%s}`,
+				strconv.Quote(c.location), strconv.Quote(c.workplace), strconv.Quote(body),
+			)
+			r := newRig(t, []lever.Company{globalCompany("br-co", "BR Co")},
+				func(w http.ResponseWriter, _ *http.Request, _ int) {
+					writeText(t, w, []byte("["+item+"]"))
+				}, nopRespond)
+
+			jobs, err := r.source.Fetch(context.Background())
+			if err != nil || len(jobs) != 1 {
+				t.Fatalf("Fetch = %d jobs, err = %v; want 1", len(jobs), err)
+			}
+
+			candidate, err := testExtractionChain(t).Extract(jobs[0])
+			if err != nil {
+				t.Fatalf("Extract: %v", err)
+			}
+			built, err := domain.NewJob(candidate.JobCandidate)
+			if err != nil {
+				t.Fatalf("NewJob: %v", err)
+			}
+			if built.WorkModel() != domain.WorkModelRemote {
+				t.Fatalf("work model = %q, want remote", built.WorkModel())
+			}
+			scope, ok := built.Location().Scope()
+			if !ok || !scope.OpenToBrazil() || len(scope.Countries()) != 1 || scope.Countries()[0].Code() != "BR" {
+				t.Fatalf("location = %+v, want remote scope [BR]", built.Location())
+			}
+		})
+	}
 }
 
 func TestSalaryMappingAndDomainNoSalaryWithoutInterval(t *testing.T) {

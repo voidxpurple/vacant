@@ -23,6 +23,7 @@ func NewExtractionChain(stack *StackDetector, classifier *Classifier) *Extractio
 func (c *ExtractionChain) Extract(raw RawJob) (Candidate, error) {
 	text := raw.Title + "\n" + raw.Body
 	classification := c.classify(raw.Title, text)
+	workModel := firstSet(parsedWorkModel(raw.WorkModel), classification.WorkModel)
 	stack := c.stack.Detect(text)
 	return Candidate{
 		JobCandidate: domain.JobCandidate{
@@ -33,17 +34,25 @@ func (c *ExtractionChain) Extract(raw RawJob) (Candidate, error) {
 			ApplyLink:      raw.ApplyLink,
 			Summary:        shortenSummary(raw.Body),
 			ContractType:   classification.ContractType,
-			WorkModel:      classification.WorkModel,
+			WorkModel:      workModel,
 			Area:           classification.Area,
 			Level:          classification.Level,
 			Salary:         chainSalary(raw),
-			Location:       chainLocation(raw, classification.WorkModel),
+			Location:       chainLocation(raw, workModel),
 			Language:       detectedLanguage(text),
 			StackLanguages: stack.Languages,
 			PublishedAt:    raw.PublishedAt,
 		},
 		Frameworks: stack.Frameworks,
 	}, nil
+}
+
+func parsedWorkModel(value string) domain.WorkModel {
+	model := domain.WorkModel(strings.ToLower(strings.TrimSpace(value)))
+	if slices.Contains(domain.WorkModels(), model) {
+		return model
+	}
+	return ""
 }
 
 func detectedLanguage(text string) domain.ContentLanguage {
@@ -97,13 +106,18 @@ func utf16Units(s string) int { return len(utf16.Encode([]rune(s))) }
 
 func chainLocation(raw RawJob, workModel domain.WorkModel) domain.Location {
 	text := strings.TrimSpace(raw.Location)
-	if text == "" {
-		return domain.Location{}
-	}
 	if workModel == domain.WorkModelRemote {
 		if scope, ok := ExtractRemoteScope(text); ok {
 			return domain.RemoteLocation(scope)
 		}
+		if country, err := domain.NewCountry(strings.ToUpper(strings.TrimSpace(raw.Country))); err == nil {
+			if scope, err := domain.CountriesScope(country); err == nil {
+				return domain.RemoteLocation(scope)
+			}
+		}
+		return domain.Location{}
+	}
+	if text == "" {
 		return domain.Location{}
 	}
 	if country, ok := ExtractCountry(text); ok {

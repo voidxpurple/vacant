@@ -276,6 +276,14 @@ because robots.txt allows all and the documentation of [S8] says that
 published postings may be read by third parties. The terms are silent, and
 the maintainer assumes that risk.
 
+Note, 2026-12-20: under rule 1 of "Keeping only jobs open to Brazil", when
+the location text of a remote posting (by `workplaceType` or through the
+work-model aliases) names no scope and the posting carries a `country`
+code, the scope is the list of that one country: kept when it is `BR`,
+dropped as `remote-not-open-to-brazil` otherwise. A location text that
+names a scope keeps priority; when neither text nor `country` gives a
+scope, it stays `country-missing`. No default country is assumed.
+
 The rules below apply to Lever. Greenhouse would follow the same rules, with
 the extra cost given under Requests per run, if a maintainer accepts it.
 

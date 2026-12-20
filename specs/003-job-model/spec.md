@@ -133,7 +133,10 @@ These types complete the sketch:
   list of one or more countries (ISO 3166-1 alpha-2). A region is open to
   Brazil when its countries include `BR`. A remote job is open to Brazil when
   its scope is `worldwide`, a region that is open to Brazil, or a list that
-  contains `BR`. No default country is assumed for a source.
+  contains `BR`. When the location text of a remote posting names no scope
+  and the source gives a structured country field on the posting itself, the
+  scope is the list of that one country; a scope in the text keeps priority.
+  No default country is assumed for a source.
 - **Remote job not open to Brazil:** it is rejected with the reason
   `remote-not-open-to-brazil`. This covers a region without `BR`, such as a
   job only for Europe, and a list of countries without `BR`.
@@ -142,8 +145,9 @@ These types complete the sketch:
   programming languages.
 - **Location or language not determined:** a job whose location cannot be
   determined (an onsite or hybrid job with no country, or a remote job whose
-  posting names no scope) or whose language cannot be determined is rejected
-  with the reason `country-missing` or `language-missing`.
+  location text names no scope and whose posting has no structured country
+  field) or whose language cannot be determined is rejected with the reason
+  `country-missing` or `language-missing`.
 - **Acceptance:**
   - Given an onsite job in Portugal, then its location is the country `PT`.
   - Given a hybrid job in Sao Paulo, Brazil, then its location is `BR`.
@@ -157,7 +161,14 @@ These types complete the sketch:
     rejected with `remote-not-open-to-brazil`.
   - Given a remote job for Europe only, then it is rejected with
     `remote-not-open-to-brazil`.
-  - Given a remote job whose posting names no scope, then it is rejected with
+  - Given a remote job whose text names no scope and whose source gives the
+    country `BR` on the posting, then its scope is the list `BR` and it is
+    accepted.
+  - Given a remote job whose text names no scope and whose source gives the
+    country `US` on the posting, then it is rejected with
+    `remote-not-open-to-brazil`.
+  - Given a remote job whose location text names no scope and whose posting
+    has no structured country field, then it is rejected with
     `country-missing`.
   - Given an onsite job whose country cannot be determined, then it is
     rejected with `country-missing`.
