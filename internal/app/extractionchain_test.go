@@ -372,6 +372,51 @@ func TestChainRejectsWhenNoLocationCanBeDetermined(t *testing.T) {
 	mustReject(t, raw, domain.ReasonCountryMissing)
 }
 
+func TestChainUsesRemoteCountryFieldWhenLocationTextNamesNoScope(t *testing.T) {
+	raw := chainRaw()
+	raw.Location = "Remoto"
+	raw.Country = "BR"
+
+	job := mustAccept(t, raw).job
+	scope, ok := job.Location().Scope()
+	if !ok || !scope.OpenToBrazil() || len(scope.Countries()) != 1 || scope.Countries()[0].Code() != "BR" {
+		t.Fatalf("location = %+v, want remote scope [BR]", job.Location())
+	}
+
+	rawUS := chainRaw()
+	rawUS.Location = "Remoto"
+	rawUS.Country = "US"
+	mustReject(t, rawUS, domain.ReasonRemoteNotOpenToBrazil)
+
+	rawTextWinsBR := chainRaw()
+	rawTextWinsBR.Location = "Remote - Brazil"
+	rawTextWinsBR.Country = "US"
+	textWinsJob := mustAccept(t, rawTextWinsBR).job
+	if got, ok := textWinsJob.Location().Scope(); !ok || len(got.Countries()) != 1 || got.Countries()[0].Code() != "BR" {
+		t.Fatalf("location = %+v, want text scope [BR] ignoring country", textWinsJob.Location())
+	}
+
+	rawTextWinsUS := chainRaw()
+	rawTextWinsUS.Location = "Remote - United States"
+	rawTextWinsUS.Country = "BR"
+	mustReject(t, rawTextWinsUS, domain.ReasonRemoteNotOpenToBrazil)
+
+	rawMissing := chainRaw()
+	rawMissing.Location = "Remoto"
+	rawMissing.Country = ""
+	mustReject(t, rawMissing, domain.ReasonCountryMissing)
+
+	rawStructuredModel := chainRaw()
+	rawStructuredModel.Body = englishBody
+	rawStructuredModel.WorkModel = "remote"
+	rawStructuredModel.Location = "Remoto"
+	rawStructuredModel.Country = "BR"
+	structuredJob := mustAccept(t, rawStructuredModel).job
+	if structuredJob.WorkModel() != domain.WorkModelRemote {
+		t.Fatalf("work model = %q, want remote", structuredJob.WorkModel())
+	}
+}
+
 func TestChainGivesAHybridJobItsCountry(t *testing.T) {
 	raw := chainRaw()
 	raw.Body = strings.Replace(raw.Body, "Work model: remote.", "Work model: hybrid.", 1)
