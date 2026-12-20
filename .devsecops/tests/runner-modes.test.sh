@@ -44,7 +44,7 @@ joined() {
 
 test_pre_commit_steps() {
   [[ $(joined pre-commit) == \
-    'go-build go-format markdown specs-structure secrets language astgrep ast-rules-catalog go-vet go-lint' ]]
+    'go-build go-format markdown openapi specs-structure secrets language astgrep ast-rules-catalog go-vet go-lint' ]]
 }
 
 test_pre_push_steps() {
@@ -294,8 +294,39 @@ test_go_inputs_run_the_go_steps() {
     go_steps_run run-go internal/x/y.go
 }
 
+test_openapi_inputs_skip_and_run() {
+  local out
+  go_inputs_repo openapi-skip README.md
+  out=$(MODE=ci run_changed openapi-skip PIPELINE_BASE="$(gitq openapi-skip rev-parse HEAD~1)")
+  [[ $out == *'[SKIP] OpenAPI: no input changed'* ]] || return 1
+
+  local path name
+  for path in specs/002-foundations/contracts/openapi.yaml \
+    .devsecops/tools.lock vacuum.conf.yaml; do
+    name=openapi-${path##*/}
+    go_inputs_repo "$name" "$path"
+    out=$(MODE=ci run_changed "$name" PIPELINE_BASE="$(gitq "$name" rev-parse HEAD~1)")
+    [[ $out == *'[ OK ] OpenAPI'* ]] || return 1
+  done
+
+  local dir=$tmp/openapi-script
+  mkdir -p "$dir"
+  cp -R "$tmp/.devsecops" "$dir/"
+  printf 'a\n' >"$dir/seed.txt"
+  gitq openapi-script init -q
+  gitq openapi-script add -A
+  gitq openapi-script commit -q -m base
+  printf '#!/usr/bin/env bash\n# touched\nexit 0\n' \
+    >"$dir/.devsecops/steps/openapi.sh"
+  gitq openapi-script add -A
+  gitq openapi-script commit -q -m change
+  out=$(MODE=ci run_changed openapi-script PIPELINE_BASE="$(gitq openapi-script rev-parse HEAD~1)")
+  [[ $out == *'[ OK ] OpenAPI'* ]]
+}
+
 run_case test_markdown_changes_skip_the_go_steps
 run_case test_go_inputs_run_the_go_steps
+run_case test_openapi_inputs_skip_and_run
 run_case test_pre_commit_steps
 run_case test_pre_push_steps
 run_case test_no_step_in_both_local_modes

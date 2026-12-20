@@ -109,6 +109,10 @@ register_step "pre-commit ci" markdown "Markdown" "" \
   "$SCRIPT_DIR/steps/markdown.sh" \
   "*.md *.markdown *rumdl.toml *markdownlint* pyproject.toml .devsecops/tools.lock"
 
+register_step "pre-commit ci" openapi "OpenAPI" "" \
+  "$SCRIPT_DIR/steps/openapi.sh" \
+  "specs/002-foundations/contracts/openapi.yaml *vacuum.conf* *.vacuum* *vacuum-ignore* *vacuum-ruleset* *spectral* .devsecops/steps/openapi.sh .devsecops/tools.lock"
+
 register_step "pre-commit ci" specs-structure "Specs structure" "" \
   "$SCRIPT_DIR/steps/specs-structure.sh" \
   "specs/"
