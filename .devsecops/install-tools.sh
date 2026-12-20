@@ -68,13 +68,9 @@ lock_tools() {
 }
 
 hash_file() {
-  if command -v sha256sum >/dev/null 2>&1; then
-    sha256sum "$1" | awk '{ print $1 }'
-  elif command -v shasum >/dev/null 2>&1; then
-    shasum -a 256 "$1" | awk '{ print $1 }'
-  else
-    fail 'no sha256 tool is available'
-  fi
+  command -v sha256sum >/dev/null 2>&1 ||
+    fail 'sha256sum is not installed'
+  sha256sum "$1" | awk '{ print $1 }'
 }
 
 extract_binary() {
@@ -109,11 +105,11 @@ build_go_tool() {
   # No GOBIN: go install refuses to cross-compile into it. The module cache
   # keeps its own place so a temporary GOPATH does not download again.
   # Every variable that changes the compiler or linker output is set to its
-  # default, so the hash does not depend on the machine: GOAMD64 and GOARM64
+  # default, so the hash does not depend on the machine: GOAMD64
   # (instruction level), GOFLAGS (ldflags, tags, gcflags), GOEXPERIMENT,
   # GOFIPS140, and GOENV=off so `go env -w` settings are not read either.
   env -u GOBIN GOENV=off GOFLAGS= GOEXPERIMENT= GOFIPS140=off \
-    GOAMD64=v1 GOARM64=v8.0 GOTOOLCHAIN="go$goversion" CGO_ENABLED=0 \
+    GOAMD64=v1 GOTOOLCHAIN="go$goversion" CGO_ENABLED=0 \
     GOPATH="$dir/gopath" GOMODCACHE="$modcache" \
     GOOS="${platform%-*}" GOARCH="${platform#*-}" \
     go install -trimpath "$module@v$version" >&2 ||
@@ -146,7 +142,7 @@ while IFS= read -r name; do
   if [[ $(lock_value "$lock" "tools.$name" build) == go-install ]]; then
     binary=$(build_go_tool "$name" "$platform" "$tmp/build-$name") ||
       exit 1
-    actual=$(hash_file "$binary")
+    actual=$(hash_file "$binary") || exit 1
     [[ $actual == "$expected" ]] ||
       fail "sha256 mismatch for $name on $platform (expected $expected, got $actual)"
     staged+=("$name $version $binary")
@@ -168,12 +164,12 @@ while IFS= read -r name; do
     curl -fsSL "$url" -o "$archive" || fail "download failed: $url"
   fi
 
-  actual_archive=$(hash_file "$archive")
+  actual_archive=$(hash_file "$archive") || exit 1
   [[ $actual_archive == "$expected_archive" ]] ||
     fail "archive sha256 mismatch for $name on $platform (expected $expected_archive, got $actual_archive)"
 
   binary=$(extract_binary "$name" "$archive" "$tmp/extract-$name")
-  actual=$(hash_file "$binary")
+  actual=$(hash_file "$binary") || exit 1
   [[ $actual == "$expected" ]] ||
     fail "sha256 mismatch for $name on $platform (expected $expected, got $actual)"
   staged+=("$name $version $binary")

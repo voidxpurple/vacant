@@ -45,11 +45,11 @@ run_case() {
 }
 
 sha() {
-  if command -v sha256sum >/dev/null 2>&1; then
-    sha256sum "$1" | awk '{ print $1 }'
-  else
-    shasum -a 256 "$1" | awk '{ print $1 }'
-  fi
+  command -v sha256sum >/dev/null 2>&1 || {
+    echo '  sha256sum is not installed' >&2
+    exit 1
+  }
+  sha256sum "$1" | awk '{ print $1 }'
 }
 
 # fixture <name> <content> [tar|zip]: archives/demo.<ext> holding a demo
@@ -212,6 +212,26 @@ test_missing_archive_hash_fails() {
   status=$?
   assert_status 1 "$status"
   assert_contains "$out" 'no archive sha256 for demo on linux-amd64'
+}
+
+test_missing_sha256sum_fails() {
+  local dir out status cmd
+  dir=$(fixture no-sha256sum good)
+  mkdir -p "$dir/path"
+  for cmd in bash dirname uname mktemp rm awk mkdir cp tar find head install; do
+    ln -s "$(command -v "$cmd")" "$dir/path/$cmd"
+  done
+  out=$(
+    PATH="$dir/path" TOOLS_LOCK=$dir/tools.lock \
+      TOOLS_ARCHIVE_DIR=$dir/archives TOOLS_BIN=$dir/bin \
+      BOOTSTRAP_PLATFORM=linux-amd64 PROJECT_ROOT=$root \
+      "$dir/path/bash" "$installer" 2>&1
+  )
+  status=$?
+  assert_status 1 "$status"
+  assert_contains "$out" 'sha256sum'
+  [ ! -e "$dir/bin/demo" ] ||
+    { echo '  demo installed without sha256sum' >&2; exit 1; }
 }
 
 test_zip_archive_installs() {
@@ -394,10 +414,6 @@ test_govulncheck_hash_ignores_goamd64() {
   gv_polluted_build_matches_lock linux-amd64 GOAMD64=v3
 }
 
-test_govulncheck_hash_ignores_goarm64() {
-  gv_polluted_build_matches_lock linux-amd64 GOARM64=v9.0,lse
-}
-
 test_govulncheck_hash_ignores_goflags() {
   gv_polluted_build_matches_lock linux-amd64 GOFLAGS=-ldflags=-s
 }
@@ -425,6 +441,7 @@ run_case test_arm_machine_is_unsupported
 run_case test_missing_lock_fails
 run_case test_tampered_archive_fails_before_extraction
 run_case test_missing_archive_hash_fails
+run_case test_missing_sha256sum_fails
 run_case test_zip_archive_installs
 run_case test_zip_archive_with_tampered_binary_fails
 run_case test_lock_pins_every_archive_on_linux_amd64
@@ -435,7 +452,6 @@ run_case test_govulncheck_lock_entry_is_pinned_to_a_toolchain
 run_case test_govulncheck_builds_to_the_pinned_hash
 run_case test_govulncheck_wrong_hash_names_tool_and_platform
 run_case test_govulncheck_hash_ignores_goamd64
-run_case test_govulncheck_hash_ignores_goarm64
 run_case test_govulncheck_hash_ignores_goflags
 run_case test_govulncheck_hash_ignores_goexperiment
 run_case test_govulncheck_hash_ignores_gofips140

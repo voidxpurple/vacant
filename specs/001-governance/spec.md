@@ -318,7 +318,7 @@ Issues cite these rules by id. They also live in `AGENTS.md`.
   Go toolchain version recorded in its lock entry, and the lock holds the
   binary sha256 only; the hashes belong to that toolchain version. The build
   of a tool from source runs with every variable that changes the compiler
-  or linker output set to its default (`GOAMD64`, `GOARM64`, `GOFLAGS`,
+  or linker output set to its default (`GOAMD64`, `GOFLAGS`,
   `GOEXPERIMENT`, `GOFIPS140`) and with `GOENV=off`, so the hash does not
   depend on the machine environment; `GOPROXY` and `GOSUMDB` come from the
   environment, not from `go env -w`. GitHub Actions are pinned by commit SHA
