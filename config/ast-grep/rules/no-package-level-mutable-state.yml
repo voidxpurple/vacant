@@ -15,4 +15,29 @@ rule:
     inside:
       kind: source_file
   not:
-    regex: '^(_\s|\w+\s*=\s*(errors\.New|regexp\.MustCompile)\(|\w+\s+embed\.FS$)'
+    any:
+      - regex: '^(_\s|\w+\s*=\s*(errors\.New|regexp\.MustCompile)\(|\w+\s+embed\.FS$)'
+      - all:
+          - regex: '^version(\s+string)?\s*='
+          - has:
+              field: value
+              kind: expression_list
+              all:
+                - has:
+                    any:
+                      - kind: interpreted_string_literal
+                      - kind: raw_string_literal
+                - not:
+                    has:
+                      not:
+                        any:
+                          - kind: interpreted_string_literal
+                          - kind: raw_string_literal
+          - inside:
+              stopBy: end
+              kind: source_file
+              has:
+                kind: package_clause
+                has:
+                  kind: package_identifier
+                  regex: '^main$'

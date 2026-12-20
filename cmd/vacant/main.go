@@ -21,6 +21,8 @@ import (
 
 const envDatabasePath = "DATABASE_PATH"
 
+var version = "dev"
+
 type serveFunc func(
 	ctx context.Context,
 	cfg config.Config,
