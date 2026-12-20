@@ -16,11 +16,26 @@ Milestone: M4.
 - **Requirement:** `/jobs search` filters by area, level, work model,
   contract, programming language, currency, country, minimum salary and
   keyword. Results are ephemeral, limited to ten per page, and link to the
-  forum posts. They are sorted by three keys in this order: priority
-  languages first, then the salary kind (`fixed`, then `range`, then
-  `none`), then newest first. A job that is gone (R-039 of
-  `specs/005-collect-jobs/spec.md`) is never returned, whatever the filters.
-  A per-user cooldown applies.
+  forum posts. Only `published` jobs (R-009 of
+  `specs/003-job-model/spec.md`) are returned; `pending` jobs and gone
+  jobs (R-039 of `specs/005-collect-jobs/spec.md`) are never returned,
+  whatever the filters. Results are sorted by three keys in this order:
+  priority languages first, then the salary kind (`fixed`, then `range`,
+  then `none`), then newest first. A per-user cooldown applies.
+- **Filter rules:**
+  - `country` matches an onsite or hybrid job whose country is that
+    country, and a remote job whose scope is `worldwide`, a region whose
+    countries include it (for example `latam` for `BR`), or a list of
+    countries that includes it.
+  - `minimum salary` takes a minimum amount and a period (`hour`, `month`
+    or `year`), using the `currency` option of the search as its currency
+    (not a second option); `currency` and period are both required with it.
+    It compares, with no conversion, only jobs with that currency and
+    period, matching a `fixed` salary at or above the minimum and a `range`
+    whose upper bound is at or above the minimum. A job with salary kind
+    `none` never matches.
+  - `keyword` matches title, company and summary, ignoring case and
+    accents.
 - **Names:** the command follows the locale recorded by `/vacant setup`,
   like every command (R-018 of `specs/004-publish-jobs/spec.md`): it is
   `/jobs search` in `en`, and without a record, and `/vagas buscar` in
@@ -37,8 +52,21 @@ Milestone: M4.
     second newer, then the newer comes first. Given a job with a `range`
     and one with a `fixed` salary, both with a priority language and the
     range newer, then the fixed one comes first.
+  - Given onsite, hybrid and remote jobs (`worldwide`, `latam` and
+    countries `[BR, AR]`), when searching with country `BR`, then all of
+    them match; a remote job for `[US, CA]` does not.
+  - Given a minimum salary of `10000` with currency `BRL` and period `month`,
+    then a `fixed` `BRL 10000.00 / month` and a `range`
+    `BRL 8000.00 - 12000.00 / month` match, while `USD 10000.00 / month`,
+    `BRL 12000.00 / year` and salary kind `none` do not. A minimum salary
+    without currency or period is invalid.
+  - Given jobs matching a keyword in title, company or summary with
+    different case or accents, then searching that keyword matches all
+    three.
   - Given a gone job that matches every filter of a search, and an open job
     that matches too, then only the open job is returned.
+  - Given a `pending` job that matches every filter of a search, then it is
+    not returned.
   - Given a record in `pt-BR`, then the command is registered as `vagas`
     with the subcommand `buscar`. Given a record in `en`, or no record,
     then it is `jobs` with the subcommand `search`. In both, the names and
