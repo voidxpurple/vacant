@@ -54,8 +54,10 @@ To propose a rule, see "New AST rules" in `CONTRIBUTING.md`.
 - `no-os-env-in-layers`: No environment access in the domain or app layers
   (R-019). Pass the value in from the composition root.
 - `no-package-level-mutable-state`: No package-level mutable state (AGENTS.md
-  design rules). Keep the value in a struct or pass it in. Sentinel errors,
-  compiled regular expressions and interface checks are allowed.
+  design rules). Keep the value in a struct or pass it in. Blank-identifier
+  (`_`) interface checks, sentinel errors (`errors.New`), compiled regular
+  expressions (`regexp.MustCompile`), `embed.FS` variables, and a
+  string-literal `version` variable in `package main` are allowed.
 - `no-panic-in-internal`: No panic under internal/. Return an error wrapped
   with %w.
 - `no-print-or-global-log-in-layers`: No printing or global logging in the
