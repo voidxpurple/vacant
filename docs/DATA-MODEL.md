@@ -207,7 +207,9 @@ priority flag is stored on a job, because it would be a value derived from
 `stack_language` (a dependency, see section 3.1). Indexes are a matter of
 the migration, not of the logical model: migration 0002 adds one on
 `stack_language.language` and one on `remote_country.country` for the
-filters of the search.
+filters of the search, and migration 0005 adds partial indexes on `job`
+for `state = 'published' AND gone_at IS NULL` covering publication time,
+area, level, work model, contract type, salary, country and remote scope.
 
 ### 2.8 Diagram of the logical model
 
@@ -1129,4 +1131,6 @@ migration 0002 makes the three columns the key. The answers to AS-11 and
 AS-14 are built in migration 0002 as CHECKs.
 
 Note, 2026-12-20: the maintainer answered AS-7, AS-8 and AS-9 for 006 R-014
-and added `region_countries` to `catalogs.yaml` for `latam`.
+and added `region_countries` to `catalogs.yaml` for `latam`. Migration
+0005 adds the partial search indexes on `job` without changing tables,
+columns, keys or constraints.
