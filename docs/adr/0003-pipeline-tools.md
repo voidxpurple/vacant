@@ -158,6 +158,14 @@ Dockerfile of M5-03 exists and where the bot runs (Q5) is known. `trivy`
 is the candidate because the scaffold already pins it [S38]. No version
 is pinned here.
 
+Note, 2026-12-20: `trivy` v0.77.0 (Apache-2.0) is chosen and pinned in
+`.devsecops/tools.lock` for `linux-amd64` (issue #97). On 2026-12-20,
+v0.77.0 was still the latest stable release [S17], [S18]. The
+`container-scan` step builds `infra/Dockerfile` and runs `trivy image` with
+`--scanners vuln`, `--severity UNKNOWN,LOW,MEDIUM,HIGH,CRITICAL` and
+`--ignore-unfixed`, so any fixable vulnerability fails the scan. `trivy`
+runs as an external binary in `ci` only and is not linked into the bot.
+
 ### SBOM
 
 - (a) `cyclonedx-gomod` v1.12.0, released 2026-08-22 [S20], Apache-2.0
