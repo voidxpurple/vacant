@@ -28,12 +28,17 @@ type botSettings struct {
 	create   gateway.CreateFunc
 	started  func(ctx context.Context, publisher app.Publisher)
 	search   app.SearchRepository
+	clock    app.Clock
 }
 
 type BotOption func(*botSettings)
 
 func WithSearchRepository(repository app.SearchRepository) BotOption {
 	return func(s *botSettings) { s.search = repository }
+}
+
+func WithClock(clock app.Clock) BotOption {
+	return func(s *botSettings) { s.clock = clock }
 }
 
 func WithStarted(started func(ctx context.Context, publisher app.Publisher)) BotOption {
@@ -133,7 +138,7 @@ func NewBot(
 	notifyCommands := NewNotifyCommands(notify)
 	allCommands := append([]Command{setup, preview, rolesSetupCommand, rolesDeleteCommand}, notifyCommands...)
 	if settings.search != nil {
-		searchCommand, err := NewSearchCommand(app.NewSearchJobs(settings.search), bundles)
+		searchCommand, err := NewSearchCommand(app.NewSearchJobs(settings.search), settings.clock, bundles)
 		if err != nil {
 			return nil, fmt.Errorf("search command: %w", err)
 		}

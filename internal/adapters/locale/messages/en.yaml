@@ -212,3 +212,4 @@ command.choice.jobs.search.period.month: Month
 command.choice.jobs.search.period.year: Year
 command.jobs.invalid_option: "The value of the {option} option is not valid."
 command.jobs.missing_option: "Set the {option} option when filtering by minimum salary."
+command.jobs.cooldown: "Wait {seconds}s before searching again."

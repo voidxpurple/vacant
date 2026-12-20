@@ -65,6 +65,7 @@ type botHarness struct {
 	handler  gateway.EventHandlerFunc
 	logs     *strings.Builder
 	repo     *testkit.FakeRepository
+	clock    *testkit.FakeClock
 
 	serverURL string
 	started   chan struct{}
@@ -138,12 +139,14 @@ func newBotHarnessWith(t *testing.T, openErr error, store app.RecordStore) *botH
 	t.Helper()
 	order := &orderLog{}
 	repo := testkit.NewFakeRepository()
+	clock := testkit.NewFakeClock(time.Date(2026, 12, 20, 12, 0, 0, 0, time.UTC))
 	h := &botHarness{
 		recorder: &discordRecorder{t: t},
 		order:    order,
 		gateway:  &orderedGateway{order: order, openErr: openErr},
 		logs:     &strings.Builder{},
 		repo:     repo,
+		clock:    clock,
 
 		started: make(chan struct{}),
 	}
@@ -154,7 +157,7 @@ func newBotHarnessWith(t *testing.T, openErr error, store app.RecordStore) *botH
 		return h.gateway
 	}
 	bot, err := discord.NewBot(t.Context(), botConfig(), store, bundles(t), testkit.TagEmoji(t), slog.New(slog.NewTextHandler(h.logs, nil)),
-		discord.WithRESTURL(srv.URL), discord.WithGateway(create), discord.WithSearchRepository(repo))
+		discord.WithRESTURL(srv.URL), discord.WithGateway(create), discord.WithSearchRepository(repo), discord.WithClock(clock))
 	if err != nil {
 		t.Fatalf("NewBot: %v", err)
 	}
@@ -533,7 +536,8 @@ func TestServeRefusesABundleWithAMissingMessage(t *testing.T) {
 }
 
 func TestBeforeTheFirstSetupSearchAnswersNeededAndRunsNoSearch(t *testing.T) {
-	h := newBotHarness(t, nil)
+	store := setupStore(t, "")
+	h := newBotHarnessWith(t, nil, store)
 	searchJobSeed(t, h.repo, "1001", "Senior Go", "Acme", "",
 		domain.AreaBackend, domain.LevelSenior, domain.WorkModelRemote, domain.ContractEmployee,
 		domain.RemoteLocation(domain.WorldwideScope()), domain.Salary{},
@@ -544,9 +548,62 @@ func TestBeforeTheFirstSetupSearchAnswersNeededAndRunsNoSearch(t *testing.T) {
 
 	h.handler(h.gateway, gateway.EventTypeInteractionCreate, 5, slashSearchInteractionEvent(t, "jobs", "search", "en-US", nil))
 	h.bot.Close(t.Context())
-
-	if text := h.recorder.replyText(t); !strings.Contains(text, "not set up yet") {
+	if text := h.recorder.deferredReply(t, 0); !strings.Contains(text, "not set up yet") {
 		t.Fatalf("reply = %q, want the command.setup.needed text", text)
+	}
+
+	record, err := app.NewSetupRecord("1", "1000", app.LocaleEnglish)
+	if err != nil {
+		t.Fatalf("NewSetupRecord: %v", err)
+	}
+	if err := store.WriteSetup(t.Context(), record); err != nil {
+		t.Fatalf("WriteSetup: %v", err)
+	}
+	h.handler(h.gateway, gateway.EventTypeInteractionCreate, 6, slashSearchInteractionEvent(t, "jobs", "search", "en-US", nil))
+	h.bot.Close(t.Context())
+
+	if text := h.recorder.deferredReply(t, 1); !strings.Contains(text, "<#1001>") {
+		t.Fatalf("reply after setup = %q, want search result without cooldown", text)
+	}
+}
+
+func TestNewBotRejectsSearchRepositoryWithoutClock(t *testing.T) {
+	recorder := &discordRecorder{t: t}
+	srv := testkit.NewServer(t, recorder)
+	bot, err := discord.NewBot(t.Context(), botConfig(), setupStore(t, ""), bundles(t), testkit.TagEmoji(t), slog.New(slog.DiscardHandler),
+		discord.WithRESTURL(srv.URL), discord.WithSearchRepository(testkit.NewFakeRepository()))
+	if err == nil || bot != nil {
+		t.Fatalf("NewBot without clock = (%v, %v), want error", bot, err)
+	}
+}
+
+func TestBotSearchCommandEnforcesCooldownWithInjectedClock(t *testing.T) {
+	h := newBotHarnessWith(t, nil, setupStore(t, app.LocalePortuguese))
+	searchJobSeed(t, h.repo, "1001", "Senior Go", "Acme", "",
+		domain.AreaBackend, domain.LevelSenior, domain.WorkModelRemote, domain.ContractEmployee,
+		domain.RemoteLocation(domain.WorldwideScope()), domain.Salary{},
+		[]domain.ProgrammingLanguage{domain.LanguageGo}, time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC))
+	if err := h.bot.Start(t.Context()); err != nil {
+		t.Fatalf("Start: %v", err)
+	}
+
+	h.handler(h.gateway, gateway.EventTypeInteractionCreate, 5, slashSearchInteractionEvent(t, "vagas", "buscar", "en-US", nil))
+	h.bot.Close(t.Context())
+	if first := h.recorder.deferredReply(t, 0); !strings.Contains(first, "<#1001>") {
+		t.Fatalf("first reply = %q, want search result", first)
+	}
+
+	h.handler(h.gateway, gateway.EventTypeInteractionCreate, 6, slashSearchInteractionEvent(t, "vagas", "buscar", "en-US", nil))
+	h.bot.Close(t.Context())
+	if second := h.recorder.deferredReply(t, 1); second != "Aguarde 5s antes de buscar de novo." {
+		t.Fatalf("second reply = %q, want localized cooldown reply", second)
+	}
+
+	h.clock.Advance(5 * time.Second)
+	h.handler(h.gateway, gateway.EventTypeInteractionCreate, 7, slashSearchInteractionEvent(t, "vagas", "buscar", "en-US", nil))
+	h.bot.Close(t.Context())
+	if third := h.recorder.deferredReply(t, 2); !strings.Contains(third, "<#1001>") {
+		t.Fatalf("third reply after cooldown = %q, want search result", third)
 	}
 }
 

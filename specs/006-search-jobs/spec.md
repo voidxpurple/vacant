@@ -21,7 +21,7 @@ Milestone: M4.
   jobs (R-039 of `specs/005-collect-jobs/spec.md`) are never returned,
   whatever the filters. Results are sorted by three keys in this order:
   priority languages first, then the salary kind (`fixed`, then `range`,
-  then `none`), then newest first. A per-user cooldown applies.
+  then `none`), then newest first. A 5-second per-user cooldown applies.
 - **Filter rules:**
   - `country` matches an onsite or hybrid job whose country is that
     country, and a remote job whose scope is `worldwide`, a region whose
@@ -54,6 +54,12 @@ Milestone: M4.
   `pt-BR`. The names and the descriptions of its options come from the
   bundles of the same locale. The rest of this spec names it by its `en`
   name.
+- **Cooldown:** 5 seconds per member, keyed by user id. Only a search that
+  passes setup and query validation starts the cooldown, whatever its
+  result; an invalid query or a call before the first setup does not. A
+  search by the same member before the 5 seconds pass replies with
+  `command.jobs.cooldown` in the recorded locale, with `{seconds}` set to
+  the remaining wait rounded up to whole seconds, and runs no search.
 - **Acceptance:**
   - Given stored jobs, when a member searches with two filters, then only
     matching jobs return, in the documented order.
@@ -99,6 +105,15 @@ Milestone: M4.
   - Given zero matches, then the output is only `search.none` in the
     recorded locale. Given matches above zero and a page past the last page,
     then the output is only `search.page_out_of_range`.
+  - Given two searches by one member inside the 5-second cooldown, then the
+    second replies with `command.jobs.cooldown` in the recorded locale and
+    the remaining seconds rounded up, and runs no search.
+  - Given one member who ran a search and the clock advancing past the
+    5-second cooldown, then the member's next search runs.
+  - Given two different members searching inside the 5-second cooldown, then
+    both searches run without affecting each other.
+  - Given a member whose search fails query validation, then the cooldown is
+    not started and an immediate valid search runs.
 
 ## 3. Contracts
 

@@ -204,6 +204,29 @@ func (d *discordRecorder) replyText(t *testing.T) string {
 	return text
 }
 
+func (d *discordRecorder) deferredReply(t *testing.T, index int) string {
+	t.Helper()
+	replies, edits := d.replies(), d.edited()
+	if len(replies) <= index || len(edits) <= index {
+		t.Fatalf("got %d callbacks and %d edits, want index %d", len(replies), len(edits), index)
+	}
+	if replies[index]["type"] != callbackDeferredMessage {
+		t.Fatalf("callback %d type = %v, want deferred (%v)", index, replies[index]["type"], callbackDeferredMessage)
+	}
+	data, ok := replies[index]["data"].(map[string]any)
+	if !ok {
+		t.Fatalf("callback %d has no data: %v", index, replies[index])
+	}
+	if flags, _ := data["flags"].(float64); int(flags)&64 == 0 {
+		t.Fatalf("callback %d flags = %v, want ephemeral", index, data["flags"])
+	}
+	text, ok := edits[index]["content"].(string)
+	if !ok {
+		t.Fatalf("edit %d has no content: %v", index, edits[index])
+	}
+	return text
+}
+
 func commandMessages() app.Messages {
 	return app.Messages{
 		discord.MessageRootName:              "vacant",
