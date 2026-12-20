@@ -16,6 +16,8 @@ type RawJob struct {
 	PublishedAt time.Time
 
 	Location       string
+	Country        string
+	WorkModel      string
 	Level          string
 	Type           string
 	Category       string
@@ -35,6 +37,18 @@ type Candidate struct {
 type JobSource interface {
 	Name() string
 	Fetch(ctx context.Context) ([]RawJob, error)
+}
+
+type CompanyCollection struct {
+	Company  string
+	Jobs     []RawJob
+	Complete bool
+	Err      error
+}
+
+type CompanySource interface {
+	JobSource
+	FetchCompanies(ctx context.Context) ([]CompanyCollection, error)
 }
 
 type GoneMode int
@@ -93,6 +107,10 @@ type GoneRepository interface {
 	RecordCollection(ctx context.Context, source string, seen []domain.Fingerprint) ([]MissedJob, error)
 	PendingGoneActions(ctx context.Context, source string) ([]GoneJob, error)
 	RecordGoneAction(ctx context.Context, fingerprint domain.Fingerprint, state GoneActionState, attempts int) error
+}
+
+type CompanyGoneRepository interface {
+	RecordCompanyCollection(ctx context.Context, source, company string, seen []domain.Fingerprint) ([]MissedJob, error)
 }
 
 type GonePoster interface {

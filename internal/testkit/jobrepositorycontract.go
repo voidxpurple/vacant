@@ -313,6 +313,48 @@ func runGoneContract(t *testing.T, open func(tb testing.TB) RepositoryHarness) {
 		mustNil(t, "MarkGone", h.Repository.MarkGone(ctx, fingerprint, h.Clock.Now()))
 		assertPendingActions(t, h.Repository, "fixture", map[domain.Fingerprint]int{fingerprint: 0})
 	})
+
+	t.Run("a company collection tracks misses only for that company", func(t *testing.T) {
+		h := open(t)
+		byCompany, ok := any(h.Repository).(app.CompanyGoneRepository)
+		if !ok {
+			t.Fatalf("%T does not implement app.CompanyGoneRepository", h.Repository)
+		}
+		alpha := saveOpenCompany(t, h, "lever", "Alpha", "https://jobs.example/a/1")
+		beta := saveOpenCompany(t, h, "lever", "Beta", "https://jobs.example/b/1")
+		missed, err := byCompany.RecordCompanyCollection(ctx, "lever", "Alpha", nil)
+		mustNil(t, "RecordCompanyCollection", err)
+		assertMissed(t, missed, map[domain.Fingerprint]int{alpha: 1})
+		missed, err = byCompany.RecordCompanyCollection(ctx, "lever", "Beta", []domain.Fingerprint{beta})
+		mustNil(t, "RecordCompanyCollection Beta", err)
+		assertMissed(t, missed, map[domain.Fingerprint]int{})
+	})
+}
+
+func saveOpenCompany(tb testing.TB, h RepositoryHarness, source, company, url string) domain.Fingerprint {
+	tb.Helper()
+	job := ContractJobFrom(tb, source, "Backend Developer", url)
+	candidate := domain.JobCandidate{
+		Title:          job.Title(),
+		Company:        company,
+		SourceName:     source,
+		SourceURL:      url,
+		ContractType:   job.ContractType(),
+		WorkModel:      job.WorkModel(),
+		Area:           job.Area(),
+		Level:          job.Level(),
+		Salary:         job.Salary(),
+		Location:       job.Location(),
+		Language:       job.Language(),
+		StackLanguages: job.StackLanguages(),
+		PublishedAt:    job.PublishedAt(),
+	}
+	built, err := domain.NewJob(candidate)
+	if err != nil {
+		tb.Fatalf("NewJob: %v", err)
+	}
+	mustNil(tb, "SaveJob", h.Repository.SaveJob(context.Background(), built))
+	return built.Fingerprint()
 }
 
 func assertGone(tb testing.TB, repo app.GoneRepository, fingerprint domain.Fingerprint, want bool) {

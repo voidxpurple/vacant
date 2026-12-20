@@ -11,7 +11,23 @@ import (
 	"vacant/internal/domain"
 )
 
-var _ app.GoneRepository = (*JobRepository)(nil)
+var (
+	_ app.GoneRepository        = (*JobRepository)(nil)
+	_ app.CompanyGoneRepository = (*JobRepository)(nil)
+)
+
+const (
+	resetSourceMissesQuery = `UPDATE job SET missed_runs = 0
+		WHERE source_name = ? AND gone_at IS NULL AND fingerprint IN (SELECT fingerprint FROM seen_job)`
+	addSourceMissesQuery = `UPDATE job SET missed_runs = missed_runs + 1
+		WHERE source_name = ? AND gone_at IS NULL AND fingerprint NOT IN (SELECT fingerprint FROM seen_job)
+		RETURNING fingerprint, missed_runs`
+	resetCompanyMissesQuery = `UPDATE job SET missed_runs = 0
+		WHERE source_name = ? AND company = ? AND gone_at IS NULL AND fingerprint IN (SELECT fingerprint FROM seen_job)`
+	addCompanyMissesQuery = `UPDATE job SET missed_runs = missed_runs + 1
+		WHERE source_name = ? AND company = ? AND gone_at IS NULL AND fingerprint NOT IN (SELECT fingerprint FROM seen_job)
+		RETURNING fingerprint, missed_runs`
+)
 
 func exec(_ sql.Result, err error) error { return err }
 
@@ -40,11 +56,24 @@ func (r *JobRepository) MarkGone(ctx context.Context, fingerprint domain.Fingerp
 func (r *JobRepository) RecordCollection(
 	ctx context.Context, source string, seen []domain.Fingerprint,
 ) ([]app.MissedJob, error) {
+	return r.recordCollectionTx(ctx, resetSourceMissesQuery, addSourceMissesQuery, []any{source}, seen)
+}
+
+func (r *JobRepository) RecordCompanyCollection(
+	ctx context.Context, source, company string, seen []domain.Fingerprint,
+) ([]app.MissedJob, error) {
+	return r.recordCollectionTx(
+		ctx, resetCompanyMissesQuery, addCompanyMissesQuery, []any{source, company}, seen)
+}
+
+func (r *JobRepository) recordCollectionTx(
+	ctx context.Context, resetQuery, addQuery string, args []any, seen []domain.Fingerprint,
+) ([]app.MissedJob, error) {
 	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
 		return nil, fmt.Errorf("record collection: begin: %w", err)
 	}
-	missed, err := recordCollection(ctx, tx, source, seen)
+	missed, err := recordCollection(ctx, tx, resetQuery, addQuery, args, seen)
 	if err != nil {
 		return nil, errors.Join(err, rollback(tx))
 	}
@@ -55,7 +84,7 @@ func (r *JobRepository) RecordCollection(
 }
 
 func recordCollection(
-	ctx context.Context, tx *sql.Tx, source string, seen []domain.Fingerprint,
+	ctx context.Context, tx *sql.Tx, resetQuery, addQuery string, args []any, seen []domain.Fingerprint,
 ) ([]app.MissedJob, error) {
 	if err := exec(tx.ExecContext(ctx,
 		"CREATE TEMP TABLE IF NOT EXISTS seen_job (fingerprint TEXT PRIMARY KEY) WITHOUT ROWID")); err != nil {
@@ -70,15 +99,10 @@ func recordCollection(
 			return nil, fmt.Errorf("record collection: seen job: %w", err)
 		}
 	}
-	if err := exec(tx.ExecContext(ctx, `UPDATE job SET missed_runs = 0
-		WHERE source_name = ? AND gone_at IS NULL AND fingerprint IN (SELECT fingerprint FROM seen_job)`,
-		source)); err != nil {
+	if err := exec(tx.ExecContext(ctx, resetQuery, args...)); err != nil {
 		return nil, fmt.Errorf("record collection: reset misses: %w", err)
 	}
-	rows, err := tx.QueryContext(ctx, `UPDATE job SET missed_runs = missed_runs + 1
-		WHERE source_name = ? AND gone_at IS NULL AND fingerprint NOT IN (SELECT fingerprint FROM seen_job)
-		RETURNING fingerprint, missed_runs`,
-		source)
+	rows, err := tx.QueryContext(ctx, addQuery, args...)
 	if err != nil {
 		return nil, fmt.Errorf("record collection: add misses: %w", err)
 	}

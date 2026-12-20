@@ -159,6 +159,9 @@ const (
 func (c *CollectJobs) collect(
 	ctx context.Context, source JobSource, seen map[domain.Fingerprint]bool,
 ) (SourceReport, []queuedJob, goneObservation) {
+	if companies, ok := source.(CompanySource); ok {
+		return c.collectByCompany(ctx, companies, seen)
+	}
 	report := SourceReport{Source: source.Name()}
 	observed := goneObservation{source: report.Source}
 	raws, err := source.Fetch(ctx)
@@ -167,12 +170,60 @@ func (c *CollectJobs) collect(
 		return report, nil, observed
 	}
 	observed.fetched = true
-	report.Fetched = len(raws)
+	byStatus := declarationOf(source).Mode == GoneByStatus
+	queued, failures := c.processBatch(ctx, raws, seen, &observed, &report, byStatus)
+	report.Err = errors.Join(failures...)
+	observed.complete = report.Failed == 0
+	return report, queued, observed
+}
+
+func (c *CollectJobs) collectByCompany(
+	ctx context.Context, source CompanySource, seen map[domain.Fingerprint]bool,
+) (SourceReport, []queuedJob, goneObservation) {
+	report := SourceReport{Source: source.Name()}
+	observed := goneObservation{source: report.Source, byCompany: true}
+	batches, err := source.FetchCompanies(ctx)
+	if err != nil {
+		report.Err = fmt.Errorf("fetch %s: %w", report.Source, err)
+		return report, nil, observed
+	}
+	observed.fetched = true
 	byStatus := declarationOf(source).Mode == GoneByStatus
 	var failures []error
 	var queued []queuedJob
+	for _, batch := range batches {
+		if batch.Err != nil {
+			failures = append(failures, fmt.Errorf("fetch %s (%s): %w", report.Source, batch.Company, batch.Err))
+			continue
+		}
+		companyObs := goneObservation{source: report.Source}
+		beforeFailed := report.Failed
+		batchQueued, batchFailures := c.processBatch(ctx, batch.Jobs, seen, &companyObs, &report, byStatus)
+		queued = append(queued, batchQueued...)
+		failures = append(failures, batchFailures...)
+		observed.companies = append(observed.companies, companyObservation{
+			company:  batch.Company,
+			seen:     companyObs.seen,
+			complete: batch.Complete && report.Failed == beforeFailed,
+		})
+	}
+	report.Err = errors.Join(failures...)
+	return report, queued, observed
+}
+
+func (c *CollectJobs) processBatch(
+	ctx context.Context,
+	raws []RawJob,
+	seen map[domain.Fingerprint]bool,
+	observed *goneObservation,
+	report *SourceReport,
+	byStatus bool,
+) ([]queuedJob, []error) {
+	report.Fetched += len(raws)
+	var failures []error
+	var queued []queuedJob
 	for _, raw := range raws {
-		result, next, err := c.process(ctx, raw, seen, &observed, byStatus)
+		result, next, err := c.process(ctx, raw, seen, observed, byStatus)
 		switch result {
 		case outcomeQueued:
 			queued = append(queued, next)
@@ -186,9 +237,7 @@ func (c *CollectJobs) collect(
 		case outcomeClosed:
 		}
 	}
-	report.Err = errors.Join(failures...)
-	observed.complete = report.Failed == 0
-	return report, queued, observed
+	return queued, failures
 }
 
 func (c *CollectJobs) isGone(ctx context.Context, fingerprint domain.Fingerprint) (bool, error) {

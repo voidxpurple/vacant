@@ -10,8 +10,9 @@ import (
 )
 
 var (
-	_ app.GoneRepository = (*FakeRepository)(nil)
-	_ app.GonePoster     = (*FakeGonePoster)(nil)
+	_ app.GoneRepository        = (*FakeRepository)(nil)
+	_ app.CompanyGoneRepository = (*FakeRepository)(nil)
+	_ app.GonePoster            = (*FakeGonePoster)(nil)
 )
 
 type goneRecord struct {
@@ -47,12 +48,26 @@ func (r *FakeRepository) MarkGone(_ context.Context, fingerprint domain.Fingerpr
 func (r *FakeRepository) RecordCollection(
 	_ context.Context, source string, seen []domain.Fingerprint,
 ) ([]app.MissedJob, error) {
+	return r.recordMatching(seen, func(job domain.Job) bool { return job.SourceName() == source })
+}
+
+func (r *FakeRepository) RecordCompanyCollection(
+	_ context.Context, source, company string, seen []domain.Fingerprint,
+) ([]app.MissedJob, error) {
+	return r.recordMatching(seen, func(job domain.Job) bool {
+		return job.SourceName() == source && job.Company() == company
+	})
+}
+
+func (r *FakeRepository) recordMatching(
+	seen []domain.Fingerprint, match func(domain.Job) bool,
+) ([]app.MissedJob, error) {
 	if r.goneErr != nil {
 		return nil, r.goneErr
 	}
 	var missed []app.MissedJob
 	for fingerprint, job := range r.jobs {
-		if job.SourceName() != source {
+		if !match(job) {
 			continue
 		}
 		if _, gone := r.gone[fingerprint]; gone {
