@@ -23,7 +23,7 @@ const (
 	defaultGlobalBase  = "https://api.lever.co"
 	defaultEUBase      = "https://api.eu.lever.co"
 	pageLimit          = 50
-	MaxPagesPerCompany = 10
+	MaxPagesPerCompany = 40
 	maxRequestsPerRun  = 200
 )
 

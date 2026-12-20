@@ -187,10 +187,10 @@ pending, posts it and records the thread id, which makes it published.
   seconds, robots.txt fetches included. A `Retry-After` ends the run and
   never makes it wait (ADR-007, section 6). Lever reads 50 jobs per page,
   and each page of a company is one request (ADR-019). The adapter caps a
-  company at 10 pages and a run at 200 requests of boards, plus one
+  company at 40 pages and a run at 200 requests of boards, plus one
   robots.txt fetch for each of the two Lever hosts, so at most 202
   requests and 50 min 30 s, below the interval of 1 hour. A company whose
-  board fills 10 pages of 50 jobs, and any company after the run reaches 200
+  board fills 40 pages of 50 jobs, and any company after the run reaches 200
   requests, is an unsuccessful collection and no job of it is marked gone.
 - **Order:** when the loop is free, the source with the earliest due time
   runs first; on a tie, the first by name runs first (ADR-015). A source
@@ -207,7 +207,7 @@ Intervals of the sources with a decision:
 
 The longest run counts the robots.txt fetch. The Lever figure is the cap
 of 200 board requests plus one robots.txt fetch for each of the two hosts,
-at most 10 pages per company. The status checks of Jobicy
+at most 40 pages per company. The status checks of Jobicy
 are not measured; its adapter counts them in the same bound. TabNews,
 GitLab, LinkedIn, APInfo and the other rejected or deferred sources have no
 adapter and no interval.
