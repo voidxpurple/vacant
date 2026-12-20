@@ -83,6 +83,12 @@ type rig struct {
 	euHost     *host
 	clock      *testkit.FakeClock
 	dropped    []droppedItem
+	locations  []droppedLocation
+}
+
+type droppedLocation struct {
+	location string
+	reason   domain.RejectionReason
 }
 
 func testClassifier(t *testing.T) *app.Classifier {
@@ -124,6 +130,9 @@ func newRig(
 		EUBaseURL:     r.euHost.base,
 		OnDrop: func(url string, reason domain.RejectionReason) {
 			r.dropped = append(r.dropped, droppedItem{url: url, reason: reason})
+		},
+		OnDropLocation: func(location string, reason domain.RejectionReason) {
+			r.locations = append(r.locations, droppedLocation{location: location, reason: reason})
 		},
 	})
 	if err != nil {
@@ -921,5 +930,28 @@ func TestFetchRejectsMalformedResponsesAndDropsUnknownCountries(t *testing.T) {
 	jobs, err := r.source.Fetch(context.Background())
 	if err != nil || len(jobs) != 0 || len(r.dropped) != 1 || r.dropped[0].reason != domain.ReasonCountryUnknown {
 		t.Fatalf("jobs = %v, dropped = %+v, err = %v; want country-unknown drop", jobs, r.dropped, err)
+	}
+}
+
+func TestOnDropLocationReportsTheLocationTextAndTheReasonOfEachDroppedPosting(t *testing.T) {
+	body := "[" + postingJSON(1, "remote", "US", "Remote - United States", "") + "," +
+		postingJSON(2, "remote", "BR", "Remote - Brazil", "") + "," +
+		postingJSON(3, "unspecified", "BR", "Sao Paulo", "") + "]"
+	r := newRig(t, []lever.Company{globalCompany("loc-co", "Loc Co")},
+		func(w http.ResponseWriter, _ *http.Request, _ int) {
+			writeText(t, w, []byte(body))
+		}, nopRespond)
+
+	jobs, err := r.source.Fetch(context.Background())
+	if err != nil || len(jobs) != 1 {
+		t.Fatalf("Fetch = %d jobs, %v; want 1 job", len(jobs), err)
+	}
+
+	want := []droppedLocation{
+		{"Remote - United States", domain.ReasonRemoteNotOpenToBrazil},
+		{"Sao Paulo", domain.ReasonWorkModelMissing},
+	}
+	if len(r.locations) != len(want) || r.locations[0] != want[0] || r.locations[1] != want[1] {
+		t.Fatalf("locations = %+v, want %+v", r.locations, want)
 	}
 }

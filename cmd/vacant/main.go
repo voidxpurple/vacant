@@ -56,6 +56,9 @@ func runWithSignals(
 	ctx, stop := signal.NotifyContext(
 		context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	if len(args) > 0 && args[0] == leverReportCommand {
+		return runLeverReport(ctx, args[1:], productionLeverReportDeps(), stdout, os.Stderr)
+	}
 	return run(ctx, args, lookup, stdout, discord.Serve)
 }
 

@@ -48,6 +48,8 @@ type Config struct {
 	GlobalBaseURL string
 	EUBaseURL     string
 	OnDrop        func(url string, reason domain.RejectionReason)
+
+	OnDropLocation func(location string, reason domain.RejectionReason)
 }
 
 type Source struct {
@@ -58,6 +60,8 @@ type Source struct {
 	globalBase string
 	euBase     string
 	onDrop     func(url string, reason domain.RejectionReason)
+
+	onDropLocation func(location string, reason domain.RejectionReason)
 
 	mu           sync.Mutex
 	blockedUntil map[Instance]time.Time
@@ -118,15 +122,17 @@ func NewSource(client *etiquette.Client, cfg Config) (*Source, error) {
 		euBase = defaultEUBase
 	}
 	return &Source{
-		client:       client,
-		clock:        cfg.Clock,
-		classifier:   cfg.Classifier,
-		companies:    companies,
-		globalBase:   globalBase,
-		euBase:       euBase,
-		onDrop:       cfg.OnDrop,
-		blockedUntil: map[Instance]time.Time{},
-		knownPages:   map[string]int{},
+		client:     client,
+		clock:      cfg.Clock,
+		classifier: cfg.Classifier,
+		companies:  companies,
+		globalBase: globalBase,
+		euBase:     euBase,
+		onDrop:     cfg.OnDrop,
+
+		onDropLocation: cfg.OnDropLocation,
+		blockedUntil:   map[Instance]time.Time{},
+		knownPages:     map[string]int{},
 	}, nil
 }
 
@@ -417,6 +423,9 @@ func (s *Source) decodeItem(company Company, rawItem json.RawMessage) (app.RawJo
 	if !keep {
 		if s.onDrop != nil {
 			s.onDrop(fields.HostedURL, reason)
+		}
+		if s.onDropLocation != nil {
+			s.onDropLocation(location, reason)
 		}
 		return app.RawJob{}, false, nil
 	}
