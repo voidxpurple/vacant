@@ -27,13 +27,15 @@ Milestone: M4.
     country, and a remote job whose scope is `worldwide`, a region whose
     countries include it (for example `latam` for `BR`), or a list of
     countries that includes it.
-  - `minimum salary` takes a minimum amount and a period (`hour`, `month`
-    or `year`), using the `currency` option of the search as its currency
-    (not a second option); `currency` and period are both required with it.
-    It compares, with no conversion, only jobs with that currency and
-    period, matching a `fixed` salary at or above the minimum and a `range`
-    whose upper bound is at or above the minimum. A job with salary kind
-    `none` never matches.
+  - `minimum salary` takes a minimum amount in whole units of the currency
+    and a period (`hour`, `month` or `year`), using the `currency` option
+    of the search as its currency (not a second option). The query requires
+    both `currency` and period with it; when the command gets a minimum
+    salary without a period option, it fills `month`, and converts the
+    amount to minor units with the digits of the currency. It compares, with
+    no conversion, only jobs with that currency and period, matching a
+    `fixed` salary at or above the minimum and a `range` whose upper bound
+    is at or above the minimum. A job with salary kind `none` never matches.
   - `keyword` matches title, company and summary, ignoring case and
     accents.
 - **Result format:** the message is plain text of at most 2000 UTF-16 code
@@ -68,8 +70,11 @@ Milestone: M4.
   - Given a minimum salary of `10000` with currency `BRL` and period `month`,
     then a `fixed` `BRL 10000.00 / month` and a `range`
     `BRL 8000.00 - 12000.00 / month` match, while `USD 10000.00 / month`,
-    `BRL 12000.00 / year` and salary kind `none` do not. A minimum salary
-    without currency or period is invalid.
+    `BRL 12000.00 / year` and salary kind `none` do not. A query with
+    minimum salary without currency or period is invalid; in the command, a
+    minimum salary without a period option fills `month`, and one without
+    currency replies with the bundle message naming the currency option and
+    runs no search.
   - Given jobs matching a keyword in title, company or summary with
     different case or accents, then searching that keyword matches all
     three.
