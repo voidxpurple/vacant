@@ -49,8 +49,9 @@ anything under Out of scope.
 - Never post a comment or a review on an issue or a pull request, by any
   command or API call. Report, ask and show proposed diffs to the
   maintainer in the session.
-- A protected change stays uncommitted in the working tree, and its diff
-  is shown in the session (ER-007).
+- A protected change stays uncommitted in the working tree; list the
+  paths and show its diff in the session, and say nothing about it in
+  the pull request (ER-007).
 
 ## Feature specs (R-036)
 
@@ -143,8 +144,9 @@ Rules:
   requires.
 - Proposal and stop: when the issue truly needs a protected change,
   write it in the working tree and do not stage or commit it. Finish the
-  rest of the issue, open the pull request, and list each path with the
-  exact change. A maintainer reviews it and commits it signed.
+  rest of the issue and open the pull request without mentioning the
+  protected change in its body. List each path and show its exact diff
+  in the session; a maintainer reviews it and commits it signed.
 - If every change of the issue is protected, there is nothing to push.
   Do not create empty commits and do not open a pull request. Report each
   path and the exact change in your final message. A maintainer commits

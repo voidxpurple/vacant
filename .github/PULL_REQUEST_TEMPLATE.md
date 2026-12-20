@@ -29,9 +29,10 @@ Tick one and delete the section that does not apply.
 - [ ] New dependency: I added its entry to `docs/DEPENDENCIES.md`
       (or this pull request adds none)
 - [ ] Behavior changed: the spec was updated first (or nothing changed)
-- [ ] I did **not** commit protected files. If the issue needs one, the
-      exact diff is listed in this pull request (an agent also shows it
-      in the session; a person may put it in a comment) for a maintainer
+- [ ] I did **not** commit protected files. If the issue needs one, an
+      agent leaves it uncommitted, shows the exact diff in the session,
+      and says nothing about it in the pull request body; a person may
+      put the diff in the pull request or in a comment for a maintainer
       to commit signed
 
 ## Internal only
