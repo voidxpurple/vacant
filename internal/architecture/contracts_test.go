@@ -510,6 +510,29 @@ func TestMessageBundlesCoverTheSearchResultTemplate(t *testing.T) {
 	}
 }
 
+func TestMessageBundlesCoverTheSearchCommandMessages(t *testing.T) {
+	placeholders := map[string][]string{
+		"command.jobs.invalid_option": {"{option}"},
+		"command.jobs.missing_option": {"{option}"},
+		"command.jobs.cooldown":       {"{seconds}"},
+	}
+	for _, locale := range []string{"pt-BR", "en"} {
+		bundle := loadBundle(t, locale)
+		for key, tokens := range placeholders {
+			text, ok := bundle[key]
+			if !ok {
+				t.Errorf("%s lacks %q (R-014, R-018)", locale, key)
+				continue
+			}
+			for _, token := range tokens {
+				if !strings.Contains(text, token) {
+					t.Errorf("%s: %s lacks %s", locale, key, token)
+				}
+			}
+		}
+	}
+}
+
 const maxTagNameUnits = 20
 
 func tagNameProblems(locale string, bundle map[string]string) []string {
