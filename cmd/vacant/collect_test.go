@@ -5,6 +5,8 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"os"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"sync"
@@ -12,6 +14,7 @@ import (
 	"time"
 
 	"vacant/internal/adapters/scheduler"
+	"vacant/internal/adapters/sources/lever"
 	"vacant/internal/app"
 	"vacant/internal/domain"
 )
@@ -296,7 +299,7 @@ func TestACollectionRunsTheWeWorkRemotelyEntryOnlyWhenItsFlagIsOn(t *testing.T) 
 	}
 }
 
-func TestApprovedSourcesHoldTheTwoRepositoriesJobicyHimalayasAndWeWorkRemotelyInOrderAllOff(t *testing.T) {
+func TestApprovedSourcesHoldTheTwoRepositoriesJobicyHimalayasWeWorkRemotelyAndLeverInOrderAllOff(t *testing.T) {
 	got := approvedSources()
 
 	names := make([]string, 0, len(got))
@@ -306,9 +309,60 @@ func TestApprovedSourcesHoldTheTwoRepositoriesJobicyHimalayasAndWeWorkRemotelyIn
 			t.Errorf("%s is enabled without an extractor for its form", entry.Name)
 		}
 	}
-	want := "github:backend-br/vagas,github:DevOps-Brasil/Vagas,jobicy,himalayas,weworkremotely"
+	want := "github:backend-br/vagas,github:DevOps-Brasil/Vagas,jobicy,himalayas,weworkremotely,lever"
 	if strings.Join(names, ",") != want {
 		t.Fatalf("names = %v, want %s", names, want)
+	}
+}
+
+func TestTheLeverEntryOpensTheSourceNamedLeverThatDeclaresItsJobsGoneByAbsenceToClose(t *testing.T) {
+	t.Chdir("../..")
+	var entry sourceEntry
+	for _, candidate := range approvedSources() {
+		if candidate.Name == "lever" {
+			entry = candidate
+		}
+	}
+	if entry.Open == nil || entry.Enabled {
+		t.Fatalf("entry = %+v, want one with a function that opens it and its flag off", entry)
+	}
+
+	kit, err := entry.Open()
+
+	if err != nil || kit.Source == nil || kit.Source.Name() != "lever" {
+		t.Fatalf("kit = %+v, err = %v, want the source named lever", kit, err)
+	}
+	declarer, ok := kit.Source.(app.GoneDeclarer)
+	if !ok || declarer.Gone() != (app.GoneDeclaration{Mode: app.GoneByAbsence, Action: app.GoneActionClose}) {
+		t.Fatalf("source = %T, want a declaration of gone by absence and close", kit.Source)
+	}
+}
+
+func TestACollectionRunsTheLeverEntryOnlyWhenItsFlagIsOn(t *testing.T) {
+	for _, enabled := range []bool{false, true} {
+		source := emptySource("lever")
+		entry := entryOf(source, enabled)
+
+		log, err := runCollection(t, recorded, []sourceEntry{entry}, 1)
+
+		ran := strings.Contains(log, "source collected")
+		if err != nil || ran != enabled {
+			t.Errorf("enabled = %v: ran = %v, err = %v, log:\n%s", enabled, ran, err, log)
+		}
+	}
+}
+
+func TestOpenLeverFromFailsWithAnErrorNamingTheMalformedEntry(t *testing.T) {
+	companiesPath := filepath.Join(t.TempDir(), "lever-companies.yaml")
+	if err := os.WriteFile(companiesPath,
+		[]byte("companies:\n  - product: lever\n    site: broken-co\n    instance: mars\n"),
+		0o600); err != nil {
+		t.Fatal(err)
+	}
+	kit, err := openLeverFrom(companiesPath, "../../specs/003-job-model/contracts/aliases.yaml")
+	var cfgErr *lever.CompanyConfigError
+	if !errors.As(err, &cfgErr) || !strings.Contains(cfgErr.Entry, "broken-co") || !reflect.ValueOf(kit).IsZero() {
+		t.Fatalf("openLeverFrom = %+v, %v; want CompanyConfigError naming broken-co", kit, err)
 	}
 }
 
