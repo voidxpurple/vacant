@@ -40,6 +40,8 @@ func TestEveryConfiguredLocaleLoadsABundleThatBuildsTheRendererAndTheTags(t *tes
 				discord.MessageRefused, discord.MessageSetupDone, discord.MessagePreviewDone,
 				discord.MessageRolesSetupDone, discord.MessageRolesDeleteDone,
 				discord.MessageRolesTooHigh, discord.MessageRolesLimit,
+				discord.MessageSearchInvalidOption, discord.MessageSearchMissingOption,
+				discord.MessageSearchCooldown,
 				"command.name.vacant.roles", "command.description.vacant.roles",
 				"command.name.vacant.roles.setup", "command.description.vacant.roles.setup",
 				"command.name.vacant.roles.delete", "command.description.vacant.roles.delete",

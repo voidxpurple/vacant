@@ -41,6 +41,7 @@ func (s *spySearchRepository) SearchJobs(ctx context.Context, query app.Query) (
 type searchHarness struct {
 	repo      *testkit.FakeRepository
 	spy       *spySearchRepository
+	clock     *testkit.FakeClock
 	registrar *fakeRegistrar
 	recorder  *discordRecorder
 	commands  *adapter.Commands
@@ -51,11 +52,12 @@ func newSearchHarness(t *testing.T, locale string) *searchHarness {
 	t.Helper()
 	repo := testkit.NewFakeRepository()
 	spy := &spySearchRepository{inner: repo}
+	clock := testkit.NewFakeClock(time.Date(2026, 12, 20, 12, 0, 0, 0, time.UTC))
 	registrar := &fakeRegistrar{t: t}
 	recorder := &discordRecorder{t: t}
 	srv := testkit.NewServer(t, recorder)
 	allBundles := bundles(t)
-	searchCmd, err := adapter.NewSearchCommand(app.NewSearchJobs(spy), allBundles)
+	searchCmd, err := adapter.NewSearchCommand(app.NewSearchJobs(spy), clock, allBundles)
 	if err != nil {
 		t.Fatalf("NewSearchCommand: %v", err)
 	}
@@ -67,6 +69,7 @@ func newSearchHarness(t *testing.T, locale string) *searchHarness {
 	return &searchHarness{
 		repo:      repo,
 		spy:       spy,
+		clock:     clock,
 		registrar: registrar,
 		recorder:  recorder,
 		commands:  commands,
@@ -159,6 +162,18 @@ func slashSearchInteractionEvent(
 	options []map[string]any,
 ) gateway.EventInteractionCreate {
 	t.Helper()
+	return slashSearchInteractionEventForUser(t, root, sub, clientLocale, "42", options)
+}
+
+func slashSearchInteractionEventForUser(
+	t *testing.T,
+	root string,
+	sub string,
+	clientLocale string,
+	userID string,
+	options []map[string]any,
+) gateway.EventInteractionCreate {
+	t.Helper()
 	payload := map[string]any{
 		"id":             fmt.Sprint(interactionID),
 		"application_id": fmt.Sprint(applicationID),
@@ -169,7 +184,7 @@ func slashSearchInteractionEvent(
 		"channel_id":     "2",
 		"locale":         clientLocale,
 		"member": map[string]any{
-			"user":        map[string]any{"id": "42", "username": "member", "discriminator": "0"},
+			"user":        map[string]any{"id": userID, "username": "member", "discriminator": "0"},
 			"roles":       []string{},
 			"permissions": "0",
 		},
@@ -295,29 +310,38 @@ func commandCharacterCount(slash disgo.SlashCommandCreate) int {
 	return total
 }
 
-func TestSearchCommandRequiresUseCaseAndCompleteBundles(t *testing.T) {
+func TestSearchCommandRequiresUseCaseClockAndCompleteBundles(t *testing.T) {
 	useCase := app.NewSearchJobs(testkit.NewFakeRepository())
+	clock := testkit.NewFakeClock(time.Date(2026, 12, 20, 12, 0, 0, 0, time.UTC))
 	all := bundles(t)
 
-	if cmd, err := adapter.NewSearchCommand(nil, all); err == nil {
-		t.Fatalf("NewSearchCommand(nil) = %+v, want error", cmd)
+	if cmd, err := adapter.NewSearchCommand(nil, clock, all); err == nil {
+		t.Fatalf("NewSearchCommand(nil useCase) = %+v, want error", cmd)
 	}
-	if cmd, err := adapter.NewSearchCommand(useCase, nil); err == nil {
+	if cmd, err := adapter.NewSearchCommand(useCase, nil, all); err == nil {
+		t.Fatalf("NewSearchCommand(nil clock) = %+v, want error", cmd)
+	}
+	if cmd, err := adapter.NewSearchCommand(useCase, clock, nil); err == nil {
 		t.Fatalf("NewSearchCommand(empty bundles) = %+v, want error", cmd)
 	}
-	for _, key := range append(app.SearchMessageKeys(), adapter.MessageSearchInvalidOption, adapter.MessageSearchMissingOption) {
+	for _, key := range append(app.SearchMessageKeys(), adapter.MessageSearchInvalidOption, adapter.MessageSearchMissingOption, adapter.MessageSearchCooldown) {
 		t.Run("missing "+key, func(t *testing.T) {
 			incomplete := bundles(t)
 			delete(incomplete[app.LocalePortuguese], key)
-			if cmd, err := adapter.NewSearchCommand(useCase, incomplete); !errors.Is(err, app.ErrMissingMessage) {
+			if cmd, err := adapter.NewSearchCommand(useCase, clock, incomplete); !errors.Is(err, app.ErrMissingMessage) {
 				t.Fatalf("NewSearchCommand = %+v, %v; want ErrMissingMessage", cmd, err)
 			}
 		})
 	}
-	noPlaceholder := bundles(t)
-	noPlaceholder[app.LocaleEnglish][adapter.MessageSearchMissingOption] = "Missing option."
-	if cmd, err := adapter.NewSearchCommand(useCase, noPlaceholder); err == nil {
+	noOptionPlaceholder := bundles(t)
+	noOptionPlaceholder[app.LocaleEnglish][adapter.MessageSearchMissingOption] = "Missing option."
+	if cmd, err := adapter.NewSearchCommand(useCase, clock, noOptionPlaceholder); err == nil {
 		t.Fatalf("NewSearchCommand without {option} = %+v, want error", cmd)
+	}
+	noSecondsPlaceholder := bundles(t)
+	noSecondsPlaceholder[app.LocalePortuguese][adapter.MessageSearchCooldown] = "Aguarde antes de buscar."
+	if cmd, err := adapter.NewSearchCommand(useCase, clock, noSecondsPlaceholder); err == nil {
+		t.Fatalf("NewSearchCommand without {seconds} = %+v, want error", cmd)
 	}
 }
 
@@ -914,7 +938,231 @@ func TestSearchCommandReturnsRepositoryErrorAndRepliesFailed(t *testing.T) {
 	if !errors.Is(err, boom) {
 		t.Fatalf("err = %v, want boom", err)
 	}
-	if got := h.recorder.replyText(t); got != h.bundles[app.LocalePortuguese][adapter.MessageFailed] {
+	if got := h.recorder.deferredReply(t, 0); got != h.bundles[app.LocalePortuguese][adapter.MessageFailed] {
 		t.Fatalf("reply = %q, want command.failed in pt-BR", got)
+	}
+
+	secondCall, ok := adapter.CallFromEvent(slashSearchInteractionEvent(t, "vagas", "buscar", "en-US", nil))
+	if !ok {
+		t.Fatal("CallFromEvent second = false")
+	}
+	if err := h.commands.Handle(t.Context(), secondCall); err != nil {
+		t.Fatalf("second Handle inside cooldown after failure: %v", err)
+	}
+	if len(h.spy.queries) != 1 {
+		t.Fatalf("queries = %d, want 1", len(h.spy.queries))
+	}
+	if got := h.recorder.deferredReply(t, 1); got != "Aguarde 5s antes de buscar de novo." {
+		t.Fatalf("second reply = %q, want localized cooldown message", got)
+	}
+}
+
+func TestSearchCommandEnforcesCooldownInRecordedLocaleAndFormatsSeconds(t *testing.T) {
+	cases := []struct {
+		name         string
+		locale       string
+		root         string
+		sub          string
+		clientLocale string
+		advance      time.Duration
+		wantCooldown string
+	}{
+		{
+			name:         "english server ignores pt-BR client and rounds up seconds",
+			locale:       app.LocaleEnglish,
+			root:         "jobs",
+			sub:          "search",
+			clientLocale: "pt-BR",
+			advance:      2100 * time.Millisecond,
+			wantCooldown: "Wait 3s before searching again.",
+		},
+		{
+			name:         "portuguese server ignores en-US client and rounds up seconds",
+			locale:       app.LocalePortuguese,
+			root:         "vagas",
+			sub:          "buscar",
+			clientLocale: "en-US",
+			advance:      2100 * time.Millisecond,
+			wantCooldown: "Aguarde 3s antes de buscar de novo.",
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			h := newSearchHarness(t, tc.locale)
+			first, ok := adapter.CallFromEvent(slashSearchInteractionEventForUser(t, tc.root, tc.sub, tc.clientLocale, "42", nil))
+			if !ok {
+				t.Fatal("CallFromEvent first = false")
+			}
+			if err := h.commands.Handle(t.Context(), first); err != nil {
+				t.Fatalf("first Handle: %v", err)
+			}
+
+			h.clock.Advance(tc.advance)
+			second, ok := adapter.CallFromEvent(slashSearchInteractionEventForUser(t, tc.root, tc.sub, tc.clientLocale, "42", nil))
+			if !ok {
+				t.Fatal("CallFromEvent second = false")
+			}
+			if err := h.commands.Handle(t.Context(), second); err != nil {
+				t.Fatalf("second Handle: %v", err)
+			}
+
+			if len(h.spy.queries) != 1 {
+				t.Fatalf("queries = %d, want 1", len(h.spy.queries))
+			}
+			if got := h.recorder.deferredReply(t, 1); got != tc.wantCooldown {
+				t.Fatalf("reply = %q, want %q", got, tc.wantCooldown)
+			}
+		})
+	}
+}
+
+func TestSearchCommandAllowsSearchAfterClockAdvancesPastCooldown(t *testing.T) {
+	h := newSearchHarness(t, app.LocaleEnglish)
+	searchJobSeed(t, h.repo, "1001", "Senior Go", "Acme", "",
+		domain.AreaBackend, domain.LevelSenior, domain.WorkModelRemote, domain.ContractEmployee,
+		domain.RemoteLocation(domain.WorldwideScope()), domain.Salary{},
+		[]domain.ProgrammingLanguage{domain.LanguageGo}, time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC))
+
+	first, ok := adapter.CallFromEvent(slashSearchInteractionEventForUser(t, "jobs", "search", "en-US", "42", nil))
+	if !ok {
+		t.Fatal("CallFromEvent first = false")
+	}
+	if err := h.commands.Handle(t.Context(), first); err != nil {
+		t.Fatalf("first Handle: %v", err)
+	}
+
+	h.clock.Advance(4 * time.Second)
+	blocked, ok := adapter.CallFromEvent(slashSearchInteractionEventForUser(t, "jobs", "search", "en-US", "42", nil))
+	if !ok {
+		t.Fatal("CallFromEvent blocked = false")
+	}
+	if err := h.commands.Handle(t.Context(), blocked); err != nil {
+		t.Fatalf("blocked Handle: %v", err)
+	}
+	if got := h.recorder.deferredReply(t, 1); got != "Wait 1s before searching again." {
+		t.Fatalf("blocked reply = %q, want 1s cooldown", got)
+	}
+
+	h.clock.Advance(time.Second + time.Millisecond)
+	allowed, ok := adapter.CallFromEvent(slashSearchInteractionEventForUser(t, "jobs", "search", "en-US", "42", nil))
+	if !ok {
+		t.Fatal("CallFromEvent allowed = false")
+	}
+	if err := h.commands.Handle(t.Context(), allowed); err != nil {
+		t.Fatalf("allowed Handle: %v", err)
+	}
+
+	if len(h.spy.queries) != 2 {
+		t.Fatalf("queries = %d, want 2", len(h.spy.queries))
+	}
+	if got := h.recorder.deferredReply(t, 2); !strings.Contains(got, "<#1001>") {
+		t.Fatalf("reply = %q, want search result after cooldown", got)
+	}
+}
+
+func TestSearchCommandCooldownIsolatesDifferentMembers(t *testing.T) {
+	h := newSearchHarness(t, app.LocaleEnglish)
+	callOne, ok := adapter.CallFromEvent(slashSearchInteractionEventForUser(t, "jobs", "search", "en-US", "42", nil))
+	if !ok {
+		t.Fatal("CallFromEvent user 42 = false")
+	}
+	callTwo, ok := adapter.CallFromEvent(slashSearchInteractionEventForUser(t, "jobs", "search", "en-US", "99", nil))
+	if !ok {
+		t.Fatal("CallFromEvent user 99 = false")
+	}
+
+	if err := h.commands.Handle(t.Context(), callOne); err != nil {
+		t.Fatalf("user 42 Handle: %v", err)
+	}
+	if err := h.commands.Handle(t.Context(), callTwo); err != nil {
+		t.Fatalf("user 99 Handle: %v", err)
+	}
+
+	if len(h.spy.queries) != 2 {
+		t.Fatalf("queries = %d, want 2", len(h.spy.queries))
+	}
+	if got := h.recorder.deferredReply(t, 1); got != h.bundles[app.LocaleEnglish][app.MessageSearchNone] {
+		t.Fatalf("user 99 reply = %q, want search.none", got)
+	}
+}
+
+func TestSearchCommandInvalidQueryDoesNotTakeCooldown(t *testing.T) {
+	cases := []struct {
+		name    string
+		options []map[string]any
+	}{
+		{
+			name: "missing currency fails query validation",
+			options: []map[string]any{
+				{"type": 4, "name": "minimum_salary", "value": 10000},
+			},
+		},
+		{
+			name: "unknown language fails query validation",
+			options: []map[string]any{
+				{"type": 3, "name": "language", "value": "Pascal"},
+			},
+		},
+		{
+			name: "unknown currency fails option parsing",
+			options: []map[string]any{
+				{"type": 3, "name": "currency", "value": "ZZZ"},
+			},
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			h := newSearchHarness(t, app.LocaleEnglish)
+			invalid, ok := adapter.CallFromEvent(slashSearchInteractionEventForUser(t, "jobs", "search", "en-US", "42", tc.options))
+			if !ok {
+				t.Fatal("CallFromEvent invalid = false")
+			}
+			if err := h.commands.Handle(t.Context(), invalid); err != nil {
+				t.Fatalf("invalid Handle: %v", err)
+			}
+			if len(h.spy.queries) != 0 {
+				t.Fatalf("queries after invalid = %d, want 0", len(h.spy.queries))
+			}
+
+			valid, ok := adapter.CallFromEvent(slashSearchInteractionEventForUser(t, "jobs", "search", "en-US", "42", nil))
+			if !ok {
+				t.Fatal("CallFromEvent valid = false")
+			}
+			if err := h.commands.Handle(t.Context(), valid); err != nil {
+				t.Fatalf("valid Handle: %v", err)
+			}
+			if len(h.spy.queries) != 1 {
+				t.Fatalf("queries after valid = %d, want 1", len(h.spy.queries))
+			}
+			if got := h.recorder.deferredReply(t, 1); got != h.bundles[app.LocaleEnglish][app.MessageSearchNone] {
+				t.Fatalf("valid reply = %q, want search.none", got)
+			}
+
+			h.clock.Advance(time.Second)
+			invalidInsideCooldown, ok := adapter.CallFromEvent(slashSearchInteractionEventForUser(t, "jobs", "search", "en-US", "42", tc.options))
+			if !ok {
+				t.Fatal("CallFromEvent invalid inside cooldown = false")
+			}
+			if err := h.commands.Handle(t.Context(), invalidInsideCooldown); err != nil {
+				t.Fatalf("invalid inside cooldown Handle: %v", err)
+			}
+			if got := h.recorder.deferredReply(t, 2); got == "Wait 4s before searching again." {
+				t.Fatalf("invalid inside cooldown got cooldown reply %q", got)
+			}
+
+			h.clock.Advance(4 * time.Second)
+			afterCooldown, ok := adapter.CallFromEvent(slashSearchInteractionEventForUser(t, "jobs", "search", "en-US", "42", nil))
+			if !ok {
+				t.Fatal("CallFromEvent after cooldown = false")
+			}
+			if err := h.commands.Handle(t.Context(), afterCooldown); err != nil {
+				t.Fatalf("after cooldown Handle: %v", err)
+			}
+			if len(h.spy.queries) != 2 {
+				t.Fatalf("queries after cooldown = %d, want 2", len(h.spy.queries))
+			}
+		})
 	}
 }

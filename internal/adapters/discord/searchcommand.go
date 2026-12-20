@@ -34,11 +34,20 @@ const (
 
 	MessageSearchInvalidOption = "command.jobs.invalid_option"
 	MessageSearchMissingOption = "command.jobs.missing_option"
+	MessageSearchCooldown      = "command.jobs.cooldown"
 )
 
-func NewSearchCommand(search *app.SearchJobs, bundles map[string]app.Messages) (Command, error) {
+func NewSearchCommand(
+	search *app.SearchJobs,
+	clock app.Clock,
+	bundles map[string]app.Messages,
+) (Command, error) {
 	if search == nil {
 		return Command{}, errors.New("search command needs a search use case")
+	}
+	cooldown, err := app.NewSearchCooldown(clock)
+	if err != nil {
+		return Command{}, fmt.Errorf("search command: %w", err)
 	}
 	if len(bundles) == 0 {
 		return Command{}, errors.New("search command needs at least one message bundle")
@@ -67,24 +76,32 @@ func NewSearchCommand(search *app.SearchJobs, bundles map[string]app.Messages) (
 		Options: options,
 		Public:  true,
 		Handler: func(ctx context.Context, call Call) (Reply, error) {
-			return runSearchCommand(ctx, search, renderers, call)
+			return runSearchCommand(ctx, search, cooldown, renderers, call)
 		},
 	}, nil
 }
 
 func buildSearchRenderers(bundles map[string]app.Messages) (map[string]app.SearchResultRenderer, error) {
+	required := []struct {
+		key         string
+		placeholder string
+	}{
+		{MessageSearchInvalidOption, "{option}"},
+		{MessageSearchMissingOption, "{option}"},
+		{MessageSearchCooldown, "{seconds}"},
+	}
 	renderers := make(map[string]app.SearchResultRenderer, len(bundles))
 	for locale, messages := range bundles {
 		renderer, err := app.NewSearchResultRenderer(messages)
 		if err != nil {
 			return nil, fmt.Errorf("locale %s: %w", locale, err)
 		}
-		for _, key := range []string{MessageSearchInvalidOption, MessageSearchMissingOption} {
-			if strings.TrimSpace(messages[key]) == "" {
-				return nil, fmt.Errorf("locale %s: %w: %s", locale, app.ErrMissingMessage, key)
+		for _, item := range required {
+			if strings.TrimSpace(messages[item.key]) == "" {
+				return nil, fmt.Errorf("locale %s: %w: %s", locale, app.ErrMissingMessage, item.key)
 			}
-			if !strings.Contains(messages[key], "{option}") {
-				return nil, fmt.Errorf("locale %s: %s must include {option}", locale, key)
+			if !strings.Contains(messages[item.key], item.placeholder) {
+				return nil, fmt.Errorf("locale %s: %s must include %s", locale, item.key, item.placeholder)
 			}
 		}
 		renderers[locale] = renderer
@@ -95,6 +112,7 @@ func buildSearchRenderers(bundles map[string]app.Messages) (map[string]app.Searc
 func runSearchCommand(
 	ctx context.Context,
 	search *app.SearchJobs,
+	cooldown *app.SearchCooldown,
 	renderers map[string]app.SearchResultRenderer,
 	call Call,
 ) (Reply, error) {
@@ -102,10 +120,22 @@ func runSearchCommand(
 	if qErr != nil {
 		return invalidSearchReply(qErr)
 	}
-	result, err := search.Run(ctx, query)
-	if errors.As(err, &qErr) {
-		return invalidSearchReply(qErr)
+	if err := query.Validate(); err != nil {
+		if errors.As(err, &qErr) {
+			return invalidSearchReply(qErr)
+		}
+		return Reply{}, fmt.Errorf("validate search query: %w", err)
 	}
+	if err := ctx.Err(); err != nil {
+		return Reply{}, fmt.Errorf("search jobs: %w", err)
+	}
+	if wait := cooldown.Take(call.UserID); wait > 0 {
+		return Reply{
+			Key:    MessageSearchCooldown,
+			Values: map[string]string{"seconds": strconv.Itoa(app.CooldownSeconds(wait))},
+		}, nil
+	}
+	result, err := search.Run(ctx, query)
 	if err != nil {
 		return Reply{}, fmt.Errorf("search jobs: %w", err)
 	}
