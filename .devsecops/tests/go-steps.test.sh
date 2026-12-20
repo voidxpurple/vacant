@@ -422,6 +422,36 @@ run_case test_runner_registers_the_steps
 run_case test_staged_build_break_fails_pre_commit
 run_case test_unstaged_build_break_passes_pre_commit
 run_case test_index_break_fails_even_with_clean_worktree
+test_two_lint_runs_at_the_same_time_both_pass() {
+  local locktmp=$tmp/lint-tmp holder out rc i
+  command -v golangci-lint >/dev/null 2>&1 || {
+    printf '  golangci-lint is not installed\n' >&2
+    return 1
+  }
+  mkdir -p "$locktmp"
+  module parallel "$(clean_src)"
+  flock "$locktmp/golangci-lint.lock" bash -c \
+    ': >"$1/held"; for _ in $(seq 1 200); do [ -e "$1/release" ] && exit 0; sleep 0.05; done' \
+    _ "$locktmp" &
+  holder=$!
+  for i in $(seq 1 100); do
+    [ -e "$locktmp/held" ] && break
+    sleep 0.05
+  done
+  [ -e "$locktmp/held" ] || {
+    : >"$locktmp/release"
+    wait "$holder"
+    printf '  the lock holder did not start\n' >&2
+    return 1
+  }
+  out=$(TMPDIR=$locktmp run_step lint parallel)
+  rc=$?
+  : >"$locktmp/release"
+  wait "$holder"
+  assert_status 0 "$rc"
+}
+
+run_case test_two_lint_runs_at_the_same_time_both_pass
 run_case test_untracked_file_is_not_judged_in_pre_commit
 run_case test_red_test_with_compiling_stub_passes_pre_commit
 run_case test_pre_commit_skips_without_staged_go
