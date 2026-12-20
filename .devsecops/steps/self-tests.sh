@@ -33,8 +33,8 @@ if ((${#files[@]} == 0)); then
   exit 1
 fi
 
-priority=(install-tools go-steps go-test-step agents-parity-cases
-  go-coverage-step)
+priority=(install-tools go-steps go-test-step self-tests-step
+  agents-parity-cases)
 ordered=()
 for name in "${priority[@]}"; do
   for file in "${files[@]}"; do

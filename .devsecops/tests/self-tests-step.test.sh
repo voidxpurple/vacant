@@ -535,15 +535,15 @@ test_the_files_start_in_the_priority_order() {
   local name
   mkdir -p "$tmp/order/tests"
   for name in zeta alpha go-coverage-step install-tools go-steps \
-    agents-parity-cases go-test-step; do
+    agents-parity-cases self-tests-step go-test-step; do
     printf '#!/usr/bin/env bash\nexit 0\n' >"$tmp/order/tests/$name.test.sh"
   done
   local out got want
   out=$(PIPELINE_ENGINE=1 SELF_TESTS_JOBS=1 run_step order)
   got=$(grep -oE 'starting tests/[a-z-]+' <<<"$out" | sed 's/.*tests\///' |
     tr '\n' ' ')
-  want='install-tools go-steps go-test-step agents-parity-cases '
-  want+='go-coverage-step alpha zeta '
+  want='install-tools go-steps go-test-step self-tests-step '
+  want+='agents-parity-cases alpha go-coverage-step zeta '
   [[ $got == "$want" ]] || {
     printf '  start order: %s\n' "$got" >&2
     return 1
