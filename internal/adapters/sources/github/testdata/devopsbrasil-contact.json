@@ -1,0 +1,29 @@
+[
+  {
+    "number": 4101,
+    "html_url": "https://jobs.example/issues/4101",
+    "title": "[DevOps Engineer] Plataforma Delta (@recrutamento-delta) - Curitiba/PR",
+    "body": "### \ud83c\udfaf Cargo\n\nEngenheiro(a) DevOps com @coord-delta\n\n### \ud83c\udfe2 Empresa\n\nPlataforma Delta contato@delta.example\n\n### \ud83d\udcca N\u00edvel de Experi\u00eancia\n\nS\u00eanior\n\n### \ud83c\udfe0 Modalidade de Trabalho\n\nRemoto\n\n### \ud83d\udccd Localiza\u00e7\u00e3o\n\nCuritiba - PR\n\n### \ud83d\udcdd Tipo de Contrata\u00e7\u00e3o\n\nPJ\n\n### \ud83d\udcb1 Moeda\n\nBRL\n\n### \ud83d\udcb0 Faixa Salarial\n\n100 por hora - tratar com (41) 90000-0000 ou 90000-0000 ou @coord-delta\n\n### \ud83d\udccb Descri\u00e7\u00e3o da Vaga\n\nBuscamos pessoa engenheira para atuar em nossa equipe com Go e automa\u00e7\u00e3o. D\u00favidas para contato@delta.example, @recrutamento-delta ou +55 (11) 90000-0000 e https://www.linkedin.com/in/exemplo-recrutamento ou https://x.com/exemplo_delta ou https://t.me/exemplo_delta ou https://discord.com/users/000000000.\n\n### \u2705 Requisitos T\u00e9cnicos\n\nExperi\u00eancia com Kubernetes e Go.\n\n### \ud83d\udce7 Como se Candidatar\n\nEnviar perfil via [Perfil](https://github.com/exemplo-recrutamento) ou https://medium.com/@exemplo-delta ou https://wa.me/5511900000000 ou acessar https://apply.example/delta-devops\n\n### \ud83d\udd17 Link da Vaga (opcional)\n\nhttps://www.linkedin.com/in/exemplo-recrutamento",
+    "created_at": "2026-11-21T09:00:00Z",
+    "labels": [
+      {"name": "S\u00eanior"},
+      {"name": "PJ"},
+      {"name": "Remoto"},
+      {"name": "PR"},
+      {"name": "DevOps"}
+    ]
+  },
+  {
+    "number": 4102,
+    "html_url": "https://jobs.example/issues/4102",
+    "title": "[SRE] Plataforma Delta - Remoto",
+    "body": "### \ud83c\udfaf Cargo\n\nEngenheiro(a) SRE\n\n### \ud83c\udfe2 Empresa\n\nPlataforma Delta\n\n### \ud83d\udcca N\u00edvel de Experi\u00eancia\n\nPleno\n\n### \ud83c\udfe0 Modalidade de Trabalho\n\nRemoto\n\n### \ud83d\udccd Localiza\u00e7\u00e3o\n\nBrasil\n\n### \ud83d\udcdd Tipo de Contrata\u00e7\u00e3o\n\nCLT\n\n### \ud83d\udccb Descri\u00e7\u00e3o da Vaga\n\nBuscamos pessoa engenheira para atuar com confiabilidade e observa\u00e7\u00e3o de sistemas em nossa equipe.\n\n### \ud83d\udce7 Como se Candidatar\n\nEnviar contato para https://www.linkedin.com/in/exemplo-recrutamento ou https://wa.me/5511900000000\n\n### \ud83d\udd17 Link da Vaga (opcional)\n\nhttps://t.me/exemplo_delta",
+    "created_at": "2026-11-22T09:00:00Z",
+    "labels": [
+      {"name": "Pleno"},
+      {"name": "CLT"},
+      {"name": "Remoto"},
+      {"name": "SRE"}
+    ]
+  }
+]
