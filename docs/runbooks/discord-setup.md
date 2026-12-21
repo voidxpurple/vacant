@@ -208,6 +208,10 @@ commands globally in `en`. With a setup record, it speaks the recorded
 locale, registers its commands for that server at every start, and clears
 any global commands (R-018).
 
+There is no environment variable for job sources: a maintainer turns a source
+on or off by changing its `Enabled` flag in `approvedSources` in
+`cmd/vacant/collect.go`.
+
 ### What the bot prints when a key is wrong
 
 The bot checks the configuration on startup, prints one line of JSON on

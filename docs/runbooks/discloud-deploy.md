@@ -146,9 +146,7 @@ Why: R-013 (never publish a job twice) depends on the database file staying.
 
 The evidence is the setup record. The `/setup` command stores the forum in
 the database, and at start the bot reads that record (`ReadSetup` in
-`internal/adapters/discord/bot.go`). The source flags in `approvedSources`
-(`cmd/vacant/collect.go`) are all off until the issue that turns the sources
-on, so the bot publishes no job yet and a republish check cannot be done now.
+`internal/adapters/discord/bot.go`).
 
 Check:
 
@@ -172,11 +170,9 @@ setup still work without `/setup`.
 If the "not set up" message comes back, the record was lost: the database
 file did not survive.
 
-Second proof, for after the sources are turned on: note a job that the bot
-published on the test server, restart, upload the zip again, and check that
-the next collection does not publish that job twice. Do this one when the
-issue that turns the sources on is done; it does not block the first
-proof.
+Second proof: note a job that the bot published on the test server, restart,
+upload the zip again, and check that the next collection does not publish
+that job twice.
 
 If it fails: the bot does not go live on Free and ADR-017 is revisited
 (Platinum, Render paid or Fly.io). Do not set the secret and the variable of
