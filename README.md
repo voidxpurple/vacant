@@ -39,6 +39,11 @@ AST rules, and code written mostly by agents.
 - `docs/`: ADRs, reviews, runbooks, the label guide and the project board
   guide.
 
+Approved job sources and their switches live in `approvedSources` in
+`cmd/vacant/collect.go`. A maintainer turns a source on or off by setting its
+`Enabled` flag to `true` or `false` and committing the change (ADR-007,
+section 8).
+
 ## Contribute
 
 Read `CONTRIBUTING.md`. Pick an issue from the Ready column of the

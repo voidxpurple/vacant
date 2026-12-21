@@ -45,8 +45,8 @@ const (
 
 func approvedSources() []sourceEntry {
 	return []sourceEntry{
-		{Name: "github:backend-br/vagas", Open: openBackendBR},
-		{Name: "github:DevOps-Brasil/Vagas", Open: openDevOpsBrasil},
+		{Name: "github:backend-br/vagas", Enabled: true, Open: openBackendBR},
+		{Name: "github:DevOps-Brasil/Vagas", Enabled: true, Open: openDevOpsBrasil},
 		{Name: "jobicy", Open: openJobicy},
 		{Name: "himalayas", Open: openHimalayas},
 		{Name: "weworkremotely", Open: openWeWorkRemotely},
