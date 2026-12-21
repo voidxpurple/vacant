@@ -10,6 +10,7 @@ import (
 	"vacant/internal/adapters/config"
 	"vacant/internal/adapters/scheduler"
 	"vacant/internal/adapters/sources/etiquette"
+	"vacant/internal/adapters/sources/github"
 	"vacant/internal/adapters/sources/himalayas"
 	"vacant/internal/adapters/sources/jobicy"
 	"vacant/internal/adapters/sources/lever"
@@ -33,16 +34,18 @@ type sourceEntry struct {
 var errNoExtractor = errors.New("source has no extractor")
 
 const (
+	githubBaseURL         = "https://api.github.com"
 	jobicyBaseURL         = "https://jobicy.com"
 	himalayasBaseURL      = "https://himalayas.app"
 	weWorkRemotelyBaseURL = "https://weworkremotely.com"
 	leverCompaniesPath    = "config/lever-companies.yaml"
 	classifierAliasesPath = "specs/003-job-model/contracts/aliases.yaml"
+	languagePolicyPath    = "specs/003-job-model/contracts/language-policy.yaml"
 )
 
 func approvedSources() []sourceEntry {
 	return []sourceEntry{
-		{Name: "github:backend-br/vagas"},
+		{Name: "github:backend-br/vagas", Open: openBackendBR},
 		{Name: "github:DevOps-Brasil/Vagas"},
 		{Name: "jobicy", Open: openJobicy},
 		{Name: "himalayas", Open: openHimalayas},
@@ -53,6 +56,58 @@ func approvedSources() []sourceEntry {
 
 func newSourceClient(clock app.Clock, sleep scheduler.Sleep) *etiquette.Client {
 	return etiquette.NewClient(etiquette.DefaultClientConfig(version), clock, etiquette.Sleep(sleep))
+}
+
+func openBackendBR(client *etiquette.Client) (sourceKit, error) {
+	return openBackendBRFrom(client, githubBaseURL, classifierAliasesPath, languagePolicyPath, systemClock{})
+}
+
+func openBackendBRFrom(
+	client *etiquette.Client,
+	baseURL string,
+	aliasesPath string,
+	policyPath string,
+	clock app.Clock,
+) (sourceKit, error) {
+	ctx := context.Background()
+	stackAliases, err := config.LoadStackAliases(ctx, aliasesPath)
+	if err != nil {
+		return sourceKit{}, fmt.Errorf("backend-br stack aliases: %w", err)
+	}
+	stack, err := app.NewStackDetector(stackAliases)
+	if err != nil {
+		return sourceKit{}, fmt.Errorf("backend-br stack detector: %w", err)
+	}
+	classifierAliases, err := config.LoadClassifierAliases(ctx, aliasesPath)
+	if err != nil {
+		return sourceKit{}, fmt.Errorf("backend-br classifier aliases: %w", err)
+	}
+	classifier, err := app.NewClassifier(classifierAliases)
+	if err != nil {
+		return sourceKit{}, fmt.Errorf("backend-br classifier: %w", err)
+	}
+	policy, err := config.LoadLanguagePolicy(ctx, policyPath)
+	if err != nil {
+		return sourceKit{}, fmt.Errorf("backend-br language policy: %w", err)
+	}
+	source, err := github.NewSource(client, github.Config{
+		BaseURL: baseURL,
+		Owner:   "backend-br",
+		Repo:    "vagas",
+		Clock:   clock,
+	})
+	if err != nil {
+		return sourceKit{}, fmt.Errorf("backend-br source: %w", err)
+	}
+	extractor, err := github.NewBackendBRExtractor(stack, classifier)
+	if err != nil {
+		return sourceKit{}, fmt.Errorf("backend-br extractor: %w", err)
+	}
+	return sourceKit{
+		Source:  source,
+		Extract: extractor.Extract,
+		Policy:  policy,
+	}, nil
 }
 
 func openLever(client *etiquette.Client) (sourceKit, error) {
