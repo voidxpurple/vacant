@@ -1,0 +1,26 @@
+[
+  {
+    "number": 2001,
+    "html_url": "https://jobs.example/issues/2001",
+    "title": "[Remoto] Desenvolvedor(a) Back-end Go Pleno na Empresa Alfa",
+    "body": "### Nossa empresa\n\nA Empresa Alfa desenvolve sistemas de pagamentos para o varejo digital.\n\n### Descri\u00e7\u00e3o da vaga\n\nBuscamos uma pessoa desenvolvedora para construir servi\u00e7os distribu\u00eddos de alta disponibilidade com Go e bancos relacionais em nossa equipe de engenharia.\n\n### Local\n\nBrasil, qualquer cidade\n\n### Sal\u00e1rio\n\nR$ 9.000 a R$ 12.000 por m\u00eas\n\n### Contrata\u00e7\u00e3o\n\nPJ\n\n### Como se candidatar\n\nInscreva-se em [nosso portal](https://apply.example/vagas/alfa-go?utm_source=github).",
+    "created_at": "2026-11-07T10:30:00Z",
+    "labels": [{"name": "Pleno"}, {"name": "PJ"}, {"name": "Remoto"}, {"name": "Go"}, {"name": "SQL"}]
+  },
+  {
+    "number": 2002,
+    "html_url": "https://jobs.example/issues/2002",
+    "title": "[H\u00edbrido] Pessoa Desenvolvedora Java J\u00fanior na Consultoria Beta",
+    "body": "### Descri\u00e7\u00e3o da vaga\n\nAtuar na manuten\u00e7\u00e3o de APIs de integra\u00e7\u00e3o e microsservi\u00e7os com Java para clientes da empresa.\n\n### Local\n\nS\u00e3o Paulo - SP\n\n### Sal\u00e1rio\n\na combinar\n\n### Como se candidatar\n\nPreencher cadastro via ftp://apply.example/beta-java",
+    "created_at": "2026-11-08T14:00:00Z",
+    "labels": [{"name": "J\u00fanior"}, {"name": "CLT"}, {"name": "H\u00edbrido"}, {"name": "Java"}]
+  },
+  {
+    "number": 2003,
+    "html_url": "https://jobs.example/issues/2003",
+    "title": "[Remote] Backend Engineer at Example Global",
+    "body": "### Work model\n\nRemote\n\n### Contract type\n\nContractor / PJ\n\n### Location\n\nLatin America\n\n### Salary range\n\nUSD 4,000 to 6,000 per month\n\n### Job description\n\nWe are looking for a backend engineer to join our distributed team and build Go services.\n\n### How to apply\n\nApply at https://apply.example/global-go",
+    "created_at": "2026-11-18T12:00:00Z",
+    "labels": [{"name": "Senior"}, {"name": "PJ"}, {"name": "Remoto"}, {"name": "Go"}]
+  }
+]
