@@ -4,8 +4,16 @@ SHELL := /bin/bash
 .DEFAULT_GOAL := help
 
 TOOLS_BIN ?= $(HOME)/.local/bin
+COMPOSE ?= docker compose
+COMPOSE_FILES := -f infra/compose.yaml -f infra/compose.local.yaml
 
-.PHONY: help install run build test lever-report
+define need_container_engine
+@command -v $(firstword $(COMPOSE)) >/dev/null 2>&1 || { \
+  echo 'docker: $(firstword $(COMPOSE)) is not installed; make run needs only Go' >&2; \
+  exit 1; }
+endef
+
+.PHONY: help install run build test lever-report docker-build docker-run docker-logs docker-down
 
 help:
 	@grep -E '^[a-zA-Z_-]+:.*## .*$$' $(MAKEFILE_LIST) | sort | awk 'BEGIN {FS = ":.*## "}; {printf "\033[36m%-30s\033[0m %s\n", $$1, $$2}'
@@ -30,6 +38,27 @@ run: ## Start the bot locally
 	  export DISCORD_TOKEN; \
 	fi; \
 	go run ./cmd/vacant
+
+docker-build: ## Build the bot image with compose
+	$(need_container_engine)
+	$(COMPOSE) $(COMPOSE_FILES) build
+
+docker-run: ## Build and run the bot in Docker, in the foreground; Ctrl+C stops it
+	$(need_container_engine)
+	@if [[ -z "$${DISCORD_TOKEN:-}" ]]; then \
+	  read -rsp 'Discord token: ' DISCORD_TOKEN; \
+	  printf 'loading...\n'; \
+	fi; \
+	export DISCORD_TOKEN; \
+	$(COMPOSE) $(COMPOSE_FILES) up --build
+
+docker-logs: ## Follow the logs of the bot container
+	$(need_container_engine)
+	$(COMPOSE) $(COMPOSE_FILES) logs -f
+
+docker-down: ## Stop the bot container and keep the data volume
+	$(need_container_engine)
+	$(COMPOSE) $(COMPOSE_FILES) down
 
 build: ## Build the bot into bin/
 	@mkdir -p bin

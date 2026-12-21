@@ -251,6 +251,27 @@ On a clean machine:
    make run
    ```
 
+To run the bot in a container instead, install Docker with Compose and use
+`make docker-run`. It builds the image, asks for the token the same way and
+runs the bot in the foreground; `Ctrl+C` stops it and it does not restart.
+The image holds the run-time files that the bot reads from its working
+directory (`/app`): `config/lever-companies.yaml`,
+`specs/003-job-model/contracts/aliases.yaml` and
+`specs/003-job-model/contracts/language-policy.yaml`.
+
+```bash
+make docker-run
+make docker-logs
+make docker-down
+```
+
+`make docker-down` stops the container and keeps the data volume, so the
+database survives. To delete the volume as well, run this by hand:
+
+```bash
+docker compose -f infra/compose.yaml -f infra/compose.local.yaml down -v
+```
+
 The first log line is `"msg":"bot starting"`, followed by
 `"msg":"discord commands registered"`. `Ctrl+C` (or SIGTERM) stops it
 cleanly with `"msg":"bot stopped"`. Without a setup record the bot speaks

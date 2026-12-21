@@ -12,6 +12,7 @@ services:
     environment:
       DISCORD_TOKEN: ${DISCORD_TOKEN:-}
       GONE_AFTER_MISSED_RUNS: ${GONE_AFTER_MISSED_RUNS:-}
+      DATABASE_PATH: ${DATABASE_PATH:-/data/vacant.db}
     volumes:
       - data:/data
     tmpfs:

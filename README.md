@@ -82,6 +82,20 @@ the other pinned tools for Linux on x86_64.
    .devsecops/runner.sh pre-push
    ```
 
+## Run the bot
+
+There are two ways to run the bot. Both ask for `DISCORD_TOKEN` without
+echo when it is not set in your environment, and both stop on `Ctrl+C`.
+The setup of the Discord application is in
+`docs/runbooks/discord-setup.md`.
+
+- `make run` starts the bot with `go run`. It needs Go.
+- `make docker-run` builds the image and starts the bot in a container,
+  in the foreground and without a restart. It needs Docker with Compose.
+  `make docker-logs` follows the logs and `make docker-down` stops the
+  container and keeps the data volume. Set `COMPOSE` to use another
+  engine, for example `make docker-run COMPOSE=podman-compose`.
+
 ## Security
 
 Report vulnerabilities as described in `SECURITY.md`.

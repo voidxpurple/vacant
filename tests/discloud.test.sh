@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# inputs: scripts/package-discloud.sh scripts/deploy-discloud.sh discloud.config infra/Dockerfile
+# inputs: scripts/package-discloud.sh scripts/deploy-discloud.sh discloud.config infra/Dockerfile cmd/vacant/collect.go config/lever-companies.yaml specs/003-job-model/contracts/aliases.yaml specs/003-job-model/contracts/language-policy.yaml
 # Self-tests of the Discloud package and deploy scripts (R-021, ER-009).
 # A stub curl on PATH: no network and no token.
 set -u
@@ -92,11 +92,21 @@ run_deploy_defaults() {
     >"$tmp/out.log" 2>&1
 }
 
+runtime_files=(
+  config/lever-companies.yaml
+  specs/003-job-model/contracts/aliases.yaml
+  specs/003-job-model/contracts/language-policy.yaml
+)
+
 mkdir -p "$tmp/root/infra" "$tmp/root/cmd/vacant" \
   "$tmp/root/internal/x/migrations" "$tmp/root/internal/x/msgs" \
-  "$tmp/root/internal/x/testdata"
+  "$tmp/root/internal/x/testdata" "$tmp/root/config" \
+  "$tmp/root/specs/003-job-model/contracts"
 cp "$root/infra/Dockerfile" "$tmp/root/infra/"
 cp "$root/discloud.config" "$tmp/root/"
+for file in "${runtime_files[@]}"; do
+  printf 'fixture: %s\n' "$file" >"$tmp/root/$file"
+done
 touch "$tmp/root/go.mod" "$tmp/root/go.sum" "$tmp/root/.env" \
   "$tmp/root/vacant.db" "$tmp/root/cmd/vacant/main.go" \
   "$tmp/root/cmd/vacant/main_test.go" "$tmp/root/internal/x/x.go" \
@@ -105,7 +115,8 @@ touch "$tmp/root/go.mod" "$tmp/root/go.sum" "$tmp/root/.env" \
   "$tmp/root/internal/x/testdata/case.json"
 printf '//go:embed migrations/*.sql msgs/*.yaml\n' >"$tmp/root/internal/x/x.go"
 git -C "$tmp/root" init -q
-git -C "$tmp/root" add cmd internal go.mod go.sum infra discloud.config
+git -C "$tmp/root" add cmd internal go.mod go.sum infra discloud.config \
+  config specs
 
 package_carries_embedded_files() {
   PACKAGE_ROOT=$tmp/root "$package" "$tmp/app.zip" >/dev/null
@@ -148,6 +159,51 @@ package_lists_only_needed() {
   if grep -Eq '(^|/)\.env|\.db|\.git|snapshot|_test\.go' <<<"$list"; then
     return 1
   fi
+}
+
+package_carries_the_runtime_files() {
+  local file
+  PACKAGE_ROOT=$tmp/root "$package" "$tmp/app.zip" >/dev/null
+  list=$(unzip -Z1 "$tmp/app.zip")
+  for file in "${runtime_files[@]}"; do
+    grep -qx "$file" <<<"$list"
+    [[ $(unzip -p "$tmp/app.zip" "$file") == "fixture: $file" ]]
+  done
+}
+
+real_package_holds_the_files_the_bot_reads() {
+  local count=0 file
+  "$package" "$tmp/real-runtime.zip" >/dev/null
+  list=$(unzip -Z1 "$tmp/real-runtime.zip")
+  while IFS= read -r file; do
+    count=$((count + 1))
+    grep -qx "$file" <<<"$list"
+    cmp -s "$root/$file" <(unzip -p "$tmp/real-runtime.zip" "$file")
+  done < <(grep -E '^[[:space:]]+[A-Za-z]+Path +=' \
+    "$root/cmd/vacant/collect.go" | sed -E 's/.*"([^"]+)".*/\1/')
+  ((count == ${#runtime_files[@]}))
+}
+
+package_dockerfile_keeps_the_working_directory() {
+  local file
+  unzip -p "$tmp/app.zip" Dockerfile | grep -qx 'WORKDIR /app'
+  for file in "${runtime_files[@]}"; do
+    unzip -p "$tmp/app.zip" Dockerfile | grep -q "^COPY $file /src/$file\$"
+  done
+}
+
+package_fails_without_a_runtime_file() {
+  local file
+  for file in "${runtime_files[@]}"; do
+    rm -rf "$tmp/missing"
+    mkdir -p "$tmp/missing"
+    cp -R "$tmp/root/." "$tmp/missing/"
+    rm "$tmp/missing/$file"
+    if PACKAGE_ROOT=$tmp/missing "$package" "$tmp/missing.zip" \
+      >/dev/null 2>&1; then
+      return 1
+    fi
+  done
 }
 
 package_points_database_at_volume() {
@@ -256,6 +312,14 @@ check 'zip holds the needed files only' package_lists_only_needed
 check 'zip carries the embedded files' package_carries_embedded_files
 check 'real package matches every go:embed pattern' \
   real_package_matches_every_embed
+check 'zip carries the run-time files at the paths the bot reads' \
+  package_carries_the_runtime_files
+check 'real package holds the three files that collect.go reads' \
+  real_package_holds_the_files_the_bot_reads
+check 'zip Dockerfile keeps the working directory with those files' \
+  package_dockerfile_keeps_the_working_directory
+check 'packaging fails when a run-time file is missing' \
+  package_fails_without_a_runtime_file
 check 'zip points the database at the volume' package_points_database_at_volume
 check 'packaging fails without the database line' \
   package_fails_without_database_line

@@ -3,3 +3,6 @@
 !go.sum
 !cmd
 !internal
+!config/lever-companies.yaml
+!specs/003-job-model/contracts/aliases.yaml
+!specs/003-job-model/contracts/language-policy.yaml
