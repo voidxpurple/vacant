@@ -50,9 +50,14 @@ scripts/package-discloud.sh dist/vacant.zip
 
 The script needs `zip` and writes the `Dockerfile`, `discloud.config`,
 `go.mod`, `go.sum` and the Go sources of `cmd/` and `internal/`, without
-tests. It points `DATABASE_PATH` at `/home/discloud/vacant.db`, the volume
-that ADR-017 cites from the Discloud Dockerfile page. Do not edit the zip by
-hand. Keep `dist/` out of the commit.
+tests. It also writes the three files that the bot reads at run time, at the
+paths the bot opens from its working directory `/app`:
+`config/lever-companies.yaml`,
+`specs/003-job-model/contracts/aliases.yaml` and
+`specs/003-job-model/contracts/language-policy.yaml`. It points
+`DATABASE_PATH` at `/home/discloud/vacant.db`, the volume that ADR-017 cites
+from the Discloud Dockerfile page. Do not edit the zip by hand. Keep `dist/`
+out of the commit.
 
 ## 2. First upload by hand (owner only)
 
