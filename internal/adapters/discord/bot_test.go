@@ -454,6 +454,10 @@ func TestTheBotHoldsTheForumPublisher(t *testing.T) {
 	if h.bot.Publisher() == nil {
 		t.Fatal("the bot has no publisher")
 	}
+	if h.bot.GonePoster() == nil {
+		t.Fatal("the bot has no gone poster")
+	}
+	h.bot.RunStarted(t.Context())
 }
 
 func serveFor(ctx context.Context, t *testing.T, h *botHarness, extra ...discord.BotOption) error {
@@ -493,11 +497,13 @@ func TestServeHandsThePublisherToTheStartedHookAndWaitsForIt(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	done := make(chan error, 1)
 	var got app.Publisher
+	var gotGone app.GonePoster
 	var ended bool
 
 	go func() {
-		done <- serveFor(ctx, t, h, discord.WithStarted(func(hookCtx context.Context, publisher app.Publisher) {
+		done <- serveFor(ctx, t, h, discord.WithStarted(func(hookCtx context.Context, publisher app.Publisher, gone app.GonePoster) {
 			got = publisher
+			gotGone = gone
 			<-hookCtx.Done()
 			ended = true
 		}))
@@ -508,8 +514,8 @@ func TestServeHandsThePublisherToTheStartedHookAndWaitsForIt(t *testing.T) {
 	if err := <-done; err != nil {
 		t.Fatalf("Serve: %v", err)
 	}
-	if got == nil || !ended {
-		t.Fatalf("publisher = %v, hook ended = %v; want a publisher and a finished hook", got, ended)
+	if got == nil || gotGone == nil || !ended {
+		t.Fatalf("publisher = %v, gone = %v, hook ended = %v; want both and a finished hook", got, gotGone, ended)
 	}
 }
 
