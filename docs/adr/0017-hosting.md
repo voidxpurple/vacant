@@ -485,6 +485,316 @@ Follow-ups for issues:
 - Evaluating a restart supervisor inside the container (not evaluated
   here).
 
+## Note, 2026-12-21: the Free plan refuses the first app of the bot
+
+This note records evidence for issue #419. It does not edit the Decision
+text. That text still names the Free plan, and it is out of date on that
+point: see "Plan in force" below.
+
+### Plan in force
+
+On 2026-12-21 the maintainer moved the project to the Platinum plan. From
+that date the plan in force is Platinum. The platform (Discloud), the zip
+upload and the gateway for Discord interactions stand; only the plan
+changes. The Decision and Consequences text that names the Free plan is
+not edited by this note.
+
+### What was observed
+
+All of this was observed by a maintainer on 2026-12-21. The times are
+UTC-3. None of it has a screenshot in this repository. Up to the move to
+Platinum the plan was Free.
+
+- Creating a new app on Free was refused repeatedly, by the dashboard, by
+  the Discord bot of Discloud and by the CLI. The CLI got HTTP 503 on the
+  upload.
+- One upload without a Dockerfile, a Go app with `go.mod` and `go.sum`,
+  was accepted once on Free. Later attempts were refused again.
+- The CLI answered that hosting a Dockerfile app needs at least the
+  Platinum plan.
+
+Detail of the tries on Free:
+
+- Dashboard: the first upload of the bot was refused. The page of the new
+  app said that the platform was handling a high demand of bots on the
+  free plan, and that the user should buy a premium plan or try again
+  later. The time of this try was not recorded.
+- Discord bot of Discloud, two tries with two different accounts, at
+  14:11 and 14:25: both answers said the same, a high demand on the free
+  plan.
+- CLI, version 2.11.2 of the npm package `discloud-cli`, logged in with a
+  valid API token. `discloud app up` of the package of this repository,
+  which has a Dockerfile, gave two answers:
+  - About a minute before 14:43: HTTP 503 with a message key for an
+    upload process error (`routes.upload.erro.process`).
+  - At 14:43: `Discloud API: 401`, with a message in Portuguese that says,
+    in substance, that hosting a Dockerfile requires at least the
+    Platinum plan.
+
+Observed on Platinum, after the move:
+
+- The upload of the Dockerfile package was accepted and the app started.
+- The first start exited because `DISCORD_TOKEN` was missing. An upload
+  starts the app at once, before any variable can be set.
+- After the variable was set in the dashboard and the app was rebuilt, the
+  bot connected to Discord.
+
+Reading, with its limits:
+
+- The cause of the refusal on Free is not established. Two facts point to
+  different causes. The CLI answer names Platinum for a Dockerfile app, a
+  plan requirement. The high demand answer of the dashboard and of the
+  Discord bot, repeated, and the acceptance of one upload without a
+  Dockerfile followed by new refusals, do not fit a rule that depends on
+  the Dockerfile alone. Whether the two answers have the same cause: not
+  verified.
+- The Platinum requirement for a Dockerfile app is the API answer of the
+  CLI. It is not a documented rule. The documentation pages read state
+  Platinum only for sites and APIs [S8], [S23], [S26], and the Dockerfile
+  page states no plan [S22].
+- The acceptance on Platinum shows that the Dockerfile package is
+  accepted there.
+- The 503 answers are not explained. Whether they were a passing error of
+  the platform: not verified.
+- The upload without a Dockerfile that was accepted once: what else it
+  contained beyond `go.mod` and `go.sum`, and whether it ran, were not
+  recorded.
+- The bot connected to Discord once. How long it stayed up was not
+  observed, so the 24 hour gateway check is still open.
+- The runbook (section 3) tells to set the variables at the first upload,
+  and the observation above shows that the app starts before they can be
+  set. The runbook is not edited by this note.
+
+On 2026-12-02 the same maintainer created the account without a refusal.
+That step is the account, not an app, so the two are not comparable.
+
+### How common is it, and when (question 1)
+
+Result: no public report found. How common, how long it lasts, whether it
+follows a time of the day and whether it stops: not verified. The tries of
+the maintainer on one day show that the refusal was repeated, and that one
+upload was accepted once between refusals. Their times were not recorded
+except for the two Discord bot tries and the CLI tries above.
+
+Read on 2026-12-21, each with what it states:
+
+- [S38] Documentation index and full text of the Discloud docs. No page
+  is titled for demand, queues, waiting lists or free plan capacity. The
+  only mention of demand in the full text is about the domain given to a
+  new subdomain. The pages show no update date.
+- [S7] Bots page. Bots can run on any plan, the Free plan included, with
+  limitations. It names no capacity limit.
+- [S29] Offline applications page. Names the 30 day deletion of an
+  offline free app. It names no refusal to create one.
+- [S28] RAM page. States that the free plan does not expire. It names no
+  refusal.
+- [S45] Donations page. Compares Free with paid plans and says that
+  inactivity limits may apply to Free. It names no capacity limit.
+- [S42] Article by Discloud on host alternatives, shown dated 2026-12-20.
+  Describes Free as enough to test a small bot. It names no refusal. It
+  is a vendor article, so it is not independent.
+- [S43] Discloud blog, newest posts dated 2026-11-17 to 2026-11-27. None
+  is about demand, outages or the free plan.
+- [S44] Discloud home page. Offers hosting that is free for ever and
+  shows no notice about availability.
+- [S6] Plans page. Shows no notice about the availability of Free.
+- [S46] GitHub issue search for the Portuguese and English wording of the
+  refusal, and the list of open issues of the CLI repository. Zero
+  results and zero open issues. An unauthenticated search is not
+  exhaustive, and closed issues of the CLI repository were not read.
+- No status page of Discloud was found on the home page, the docs or
+  GitHub (the repository path tried returned not found).
+
+Not read, so the absence of a report proves nothing:
+
+- Reddit and Stack Overflow: the fetch tool refused both.
+- Reclame Aqui: access denied (HTTP 403).
+- X, Trustpilot, forums and blogs outside Discloud: not searched.
+- The Discloud Discord server, which the docs name as the support channel:
+  needs an account, not read. This is where a report is most likely to be.
+
+### Is there a documented way around it (question 2)
+
+Result: no way is documented. Every page below was read on 2026-12-21 and
+none states the refusal, a queue or a rule that differs by plan. The
+tries of the maintainer show that the dashboard, the Discord bot and the
+CLI all refused the creation of an app on Free on 2026-12-21. The one
+upload that was accepted on Free was a Go app without a Dockerfile, and
+it was accepted once only. No repeatable way around the refusal was
+found on Free. The move to Platinum on the same day ended the need.
+
+- [S39] Dashboard upload: refused on 2026-12-21.
+- [S34] CLI: `discloud app up` compresses and uploads the folder, after a
+  login with an API token. The page states no plan rule. Refused with
+  HTTP 503 on the upload, and once with a 401 for the package with a
+  Dockerfile, on 2026-12-21.
+- [S40] API: the upload call takes a zip and an optional project, and a
+  WebSocket upload also exists. It states no plan rule for the upload.
+  Its errors for a plan limit are described only for other calls. The
+  CLI answer names the API, so the CLI is probably not a separate path.
+- [S41] Discord bot upload: needs a verified account in the Discloud
+  Discord server, then a slash command. The page states no plan rule.
+  Refused with the high demand answer on 2026-12-21, by two accounts.
+- A Go app without a Dockerfile: accepted once on Free, with `go.mod` and
+  `go.sum`, and refused again later. The pages that were read state no
+  plan requirement for it. [S26] says the options `BUILD`
+  and `START` set the build command and the start command by language,
+  and that only `AUTORESTART` and a site need a plan. [S23] says Platinum
+  is needed only for websites and APIs, and a bot runs on any plan [S7].
+  A package for this flow would drop `MAIN=Dockerfile` and set `MAIN`,
+  `BUILD` and `START` in `discloud.config`. What the docs do not say:
+  - Go version: the versions page [S25] lists `latest`, 1.26 and 1.25 on
+    2026-12-21. The `go.mod` of this repository says 1.27.5, and the Go
+    pages say the `go` line is `major.minor` [S24]. Whether `latest`
+    covers 1.27.5, and whether a three part version is accepted: not
+    verified.
+  - Build: [S24] says Discloud uses `go.mod` and `go.sum` to download and
+    verify modules before building. Whether the build command can run
+    `go build` for `./cmd/vacant`, whether the server has the network and
+    the toolchain, whether `CGO_ENABLED=0` is honored, and where the
+    binary must land for `START`: not verified. [S23] says to leave
+    `bin/` out of the zip, which a build output may need.
+  - Embedded files: the repository embeds YAML and SQL files with
+    `//go:embed` (`internal/adapters/locale`, `internal/adapters/storage`).
+    They are read at build time, so they work only if the build runs on
+    the server with the sources present. The docs say nothing about
+    it. Not verified.
+  - Run-time files: the volume `/home/discloud` is documented only for
+    the Dockerfile flow [S22]. For this flow, whether a file written at
+    run time survives a restart and a new upload, which R-013 needs, is
+    not verified.
+  - Plan limit of this flow on Free (RAM, always on, build time): not
+    verified.
+- [S33] GitHub integration: the page states no plan requirement, but a
+  maintainer saw it locked on Free, and [S45] says Git integration is
+  limited or absent on Free. It would not avoid a creation refusal that
+  is checked on the platform side. Not verified.
+- Another type of app: a site needs Platinum or higher [S8], so it is no
+  way around the refusal on Free.
+- A new upload to an app that already exists is a commit, and the deploy
+  script of the repository uses it [S27]. Whether the refusal applies to
+  it: not verified.
+- Whether a paid plan skips the refusal is implied by the answers the
+  maintainer read, and no documentation states it. The CLI answer names
+  Platinum for a Dockerfile app.
+
+Tries that only the maintainer can make are in the session report of
+issue #419, because each one needs the Discloud account.
+
+### Plans (question 3)
+
+Prices are the ones a maintainer read on 2026-12-02 on the plans page
+[S6]. The page of 2026-12-21 loads its prices by script, and the fetch
+did not run it, so the BRL prices were not read again on 2026-12-21.
+The columns RAM, bots and sites were read again on 2026-12-21 and match
+the table of option C. The vCPU, auto restart and shared columns could not
+be read again, because their marks did not survive the fetch.
+
+| Plan     | BRL   | Date read  | RAM    | Bots | Sites |
+| -------- | ----- | ---------- | ------ | ---- | ----- |
+| Free     | 0     | 2026-12-02 | 100 MB | 1    | 0     |
+| Gold     | 5.99  | 2026-12-02 | 1 GB   | 10   | 0     |
+| Platinum | 10.99 | 2026-12-02 | 2 GB   | 20   | 4     |
+
+Which apps each plan accepted, from the tries of 2026-12-21. The Gold
+cell is the CLI answer, not a documented rule and not a try on Gold:
+
+| App                             | Free               | Gold      | Platinum  |
+| ------------------------------- | ------------------ | --------- | --------- |
+| Dockerfile package (current)    | refused            | not tried | accepted  |
+| Go package without a Dockerfile | once, then refused | not tried | not tried |
+
+On Gold the CLI answer says that a Dockerfile app needs at least
+Platinum, so Gold is below the plan that the answer names. Gold itself
+was not tried.
+
+Which accepted risk of Consequences each plan removes, and which stays.
+Except for the gateway row, this reads the plan table and the pages, and
+none of it was tested on Gold or Platinum:
+
+| Accepted risk                     | Free  | Gold      | Platinum  |
+| --------------------------------- | ----- | --------- | --------- |
+| No automatic restart              | stays | stays     | removed   |
+| Always-on not verified            | stays | stays     | stays     |
+| Offline app deleted after 30 days | stays | see below | see below |
+| 100 MB of RAM may not be enough   | stays | removed   | removed   |
+| Run-time files on the plan        | stays | stays     | stays     |
+| Gateway not tested on any host    | stays | stays     | once      |
+| Payment step not observed         | n/a   | stays     | done      |
+| What auto restart covers          | n/a   | n/a       | stays     |
+
+The gateway cell for Platinum means that the bot connected to Discord
+once, and no 24 hour run was observed. The payment cell means that the
+maintainer made the payment; what the step asked was not recorded here.
+
+Reading of the table:
+
+- Auto restart is a Platinum feature in the plan table [S6], and the
+  config option that turns it on is for Platinum or higher [S26].
+- Offline deletion: the rule is stated for free apps [S29]. The same page
+  says that when a paid plan expires, one app stays online with 100 MB,
+  as on Free. Whether the 30 day rule then applies to the kept app is not
+  verified, so a paid plan removes the risk only while it is paid.
+- Run-time files: the Dockerfile page does not say which plans have the
+  volume [S22], so no plan removes this risk until a test shows it.
+- New risk that ADR-017 does not list: the refusal itself. It was seen on
+  Free, repeatedly, and it can block the first deploy and the recreation
+  of the app after a loss (section 7 of the runbook). The pages read did
+  not warn of it. ADR-017 lists Platinum as a later step; since
+  2026-12-21 it is the plan in force.
+- For a package without a Dockerfile, the plan table gives Gold only the
+  RAM risk removed, and keeps the others. That was not tried on Gold.
+- Automatic backups need Diamond or higher [S10]. The backups page of
+  2026-12-21 still says so, which agrees with the backups page and not
+  with the plan table that shows Ruby only. Neither Gold nor Platinum
+  changes the need for the scheduled copy outside the host.
+- A site, which HTTP interactions and a reachable `GET /health` need,
+  exists only from Platinum [S8]. Gold changes neither.
+- Billing: paid plans renew by subscription and can be canceled before
+  the renewal [S9]. What the payment step asked and the accepted payment
+  methods are not recorded in this note.
+
+Is the plan table of option C still correct? The RAM, bots and sites
+columns are confirmed on 2026-12-21. The BRL prices and the other columns
+were not read again and stay as observed on 2026-12-02. The plans page now
+also lists Sapphire and Krypton, which the table leaves out and which are
+above the plans that matter here. The table has no row for the plan
+needed by a Dockerfile app. The Free row is correct as far as it goes, but
+creating an app on Free was refused repeatedly on 2026-12-21, and the CLI
+answer names Platinum for a Dockerfile app. The documentation pages do
+not state that rule, so the table cannot show it until a source does.
+
+### Decisions that depend on the limits of Free
+
+None of these was changed by this note.
+
+- `docs/adr/0017-hosting.md`, Decision: the plan, "When to move to
+  Platinum", and "Gate before going live".
+- `docs/adr/0017-hosting.md`, Consequences: "Accepted risks" and
+  "Harder" (manual zip upload).
+- `docs/adr/0006-storage.md`, Context ("The bot runs as one process on
+  Discloud Free") and Consequences (the 100 MB watch, the volume watch).
+- `docs/adr/0004-discord-library.md`, "Checks before any HTTP decision
+  (ADR-017)": a site needs Platinum.
+- `docs/adr/0015-scheduler.md`, the option that uses a platform cron:
+  the chosen host has no cron feature on record.
+- `docs/runbooks/discloud-deploy.md`: section 2 (first upload by hand),
+  section 3 (variables cannot be edited on Free), section 4 (automatic
+  deploy), section 5 (the checklist, 5.2 always-on, 5.3 RAM 100 MB),
+  section 6 (monthly check, no auto restart) and section 7 (single owner).
+- `docs/adr/0017-hosting.md`, option C ("Deploy model", "Artifact
+  needed") and Decision ("Storage constraint"): the zip with a Dockerfile
+  and the volume `/home/discloud`.
+- `infra/Dockerfile`, `scripts/package-discloud.sh` and
+  `docs/runbooks/discloud-deploy.md` section 1 (build the zip): the
+  Dockerfile package that was refused.
+- `discloud.config`: `RAM=100`, the Free limit, and `MAIN=Dockerfile`.
+- `scripts/deploy-discloud.sh` and `.github/workflows/deploy.yml`: the
+  automatic deploy commits to an existing app, so the first app must
+  exist before they work.
+- `specs/002-foundations/spec.md`, the line that answers Q5 with the
+  Free plan.
+
 ## Sources
 
 Accessed 2026-12-02.
@@ -555,3 +865,27 @@ Accessed 2026-12-02.
   information without a login): <https://discloud.com/vps>
 - [S37] dolarhoje.com, dollar rate (aggregator, not an official source):
   <https://dolarhoje.com/>
+
+Added by the note of 2026-12-21, accessed 2026-12-21. The pages show no
+update date unless stated.
+
+- [S38] Discloud, documentation index and full text:
+  <https://docs.discloud.com/llms.txt> and
+  <https://docs.discloud.com/llms-full.txt>
+- [S39] Discloud, dashboard upload:
+  <https://docs.discloud.com/en/deployment-methods/dashboard>
+- [S40] Discloud, API applications reference:
+  <https://docs.discloud.com/en/api-and-integrations/api-overview/applications>
+- [S41] Discloud, upload by the Discord bot:
+  <https://docs.discloud.com/deployment-methods/discord-bot>
+- [S42] Discloud on DEV Community, host alternatives, dated 2026-12-20
+  (vendor article, not independent):
+  <https://dev.to/discloud/discord-bot-hosting-alternatives-heroku-vs-railway-render-vps-discloud-2026-oon>
+- [S43] Discloud, blog: <https://blog.discloud.com/>
+- [S44] Discloud, home page: <https://discloud.com/>
+- [S45] Discloud, donations and plan comparison:
+  <https://docs.discloud.com/en/about/donations>
+- [S46] GitHub, issue search for the refusal wording and the issues of
+  the Discloud CLI repository:
+  <https://github.com/search?q=%22alta+demanda%22+discloud&type=issues>
+  and <https://github.com/discloud/cli/issues>
