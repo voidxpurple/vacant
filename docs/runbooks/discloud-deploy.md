@@ -115,8 +115,11 @@ setting them is what turns the automatic deploy on, and the order matters:
    owner account (owner only). Keep it as `<api token>`. Where the dashboard
    offers it is not verified; the API takes it in the `api-token` header
    [S35].
-3. In the GitHub repository settings, open the environment `discloud` and add
-   the secret `DISCLOUD_TOKEN` with `<api token>` (a repository admin).
+3. Create the GitHub environment if it does not exist: in the repository
+   Settings, Environments, New environment (menu names not verified). Name
+   it exactly `discloud`, as `.github/workflows/deploy.yml` says, and add no
+   protection rules. Then open it and add the secret `DISCLOUD_TOKEN` with
+   `<api token>` (a repository admin).
 4. In the repository variables, add the variable `DISCLOUD_APP_ID` with
    `<app id>` (a repository admin). The workflow reads it as
    `vars.DISCLOUD_APP_ID`. The script accepts only letters, digits, `_` and
@@ -141,17 +144,39 @@ records each result after the run, outside this runbook.
 
 Why: R-013 (never publish a job twice) depends on the database file staying.
 
+The evidence is the setup record. The `/setup` command stores the forum in
+the database, and at start the bot reads that record (`ReadSetup` in
+`internal/adapters/discord/bot.go`). The source flags in `approvedSources`
+(`cmd/vacant/collect.go`) are all off until the issue that turns the sources
+on, so the bot publishes no job yet and a republish check cannot be done now.
+
 Check:
 
-1. Let the bot run once so it creates `/home/discloud/vacant.db`. The way to
-   see the file from the dashboard is not verified. If you cannot see it,
-   use the evidence in step 3.
-2. Note one fact that only a surviving database holds, for example that the
-   bot did not republish a job it already published on the test server.
-3. Restart the app. Check the same fact.
-4. Upload the same zip again by hand, as in section 2. Check the same fact.
+1. Let the bot run, then run `/setup` on the test server with a forum
+   channel. The bot answers that the setup is done. The text of the answer
+   is in `internal/adapters/locale/messages/en.yaml`. The way to see the
+   database file from the dashboard is not verified, so the record is the
+   evidence.
+2. Run `/preview`. The code wraps it, with the other commands that need the
+   record, in `RequireSetup`. With a stored setup it must not answer "The bot
+   is not set up yet. An administrator must run the setup command first."
+   Which commands show in the server before `/setup` is not verified.
+3. Restart the app. Without running `/setup` again, run `/preview` and check
+   that it still does not answer the "not set up" message.
+4. Upload the same zip again by hand, as in section 2. Again without
+   `/setup`, run `/preview` and check the same.
 
-Pass: the fact holds after the restart and after the upload.
+Pass: after the restart and after the upload, the commands that need the
+setup still work without `/setup`.
+
+If the "not set up" message comes back, the record was lost: the database
+file did not survive.
+
+Second proof, for after the sources are turned on: note a job that the bot
+published on the test server, restart, upload the zip again, and check that
+the next collection does not publish that job twice. Do this one when the
+issue that turns the sources on is done; it does not block the first
+proof.
 
 If it fails: the bot does not go live on Free and ADR-017 is revisited
 (Platinum, Render paid or Fly.io). Do not set the secret and the variable of
@@ -216,8 +241,9 @@ maintainers can read and that is not the Discloud account:
 
 - where each secret lives: the Discord bot token, the Discloud API token and
   the GitHub environment secret. Write the place, never the value;
-- the app id as `<app id>`, only in that private place and not in the
-  repository, because ER-009 forbids a real id here;
+- the app id. No file of the repository holds the real value (ER-009). Only
+  the GitHub variable `DISCLOUD_APP_ID` and the private place of the owner
+  hold it;
 - the restore steps: create a Discloud account, build the zip (section 1),
   upload it (section 2), set the variables (section 3), restore the latest
   snapshot as [storage-backup.md][backup] says, and run the checklist again;
