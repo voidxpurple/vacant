@@ -46,7 +46,7 @@ const (
 func approvedSources() []sourceEntry {
 	return []sourceEntry{
 		{Name: "github:backend-br/vagas", Open: openBackendBR},
-		{Name: "github:DevOps-Brasil/Vagas"},
+		{Name: "github:DevOps-Brasil/Vagas", Open: openDevOpsBrasil},
 		{Name: "jobicy", Open: openJobicy},
 		{Name: "himalayas", Open: openHimalayas},
 		{Name: "weworkremotely", Open: openWeWorkRemotely},
@@ -69,43 +69,88 @@ func openBackendBRFrom(
 	policyPath string,
 	clock app.Clock,
 ) (sourceKit, error) {
+	return openGitHubFrom(
+		client, baseURL, "backend-br", "vagas", aliasesPath, policyPath, clock,
+		func(stack *app.StackDetector, classifier *app.Classifier) (app.Extractor, error) {
+			extractor, err := github.NewBackendBRExtractor(stack, classifier)
+			if err != nil {
+				return nil, fmt.Errorf("backend-br extractor: %w", err)
+			}
+			return extractor.Extract, nil
+		},
+	)
+}
+
+func openDevOpsBrasil(client *etiquette.Client) (sourceKit, error) {
+	return openDevOpsBrasilFrom(client, githubBaseURL, classifierAliasesPath, languagePolicyPath, systemClock{})
+}
+
+func openDevOpsBrasilFrom(
+	client *etiquette.Client,
+	baseURL string,
+	aliasesPath string,
+	policyPath string,
+	clock app.Clock,
+) (sourceKit, error) {
+	return openGitHubFrom(
+		client, baseURL, "DevOps-Brasil", "Vagas", aliasesPath, policyPath, clock,
+		func(stack *app.StackDetector, classifier *app.Classifier) (app.Extractor, error) {
+			extractor, err := github.NewDevOpsBrasilExtractor(stack, classifier)
+			if err != nil {
+				return nil, fmt.Errorf("devops-brasil extractor: %w", err)
+			}
+			return extractor.Extract, nil
+		},
+	)
+}
+
+func openGitHubFrom(
+	client *etiquette.Client,
+	baseURL string,
+	owner string,
+	repo string,
+	aliasesPath string,
+	policyPath string,
+	clock app.Clock,
+	buildExtractor func(*app.StackDetector, *app.Classifier) (app.Extractor, error),
+) (sourceKit, error) {
 	ctx := context.Background()
 	stackAliases, err := config.LoadStackAliases(ctx, aliasesPath)
 	if err != nil {
-		return sourceKit{}, fmt.Errorf("backend-br stack aliases: %w", err)
+		return sourceKit{}, fmt.Errorf("%s/%s stack aliases: %w", owner, repo, err)
 	}
 	stack, err := app.NewStackDetector(stackAliases)
 	if err != nil {
-		return sourceKit{}, fmt.Errorf("backend-br stack detector: %w", err)
+		return sourceKit{}, fmt.Errorf("%s/%s stack detector: %w", owner, repo, err)
 	}
 	classifierAliases, err := config.LoadClassifierAliases(ctx, aliasesPath)
 	if err != nil {
-		return sourceKit{}, fmt.Errorf("backend-br classifier aliases: %w", err)
+		return sourceKit{}, fmt.Errorf("%s/%s classifier aliases: %w", owner, repo, err)
 	}
 	classifier, err := app.NewClassifier(classifierAliases)
 	if err != nil {
-		return sourceKit{}, fmt.Errorf("backend-br classifier: %w", err)
+		return sourceKit{}, fmt.Errorf("%s/%s classifier: %w", owner, repo, err)
 	}
 	policy, err := config.LoadLanguagePolicy(ctx, policyPath)
 	if err != nil {
-		return sourceKit{}, fmt.Errorf("backend-br language policy: %w", err)
+		return sourceKit{}, fmt.Errorf("%s/%s language policy: %w", owner, repo, err)
 	}
 	source, err := github.NewSource(client, github.Config{
 		BaseURL: baseURL,
-		Owner:   "backend-br",
-		Repo:    "vagas",
+		Owner:   owner,
+		Repo:    repo,
 		Clock:   clock,
 	})
 	if err != nil {
-		return sourceKit{}, fmt.Errorf("backend-br source: %w", err)
+		return sourceKit{}, fmt.Errorf("%s/%s source: %w", owner, repo, err)
 	}
-	extractor, err := github.NewBackendBRExtractor(stack, classifier)
+	extract, err := buildExtractor(stack, classifier)
 	if err != nil {
-		return sourceKit{}, fmt.Errorf("backend-br extractor: %w", err)
+		return sourceKit{}, err
 	}
 	return sourceKit{
 		Source:  source,
-		Extract: extractor.Extract,
+		Extract: extract,
 		Policy:  policy,
 	}, nil
 }
