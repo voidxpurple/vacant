@@ -263,6 +263,9 @@ func startCollection(ctx context.Context, deps collectionDeps) error {
 	if err != nil {
 		return err
 	}
+	if gone == nil {
+		deps.Log.InfoContext(ctx, "gone jobs are not handled")
+	}
 
 	client := newSourceClient(deps.Clock, deps.Sleep)
 	var sources []scheduler.Source

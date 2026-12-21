@@ -70,10 +70,39 @@ func newLogger(w io.Writer, level slog.Leveler, cfg config.Config) *slog.Logger 
 
 func run(
 	ctx context.Context,
+	args []string,
+	lookup func(string) (string, bool),
+	stdout io.Writer,
+	serve serveFunc,
+) int {
+	return runWith(ctx, args, lookup, stdout, serve, defaultCollectionRuntime())
+}
+
+type collectionRuntime struct {
+	Entries []sourceEntry
+	Clock   app.Clock
+	Sleep   scheduler.Sleep
+	Random  scheduler.Random
+	Starter func(context.Context, collectionDeps) error
+}
+
+func defaultCollectionRuntime() collectionRuntime {
+	return collectionRuntime{
+		Entries: approvedSources(),
+		Clock:   systemClock{},
+		Sleep:   scheduler.SleepContext,
+		Random:  rand.Float64,
+		Starter: startCollection,
+	}
+}
+
+func runWith(
+	ctx context.Context,
 	_ []string,
 	lookup func(string) (string, bool),
 	stdout io.Writer,
 	serve serveFunc,
+	runtime collectionRuntime,
 ) int {
 	cfg, err := config.Load(lookup)
 	if err != nil {
@@ -104,20 +133,21 @@ func run(
 	}()
 
 	records := storage.NewSetupRecords(db)
-	repository := storage.NewJobRepository(db, systemClock{})
-	collect := discord.WithStarted(func(ctx context.Context, publisher app.Publisher) {
-		err := startCollection(ctx, collectionDeps{
+	repository := storage.NewJobRepository(db, runtime.Clock)
+	collect := discord.WithStarted(func(ctx context.Context, publisher app.Publisher, gone app.GonePoster) {
+		err := runtime.Starter(ctx, collectionDeps{
 			Setup:      records,
 			Bundles:    bundles,
 			Repository: repository,
 			Roles:      records,
 			Publisher:  publisher,
-			Entries:    approvedSources(),
-			Clock:      systemClock{},
-			Sleep:      scheduler.SleepContext,
-			Random:     rand.Float64,
+			Entries:    runtime.Entries,
+			Clock:      runtime.Clock,
+			Sleep:      runtime.Sleep,
+			Random:     runtime.Random,
 			Log:        log,
 
+			GonePoster:          gone,
 			GoneAfterMissedRuns: cfg.GoneAfterMissedRuns,
 		})
 		if err != nil {

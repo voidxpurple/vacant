@@ -26,7 +26,7 @@ var ErrReadApplication = errors.New("GET /applications/@me failed")
 type botSettings struct {
 	restOpts []rest.ClientConfigOpt
 	create   gateway.CreateFunc
-	started  func(ctx context.Context, publisher app.Publisher)
+	started  func(ctx context.Context, publisher app.Publisher, gone app.GonePoster)
 	search   app.SearchRepository
 	clock    app.Clock
 }
@@ -41,7 +41,7 @@ func WithClock(clock app.Clock) BotOption {
 	return func(s *botSettings) { s.clock = clock }
 }
 
-func WithStarted(started func(ctx context.Context, publisher app.Publisher)) BotOption {
+func WithStarted(started func(ctx context.Context, publisher app.Publisher, gone app.GonePoster)) BotOption {
 	return func(s *botSettings) { s.started = started }
 }
 
@@ -59,14 +59,16 @@ func NewREST(token string, opts ...rest.ClientConfigOpt) rest.Rest {
 }
 
 type Bot struct {
-	session   *Session
-	commands  *Commands
-	publisher *ForumPublisher
-	log       *slog.Logger
-	locale    string
-	guildID   string
-	runCtx    context.Context
-	inflight  sync.WaitGroup
+	session    *Session
+	commands   *Commands
+	publisher  *ForumPublisher
+	gonePoster *GonePoster
+	started    func(ctx context.Context, publisher app.Publisher, gone app.GonePoster)
+	log        *slog.Logger
+	locale     string
+	guildID    string
+	runCtx     context.Context
+	inflight   sync.WaitGroup
 }
 
 func NewBot(
@@ -154,7 +156,20 @@ func NewBot(
 	if err != nil {
 		return nil, fmt.Errorf("forum publisher: %w", err)
 	}
-	bot := &Bot{commands: commands, publisher: publisher, log: log, locale: locale, guildID: guildID}
+	gonePoster, err := NewGonePoster(renderer, store, client,
+		RetryPolicy{MaxAttempts: publishAttempts, Backoff: publishBackoff}, Sleep)
+	if err != nil {
+		return nil, fmt.Errorf("gone poster: %w", err)
+	}
+	bot := &Bot{
+		commands:   commands,
+		publisher:  publisher,
+		gonePoster: gonePoster,
+		started:    settings.started,
+		log:        log,
+		locale:     locale,
+		guildID:    guildID,
+	}
 	bot.session = NewSession(cfg.DiscordToken, log, settings.create, WithEventHandler(bot.onEvent))
 	return bot, nil
 }
@@ -188,16 +203,12 @@ func Serve(
 	if err := bot.Start(ctx); err != nil {
 		return err
 	}
-	settings := botSettings{}
-	for _, opt := range opts {
-		opt(&settings)
-	}
 	var running sync.WaitGroup
-	if settings.started != nil {
+	if bot.started != nil {
 		running.Add(1)
 		go func() {
 			defer running.Done()
-			settings.started(ctx, bot.Publisher())
+			bot.RunStarted(ctx)
 		}()
 	}
 	<-ctx.Done()
@@ -206,6 +217,14 @@ func Serve(
 }
 
 func (b *Bot) Publisher() app.Publisher { return b.publisher }
+
+func (b *Bot) GonePoster() app.GonePoster { return b.gonePoster }
+
+func (b *Bot) RunStarted(ctx context.Context) {
+	if b.started != nil {
+		b.started(ctx, b.publisher, b.gonePoster)
+	}
+}
 
 func (b *Bot) CommandRoots() []string { return b.commands.Roots() }
 
