@@ -1,0 +1,10 @@
+[
+  {
+    "number": 3001,
+    "html_url": "https://jobs.example/issues/3001",
+    "title": "[Remoto] Desenvolvedor(a) TypeScript na Plataforma Delta",
+    "body": "### Nossa empresa\n\nSomos uma empresa de tecnologia. Fale com @recrutamento-delta ou https://www.linkedin.com/in/exemplo-recrutamento ou https://x.com/exemplo_delta.\n\n### Descri\u00e7\u00e3o da vaga\n\nBuscamos pessoa desenvolvedora com experi\u00eancia em TypeScript e NestJS para atuar em nossa equipe. D\u00favidas para contato@delta.example ou telefone +55 (11) 90000-0000 e https://t.me/exemplo_delta ou https://discord.com/users/000000000.\n\n### Local\n\nCuritiba - PR\n\n### Sal\u00e1rio\n\nR$ 100 por hora - tratar com (41) 90000-0000 ou 90000-0000 ou @coord-delta\n\n### Como se candidatar\n\nEnviar perfil via [Perfil](https://github.com/exemplo-recrutamento) ou https://medium.com/@exemplo-delta ou https://wa.me/5511900000000 ou acessar https://apply.example/delta-nest",
+    "created_at": "2026-11-19T09:00:00Z",
+    "labels": [{"name": "S\u00eanior"}, {"name": "PJ"}, {"name": "Remoto"}, {"name": "TypeScript"}, {"name": "NestJS"}]
+  }
+]

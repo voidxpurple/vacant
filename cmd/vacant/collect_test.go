@@ -632,3 +632,203 @@ func TestCollectionSetsUserAgentFromBuildVersion(t *testing.T) {
 		}
 	})
 }
+
+func TestTheBackendBREntryOpensItsSourceAndExtractorWhileStayingDisabled(t *testing.T) {
+	t.Chdir("../..")
+	var entry sourceEntry
+	for _, candidate := range approvedSources() {
+		if candidate.Name == "github:backend-br/vagas" {
+			entry = candidate
+		}
+	}
+	if entry.Open == nil || entry.Enabled {
+		t.Fatalf("entry = %+v, want Open set and Enabled false", entry)
+	}
+
+	kit, err := entry.Open(testSourceClient())
+
+	if err != nil || kit.Source == nil || kit.Source.Name() != "github:backend-br/vagas" || kit.Extract == nil {
+		t.Fatalf("kit = %+v, err = %v, want source github:backend-br/vagas with an extractor", kit, err)
+	}
+	if reflect.ValueOf(kit.Policy).IsZero() {
+		t.Fatal("kit.Policy is zero, want the loaded language policy")
+	}
+
+	wrapped := sourceEntry{
+		Name:    entry.Name,
+		Enabled: true,
+		Open: func(*etiquette.Client) (sourceKit, error) {
+			return sourceKit{Source: emptySource(entry.Name), Extract: kit.Extract, Policy: kit.Policy}, nil
+		},
+	}
+	log, err := runCollection(t, recorded, []sourceEntry{wrapped}, 1)
+	if err != nil || errors.Is(err, errNoExtractor) || !strings.Contains(log, `"source":"github:backend-br/vagas"`) {
+		t.Fatalf("runCollection err = %v, log:\n%s; want collection without errNoExtractor", err, log)
+	}
+}
+
+type recordingRepository struct {
+	mu         sync.Mutex
+	jobs       map[domain.Fingerprint]domain.Job
+	threads    map[domain.Fingerprint]string
+	rejections []domain.RejectionReason
+}
+
+func newRecordingRepository() *recordingRepository {
+	return &recordingRepository{
+		jobs:    map[domain.Fingerprint]domain.Job{},
+		threads: map[domain.Fingerprint]string{},
+	}
+}
+
+func (r *recordingRepository) IsPublished(_ context.Context, fp domain.Fingerprint) (bool, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	_, ok := r.threads[fp]
+	return ok, nil
+}
+
+func (r *recordingRepository) SaveJob(_ context.Context, job domain.Job) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.jobs[job.Fingerprint()] = job
+	return nil
+}
+
+func (r *recordingRepository) SaveRejection(_ context.Context, _ app.RawJob, reason domain.RejectionReason) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.rejections = append(r.rejections, reason)
+	return nil
+}
+
+func (r *recordingRepository) RecordThread(_ context.Context, fp domain.Fingerprint, threadID string) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.threads[fp] = threadID
+	return nil
+}
+
+func (r *recordingRepository) stats() (int, int) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return len(r.threads), len(r.rejections)
+}
+
+type recordingPublisher struct {
+	mu    sync.Mutex
+	posts []app.Post
+}
+
+func (p *recordingPublisher) Publish(_ context.Context, post app.Post) (string, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.posts = append(p.posts, post)
+	return fmt.Sprintf("thread-%d", len(p.posts)), nil
+}
+
+func (p *recordingPublisher) count() int {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return len(p.posts)
+}
+
+func TestOpenBackendBRFromRunsCollectionAgainstLocalServer(t *testing.T) {
+	t.Chdir("../..")
+	fixture, err := os.ReadFile("internal/adapters/sources/github/testdata/backendbr-issues.json")
+	if err != nil {
+		t.Fatalf("read fixture: %v", err)
+	}
+	var mu sync.Mutex
+	issuesServed := false
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/robots.txt" {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		if written, writeErr := w.Write(fixture); writeErr != nil || written != len(fixture) {
+			t.Errorf("write fixture: %d of %d bytes: %v", written, len(fixture), writeErr)
+		}
+		mu.Lock()
+		issuesServed = true
+		mu.Unlock()
+	}))
+	defer srv.Close()
+
+	repo := newRecordingRepository()
+	pub := &recordingPublisher{}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	clock := &fixedClock{now: time.Date(2026, 12, 19, 12, 0, 0, 0, time.UTC)}
+	sleeps := 0
+	sleep := func(_ context.Context, d time.Duration) error {
+		clock.advance(d)
+		sleeps++
+		mu.Lock()
+		done := issuesServed
+		mu.Unlock()
+		if done || sleeps > 10 {
+			cancel()
+		}
+		return nil
+	}
+	entry := sourceEntry{
+		Name:    "github:backend-br/vagas",
+		Enabled: true,
+		Open: func(client *etiquette.Client) (sourceKit, error) {
+			return openBackendBRFrom(client, srv.URL, classifierAliasesPath, languagePolicyPath, clock)
+		},
+	}
+	var out bytes.Buffer
+	err = startCollection(ctx, collectionDeps{
+		Setup:      recorded,
+		Bundles:    messagesFor(t),
+		Repository: repo,
+		Roles:      noRoles{},
+		Publisher:  pub,
+		Entries:    []sourceEntry{entry},
+		Clock:      clock,
+		Sleep:      scheduler.Sleep(sleep),
+		Random:     func() float64 { return 0 },
+		Log:        slog.New(slog.NewJSONHandler(&out, nil)),
+	})
+
+	if err != nil || errors.Is(err, errNoExtractor) {
+		t.Fatalf("startCollection err = %v, log:\n%s", err, out.String())
+	}
+	published, rejected := repo.stats()
+	if pub.count() != 2 || published != 2 || rejected != 1 {
+		t.Fatalf("posts = %d, published = %d, rejected = %d; want 2 published and 1 rejected (English form)",
+			pub.count(), published, rejected)
+	}
+}
+
+func TestOpenBackendBRFromRejectsMissingContractsAndInvalidConfig(t *testing.T) {
+	t.Chdir("../..")
+	badFile := filepath.Join(t.TempDir(), "broken.yaml")
+	if err := os.WriteFile(badFile, []byte("not: [valid"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for name, call := range map[string]func() (sourceKit, error){
+		"missing aliases": func() (sourceKit, error) {
+			return openBackendBRFrom(testSourceClient(), githubBaseURL, "no/such/aliases.yaml", languagePolicyPath, systemClock{})
+		},
+		"broken aliases": func() (sourceKit, error) {
+			return openBackendBRFrom(testSourceClient(), githubBaseURL, badFile, languagePolicyPath, systemClock{})
+		},
+		"missing policy": func() (sourceKit, error) {
+			return openBackendBRFrom(testSourceClient(), githubBaseURL, classifierAliasesPath, "no/such/policy.yaml", systemClock{})
+		},
+		"empty baseURL": func() (sourceKit, error) {
+			return openBackendBRFrom(testSourceClient(), "", classifierAliasesPath, languagePolicyPath, systemClock{})
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			kit, err := call()
+			if err == nil || !reflect.ValueOf(kit).IsZero() {
+				t.Fatalf("%s = (%+v, %v), want zero kit and error", name, kit, err)
+			}
+		})
+	}
+}
