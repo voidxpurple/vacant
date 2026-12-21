@@ -483,7 +483,7 @@ func startRecordedHost(t *testing.T, clock *fixedClock) (*httptest.Server, *[]re
 	return srv, &hits, &mu
 }
 
-func githubEntry(baseURL, repo string) sourceEntry {
+func githubEntry(baseURL, repo string, clock app.Clock) sourceEntry {
 	return sourceEntry{
 		Name:    "github:org/" + repo,
 		Enabled: true,
@@ -492,6 +492,7 @@ func githubEntry(baseURL, repo string) sourceEntry {
 				BaseURL: baseURL,
 				Owner:   "org",
 				Repo:    repo,
+				Clock:   clock,
 			})
 			if err != nil {
 				return sourceKit{}, fmt.Errorf("open github source: %w", err)
@@ -535,7 +536,7 @@ func TestCollectionBuildsOneClientAndPassesItToEveryEnabledOpener(t *testing.T) 
 }
 
 func runHostCollection(
-	t *testing.T, makeEntries func(baseURL string) []sourceEntry, minHits int,
+	t *testing.T, makeEntries func(baseURL string, clock app.Clock) []sourceEntry, minHits int,
 ) []recordedHostHit {
 	t.Helper()
 	clock := &fixedClock{now: time.Date(2026, 12, 19, 12, 0, 0, 0, time.UTC)}
@@ -561,7 +562,7 @@ func runHostCollection(
 		Repository: noRepository{},
 		Roles:      noRoles{},
 		Publisher:  noPublisher{},
-		Entries:    makeEntries(srv.URL),
+		Entries:    makeEntries(srv.URL, clock),
 		Clock:      clock,
 		Sleep:      scheduler.Sleep(sleep),
 		Random:     func() float64 { return 0 },
@@ -576,10 +577,10 @@ func runHostCollection(
 }
 
 func TestCollectionSpacesRequestsFiveSecondsApartAcrossTwoSourcesOnOneHost(t *testing.T) {
-	got := runHostCollection(t, func(baseURL string) []sourceEntry {
+	got := runHostCollection(t, func(baseURL string, clock app.Clock) []sourceEntry {
 		return []sourceEntry{
-			githubEntry(baseURL, "first"),
-			githubEntry(baseURL, "second"),
+			githubEntry(baseURL, "first", clock),
+			githubEntry(baseURL, "second", clock),
 		}
 	}, 3)
 
@@ -596,8 +597,8 @@ func TestCollectionSpacesRequestsFiveSecondsApartAcrossTwoSourcesOnOneHost(t *te
 
 func TestCollectionSetsUserAgentFromBuildVersion(t *testing.T) {
 	t.Run("default dev", func(t *testing.T) {
-		got := runHostCollection(t, func(baseURL string) []sourceEntry {
-			return []sourceEntry{githubEntry(baseURL, "repo")}
+		got := runHostCollection(t, func(baseURL string, clock app.Clock) []sourceEntry {
+			return []sourceEntry{githubEntry(baseURL, "repo", clock)}
 		}, 2)
 
 		if len(got) != 2 {
@@ -616,8 +617,8 @@ func TestCollectionSetsUserAgentFromBuildVersion(t *testing.T) {
 		version = "1.2.3"
 		t.Cleanup(func() { version = previous })
 
-		got := runHostCollection(t, func(baseURL string) []sourceEntry {
-			return []sourceEntry{githubEntry(baseURL, "repo")}
+		got := runHostCollection(t, func(baseURL string, clock app.Clock) []sourceEntry {
+			return []sourceEntry{githubEntry(baseURL, "repo", clock)}
 		}, 2)
 
 		if len(got) != 2 {

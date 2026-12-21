@@ -10,9 +10,11 @@ import (
 type RawJob struct {
 	SourceName  string
 	SourceURL   string
+	Number      int
 	Title       string
 	Company     string
 	Body        string
+	Labels      []string
 	PublishedAt time.Time
 
 	Location       string
