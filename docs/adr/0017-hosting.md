@@ -487,14 +487,33 @@ Follow-ups for issues:
 
 ## Note, 2026-12-21: the Free plan refuses the first app of the bot
 
-This note records evidence for issue #419. It does not change the
-Decision, and it does not replace it. The choice of plan stays with the
-maintainer, and a change of plan needs a separate issue.
+This note records evidence for issue #419. It does not edit the Decision
+text. That text still names the Free plan, and it is out of date on that
+point: see "Plan in force" below.
+
+### Plan in force
+
+On 2026-12-21 the maintainer moved the project to the Platinum plan. From
+that date the plan in force is Platinum. The platform (Discloud), the zip
+upload and the gateway for Discord interactions stand; only the plan
+changes. The Decision and Consequences text that names the Free plan is
+not edited by this note.
 
 ### What was observed
 
-All of this was observed by a maintainer on 2026-12-21, on the Free plan.
-The times are UTC-3. None of it has a screenshot in this repository.
+All of this was observed by a maintainer on 2026-12-21. The times are
+UTC-3. None of it has a screenshot in this repository. Up to the move to
+Platinum the plan was Free.
+
+- Creating a new app on Free was refused repeatedly, by the dashboard, by
+  the Discord bot of Discloud and by the CLI. The CLI got HTTP 503 on the
+  upload.
+- One upload without a Dockerfile, a Go app with `go.mod` and `go.sum`,
+  was accepted once on Free. Later attempts were refused again.
+- The CLI answered that hosting a Dockerfile app needs at least the
+  Platinum plan.
+
+Detail of the tries on Free:
 
 - Dashboard: the first upload of the bot was refused. The page of the new
   app said that the platform was handling a high demand of bots on the
@@ -512,19 +531,39 @@ The times are UTC-3. None of it has a screenshot in this repository.
     in substance, that hosting a Dockerfile requires at least the
     Platinum plan.
 
+Observed on Platinum, after the move:
+
+- The upload of the Dockerfile package was accepted and the app started.
+- The first start exited because `DISCORD_TOKEN` was missing. An upload
+  starts the app at once, before any variable can be set.
+- After the variable was set in the dashboard and the app was rebuilt, the
+  bot connected to Discord.
+
 Reading, with its limits:
 
-- The likely cause of the refusal is a plan requirement for apps that
-  use a Dockerfile, and not a lack of capacity. The high demand message
-  of the dashboard and of the Discord bot may be a generic answer for the
-  same refusal. That link is not verified.
-- The evidence is the API answer of one try. It is not a documented rule.
-  The documentation pages read state Platinum only for sites and APIs
-  [S8], [S23], [S26], and the Dockerfile page states no plan [S22].
-- The 503 answer a minute earlier is not explained. Whether it was a
-  passing error of the platform: not verified.
-- The package of this repository was the only one tried. Whether a
-  package without a Dockerfile is refused the same way: not tried.
+- The cause of the refusal on Free is not established. Two facts point to
+  different causes. The CLI answer names Platinum for a Dockerfile app, a
+  plan requirement. The high demand answer of the dashboard and of the
+  Discord bot, repeated, and the acceptance of one upload without a
+  Dockerfile followed by new refusals, do not fit a rule that depends on
+  the Dockerfile alone. Whether the two answers have the same cause: not
+  verified.
+- The Platinum requirement for a Dockerfile app is the API answer of the
+  CLI. It is not a documented rule. The documentation pages read state
+  Platinum only for sites and APIs [S8], [S23], [S26], and the Dockerfile
+  page states no plan [S22].
+- The acceptance on Platinum shows that the Dockerfile package is
+  accepted there.
+- The 503 answers are not explained. Whether they were a passing error of
+  the platform: not verified.
+- The upload without a Dockerfile that was accepted once: what else it
+  contained beyond `go.mod` and `go.sum`, and whether it ran, were not
+  recorded.
+- The bot connected to Discord once. How long it stayed up was not
+  observed, so the 24 hour gateway check is still open.
+- The runbook (section 3) tells to set the variables at the first upload,
+  and the observation above shows that the app starts before they can be
+  set. The runbook is not edited by this note.
 
 On 2026-12-02 the same maintainer created the account without a refusal.
 That step is the account, not an app, so the two are not comparable.
@@ -532,9 +571,10 @@ That step is the account, not an app, so the two are not comparable.
 ### How common is it, and when (question 1)
 
 Result: no public report found. How common, how long it lasts, whether it
-follows a time of the day and whether it stops: not verified. If the cause
-is the plan requirement above, the refusal does not depend on the time of
-the day, and waiting would not remove it. That is not verified either.
+follows a time of the day and whether it stops: not verified. The tries of
+the maintainer on one day show that the refusal was repeated, and that one
+upload was accepted once between refusals. Their times were not recorded
+except for the two Discord bot tries and the CLI tries above.
 
 Read on 2026-12-21, each with what it states:
 
@@ -578,15 +618,16 @@ Not read, so the absence of a report proves nothing:
 Result: no way is documented. Every page below was read on 2026-12-21 and
 none states the refusal, a queue or a rule that differs by plan. The
 tries of the maintainer show that the dashboard, the Discord bot and the
-CLI all refuse the package of this repository on Free. The upload path
-does not matter; the package may. A way that avoids the refusal is not
-verified, and the one open candidate is a package without a Dockerfile
-(below).
+CLI all refused the creation of an app on Free on 2026-12-21. The one
+upload that was accepted on Free was a Go app without a Dockerfile, and
+it was accepted once only. No repeatable way around the refusal was
+found on Free. The move to Platinum on the same day ended the need.
 
 - [S39] Dashboard upload: refused on 2026-12-21.
 - [S34] CLI: `discloud app up` compresses and uploads the folder, after a
-  login with an API token. The page states no plan rule. Refused with a
-  401 on 2026-12-21 for the package with a Dockerfile.
+  login with an API token. The page states no plan rule. Refused with
+  HTTP 503 on the upload, and once with a 401 for the package with a
+  Dockerfile, on 2026-12-21.
 - [S40] API: the upload call takes a zip and an optional project, and a
   WebSocket upload also exists. It states no plan rule for the upload.
   Its errors for a plan limit are described only for other calls. The
@@ -594,8 +635,9 @@ verified, and the one open candidate is a package without a Dockerfile
 - [S41] Discord bot upload: needs a verified account in the Discloud
   Discord server, then a slash command. The page states no plan rule.
   Refused with the high demand answer on 2026-12-21, by two accounts.
-- A Go app without a Dockerfile: untested on Free. The pages that were
-  read state no plan requirement for it. [S26] says the options `BUILD`
+- A Go app without a Dockerfile: accepted once on Free, with `go.mod` and
+  `go.sum`, and refused again later. The pages that were read state no
+  plan requirement for it. [S26] says the options `BUILD`
   and `START` set the build command and the start command by language,
   and that only `AUTORESTART` and a site need a plan. [S23] says Platinum
   is needed only for websites and APIs, and a bot runs on any plan [S7].
@@ -654,21 +696,21 @@ be read again, because their marks did not survive the fetch.
 | Gold     | 5.99  | 2026-12-02 | 1 GB   | 10   | 0     |
 | Platinum | 10.99 | 2026-12-02 | 2 GB   | 20   | 4     |
 
-Which apps each plan can create, from the tries of 2026-12-21. The first
-row is the API answer of one try, not a documented rule:
+Which apps each plan accepted, from the tries of 2026-12-21. The Gold
+cell is the CLI answer, not a documented rule and not a try on Gold:
 
-| App                             | Free      | Gold       | Platinum  |
-| ------------------------------- | --------- | ---------- | --------- |
-| Dockerfile package (current)    | refused   | not enough | not tried |
-| Go package without a Dockerfile | not tried | not tried  | not tried |
+| App                             | Free               | Gold      | Platinum  |
+| ------------------------------- | ------------------ | --------- | --------- |
+| Dockerfile package (current)    | refused            | not tried | accepted  |
+| Go package without a Dockerfile | once, then refused | not tried | not tried |
 
-Gold would not be enough for the current package: the answer says at
-least Platinum, and Gold is below it. Platinum is the smallest plan that
-the answer names. Whether Platinum accepts the package: not tried.
+On Gold the CLI answer says that a Dockerfile app needs at least
+Platinum, so Gold is below the plan that the answer names. Gold itself
+was not tried.
 
-Which accepted risk of Consequences each plan removes, and which stays,
-if the plan can host the app. For Free and Gold this holds only for a
-package without a Dockerfile, which is untested:
+Which accepted risk of Consequences each plan removes, and which stays.
+Except for the gateway row, this reads the plan table and the pages, and
+none of it was tested on Gold or Platinum:
 
 | Accepted risk                     | Free  | Gold      | Platinum  |
 | --------------------------------- | ----- | --------- | --------- |
@@ -677,9 +719,13 @@ package without a Dockerfile, which is untested:
 | Offline app deleted after 30 days | stays | see below | see below |
 | 100 MB of RAM may not be enough   | stays | removed   | removed   |
 | Run-time files on the plan        | stays | stays     | stays     |
-| Gateway not tested on any host    | stays | stays     | stays     |
-| Payment step not observed         | n/a   | stays     | stays     |
+| Gateway not tested on any host    | stays | stays     | once      |
+| Payment step not observed         | n/a   | stays     | done      |
 | What auto restart covers          | n/a   | n/a       | stays     |
+
+The gateway cell for Platinum means that the bot connected to Discord
+once, and no 24 hour run was observed. The payment cell means that the
+maintainer made the payment; what the step asked was not recorded here.
 
 Reading of the table:
 
@@ -692,15 +738,12 @@ Reading of the table:
 - Run-time files: the Dockerfile page does not say which plans have the
   volume [S22], so no plan removes this risk until a test shows it.
 - New risk that ADR-017 does not list: the refusal itself. It was seen on
-  Free, and it can block the first deploy and the recreation of the app
-  after a loss (section 7 of the runbook). The likely cause is a plan
-  requirement for Dockerfile apps. ADR-017 chose the Free plan and a zip
-  with a Dockerfile (option C, "Artifact needed"), and the two do not fit
-  together on the evidence of one try. The pages read did not warn of it.
-- Platinum is then not only a later step. For the current package it is
-  the plan that the API answer names, at BRL 10.99 a month.
-- Gold changes nothing for the current package, and for a package without
-  a Dockerfile it removes only the RAM risk and keeps the others.
+  Free, repeatedly, and it can block the first deploy and the recreation
+  of the app after a loss (section 7 of the runbook). The pages read did
+  not warn of it. ADR-017 lists Platinum as a later step; since
+  2026-12-21 it is the plan in force.
+- For a package without a Dockerfile, the plan table gives Gold only the
+  RAM risk removed, and keeps the others. That was not tried on Gold.
 - Automatic backups need Diamond or higher [S10]. The backups page of
   2026-12-21 still says so, which agrees with the backups page and not
   with the plan table that shows Ruby only. Neither Gold nor Platinum
@@ -708,8 +751,8 @@ Reading of the table:
 - A site, which HTTP interactions and a reachable `GET /health` need,
   exists only from Platinum [S8]. Gold changes neither.
 - Billing: paid plans renew by subscription and can be canceled before
-  the renewal [S9]. The payment step, the tax data it asks and the
-  accepted payment methods are not verified.
+  the renewal [S9]. What the payment step asked and the accepted payment
+  methods are not recorded in this note.
 
 Is the plan table of option C still correct? The RAM, bots and sites
 columns are confirmed on 2026-12-21. The BRL prices and the other columns
@@ -717,9 +760,9 @@ were not read again and stay as observed on 2026-12-02. The plans page now
 also lists Sapphire and Krypton, which the table leaves out and which are
 above the plans that matter here. The table has no row for the plan
 needed by a Dockerfile app. The Free row is correct as far as it goes, but
-a Dockerfile app on Free was refused on 2026-12-21, by one try. The
-documentation pages do not state that rule, so the table cannot show it
-until a source does.
+creating an app on Free was refused repeatedly on 2026-12-21, and the CLI
+answer names Platinum for a Dockerfile app. The documentation pages do
+not state that rule, so the table cannot show it until a source does.
 
 ### Decisions that depend on the limits of Free
 
