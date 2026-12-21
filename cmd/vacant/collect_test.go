@@ -308,19 +308,129 @@ func TestACollectionRunsTheWeWorkRemotelyEntryOnlyWhenItsFlagIsOn(t *testing.T) 
 	}
 }
 
-func TestApprovedSourcesHoldTheTwoRepositoriesJobicyHimalayasWeWorkRemotelyAndLeverInOrderAllOff(t *testing.T) {
+var (
+	errEntryDisabledWithExtractor = errors.New("entry has an opener and an extractor while disabled")
+	errEntryEnabledWithoutOpener  = errors.New("entry is enabled without an opener")
+	errEntryEnabledWithoutExtract = errors.New("entry is enabled without an extractor")
+)
+
+func checkApprovedSourceStates(entries []sourceEntry, client *etiquette.Client) error {
+	for _, entry := range entries {
+		if entry.Open == nil {
+			if entry.Enabled {
+				return fmt.Errorf("%s: %w", entry.Name, errEntryEnabledWithoutOpener)
+			}
+			continue
+		}
+		kit, err := entry.Open(client)
+		if err != nil {
+			return fmt.Errorf("open %s: %w", entry.Name, err)
+		}
+		hasExtractor := kit.Source != nil && kit.Extract != nil
+		if hasExtractor && !entry.Enabled {
+			return fmt.Errorf("%s: %w", entry.Name, errEntryDisabledWithExtractor)
+		}
+		if !hasExtractor && entry.Enabled {
+			return fmt.Errorf("%s: %w", entry.Name, errEntryEnabledWithoutExtract)
+		}
+	}
+	return nil
+}
+
+func TestApprovedSourcesHoldTheSourcesInOrderAndEnableEveryEntryWithAnExtractor(t *testing.T) {
+	t.Chdir("../..")
 	got := approvedSources()
 
 	names := make([]string, 0, len(got))
+	var enabled []string
 	for _, entry := range got {
 		names = append(names, entry.Name)
 		if entry.Enabled {
-			t.Errorf("%s is enabled without an extractor for its form", entry.Name)
+			enabled = append(enabled, entry.Name)
 		}
 	}
 	want := "github:backend-br/vagas,github:DevOps-Brasil/Vagas,jobicy,himalayas,weworkremotely,lever"
 	if strings.Join(names, ",") != want {
 		t.Fatalf("names = %v, want %s", names, want)
+	}
+	if err := checkApprovedSourceStates(got, testSourceClient()); err != nil {
+		t.Fatalf("checkApprovedSourceStates: %v", err)
+	}
+	wantEnabled := "github:backend-br/vagas,github:DevOps-Brasil/Vagas"
+	if strings.Join(enabled, ",") != wantEnabled {
+		t.Fatalf("enabled = %v, want %s", enabled, wantEnabled)
+	}
+}
+
+func TestCheckApprovedSourceStatesFailsOnDisabledExtractorOrEnabledWithoutOpenerOrExtractor(t *testing.T) {
+	client := testSourceClient()
+	cases := map[string]struct {
+		entry   sourceEntry
+		wantErr error
+	}{
+		"disabled with opener and extractor": {
+			entry:   entryOf(emptySource("with-extractor"), false),
+			wantErr: errEntryDisabledWithExtractor,
+		},
+		"enabled without opener": {
+			entry:   sourceEntry{Name: "no-opener", Enabled: true},
+			wantErr: errEntryEnabledWithoutOpener,
+		},
+		"enabled without extractor": {
+			entry: sourceEntry{
+				Name:    "no-extractor",
+				Enabled: true,
+				Open:    func(*etiquette.Client) (sourceKit, error) { return sourceKit{Source: emptySource("no-extractor")}, nil },
+			},
+			wantErr: errEntryEnabledWithoutExtract,
+		},
+		"open error": {
+			entry: sourceEntry{
+				Name:    "broken",
+				Enabled: false,
+				Open:    func(*etiquette.Client) (sourceKit, error) { return sourceKit{}, errNoClient },
+			},
+			wantErr: errNoClient,
+		},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			err := checkApprovedSourceStates([]sourceEntry{c.entry}, client)
+			if !errors.Is(err, c.wantErr) {
+				t.Fatalf("checkApprovedSourceStates = %v, want %v", err, c.wantErr)
+			}
+		})
+	}
+}
+
+func TestApprovedSourcesOpenEveryEnabledEntryWithoutError(t *testing.T) {
+	t.Chdir("../..")
+	client := testSourceClient()
+	opened := 0
+	for _, entry := range approvedSources() {
+		if !entry.Enabled {
+			continue
+		}
+		if entry.Open == nil {
+			t.Fatalf("%s is enabled with no opener", entry.Name)
+		}
+		kit, err := entry.Open(client)
+		if err != nil {
+			t.Fatalf("open %s: %v", entry.Name, err)
+		}
+		if kit.Source == nil || kit.Source.Name() != entry.Name {
+			t.Fatalf("%s opened source = %v, want name %s", entry.Name, kit.Source, entry.Name)
+		}
+		if kit.Extract == nil {
+			t.Fatalf("%s opened without an extractor", entry.Name)
+		}
+		if reflect.ValueOf(kit.Policy).IsZero() {
+			t.Fatalf("%s opened with a zero language policy", entry.Name)
+		}
+		opened++
+	}
+	if opened == 0 {
+		t.Fatal("approvedSources has no enabled entry")
 	}
 }
 
@@ -633,7 +743,7 @@ func TestCollectionSetsUserAgentFromBuildVersion(t *testing.T) {
 	})
 }
 
-func TestTheBackendBREntryOpensItsSourceAndExtractorWhileStayingDisabled(t *testing.T) {
+func TestTheBackendBREntryIsEnabledAndOpensItsSourceAndExtractor(t *testing.T) {
 	t.Chdir("../..")
 	var entry sourceEntry
 	for _, candidate := range approvedSources() {
@@ -641,8 +751,8 @@ func TestTheBackendBREntryOpensItsSourceAndExtractorWhileStayingDisabled(t *test
 			entry = candidate
 		}
 	}
-	if entry.Open == nil || entry.Enabled {
-		t.Fatalf("entry = %+v, want Open set and Enabled false", entry)
+	if entry.Open == nil || !entry.Enabled {
+		t.Fatalf("entry = %+v, want Open set and Enabled true", entry)
 	}
 
 	kit, err := entry.Open(testSourceClient())
@@ -833,7 +943,7 @@ func TestOpenBackendBRFromRejectsMissingContractsAndInvalidConfig(t *testing.T) 
 	}
 }
 
-func TestTheDevOpsBrasilEntryOpensItsSourceAndExtractorWhileStayingDisabled(t *testing.T) {
+func TestTheDevOpsBrasilEntryIsEnabledAndOpensItsSourceAndExtractor(t *testing.T) {
 	t.Chdir("../..")
 	var entry sourceEntry
 	for _, candidate := range approvedSources() {
@@ -841,8 +951,8 @@ func TestTheDevOpsBrasilEntryOpensItsSourceAndExtractorWhileStayingDisabled(t *t
 			entry = candidate
 		}
 	}
-	if entry.Open == nil || entry.Enabled {
-		t.Fatalf("entry = %+v, want Open set and Enabled false", entry)
+	if entry.Open == nil || !entry.Enabled {
+		t.Fatalf("entry = %+v, want Open set and Enabled true", entry)
 	}
 
 	kit, err := entry.Open(testSourceClient())
