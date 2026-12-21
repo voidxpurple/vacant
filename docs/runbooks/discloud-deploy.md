@@ -1,0 +1,281 @@
+# Deploy on Discloud
+
+Runbook to put Vacant on Discloud and keep it running, as ADR-017 decides:
+the Free plan, a zip upload, and the gateway for Discord interactions. It
+covers the first upload by hand, the variables of the app, the secret and
+the variable that turn on the automatic deploy, the first-deploy checklist,
+the monthly check and what the account owner records outside Discloud.
+
+It does not cover the Discord setup (see [discord-setup.md][discord]), the
+backup copy (see [storage-backup.md][backup]), a rollback, the Platinum plan
+or the result of the checklist. The maintainer records that result after
+the first real run.
+
+Never paste a real token, app id or secret into the repository, an issue, a
+pull request or a log (ER-009). This runbook writes `<token>`, `<app id>`
+and similar placeholders for every such value.
+
+Where a source does not state a fact, the text says "not verified" and does
+not guess, as ADR-017 does.
+
+## Who does what
+
+The Discloud account has one owner (ADR-017, Consequences). The plan table
+shows shared access only on Diamond and above, so on Free a step marked
+**owner only** needs the owner's login. Everyone else prepares the zip and
+reads this runbook.
+
+| Step                               | Who                            |
+| ---------------------------------- | ------------------------------ |
+| Build the zip                      | any maintainer                 |
+| Upload the zip, read the app id    | owner only                     |
+| Set the variables in the dashboard | owner only                     |
+| Create the Discloud API token      | owner only                     |
+| Set the GitHub secret and variable | a repository admin             |
+| Run the first-deploy checklist     | owner only (needs the app)     |
+| Monthly check                      | owner only (needs the account) |
+| Record secrets and restore steps   | owner only                     |
+
+## 1. Build the zip
+
+Why: Discloud takes a `.zip` and builds the image from the `Dockerfile`
+inside it (ADR-017, option C). The project image in `infra/` is not pulled
+from a registry, so the zip is the artifact.
+
+From a clean checkout of `main`:
+
+```bash
+scripts/package-discloud.sh dist/vacant.zip
+```
+
+The script needs `zip` and writes the `Dockerfile`, `discloud.config`,
+`go.mod`, `go.sum` and the Go sources of `cmd/` and `internal/`, without
+tests. It points `DATABASE_PATH` at `/home/discloud/vacant.db`, the volume
+that ADR-017 cites from the Discloud Dockerfile page. Do not edit the zip by
+hand. Keep `dist/` out of the commit.
+
+## 2. First upload by hand (owner only)
+
+Why: the automatic deploy updates an app that exists. It cannot create one,
+and it needs the app id that the first upload gives. The upload by hand also
+lets you read the logs of the first start.
+
+1. Sign in to the Discloud dashboard with the owner account.
+2. Add a new app and upload `dist/vacant.zip`. `discloud.config` in the zip
+   names the app `vacant`, type `bot`, `MAIN=Dockerfile` and `RAM=100`.
+3. Set the variables of section 3 before the first start, so the process
+   does not exit for a missing token.
+4. Start the app and read its logs. The first lines must show the process
+   started and no error about a variable.
+5. Read the app id in the dashboard and keep it as `<app id>`. You need it
+   in section 4.
+
+The exact names of the dashboard buttons and menus were not checked for this
+runbook: not verified. Use the Discloud documentation on bots [S7] and on
+how to commit [S27].
+
+## 3. Variables of the app (owner only)
+
+Why: ADR-017 puts secrets in the Discloud environment variables, never in
+the image, the logs or the repository (R-016, ER-009). The keys below come
+from `internal/adapters/config/config.go`. Do not invent others.
+
+| Key                      | Set it? | Value                         |
+| ------------------------ | ------- | ----------------------------- |
+| `DISCORD_TOKEN`          | yes     | `<token>` of the bot          |
+| `GONE_AFTER_MISSED_RUNS` | no      | integer of at least 1, def. 3 |
+| `DATABASE_PATH`          | no      | set by the packaging script   |
+
+- `DISCORD_TOKEN` is required. The process fails to start without it. Get
+  the token as [discord-setup.md][discord] says. Reset it there if it ever
+  leaks.
+- `DATABASE_PATH` is set in the `Dockerfile` of the zip. Do not set it in
+  the dashboard unless the path stays under `/home/discloud`; anything else
+  is lost on a rebuild (ADR-017).
+- `DISCORD_APPLICATION_ID`, `DISCORD_FORUM_CHANNEL_ID`,
+  `DISCORD_NOTIFY_ROLES` and `MESSAGE_LOCALE` are removed variables. The
+  configuration code reports them when they are set, so leave them out.
+
+Editing variables later in the dashboard needs a paid plan, and on Free a
+`.env` file must be committed by hand, which this project never does
+(ADR-017, Deploy automation, citing [S33]). So set the variables right at
+the first upload. A later change of the token on Free is an upload again
+with the owner: how exactly is not verified.
+
+## 4. Run the checklist, then turn on the automatic deploy
+
+Why: `.github/workflows/deploy.yml` runs after the `ci` workflow succeeds on
+a push to `main`. `scripts/deploy-discloud.sh` skips with a notice while the
+secret or the variable is missing, and uploads as soon as both exist. So
+setting them is what turns the automatic deploy on, and the order matters:
+
+1. Run the first-deploy checklist of section 5 on the app of section 2.
+   Item 1 includes a new upload, which you do by hand.
+2. Only when the three items pass, create the Discloud API token in the
+   owner account (owner only). Keep it as `<api token>`. Where the dashboard
+   offers it is not verified; the API takes it in the `api-token` header
+   [S35].
+3. Create the GitHub environment if it does not exist: in the repository
+   Settings, Environments, New environment (menu names not verified). Name
+   it exactly `discloud`, as `.github/workflows/deploy.yml` says, and add no
+   protection rules. Then open it and add the secret `DISCLOUD_TOKEN` with
+   `<api token>` (a repository admin).
+4. In the repository variables, add the variable `DISCLOUD_APP_ID` with
+   `<app id>` (a repository admin). The workflow reads it as
+   `vars.DISCLOUD_APP_ID`. The script accepts only letters, digits, `_` and
+   `-` in it.
+5. Push to `main` or re-run the last `deploy` run. The job packages the zip,
+   sends it with the commit call of the Discloud API, restarts the app and
+   polls its status for about five minutes. It fails when the app does not
+   run.
+
+A push to `main` goes live only after `ci` passes, but nothing else gates it
+(ADR-017). To turn the automatic deploy off, delete the secret or the
+variable; the job then skips with a notice.
+
+## 5. First-deploy checklist
+
+Why: ADR-017 sets this gate on Free before the bot publishes to the real
+forum for the first time. Run it on the app of section 2, with the test
+server of [discord-setup.md][discord] and not the real forum. The maintainer
+records each result after the run, outside this runbook.
+
+### 5.1 A file written at run time survives a restart and a new upload
+
+Why: R-013 (never publish a job twice) depends on the database file staying.
+
+The evidence is the setup record. The `/setup` command stores the forum in
+the database, and at start the bot reads that record (`ReadSetup` in
+`internal/adapters/discord/bot.go`). The source flags in `approvedSources`
+(`cmd/vacant/collect.go`) are all off until the issue that turns the sources
+on, so the bot publishes no job yet and a republish check cannot be done now.
+
+Check:
+
+1. Let the bot run, then run `/setup` on the test server with a forum
+   channel. The bot answers that the setup is done. The text of the answer
+   is in `internal/adapters/locale/messages/en.yaml`. The way to see the
+   database file from the dashboard is not verified, so the record is the
+   evidence.
+2. Run `/preview`. The code wraps it, with the other commands that need the
+   record, in `RequireSetup`. With a stored setup it must not answer "The bot
+   is not set up yet. An administrator must run the setup command first."
+   Which commands show in the server before `/setup` is not verified.
+3. Restart the app. Without running `/setup` again, run `/preview` and check
+   that it still does not answer the "not set up" message.
+4. Upload the same zip again by hand, as in section 2. Again without
+   `/setup`, run `/preview` and check the same.
+
+Pass: after the restart and after the upload, the commands that need the
+setup still work without `/setup`.
+
+If the "not set up" message comes back, the record was lost: the database
+file did not survive.
+
+Second proof, for after the sources are turned on: note a job that the bot
+published on the test server, restart, upload the zip again, and check that
+the next collection does not publish that job twice. Do this one when the
+issue that turns the sources on is done; it does not block the first
+proof.
+
+If it fails: the bot does not go live on Free and ADR-017 is revisited
+(Platinum, Render paid or Fly.io). Do not set the secret and the variable of
+section 4. Tell a maintainer in the session or on the issue of the
+follow-up. Run-time files on Platinum are not verified either.
+
+### 5.2 The gateway connection stays up for 24 hours
+
+Why: the search command uses the gateway (ADR-017). Whether the free app is
+always on is not verified, and the connection was not tested on any host.
+
+Check: start the app, note the time, and read the logs and the status in
+the dashboard after 24 hours with no manual restart. The bot must show
+online in the test server the whole time, and the logs must show no
+reconnect loop or exit.
+
+Pass: no restart and no disconnect for 24 hours.
+
+If it fails: Free has no automatic restart (ADR-017), so a crash stays down.
+Record when and why it stopped. ADR-017 lists "a process that does not stay
+always on" as a reason to move to Platinum, which a maintainer decides.
+
+### 5.3 The RAM fits in 100 MB
+
+Why: `discloud.config` sets `RAM=100`, the Free limit.
+
+Check: read the RAM figure of the app in the dashboard after a collection
+run and again near the end of the 24 hours. Take the highest value. How the
+dashboard shows RAM is not verified.
+
+Pass: the highest value is under 100 MB and the app is never killed for
+memory.
+
+If it fails: ADR-017 lists "RAM above 100 MB" as a reason to move to
+Platinum. A maintainer decides; do not raise `RAM` in `discloud.config` on
+Free, because the plan caps it.
+
+## 6. Monthly check (owner only)
+
+Why: a free app that stays offline is deleted after 30 days [S29], and the
+database goes with it. ADR-017 accepts the risk and asks for this check.
+
+Once a month:
+
+1. Open the dashboard and confirm that the app is online, not stopped.
+2. Read the logs for crashes since the last check. Free has no automatic
+   restart, so an exit stays down until someone starts it.
+3. If it is offline, start it and find the cause before the 30 days pass.
+4. Confirm that the last automatic deploy, if turned on, succeeded in the
+   `deploy` workflow.
+5. Confirm that the backup copy exists, as [storage-backup.md][backup] says.
+
+Put the date of the check in the place of section 7. Whether Discloud warns
+the owner before the deletion is not verified, so do not wait for a warning.
+
+## 7. What the owner records outside Discloud
+
+Why: the account is in the name of its owner, who is the only person using
+it. If the owner leaves, the others may lose the app, its secrets and its
+data (ADR-017, Consequences). So the owner records, in a place that the
+maintainers can read and that is not the Discloud account:
+
+- where each secret lives: the Discord bot token, the Discloud API token and
+  the GitHub environment secret. Write the place, never the value;
+- the app id. No file of the repository holds the real value (ER-009). Only
+  the GitHub variable `DISCLOUD_APP_ID` and the private place of the owner
+  hold it;
+- the restore steps: create a Discloud account, build the zip (section 1),
+  upload it (section 2), set the variables (section 3), restore the latest
+  snapshot as [storage-backup.md][backup] says, and run the checklist again;
+- where the backup copy goes, once a maintainer decides it. That decision is
+  not made yet (see [storage-backup.md][backup]);
+- the date of the last monthly check.
+
+This runbook does not name the private place. The maintainers choose it.
+
+## Not verified
+
+- The exact names of the Discloud dashboard buttons and menus.
+- Where the dashboard shows the files, the RAM and the API token.
+- How to change a variable on Free after the first upload.
+- Whether the free app is always on, and what auto restart covers.
+- Whether Discloud warns the owner before it deletes an offline free app.
+- Run-time files on Platinum.
+
+## Sources
+
+ADR-017 holds the full list. This runbook uses:
+
+- [S7] Discloud, bots:
+  <https://docs.discloud.com/en/getting-started/bots>
+- [S27] Discloud, how to commit:
+  <https://docs.discloud.com/en/faq/general-questions/how-to-commit>
+- [S29] Discloud, diagnosing offline applications:
+  <https://docs.discloud.com/en/faq/troubleshooting-solutions/diagnosing-offline-applications>
+- [S33] Discloud, GitHub integration:
+  <https://docs.discloud.com/en/deployment-methods/github-integration>
+- [S35] Discloud, API overview:
+  <https://docs.discloud.com/en/api-and-sdks/api-overview>
+
+[discord]: discord-setup.md
+[backup]: storage-backup.md
