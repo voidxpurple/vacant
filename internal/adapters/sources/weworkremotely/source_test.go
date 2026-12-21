@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"reflect"
 	"strings"
 	"sync"
 	"testing"
@@ -202,7 +203,7 @@ func TestFetchReturnsTheThreeJobsOfTheFixtureWithTheFieldsOfTheADRAndNoSalary(t 
 		t.Fatalf("jobs = %d, want %d", len(jobs), len(want))
 	}
 	for i := range want {
-		if jobs[i] != want[i] {
+		if !reflect.DeepEqual(jobs[i], want[i]) {
 			t.Errorf("job %d = %+v, want %+v", i, jobs[i], want[i])
 		}
 	}

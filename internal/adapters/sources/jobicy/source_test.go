@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"reflect"
 	"strconv"
 	"strings"
 	"sync"
@@ -189,7 +190,7 @@ func TestFetchReturnsTheThreeJobsOfTheFixtureWithTheFieldsOfTheADR(t *testing.T)
 		SalaryCurrency: "USD",
 		SalaryPeriod:   "yearly",
 	}
-	if first != want {
+	if !reflect.DeepEqual(first, want) {
 		t.Fatalf("first job = %+v, want %+v", first, want)
 	}
 }

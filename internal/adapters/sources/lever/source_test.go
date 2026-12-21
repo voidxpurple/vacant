@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strconv"
 	"strings"
 	"sync"
@@ -293,7 +294,7 @@ func TestFetchCallsOnlyListedCompanyOnGlobalHost(t *testing.T) {
 		SalaryCurrency: "USD",
 		SalaryPeriod:   string(domain.PeriodYear),
 	}
-	if jobs[0] != wantFirst {
+	if !reflect.DeepEqual(jobs[0], wantFirst) {
 		t.Fatalf("first job = %+v, want %+v", jobs[0], wantFirst)
 	}
 	if jobs[1].Country != "PT" || jobs[1].WorkModel != "hybrid" || jobs[1].SalaryPeriod != string(domain.PeriodMonth) {
