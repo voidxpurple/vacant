@@ -460,6 +460,9 @@ func TestTheBotHoldsTheForumPublisher(t *testing.T) {
 	if h.bot.GonePoster() == nil {
 		t.Fatal("the bot has no gone poster")
 	}
+	if h.bot.LogWriter() == nil {
+		t.Fatal("the bot has no log writer")
+	}
 	h.bot.RunStarted(t.Context())
 }
 

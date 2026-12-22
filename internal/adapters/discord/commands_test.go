@@ -851,3 +851,28 @@ func TestNewCommandsRejectsInvalidComponentConfig(t *testing.T) {
 		t.Fatalf("expected error for duplicate ComponentPrefix, got %v", cmds)
 	}
 }
+
+func TestHandleAppendsExtraRepliesInTheBotLocale(t *testing.T) {
+	messages := commandMessages()
+	messages["command.setup.log_missing"] = "Missing: {permissions}."
+	h := newCommandHarness(t, messages, map[string]discord.Handler{
+		"setup": func(context.Context, discord.Call) (discord.Reply, error) {
+			return discord.Reply{
+				Key: discord.MessageSetupDone,
+				Extra: []discord.Reply{
+					{Key: "command.setup.log_missing", Values: map[string]string{"permissions": "ManageChannels"}},
+				},
+			}, nil
+		},
+	})
+
+	if err := h.commands.Handle(t.Context(), discord.Call{
+		InteractionID: interactionID, Token: interactionTok, Subcommand: "setup", Administrator: true,
+	}); err != nil {
+		t.Fatalf("Handle: %v", err)
+	}
+
+	if got, want := h.recorder.replyText(t), "Tags are ready.\nMissing: ManageChannels."; got != want {
+		t.Fatalf("reply = %q, want %q", got, want)
+	}
+}

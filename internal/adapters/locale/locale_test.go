@@ -37,6 +37,8 @@ func TestEveryConfiguredLocaleLoadsABundleThatBuildsTheRendererAndTheTags(t *tes
 			}
 			for _, key := range []string{
 				discord.MessageRefused, discord.MessageSetupDone, discord.MessagePreviewDone,
+				discord.MessageSetupLogMissing, discord.MessageSetupLogRefused,
+				app.LogChannelNameKey,
 				discord.MessageSearchInvalidOption, discord.MessageSearchMissingOption,
 				discord.MessageSearchCooldown,
 				"command.name.notify", "command.description.notify",

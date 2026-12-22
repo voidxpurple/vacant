@@ -43,8 +43,10 @@ func newSetupHarness(t *testing.T, tags ...string) *setupHarness {
 	h.creator = testkit.NewFakeForumCreator(h.opener, createdForum)
 	english := testkit.TagMessages()
 	english[app.ForumNameKey] = forumNameEnglish
+	english[app.LogChannelNameKey] = "vacant-log"
 	portuguese := testkit.PrefixedTagMessages("pt-")
 	portuguese[app.ForumNameKey] = forumNamePortuguese
+	portuguese[app.LogChannelNameKey] = "log-vacant"
 	bundles := map[string]app.Messages{app.LocaleEnglish: english, app.LocalePortuguese: portuguese}
 	setup, err := app.NewSetupForum(h.store, h.opener, h.creator, bundles, testkit.TagEmoji(t))
 	if err != nil {
@@ -547,5 +549,151 @@ func TestSetupForumReportsARenameFailureAndRecordsNothing(t *testing.T) {
 	}
 	if record := h.recorded(t); record.Locale != app.LocalePortuguese {
 		t.Fatalf("record locale = %q, want pt-BR", record.Locale)
+	}
+}
+
+func newSetupWithLog(t *testing.T, h *setupHarness, logSetup app.LogChannelSetup) *app.SetupForum {
+	t.Helper()
+	english := testkit.TagMessages()
+	english[app.ForumNameKey] = forumNameEnglish
+	english[app.LogChannelNameKey] = "vacant-log"
+	portuguese := testkit.PrefixedTagMessages("pt-")
+	portuguese[app.ForumNameKey] = forumNamePortuguese
+	portuguese[app.LogChannelNameKey] = "log-vacant"
+	bundles := map[string]app.Messages{app.LocaleEnglish: english, app.LocalePortuguese: portuguese}
+	setup, err := app.NewSetupForum(h.store, h.opener, h.creator, bundles, testkit.TagEmoji(t),
+		app.WithLogChannelSetup(logSetup))
+	if err != nil {
+		t.Fatalf("NewSetupForum: %v", err)
+	}
+	return setup
+}
+
+func TestSetupForumCreatesAndRecordsTheLogChannelForAConfiguredServer(t *testing.T) {
+	h := newSetupHarness(t)
+	h.mustRun(t, app.SetupRequest{GuildID: guildOne, ForumID: forumOne})
+	logSetup := testkit.NewFakeLogChannelSetup("log-99")
+	setup := newSetupWithLog(t, h, logSetup)
+
+	report, err := setup.Run(t.Context(), app.SetupRequest{GuildID: guildOne})
+	if err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	if len(report.LogMissing) != 0 || report.LogRefused != "" {
+		t.Fatalf("report = %+v, want no log warning", report)
+	}
+	wantCreated := []testkit.CreatedLogChannel{{GuildID: guildOne, Name: "vacant-log"}}
+	if got := logSetup.Created(); !slices.Equal(got, wantCreated) {
+		t.Fatalf("created log channels = %v, want %v", got, wantCreated)
+	}
+	if got := h.recorded(t); got.LogChannelID != "log-99" || got.ForumID != forumOne {
+		t.Fatalf("record = %+v, want LogChannelID log-99 and ForumID %s", got, forumOne)
+	}
+	if len(h.creator.Created()) != 0 {
+		t.Fatalf("created forums = %v, want forum unchanged", h.creator.Created())
+	}
+}
+
+func TestSetupForumDoesNotCreateOrRenameAnExistingLogChannel(t *testing.T) {
+	h := newSetupHarness(t)
+	logSetup := testkit.NewFakeLogChannelSetup("log-1", "log-2")
+	setup := newSetupWithLog(t, h, logSetup)
+	report, err := setup.Run(t.Context(), app.SetupRequest{GuildID: guildOne, ForumID: forumOne})
+	if err != nil || len(report.LogMissing) != 0 || report.LogRefused != "" {
+		t.Fatalf("first Run = %+v, %v", report, err)
+	}
+	if err := h.forum.RenameTags(t.Context(), nil); err != nil {
+		t.Fatalf("RenameTags: %v", err)
+	}
+
+	report, err = setup.Run(t.Context(), app.SetupRequest{GuildID: guildOne, Locale: app.LocalePortuguese})
+	if err != nil || report.Locale != app.LocalePortuguese {
+		t.Fatalf("second Run = %+v, %v", report, err)
+	}
+	if got := logSetup.Created(); len(got) != 1 {
+		t.Fatalf("created = %v, want only the first log channel", got)
+	}
+	if got := h.recorded(t); got.LogChannelID != "log-1" || got.Locale != app.LocalePortuguese {
+		t.Fatalf("record = %+v, want LogChannelID log-1 and Locale pt-BR", got)
+	}
+}
+
+func TestSetupForumRecreatesTheLogChannelWhenDiscordDoesNotHaveIt(t *testing.T) {
+	h := newSetupHarness(t)
+	logSetup := testkit.NewFakeLogChannelSetup("log-1", "log-2")
+	setup := newSetupWithLog(t, h, logSetup)
+	report, err := setup.Run(t.Context(), app.SetupRequest{GuildID: guildOne, ForumID: forumOne})
+	if err != nil || len(report.LogMissing) != 0 || report.LogRefused != "" {
+		t.Fatalf("first Run = %+v, %v", report, err)
+	}
+	logSetup.RemoveChannel("log-1")
+
+	report, err = setup.Run(t.Context(), app.SetupRequest{GuildID: guildOne})
+	if err != nil || report.LogRefused != "" {
+		t.Fatalf("second Run = %+v, %v", report, err)
+	}
+	if got := h.recorded(t).LogChannelID; got != "log-2" {
+		t.Fatalf("LogChannelID = %q, want log-2", got)
+	}
+}
+
+func TestSetupForumKeepsForumRecordAndReportsLogMissingPermissions(t *testing.T) {
+	h := newSetupHarness(t)
+	logSetup := testkit.NewFakeLogChannelSetup("log-1")
+	logSetup.SetMissingPermissions("ManageChannels")
+	setup := newSetupWithLog(t, h, logSetup)
+
+	report, err := setup.Run(t.Context(), app.SetupRequest{GuildID: guildOne, ForumID: forumOne})
+	if err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	if !slices.Equal(report.LogMissing, []string{"ManageChannels"}) {
+		t.Fatalf("LogMissing = %v, want [ManageChannels]", report.LogMissing)
+	}
+	if len(logSetup.Created()) != 0 {
+		t.Fatalf("created = %v, want none", logSetup.Created())
+	}
+	if got := h.recorded(t); got.GuildID != guildOne || got.ForumID != forumOne || got.LogChannelID != "" {
+		t.Fatalf("record = %+v, want guild/forum saved and empty LogChannelID", got)
+	}
+}
+
+func TestSetupForumKeepsExistingLogChannelOnNon10003Error(t *testing.T) {
+	h := newSetupHarness(t)
+	logSetup := testkit.NewFakeLogChannelSetup("log-1")
+	setup := newSetupWithLog(t, h, logSetup)
+	report, err := setup.Run(t.Context(), app.SetupRequest{GuildID: guildOne, ForumID: forumOne})
+	if err != nil || len(report.LogMissing) != 0 || report.LogRefused != "" {
+		t.Fatalf("first Run = %+v, %v", report, err)
+	}
+	logSetup.FailChannel("log-1", errors.New("50001 Missing Access"))
+
+	report, err = setup.Run(t.Context(), app.SetupRequest{GuildID: guildOne})
+	if err != nil {
+		t.Fatalf("second Run: %v", err)
+	}
+	if report.LogRefused != "50001 Missing Access" {
+		t.Fatalf("LogRefused = %q, want 50001 Missing Access", report.LogRefused)
+	}
+	if len(logSetup.Created()) != 1 || h.recorded(t).LogChannelID != "log-1" {
+		t.Fatalf("created = %v, record = %+v; want log-1 kept", logSetup.Created(), h.recorded(t))
+	}
+}
+
+func TestSetupForumReportsLogCreateRefusalAndSavesForumAndLocale(t *testing.T) {
+	h := newSetupHarness(t)
+	logSetup := testkit.NewFakeLogChannelSetup("log-1")
+	logSetup.FailCreateWith(errors.New("50013 Missing Permissions"))
+	setup := newSetupWithLog(t, h, logSetup)
+
+	report, err := setup.Run(t.Context(), app.SetupRequest{GuildID: guildOne, ForumID: forumOne, Locale: app.LocalePortuguese})
+	if err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	if report.LogRefused != "50013 Missing Permissions" {
+		t.Fatalf("LogRefused = %q, want 50013 Missing Permissions", report.LogRefused)
+	}
+	if got := h.recorded(t); got.ForumID != forumOne || got.Locale != app.LocalePortuguese || got.LogChannelID != "" {
+		t.Fatalf("record = %+v, want forumOne/pt-BR with empty LogChannelID", got)
 	}
 }

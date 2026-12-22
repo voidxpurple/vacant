@@ -44,7 +44,7 @@ ADR, the change is a proposal; no spec or ADR is edited here.
 | `remote_country` | exists  | one country of a remote scope (A)          |
 | `job_framework`  | exists  | one framework detected on a job (005 R-010)|
 | `rejection`      | exists  | one rejected posting and its reason        |
-| `setup`                       | planned | the record of `/vacant setup`        |
+| `setup`                       | exists  | the record of `/vacant setup`        |
 | `role`                        | planned | one notification role the bot created|
 | `member_filter`               | exists  | one member's notification preferences|
 | `member_filter_stack`         | exists  | one stack language of a member filter|
@@ -173,13 +173,14 @@ their `pending` state without being rejected on re-evaluation.
 The key of `rejection` is `{source_name, source_url, reason}` (migration
 0002). The column `id` of migration 0001 is gone.
 
-### 2.6 Table setup (planned)
+### 2.6 Table setup (exists, migrations 0003 and 0008)
 
-| Attribute  | Type | Null | Rule that gives it                        |
-| ---------- | ---- | ---- | ----------------------------------------- |
-| `guild_id` | TEXT | no   | 004 R-008: "the bot records the guild id" |
-| `forum_id` | TEXT | no   | 004 R-008: the forum id                   |
-| `locale`   | TEXT | no   | 004 R-008, R-018: `pt-BR` or `en`         |
+| Attribute        | Type | Null | Rule that gives it                        |
+| ---------------- | ---- | ---- | ----------------------------------------- |
+| `guild_id`       | TEXT | no   | 004 R-008: "the bot records the guild id" |
+| `forum_id`       | TEXT | no   | 004 R-008: the forum id                   |
+| `locale`         | TEXT | no   | 004 R-008, R-018: `pt-BR` or `en`         |
+| `log_channel_id` | TEXT | yes  | 004 R-041: private log channel id         |
 
 004 R-008 ("One guild") says the bot keeps one record of setup: the table
 holds at most one row. ADR-006 says the same ("at most one row").
@@ -337,6 +338,7 @@ erDiagram
         text guild_id
         text forum_id
         text locale
+        text log_channel_id "null, unique"
     }
     ROLE {
         text kind PK
@@ -497,11 +499,13 @@ R-010: a posting rejected later for another reason is a new row).
 
 ### 3.4 Table setup
 
-One row (004 R-008, "One guild"). Candidate keys: `{guild_id}` and
-`{forum_id}`. `guild_id -> forum_id, locale` is 004 R-008: the record holds
-one forum and one locale per guild. `forum_id -> guild_id` holds in Discord
-(a channel belongs to one guild); it is not a rule of the project. No other
-dependency: the locale is a choice of the maintainer.
+One row (004 R-008, "One guild"). Candidate keys: `{guild_id}`, `{forum_id}` and
+`{log_channel_id}` (for a setup that has a log channel; SQLite allows null in
+a `UNIQUE` index). `guild_id -> forum_id, locale, log_channel_id` is 004 R-008
+and R-041: the record holds one forum, one locale and at most one log channel
+per guild. `forum_id -> guild_id` and `log_channel_id -> guild_id` hold in
+Discord (a channel belongs to one guild); they are not rules of the project. No
+other dependency: the locale is a choice of the maintainer.
 
 ### 3.5 Table role
 
@@ -664,13 +668,14 @@ figure CHECKs of 0002 are domain constraints and do not change that.
 - 6NF: yes. The table is a key and one attribute, `rejected_at`. (In 0001
   it was no: four attributes besides `id`.)
 
-**Setup.**
+**Setup (migrations 0003 and 0008).**
 
-- 1NF to 5NF, ETNF: yes. The keys `guild_id` and `forum_id` hold all
-  dependencies.
-- DKNF: yes. `locale` is a domain constraint; "at most one row" is a key
-  constraint in the plan below.
-- 6NF: no, accepted: the table has three attributes and one row, and the
+- 1NF to 5NF, ETNF: yes. The keys `guild_id`, `forum_id` and `log_channel_id`
+  hold all dependencies.
+- DKNF: yes. `locale` and non-empty checks (`guild_id <> ''`, `forum_id <> ''`,
+  `log_channel_id IS NULL OR log_channel_id <> ''`) are domain constraints;
+  "at most one row" is a key constraint (`setup_one_row`).
+- 6NF: no, accepted: the table has four attributes and one row, and the
   project keeps no history of it.
 
 **Role.**
@@ -790,6 +795,9 @@ Done by migration 0001 or 0002 (the tables as 0002 leaves them):
 - A value of a child row is not empty.
 - `job_framework.framework` is in the catalog `('Nest.js')` (migration
   0006, 003 R-005, R-006).
+- `setup` (migrations 0003 and 0008, 004 R-008, R-041): unique non-empty
+  `guild_id` and `forum_id`, `locale` in `('pt-BR', 'en')`, unique null or
+  non-empty `log_channel_id`, and `setup_one_row` enforcing at most one row.
 - `member_filter`, its five child tables and `pending_dm` (migration 0007,
   004 R-037): non-empty `user_id`, `include_no_stack` in `(0, 1)`, catalog
   CHECKs on `area`, `level`, `work_model` and `contract_type`, non-empty
@@ -1292,3 +1300,7 @@ columns, keys or constraints.
 Note, 2026-12-21: migration 0006 adds `job_framework` (same 6NF child-table
 pattern as `stack_language`) so pending jobs keep their detected frameworks
 across restarts.
+
+Note, 2026-12-22: migration 0008 adds `log_channel_id` (nullable, unique,
+non-empty when set) to `setup` so an already configured server keeps its
+existing setup row without a log channel until `/vacant setup` runs again.

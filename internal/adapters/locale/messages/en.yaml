@@ -59,6 +59,9 @@ forum.name: vacant-jobs
 command.setup.other_guild: The bot is already set up in another server. Nothing was changed.
 command.setup.commands_failed: "Setup is saved, but the bot could not register its commands: {error}. The commands are registered again on the next start or the next setup."
 command.setup.needed: The bot is not set up yet. An administrator must run the setup command first.
+log.channel.name: vacant-log
+command.setup.log_missing: "The log channel was not created because the bot is missing these permissions in the server: {permissions}."
+command.setup.log_refused: "The log channel could not be created or checked: {error}."
 command.preview.description: Preview a sample post without publishing it
 command.name.vacant: vacant
 command.description.vacant: Administer Vacant

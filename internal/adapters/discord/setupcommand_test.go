@@ -372,3 +372,62 @@ func TestRequireSetupReturnsAStoreFailure(t *testing.T) {
 		t.Fatalf("Handler error = %v, want the store failure", err)
 	}
 }
+
+func newSetupCommandWithLog(t *testing.T, logSetup app.LogChannelSetup) *setupCommandHarness {
+	t.Helper()
+	h := &setupCommandHarness{
+		store:  testkit.NewFakeSetupRecords(),
+		opener: testkit.NewFakeForumOpener(),
+		forum:  testkit.NewFakeTagForum(),
+	}
+	h.opener.Add(setupForum, testkit.NewFakeForumInspector(), h.forum)
+	h.creator = testkit.NewFakeForumCreator(h.opener, "77")
+	english := testkit.TagMessages()
+	english[app.ForumNameKey] = "jobs"
+	english[app.LogChannelNameKey] = "vacant-log"
+	portuguese := testkit.PrefixedTagMessages("pt-")
+	portuguese[app.ForumNameKey] = "vagas"
+	portuguese[app.LogChannelNameKey] = "log-vacant"
+	setup, err := app.NewSetupForum(h.store, h.opener, h.creator, map[string]app.Messages{
+		app.LocaleEnglish:    english,
+		app.LocalePortuguese: portuguese,
+	}, testkit.TagEmoji(t), app.WithLogChannelSetup(logSetup))
+	if err != nil {
+		t.Fatalf("NewSetupForum: %v", err)
+	}
+	h.registrar = testkit.NewFakeCommandRegistrar()
+	h.command = adapter.NewSetupCommand(setup, h.registrar)
+	return h
+}
+
+func TestSetupCommandAddsLogMissingNoteAndEndsWell(t *testing.T) {
+	logSetup := testkit.NewFakeLogChannelSetup("log-1")
+	logSetup.SetMissingPermissions("ViewChannel", "ManageChannels")
+	h := newSetupCommandWithLog(t, logSetup)
+
+	reply := h.run(t, forumCall())
+
+	if reply.Key != adapter.MessageSetupDone {
+		t.Fatalf("reply key = %q, want %q", reply.Key, adapter.MessageSetupDone)
+	}
+	if len(reply.Extra) != 1 || reply.Extra[0].Key != adapter.MessageSetupLogMissing ||
+		reply.Extra[0].Values["permissions"] != "ViewChannel, ManageChannels" {
+		t.Fatalf("reply extra = %+v, want MessageSetupLogMissing naming ViewChannel, ManageChannels", reply.Extra)
+	}
+}
+
+func TestSetupCommandAddsLogRefusedNoteAndEndsWell(t *testing.T) {
+	logSetup := testkit.NewFakeLogChannelSetup("log-1")
+	logSetup.FailCreateWith(errors.New("50013 Missing Permissions"))
+	h := newSetupCommandWithLog(t, logSetup)
+
+	reply := h.run(t, forumCall())
+
+	if reply.Key != adapter.MessageSetupDone {
+		t.Fatalf("reply key = %q, want %q", reply.Key, adapter.MessageSetupDone)
+	}
+	if len(reply.Extra) != 1 || reply.Extra[0].Key != adapter.MessageSetupLogRefused ||
+		!strings.Contains(reply.Extra[0].Values["error"], "50013 Missing Permissions") {
+		t.Fatalf("reply extra = %+v, want MessageSetupLogRefused naming 50013 Missing Permissions", reply.Extra)
+	}
+}
