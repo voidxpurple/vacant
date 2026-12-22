@@ -251,6 +251,23 @@ func TestAnExpiredPendingJobIsGoneAndNeverPosted(t *testing.T) {
 	}
 }
 
+func TestAnExpiredPendingJobListedWithoutADateIsNeverPosted(t *testing.T) {
+	h, fingerprint, expiry := expiringHarness(t, byStatusDelete)
+	h.publisher.FailWith(errBoom)
+	h.list(expiry, jobURL)
+	run(t, h.harness)
+	h.publisher.FailWith(nil)
+	h.list(time.Time{}, jobURL)
+
+	h.clock.Advance(48 * time.Hour)
+	run(t, h.harness)
+
+	if !h.repository.Gone(fingerprint) || len(h.publisher.Published()) != 0 {
+		t.Fatalf("gone = %v, posts = %d; want gone with no post",
+			h.repository.Gone(fingerprint), len(h.publisher.Published()))
+	}
+}
+
 type expiryFailingRepository struct {
 	*testkit.FakeRepository
 	record, list error

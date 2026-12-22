@@ -289,7 +289,10 @@ func (c *CollectJobs) collect(
 		queued, failures, observed, batchEntries = c.collectSingle(ctx, source, seen, &report)
 	}
 	pendingQueued, pendingFailures, pendingEntries := c.collectPending(ctx, report.Source, seen, observed.closed, &report)
-	queued = append(queued, pendingQueued...)
+	queued, expiredErr := c.dropExpired(ctx, report.Source, append(queued, pendingQueued...))
+	if expiredErr != nil {
+		failures = append(failures, expiredErr)
+	}
 	queued = capQueued(queued, maxPublishPerSource)
 	failures = append(failures, pendingFailures...)
 	report.Err = errors.Join(failures...)
@@ -360,7 +363,7 @@ func (c *CollectJobs) collectPending(
 		if c.publish != nil && c.publish.HasUnrecordedThread(fingerprint) {
 			continue
 		}
-		if seen[fingerprint] || slices.Contains(closed, fingerprint) || c.hasExpired(pending.Job.ExpiresAt()) {
+		if seen[fingerprint] || slices.Contains(closed, fingerprint) {
 			continue
 		}
 		if c.isTooOld(pending.Job.PublishedAt()) {
@@ -434,8 +437,17 @@ func (c *CollectJobs) isTooOld(publishedAt time.Time) bool {
 	return c.clock != nil && c.clock.Now().Sub(publishedAt) > maxJobAge
 }
 
-func (c *CollectJobs) hasExpired(expiresAt time.Time) bool {
-	return c.clock != nil && !expiresAt.IsZero() && !expiresAt.After(c.clock.Now())
+func (c *CollectJobs) dropExpired(ctx context.Context, source string, queued []queuedJob) ([]queuedJob, error) {
+	if c.gone == nil {
+		return queued, nil
+	}
+	expired, err := c.gone.repository.ExpiredJobs(ctx, source, c.gone.clock.Now())
+	if err != nil {
+		return queued, fmt.Errorf("list the expired jobs of %s: %w", source, err)
+	}
+	return slices.DeleteFunc(queued, func(q queuedJob) bool {
+		return slices.Contains(expired, q.job.Fingerprint())
+	}), nil
 }
 
 func (c *CollectJobs) logPending(ctx context.Context, fingerprint domain.Fingerprint, source string) {
