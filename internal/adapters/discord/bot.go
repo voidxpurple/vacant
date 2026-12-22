@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net/http"
 	"sync"
 	"time"
 
@@ -103,8 +104,35 @@ func WithGateway(create gateway.CreateFunc) BotOption {
 	return func(s *botSettings) { s.create = create }
 }
 
+type restRateLimiter struct {
+	inner rest.RateLimiter
+}
+
+func (l restRateLimiter) MaxRetries() int { return l.inner.MaxRetries() }
+
+func (l restRateLimiter) Close(ctx context.Context) { l.inner.Close(ctx) }
+
+func (l restRateLimiter) Wait(ctx context.Context, endpoint *rest.CompiledEndpoint) error {
+	if err := l.inner.Wait(ctx, endpoint); err != nil {
+		return fmt.Errorf("wait for the discord rate limit: %w", err)
+	}
+	return nil
+}
+
+func (l restRateLimiter) Unlock(endpoint *rest.CompiledEndpoint, rs *http.Response) error {
+	if rs != nil && rs.StatusCode == http.StatusTooManyRequests && rs.Header.Get("X-RateLimit-Bucket") == "" {
+		// why: restore disgo 0.20 behavior by ignoring 429s without X-RateLimit-Bucket
+		rs = nil
+	}
+	if err := l.inner.Unlock(endpoint, rs); err != nil {
+		return fmt.Errorf("unlock the discord rate limit: %w", err)
+	}
+	return nil
+}
+
 func NewREST(token string, opts ...rest.ClientConfigOpt) rest.Rest {
-	limited := append([]rest.ClientConfigOpt{rest.WithRateLimiterConfigOpts(rest.WithMaxRetries(0))}, opts...)
+	limiter := restRateLimiter{inner: rest.NewRateLimiter(rest.WithMaxRetries(0))}
+	limited := append([]rest.ClientConfigOpt{rest.WithRateLimiter(limiter)}, opts...)
 	return rest.New(rest.NewClient(token, limited...))
 }
 

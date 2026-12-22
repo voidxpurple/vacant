@@ -44,9 +44,8 @@ func NewSession(token config.Secret, log *slog.Logger, create gateway.CreateFunc
 	for _, opt := range opts {
 		opt(s)
 	}
-	s.gateway = create(token.Reveal(), s.handle,
+	s.gateway = create(token.Reveal(), s.handle, nil,
 		gateway.WithLogger(log),
-		gateway.WithAutoReconnect(true),
 		gateway.WithDialer(newGatewayDialer()),
 	)
 	return s
