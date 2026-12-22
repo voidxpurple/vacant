@@ -132,6 +132,13 @@ Issues cite these rules by id. They also live in `AGENTS.md`.
   standard library, for example), is fixed on the branch of the issue and
   counts as part of delivering it, not as a change outside its scope
   (ER-012); a protected file stays uncommitted for a maintainer to sign.
+  Because `pre-push` tests the working tree, the `pre-push` hook refuses a
+  push when any file that is not a protected path of R-023 has uncommitted
+  changes (staged, unstaged or untracked, excluding ignored files), and names
+  each offending file. Uncommitted protected files do not block the push, so a
+  contributor can keep them uncommitted as a proposal (ER-007). Running
+  `.devsecops/runner.sh pre-push` by hand does not apply this check and keeps
+  testing uncommitted changes.
 - **Acceptance:** Given the runner, then it rejects a `verify` mode, and `ci`
   registers every step. Given any step other than `container-scan` registered
   for `ci` alone, or any step registered in both `pre-commit` and `pre-push`,
@@ -167,6 +174,11 @@ Issues cite these rules by id. They also live in `AGENTS.md`.
   and the files changed between the base and the head of the pull request.
   Given `ci` on a push to `main` or on the daily schedule, then it runs every
   step and every test file.
+  Given a modified, staged or untracked file that is not protected, when a push
+  runs, then the `pre-push` hook fails and names the file. Given only
+  protected files or ignored files uncommitted, when a push runs, then the
+  check passes. Given the same dirty tree, when the runner runs by hand in
+  `pre-push` mode, then the check does not apply.
 
 ### R-022 — Commit message hook
 
