@@ -8,6 +8,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/disgoorg/disgo/discord"
 	"github.com/disgoorg/disgo/gateway"
 	"github.com/disgoorg/disgo/rest"
 	"github.com/disgoorg/snowflake/v2"
@@ -41,6 +42,11 @@ type botSettings struct {
 	onDMNotifier   func(app.DMNotifier)
 	logWait        Wait
 	onResultLog    func(app.ResultLogWriter)
+	startWait      Wait
+}
+
+func WithStartWait(wait Wait) BotOption {
+	return func(s *botSettings) { s.startWait = wait }
 }
 
 type BotOption func(*botSettings)
@@ -117,6 +123,7 @@ type Bot struct {
 	log          *slog.Logger
 	locale       string
 	guildID      string
+	startWait    Wait
 	tags         app.TagForum
 	ptBRTags     app.TagNames
 	runCtx       context.Context
@@ -153,7 +160,19 @@ func NewBot(
 		return nil, fmt.Errorf("post renderer: %w", err)
 	}
 	client := NewREST(cfg.DiscordToken.Reveal(), settings.restOpts...)
-	application, err := client.GetCurrentApplication(rest.WithCtx(ctx))
+	startWait := settings.startWait
+	if startWait == nil {
+		startWait = Sleep
+	}
+	var application *discord.Application
+	err = startRetry{wait: startWait, log: log}.run(ctx, "read the application", func(ctx context.Context) error {
+		var readErr error
+		application, readErr = client.GetCurrentApplication(rest.WithCtx(ctx))
+		if readErr != nil {
+			return fmt.Errorf("get the current application: %w", readErr)
+		}
+		return nil
+	})
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", ErrReadApplication, err)
 	}
@@ -260,6 +279,7 @@ func NewBot(
 		log:          log,
 		locale:       locale,
 		guildID:      guildID,
+		startWait:    startWait,
 	}
 	if settings.onResultLog != nil {
 		settings.onResultLog(logWorker)
@@ -330,7 +350,7 @@ func Serve(
 ) error {
 	bot, err := NewBot(ctx, cfg, store, bundles, emoji, log, opts...)
 	if err != nil {
-		return err
+		return unlessShutdown(ctx, err)
 	}
 	defer func() {
 		closing, cancel := context.WithTimeout(context.WithoutCancel(ctx), shutdownTimeout)
@@ -338,7 +358,7 @@ func Serve(
 		bot.Close(closing)
 	}()
 	if err := bot.Start(ctx); err != nil {
-		return err
+		return unlessShutdown(ctx, err)
 	}
 	var running sync.WaitGroup
 	if bot.started != nil {
@@ -351,6 +371,13 @@ func Serve(
 	<-ctx.Done()
 	running.Wait()
 	return nil
+}
+
+func unlessShutdown(ctx context.Context, err error) error {
+	if ctx.Err() != nil && errors.Is(err, context.Canceled) {
+		return nil
+	}
+	return err
 }
 
 func (b *Bot) Publisher() app.Publisher { return b.publisher }
@@ -380,10 +407,14 @@ func (b *Bot) CommandRoots() []string { return b.commands.Roots() }
 
 func (b *Bot) Start(ctx context.Context) error {
 	b.runCtx = ctx
-	if err := b.session.Connect(ctx); err != nil {
+	retry := startRetry{wait: b.waitDown, log: b.log}
+	if err := retry.run(ctx, "open the gateway", b.session.Connect); err != nil {
 		return err
 	}
-	if err := b.commands.Register(ctx, b.locale, b.guildID); err != nil {
+	register := func(ctx context.Context) error {
+		return b.commands.Register(ctx, b.locale, b.guildID)
+	}
+	if err := retry.run(ctx, "register the commands", register); err != nil {
 		return fmt.Errorf("register the commands: %w", err)
 	}
 	b.log.InfoContext(ctx, "discord commands registered")
@@ -412,6 +443,12 @@ func (b *Bot) Start(ctx context.Context) error {
 		}
 	}
 	return nil
+}
+
+func (b *Bot) waitDown(ctx context.Context, d time.Duration) error {
+	b.session.holdDown()
+	defer b.session.release()
+	return b.startWait(ctx, d)
 }
 
 func (b *Bot) renameLegacyContractTags(ctx context.Context) {
