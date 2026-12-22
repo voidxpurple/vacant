@@ -586,6 +586,79 @@ func TestMessageBundlesCoverNotifyCommandMessages(t *testing.T) {
 	}
 }
 
+const (
+	maxGuideTitleUnits = 100
+	maxGuideBodyUnits  = 2000
+)
+
+func TestMessageBundlesCoverThePinnedGuidePost(t *testing.T) {
+	cases := map[string]struct {
+		subjects   []string
+		commands   []string
+		adminTerms []string
+	}{
+		"en": {
+			subjects: []string{
+				"schedule",
+				"title",
+				"tags",
+				"filters",
+				"/notify set",
+			},
+			commands:   []string{"/notify set", "/notify show", "/notify clear", "/jobs search"},
+			adminTerms: []string{"/vacant", "setup", "preview"},
+		},
+		"pt-BR": {
+			subjects: []string{
+				"fontes",
+				"t\u00edtulo",
+				"tags",
+				"filtros",
+				"/notificar definir",
+			},
+			commands:   []string{"/notificar definir", "/notificar ver", "/notificar limpar", "/vagas buscar"},
+			adminTerms: []string{"/vacant", "configurar", "previa", "pr\u00e9via"},
+		},
+	}
+
+	for locale, tc := range cases {
+		t.Run(locale, func(t *testing.T) {
+			bundle := loadBundle(t, locale)
+			title := bundle["guide.title"]
+			body := bundle["guide.body"]
+			if n := len(utf16.Encode([]rune(title))); n < 1 || n > maxGuideTitleUnits {
+				t.Fatalf("%s: guide.title has %d UTF-16 units, want 1 to %d", locale, n, maxGuideTitleUnits)
+			}
+			if n := len(utf16.Encode([]rune(body))); n < 1 || n > maxGuideBodyUnits {
+				t.Fatalf("%s: guide.body has %d UTF-16 units, want 1 to %d", locale, n, maxGuideBodyUnits)
+			}
+			lower := strings.ToLower(body)
+			last := -1
+			for _, subject := range tc.subjects {
+				pos := strings.Index(lower, subject)
+				if pos < 0 {
+					t.Errorf("%s: guide.body lacks subject %q", locale, subject)
+					continue
+				}
+				if pos < last {
+					t.Errorf("%s: guide.body subject %q appears out of order", locale, subject)
+				}
+				last = pos
+			}
+			for _, cmd := range tc.commands {
+				if !strings.Contains(body, cmd) {
+					t.Errorf("%s: guide.body lacks member command %q", locale, cmd)
+				}
+			}
+			for _, forbidden := range tc.adminTerms {
+				if strings.Contains(lower, forbidden) {
+					t.Errorf("%s: guide.body mentions administrative term %q", locale, forbidden)
+				}
+			}
+		})
+	}
+}
+
 const maxTagNameUnits = 20
 
 func tagNameProblems(locale string, bundle map[string]string) []string {

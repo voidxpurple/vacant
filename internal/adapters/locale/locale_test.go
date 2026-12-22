@@ -56,6 +56,7 @@ func TestEveryConfiguredLocaleLoadsABundleThatBuildsTheRendererAndTheTags(t *tes
 				"command.notify.show", "command.notify.any",
 				"command.notify.yes", "command.notify.no",
 				"dm.job_alert",
+				"guide.title", "guide.body",
 			} {
 				if messages[key] == "" {
 					t.Errorf("bundle lacks %s", key)

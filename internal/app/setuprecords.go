@@ -21,10 +21,12 @@ const (
 )
 
 type SetupRecord struct {
-	GuildID      string
-	ForumID      string
-	Locale       string
-	LogChannelID string
+	GuildID       string
+	ForumID       string
+	Locale        string
+	LogChannelID  string
+	GuideThreadID string
+	GuideTextHash string
 }
 
 func NewSetupRecord(guildID, forumID, locale string) (SetupRecord, error) {

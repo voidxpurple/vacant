@@ -697,3 +697,80 @@ func TestSetupForumReportsLogCreateRefusalAndSavesForumAndLocale(t *testing.T) {
 		t.Fatalf("record = %+v, want forumOne/pt-BR with empty LogChannelID", got)
 	}
 }
+
+func newSetupWithGuide(t *testing.T, h *setupHarness, guideForum app.GuideForum) (*app.SetupForum, *app.GuidePost) {
+	t.Helper()
+	bundles := guideBundles("Guide", "Body", "Guia", "Corpo")
+	guide, err := app.NewGuidePost(h.store, guideForum, bundles, nil)
+	if err != nil {
+		t.Fatalf("NewGuidePost: %v", err)
+	}
+	setup, err := app.NewSetupForum(h.store, h.opener, h.creator, bundles, testkit.TagEmoji(t),
+		app.WithGuidePost(guide))
+	if err != nil {
+		t.Fatalf("NewSetupForum: %v", err)
+	}
+	return setup, guide
+}
+
+func TestSetupForumCreatesGuideWhenSetupEndsWellAndUpdatesOnLocaleAndForumChange(t *testing.T) {
+	h := newSetupHarness(t)
+	h.opener.Add(forumTwo, testkit.NewFakeForumInspector(), testkit.NewFakeTagForum())
+	guideForum := testkit.NewFakeGuideForum()
+	setup, guide := newSetupWithGuide(t, h, guideForum)
+	if guide == nil {
+		t.Fatal("expected guide post helper")
+	}
+
+	firstReport, err := setup.Run(t.Context(), app.SetupRequest{GuildID: guildOne, ForumID: forumOne})
+	if err != nil || firstReport.Locale != app.LocaleEnglish {
+		t.Fatalf("first Run = (%+v, %v)", firstReport, err)
+	}
+	firstPost := mustGuidePost(t, guideForum, "guide-1")
+	if !firstPost.Pinned || firstPost.Title != "Guide" || h.recorded(t).GuideThreadID != "guide-1" {
+		t.Fatalf("after first setup: post=%+v, record=%+v", firstPost, h.recorded(t))
+	}
+
+	localeReport, err := setup.Run(t.Context(), app.SetupRequest{GuildID: guildOne, Locale: app.LocalePortuguese})
+	if err != nil || localeReport.Locale != app.LocalePortuguese {
+		t.Fatalf("locale change Run = (%+v, %v)", localeReport, err)
+	}
+	editedPost := mustGuidePost(t, guideForum, "guide-1")
+	if editedPost.Title != "Guia" || h.recorded(t).GuideThreadID != "guide-1" {
+		t.Fatalf("after locale change: post=%+v, record=%+v; want guide-1 edited", editedPost, h.recorded(t))
+	}
+
+	forumReport, err := setup.Run(t.Context(), app.SetupRequest{GuildID: guildOne, ForumID: forumTwo, Locale: app.LocaleEnglish})
+	if err != nil || forumReport.Locale != app.LocaleEnglish {
+		t.Fatalf("new forum Run = (%+v, %v)", forumReport, err)
+	}
+	newPost := mustGuidePost(t, guideForum, "guide-2")
+	if newPost.ForumID != forumTwo || !newPost.Pinned || h.recorded(t).GuideThreadID != "guide-2" {
+		t.Fatalf("after new forum: post=%+v, record=%+v", newPost, h.recorded(t))
+	}
+	keptOld := mustGuidePost(t, guideForum, "guide-1")
+	if !keptOld.Pinned || keptOld.Title != "Guia" {
+		t.Fatalf("former guide was modified: %+v", keptOld)
+	}
+}
+
+func TestSetupForumStillEndsWellWhenGuideCreationFails(t *testing.T) {
+	h := newSetupHarness(t)
+	guideForum := testkit.NewFakeGuideForum()
+	guideForum.FailCreateWith(&app.GuideDiscordError{Kind: app.GuideErrorOther, Status: 400, Code: 40067})
+	setup, guide := newSetupWithGuide(t, h, guideForum)
+
+	report, err := setup.Run(t.Context(), app.SetupRequest{GuildID: guildOne, ForumID: forumOne})
+	if err != nil || report.Locale != app.LocaleEnglish {
+		t.Fatalf("Run = %+v, %v; want setup to succeed despite guide failure", report, err)
+	}
+	if record := h.recorded(t); record.ForumID != forumOne || record.GuideThreadID != "" {
+		t.Fatalf("record = %+v, want forum recorded and empty GuideThreadID", record)
+	}
+
+	guideForum.FailCreateWith(nil)
+	guide.Ensure(t.Context())
+	if record := h.recorded(t); record.GuideThreadID != "guide-1" {
+		t.Fatalf("record after retry = %+v, want guide-1", record)
+	}
+}
