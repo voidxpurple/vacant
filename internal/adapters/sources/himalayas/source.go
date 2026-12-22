@@ -210,6 +210,7 @@ func (l listing) toRawJob(now time.Time) (app.RawJob, error) {
 		Body:        cutExcerpt(l.Excerpt),
 		PublishedAt: time.Unix(*l.PubDate, 0).UTC(),
 		Location:    strings.Join(l.Locations, listSeparator),
+		WorkModel:   "remote",
 		Level:       strings.Join(l.Seniority, listSeparator),
 		Type:        l.EmploymentType,
 		ApplyLink:   l.ApplicationURL,
