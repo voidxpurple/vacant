@@ -1370,25 +1370,27 @@ func TestOpenWeWorkRemotelyFromExtractsCandidatesAndUsesChainAndPolicy(t *testin
   <channel>
     <title>Fixture feed</title>
     <item>
-      <title>Example One: Senior Backend Engineer (Go)</title>
+      <title>Example One: Senior Backend Engineer</title>
       <region>Anywhere in the World</region>
       <country></country>
       <state></state>
-      <skills>We are looking for a Go engineer to join our team with experience. Compensation: USD 80 per hour.</skills>
+      <skills>Go, PostgreSQL, Docker</skills>
       <category>Back-End Programming</category>
       <type>Contractor</type>
+      <description>&lt;img src="https://jobs.example/logo-one.png" alt="Logo" /&gt;&lt;p&gt;&lt;strong&gt;Headquarters:&lt;/strong&gt; Remote&lt;/p&gt;&lt;p&gt;&lt;strong&gt;URL:&lt;/strong&gt; &lt;a href="https://jobs.example/one"&gt;https://jobs.example/one&lt;/a&gt;&lt;/p&gt;&lt;p&gt;We are looking for an engineer to join our team &amp;amp; share experience. Compensation: USD 80 per hour.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Build APIs&lt;/li&gt;&lt;li&gt;Write tests&lt;/li&gt;&lt;/ul&gt;</description>
       <pubDate>Fri, 18 Dec 2026 10:30:00 +0000</pubDate>
       <guid>https://jobs.example/remote-jobs/example-one-senior-backend-engineer</guid>
       <link>https://jobs.example/remote-jobs/example-one-senior-backend-engineer?utm_source=rss</link>
     </item>
     <item>
-      <title>Example Two: Mid Frontend Developer (Go)</title>
+      <title>Example Two: Mid Frontend Developer</title>
       <region>LATAM</region>
       <country></country>
       <state></state>
-      <skills>We are looking for an engineer to join our company and team with experience. Contract: CLT.</skills>
+      <skills>Go, SQL</skills>
       <category>Back-End Programming</category>
       <type>Full-Time</type>
+      <description>&lt;img src="https://jobs.example/logo-two.png" alt="Logo" /&gt;&lt;p&gt;&lt;strong&gt;Headquarters:&lt;/strong&gt; Remote&lt;/p&gt;&lt;p&gt;&lt;strong&gt;URL:&lt;/strong&gt; &lt;a href="https://jobs.example/two"&gt;https://jobs.example/two&lt;/a&gt;&lt;/p&gt;&lt;p&gt;We are looking for an engineer to join our company and team with experience. Contract: CLT.&lt;/p&gt;</description>
       <pubDate>Thu, 17 Dec 2026 10:30:00 +0000</pubDate>
       <guid>https://jobs.example/remote-jobs/example-two-mid-backend-developer</guid>
       <link>https://jobs.example/remote-jobs/example-two-mid-backend-developer?utm_source=rss</link>
@@ -1398,9 +1400,10 @@ func TestOpenWeWorkRemotelyFromExtractsCandidatesAndUsesChainAndPolicy(t *testin
       <region>Anywhere in the World</region>
       <country></country>
       <state></state>
-      <skills>We are looking for an engineer to join our company and team with experience. Contract: CLT.</skills>
+      <skills></skills>
       <category>Software Engineering</category>
       <type>Contractor</type>
+      <description>&lt;img src="https://jobs.example/logo-three.png" alt="Logo" /&gt;&lt;p&gt;&lt;strong&gt;Headquarters:&lt;/strong&gt; Remote&lt;/p&gt;&lt;p&gt;&lt;strong&gt;URL:&lt;/strong&gt; &lt;a href="https://jobs.example/three"&gt;https://jobs.example/three&lt;/a&gt;&lt;/p&gt;&lt;p&gt;We are looking for an engineer to join our company and team with experience. Contract: CLT.&lt;/p&gt;</description>
       <pubDate>Wed, 16 Dec 2026 10:30:00 +0000</pubDate>
       <guid>https://jobs.example/remote-jobs/example-three-devops-engineer</guid>
       <link>https://jobs.example/remote-jobs/example-three-devops-engineer?utm_source=rss</link>
@@ -1410,9 +1413,10 @@ func TestOpenWeWorkRemotelyFromExtractsCandidatesAndUsesChainAndPolicy(t *testin
       <region>Anywhere in the World</region>
       <country></country>
       <state></state>
-      <skills>We are looking for an engineer to join our company and team with experience. Contract: PJ.</skills>
+      <skills></skills>
       <category>Software Engineering</category>
       <type>Full-Time</type>
+      <description>&lt;img src="https://jobs.example/logo-four.png" alt="Logo" /&gt;&lt;p&gt;&lt;strong&gt;Headquarters:&lt;/strong&gt; Remote&lt;/p&gt;&lt;p&gt;&lt;strong&gt;URL:&lt;/strong&gt; &lt;a href="https://jobs.example/four"&gt;https://jobs.example/four&lt;/a&gt;&lt;/p&gt;&lt;p&gt;We are looking for an engineer to join our company and team with experience. Contract: PJ.&lt;/p&gt;</description>
       <pubDate>Tue, 15 Dec 2026 10:30:00 +0000</pubDate>
       <guid>https://jobs.example/remote-jobs/example-four-engineer</guid>
       <link>https://jobs.example/remote-jobs/example-four-engineer?utm_source=rss</link>
@@ -1422,9 +1426,10 @@ func TestOpenWeWorkRemotelyFromExtractsCandidatesAndUsesChainAndPolicy(t *testin
       <region>Anywhere in the World</region>
       <country></country>
       <state></state>
-      <skills>We are looking for an engineer to join our company and team with experience.</skills>
+      <skills>Rust, SQL</skills>
       <category>All Other Remote</category>
       <type>Contractor</type>
+      <description>&lt;img src="https://jobs.example/logo-five.png" alt="Logo" /&gt;&lt;p&gt;&lt;strong&gt;Headquarters:&lt;/strong&gt; Remote&lt;/p&gt;&lt;p&gt;&lt;strong&gt;URL:&lt;/strong&gt; &lt;a href="https://jobs.example/five"&gt;https://jobs.example/five&lt;/a&gt;&lt;/p&gt;&lt;p&gt;We are looking for an engineer to join our company and team with experience.&lt;/p&gt;</description>
       <pubDate>Mon, 14 Dec 2026 10:30:00 +0000</pubDate>
       <guid>https://jobs.example/remote-jobs/example-five-security-engineer</guid>
       <link>https://jobs.example/remote-jobs/example-five-security-engineer?utm_source=rss</link>
@@ -1461,11 +1466,14 @@ func TestOpenWeWorkRemotelyFromExtractsCandidatesAndUsesChainAndPolicy(t *testin
 	if err != nil {
 		t.Fatalf("Extract first: %v", err)
 	}
-	if first.Title != "Senior Backend Engineer (Go)" || first.Company != "Example One" ||
+	wantSummary := "We are looking for an engineer to join our team & share experience. Compensation: USD 80 per hour.\n\nBuild APIs\nWrite tests\n\nGo, PostgreSQL, Docker"
+	if first.Title != "Senior Backend Engineer" || first.Company != "Example One" ||
 		first.Level != domain.LevelSenior || first.ContractType != domain.ContractContractor ||
 		first.Area != domain.AreaBackend || first.WorkModel != domain.WorkModelRemote ||
+		first.Language.Primary() != "en" ||
 		first.ApplyLink != "https://jobs.example/remote-jobs/example-one-senior-backend-engineer?utm_source=rss" ||
-		first.Summary != raws[0].Body ||
+		first.Summary != wantSummary ||
+		strings.Contains(first.Summary, "<") || strings.Contains(first.Summary, "Headquarters:") || strings.Contains(first.Summary, "URL:") ||
 		first.Salary.Kind() != domain.SalaryFixed || first.Salary.Period() != domain.PeriodHour ||
 		first.Salary.Min().Currency().Code() != "USD" || first.Salary.Min().Amount() != 8000 {
 		t.Fatalf("first candidate = %+v", first)
@@ -1485,8 +1493,8 @@ func TestOpenWeWorkRemotelyFromExtractsCandidatesAndUsesChainAndPolicy(t *testin
 		t.Fatalf("Extract second: %v", err)
 	}
 	if second.Area != domain.AreaBackend || second.ContractType != domain.ContractEmployee ||
-		second.Salary.Kind() != domain.SalaryNone {
-		t.Fatalf("second candidate = %+v, want backend (category wins), employee (from text), salary none", second)
+		second.Language.Primary() != "en" || second.Salary.Kind() != domain.SalaryNone {
+		t.Fatalf("second candidate = %+v, want backend (category wins), employee (from text), en, salary none", second)
 	}
 	if scope, ok := second.Location.Scope(); !ok || scope.Kind() != domain.ScopeRegion || scope.Region() != domain.RegionLatam {
 		t.Fatalf("second location = %+v, want latam", second.Location)
@@ -1499,24 +1507,33 @@ func TestOpenWeWorkRemotelyFromExtractsCandidatesAndUsesChainAndPolicy(t *testin
 	if err != nil {
 		t.Fatalf("Extract third: %v", err)
 	}
-	if third.ContractType != domain.ContractContractor || third.Area != domain.AreaDevops {
-		t.Fatalf("third candidate = %+v, want contractor (structured wins) and devops (title beats fallback)", third)
+	if third.ContractType != domain.ContractContractor || third.Area != domain.AreaDevops || third.Language.Primary() != "en" {
+		t.Fatalf("third candidate = %+v, want contractor (structured wins), devops (title beats fallback), en", third)
+	}
+	if job, err := domain.NewJob(third.JobCandidate); err != nil || job.Title() != third.Title {
+		t.Fatalf("third NewJob: job=%+v err=%v", job, err)
 	}
 
 	fourth, err := kit.Extract(raws[3])
 	if err != nil {
 		t.Fatalf("Extract fourth: %v", err)
 	}
-	if fourth.Area != domain.AreaSoftwareEngineer || fourth.ContractType != domain.ContractContractor {
-		t.Fatalf("fourth candidate = %+v, want software-engineer (fallback used) and contractor", fourth)
+	if fourth.Area != domain.AreaSoftwareEngineer || fourth.ContractType != domain.ContractContractor || fourth.Language.Primary() != "en" {
+		t.Fatalf("fourth candidate = %+v, want software-engineer (fallback used), contractor, en", fourth)
+	}
+	if job, err := domain.NewJob(fourth.JobCandidate); err != nil || job.Title() != fourth.Title {
+		t.Fatalf("fourth NewJob: job=%+v err=%v", job, err)
 	}
 
 	fifth, err := kit.Extract(raws[4])
 	if err != nil {
 		t.Fatalf("Extract fifth: %v", err)
 	}
-	if fifth.Area != domain.AreaSecurity || fifth.ContractType != domain.ContractContractor {
-		t.Fatalf("fifth candidate = %+v, want security (from text when category unmapped) and contractor", fifth)
+	if fifth.Area != domain.AreaSecurity || fifth.ContractType != domain.ContractContractor || fifth.Language.Primary() != "en" {
+		t.Fatalf("fifth candidate = %+v, want security (from text when category unmapped), contractor, en", fifth)
+	}
+	if job, err := domain.NewJob(fifth.JobCandidate); err != nil || job.Title() != fifth.Title {
+		t.Fatalf("fifth NewJob: job=%+v err=%v", job, err)
 	}
 }
 
