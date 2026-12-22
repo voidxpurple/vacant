@@ -111,6 +111,7 @@ type Bot struct {
 	logWorker    *LogWorker
 	dmWorker     *DMWorker
 	cleanupRoles *app.CleanupRoles
+	guidePost    *app.GuidePost
 	cancelWorker context.CancelFunc
 	started      func(ctx context.Context, publisher app.Publisher, gone app.GonePoster)
 	log          *slog.Logger
@@ -178,7 +179,17 @@ func NewBot(
 	if err != nil {
 		return nil, fmt.Errorf("cleanup roles: %w", err)
 	}
-	setupForum, err := app.NewSetupForum(store, opener, creator, bundles, emoji, app.WithLogChannelSetup(logSetup))
+	guideForum, err := NewGuideForum(applicationID, client, client, client, client,
+		RetryPolicy{MaxAttempts: publishAttempts, Backoff: publishBackoff}, Sleep)
+	if err != nil {
+		return nil, fmt.Errorf("guide forum: %w", err)
+	}
+	guidePost, err := app.NewGuidePost(store, guideForum, bundles, log)
+	if err != nil {
+		return nil, fmt.Errorf("guide post: %w", err)
+	}
+	setupForum, err := app.NewSetupForum(store, opener, creator, bundles, emoji,
+		app.WithLogChannelSetup(logSetup), app.WithGuidePost(guidePost))
 	if err != nil {
 		return nil, fmt.Errorf("setup: %w", err)
 	}
@@ -244,6 +255,7 @@ func NewBot(
 		logWriter:    logWriter,
 		logWorker:    logWorker,
 		cleanupRoles: cleanupRoles,
+		guidePost:    guidePost,
 		started:      settings.started,
 		log:          log,
 		locale:       locale,
@@ -377,6 +389,7 @@ func (b *Bot) Start(ctx context.Context) error {
 	b.log.InfoContext(ctx, "discord commands registered")
 	b.renameLegacyContractTags(ctx)
 	b.cleanupLegacyRoles(ctx)
+	b.ensureGuidePost(ctx)
 	if b.dmWorker != nil || b.logWorker != nil {
 		if b.cancelWorker != nil {
 			b.cancelWorker()
@@ -422,6 +435,13 @@ func (b *Bot) cleanupLegacyRoles(ctx context.Context) {
 	if err := b.cleanupRoles.Run(ctx); err != nil {
 		b.log.ErrorContext(ctx, "cannot delete legacy notification roles", "error", err)
 	}
+}
+
+func (b *Bot) ensureGuidePost(ctx context.Context) {
+	if b.guidePost == nil {
+		return
+	}
+	b.guidePost.Ensure(ctx)
 }
 
 func (b *Bot) Close(ctx context.Context) {

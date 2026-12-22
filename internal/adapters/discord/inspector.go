@@ -52,19 +52,10 @@ func NewForumInspector(
 }
 
 func (f *ForumInspector) MissingPermissions(ctx context.Context) ([]string, error) {
-	forum, err := readForum(ctx, f.channels, f.forumID)
+	granted, err := forumPermissions(ctx, f.forumID, f.botID, f.channels, f.guilds, f.members)
 	if err != nil {
 		return nil, err
 	}
-	roles, err := f.guilds.GetRoles(forum.GuildID(), rest.WithCtx(ctx))
-	if err != nil {
-		return nil, fmt.Errorf("read the roles of guild %s: %w", forum.GuildID(), err)
-	}
-	bot, err := f.members.GetMember(forum.GuildID(), f.botID, rest.WithCtx(ctx))
-	if err != nil {
-		return nil, fmt.Errorf("read the bot member of guild %s: %w", forum.GuildID(), err)
-	}
-	granted := f.permissionsIn(forum, roles, bot.RoleIDs)
 	var missing []string
 	for _, required := range requiredPermissions() {
 		if !granted.Has(required.bit) {
@@ -72,6 +63,28 @@ func (f *ForumInspector) MissingPermissions(ctx context.Context) ([]string, erro
 		}
 	}
 	return missing, nil
+}
+
+func forumPermissions(
+	ctx context.Context,
+	forumID, botID snowflake.ID,
+	channels rest.Channels,
+	guilds rest.Guilds,
+	members rest.Members,
+) (discord.Permissions, error) {
+	forum, err := readForum(ctx, channels, forumID)
+	if err != nil {
+		return 0, err
+	}
+	roles, err := guilds.GetRoles(forum.GuildID(), rest.WithCtx(ctx))
+	if err != nil {
+		return 0, fmt.Errorf("read the roles of guild %s: %w", forum.GuildID(), err)
+	}
+	bot, err := members.GetMember(forum.GuildID(), botID, rest.WithCtx(ctx))
+	if err != nil {
+		return 0, fmt.Errorf("read the bot member of guild %s: %w", forum.GuildID(), err)
+	}
+	return permissionsIn(forum, botID, roles, bot.RoleIDs), nil
 }
 
 func guildPermissions(guildID snowflake.ID, roles []discord.Role, memberRoles []snowflake.ID) discord.Permissions {
@@ -87,7 +100,7 @@ func guildPermissions(guildID snowflake.ID, roles []discord.Role, memberRoles []
 	return granted
 }
 
-func (f *ForumInspector) permissionsIn(forum discord.GuildForumChannel, roles []discord.Role, memberRoles []snowflake.ID) discord.Permissions {
+func permissionsIn(forum discord.GuildForumChannel, botID snowflake.ID, roles []discord.Role, memberRoles []snowflake.ID) discord.Permissions {
 	granted := guildPermissions(forum.GuildID(), roles, memberRoles)
 	if granted == discord.PermissionsAll {
 		return granted
@@ -102,7 +115,7 @@ func (f *ForumInspector) permissionsIn(forum discord.GuildForumChannel, roles []
 		}
 	}
 	granted = granted&^roleDeny | roleAllow
-	return apply(granted, overwrites, discord.PermissionOverwriteTypeMember, f.botID)
+	return apply(granted, overwrites, discord.PermissionOverwriteTypeMember, botID)
 }
 
 func apply(granted discord.Permissions, overwrites discord.PermissionOverwrites, kind discord.PermissionOverwriteType, id snowflake.ID) discord.Permissions {

@@ -1176,3 +1176,90 @@ func TestBotStartKeepsFailedRoleRecordKeepsRunningAndRetriesOnNextStart(t *testi
 		t.Fatalf("remaining after retry = %+v, want empty", remaining)
 	}
 }
+
+type guideBotRecorder struct {
+	*discordRecorder
+	order *orderLog
+	mu    sync.Mutex
+	posts int
+	pins  int
+}
+
+func (g *guideBotRecorder) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	switch {
+	case r.Method == http.MethodGet && r.URL.Path == "/channels/1000":
+		g.order.add("rename-tags-read")
+		w.Header().Set("Content-Type", "application/json")
+		g.check(json.NewEncoder(w).Encode(map[string]any{
+			"id": "1000", "type": 15, "name": "vagas",
+			"available_tags": []forumTagRecord{
+				{ID: "3", Name: "Empregado", EmojiName: "\U0001F4BC"},
+			},
+		}))
+	case r.Method == http.MethodPatch && r.URL.Path == "/channels/1000":
+		g.order.add("rename-tags-write")
+		w.Header().Set("Content-Type", "application/json")
+		g.check(json.NewEncoder(w).Encode(map[string]any{
+			"id": "1000", "type": 15, "name": "vagas",
+			"available_tags": []forumTagRecord{
+				{ID: "3", Name: "CLT/Efetivo", EmojiName: "\U0001F4BC"},
+			},
+		}))
+	case r.Method == http.MethodPost && r.URL.Path == "/channels/1000/threads":
+		g.order.add("guide-create")
+		g.mu.Lock()
+		g.posts++
+		g.mu.Unlock()
+		w.Header().Set("Content-Type", "application/json")
+		g.check(json.NewEncoder(w).Encode(map[string]any{
+			"id": "3001", "type": 11, "name": "guide", "parent_id": "1000",
+		}))
+	case r.Method == http.MethodPatch && r.URL.Path == "/channels/3001":
+		g.order.add("guide-pin")
+		g.mu.Lock()
+		g.pins++
+		g.mu.Unlock()
+		w.Header().Set("Content-Type", "application/json")
+		g.check(json.NewEncoder(w).Encode(map[string]any{
+			"id": "3001", "type": 11, "name": "guide", "parent_id": "1000", "flags": 2,
+		}))
+	default:
+		g.discordRecorder.ServeHTTP(w, r)
+	}
+}
+
+func TestBotStartCreatesAndPinsGuideAfterTagRenamesAndBeforeCollection(t *testing.T) {
+	store := setupStore(t, app.LocalePortuguese)
+	order := &orderLog{}
+	rec := &guideBotRecorder{discordRecorder: &discordRecorder{t: t}, order: order}
+	srv := testkit.NewServer(t, rec)
+	gw := &orderedGateway{order: order}
+	bot, err := discord.NewBot(
+		t.Context(),
+		botConfig(),
+		store,
+		bundles(t),
+		testkit.TagEmoji(t),
+		slog.New(slog.DiscardHandler),
+		discord.WithRESTURL(srv.URL),
+		discord.WithGateway(func(_ string, _ gateway.EventHandlerFunc, _ ...gateway.ConfigOpt) gateway.Gateway { return gw }),
+	)
+	if err != nil {
+		t.Fatalf("NewBot: %v", err)
+	}
+	defer bot.Close(t.Context())
+
+	if err := bot.Start(t.Context()); err != nil {
+		t.Fatalf("Start: %v", err)
+	}
+	order.add("collection")
+
+	want := []string{"open", "rename-tags-read", "rename-tags-read", "rename-tags-write", "guide-create", "guide-pin", "collection"}
+	if got := order.all(); !slices.Equal(got, want) {
+		t.Fatalf("order = %v, want %v", got, want)
+	}
+	record, found, err := store.ReadSetup(t.Context())
+	if err != nil || !found || record.GuideThreadID != "3001" || record.GuideTextHash == "" {
+		t.Fatalf("record = (%+v, %v, %v), want GuideThreadID 3001 and hash", record, found, err)
+	}
+}
