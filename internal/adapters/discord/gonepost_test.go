@@ -126,6 +126,9 @@ func goneMessages() app.Messages {
 		app.MessageNoticeGone:      "This job is no longer available.",
 	}
 	maps.Copy(messages, testkit.TagMessages())
+	for _, level := range domain.Levels() {
+		messages[app.RoleKey(app.RoleKindLevel, string(level))] = "L-" + string(level)
+	}
 	return messages
 }
 
@@ -172,7 +175,7 @@ func TestGonePosterClosesAPostInTheOrderTitleBodyThenLock(t *testing.T) {
 	if calls[0].method != http.MethodPatch || !strings.HasSuffix(calls[0].path, "/channels/"+goneThreadID) {
 		t.Fatalf("first request = %v, want the title edit of the thread", calls[0])
 	}
-	if title, _ := calls[0].body["name"].(string); !strings.HasPrefix(title, "[Closed] [PT]") || len(utf16.Encode([]rune(title))) > 100 {
+	if title, _ := calls[0].body["name"].(string); !strings.HasPrefix(title, "[Closed] [PT · ") || len(utf16.Encode([]rune(title))) > 100 {
 		t.Fatalf("title = %q, want the marker first and at most 100 units", title)
 	}
 	if !strings.HasSuffix(calls[1].path, "/channels/"+goneThreadID+"/messages/"+goneThreadID) {

@@ -76,6 +76,12 @@ func NewPostRenderer(messages Messages) (PostRenderer, error) {
 			return PostRenderer{}, fmt.Errorf("%w: %s", ErrMissingMessage, key)
 		}
 	}
+	for _, level := range domain.Levels() {
+		key := RoleKey(RoleKindLevel, string(level))
+		if strings.TrimSpace(messages[key]) == "" {
+			return PostRenderer{}, fmt.Errorf("%w: %s", ErrMissingMessage, key)
+		}
+	}
 	tags, err := NewTagNames(messages)
 	if err != nil {
 		return PostRenderer{}, err
@@ -190,12 +196,12 @@ func (r PostRenderer) scopeToken(location domain.Location) string {
 
 func (r PostRenderer) renderTitle(job domain.Job, marker string) (string, error) {
 	names := languageNames(job.StackLanguages())
-	head := marker + "[" + strings.ToUpper(job.Language().Primary()) + "][" + r.scopeToken(job.Location()) + "] "
-	head += "[" + string(job.Level()) + "] " + string(job.Area())
+	head := marker + "[" + strings.ToUpper(job.Language().Primary()) + " · " + r.scopeToken(job.Location()) + "] "
+	head += r.messages[RoleKey(RoleKindLevel, string(job.Level()))] + " · " + r.messages[AreaTagKey(job.Area())]
 	if len(names) > 0 {
 		head += " · " + strings.Join(names[:min(len(names), maxTitleLanguages)], ", ")
 	}
-	head += " — "
+	head += " | "
 	title := head + truncateTo(job.Company(), maxPostTitleUnits-units(head))
 	if units(title) > maxPostTitleUnits {
 		return "", fmt.Errorf("title of %s: %w", job.Fingerprint(), ErrPostTooLong)

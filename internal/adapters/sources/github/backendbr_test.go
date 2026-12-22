@@ -34,6 +34,10 @@ func testPostMessages() app.Messages {
 			messages[key] = key
 		}
 	}
+	for _, level := range domain.Levels() {
+		key := app.RoleKey(app.RoleKindLevel, string(level))
+		messages[key] = key
+	}
 	messages[app.MessageLanguageWarning] = "warning: {languages}"
 	return messages
 }
