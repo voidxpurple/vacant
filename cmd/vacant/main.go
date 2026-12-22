@@ -151,6 +151,12 @@ func runWith(
 		return 1
 	}
 
+	policy, err := config.LoadLanguagePolicy(ctx, languagePolicyPath)
+	if err != nil {
+		log.ErrorContext(ctx, "cannot load the language policy", "error", err)
+		return 1
+	}
+
 	if removed := config.RemovedVariables(lookup); len(removed) > 0 {
 		log.WarnContext(ctx, "removed variables are set and not used", "variables", removed)
 	}
@@ -226,6 +232,8 @@ func runWith(
 	log.InfoContext(ctx, "bot starting")
 	if err := serve(ctx, cfg, records, bundles, emoji, log, collect,
 		discord.WithSearchRepository(repository),
+		discord.WithMemberFilterStore(memberFilters),
+		discord.WithLanguagePolicy(policy),
 		discord.WithClock(clock),
 		discord.WithPendingDMStore(memberFilters),
 		discord.WithOnDMNotifier(func(n app.DMNotifier) { dmNotifier = n }),
