@@ -14,19 +14,19 @@ import (
 var (
 	ErrInvalidExtractorConfig = errors.New("invalid github extractor config")
 
-	htmlCommentPattern       = regexp.MustCompile(`(?s)<!--.*?-->`)
-	markdownLinkPattern      = regexp.MustCompile(`\[([^\]]*)\]\(([^)\s]+)\)`)
-	uriSchemePattern         = regexp.MustCompile(`(?i)\b(?:mailto|tel):[^\s<>"')\]]+`)
-	httpURLPattern           = regexp.MustCompile(`(?i)https?://[^\s<>"')\]]+`)
-	emailPattern             = regexp.MustCompile(`(?i)[a-z0-9._%+\-]+@[a-z0-9.\-]+\.[a-z]{2,}`)
-	mentionPattern           = regexp.MustCompile(`(?:^|[^a-zA-Z0-9._/])@[a-zA-Z0-9](?:[a-zA-Z0-9._-]*[a-zA-Z0-9])?(?:/[a-zA-Z0-9._-]+)?`)
-	intlPhonePattern         = regexp.MustCompile(`\+\d{1,3}[\s.-]?(?:\(\d{2,3}\)[\s.-]?)?(?:\d[\s.-]?){7,12}\d`)
-	parenPhonePattern        = regexp.MustCompile(`\(\d{2,3}\)\s*\d{4,5}[\s.-]?\d{4}\b`)
-	dddPhonePattern          = regexp.MustCompile(`\b\d{2}[\s.-](?:9\d{4}|\d{4})[\s.-]?\d{4}\b`)
-	mobileDashPhonePattern   = regexp.MustCompile(`\b9\d{4}-\d{4}\b`)
-	compactMobilePhonePatten = regexp.MustCompile(`\b(?:55)?\d{2}9\d{8}\b`)
-	uncheckedTaskPattern     = regexp.MustCompile(`^\s*[-*]\s+\[\s\]\s*`)
-	checkedTaskPattern       = regexp.MustCompile(`^\s*[-*]\s+\[[xX]\]\s*`)
+	htmlCommentPattern        = regexp.MustCompile(`(?s)<!--.*?-->`)
+	markdownLinkPattern       = regexp.MustCompile(`\[([^\]]*)\]\(([^)\s]+)\)`)
+	uriSchemePattern          = regexp.MustCompile(`(?i)\b(?:mailto|tel):[^\s<>"')\]]+`)
+	httpURLPattern            = regexp.MustCompile(`(?i)https?://[^\s<>"')\]]+`)
+	emailPattern              = regexp.MustCompile(`(?i)[a-z0-9._%+\-]+@[a-z0-9.\-]+\.[a-z]{2,}`)
+	mentionPattern            = regexp.MustCompile(`(?:^|[^a-zA-Z0-9._/])@[a-zA-Z0-9](?:[a-zA-Z0-9._-]*[a-zA-Z0-9])?(?:/[a-zA-Z0-9._-]+)?`)
+	intlPhonePattern          = regexp.MustCompile(`\+\d{1,3}[\s.-]?(?:\(\d{2,3}\)[\s.-]?)?(?:\d[\s.-]?){7,12}\d`)
+	parenPhonePattern         = regexp.MustCompile(`\(\d{2,3}\)\s*\d{4,5}[\s.-]?\d{4}\b`)
+	dddPhonePattern           = regexp.MustCompile(`\b\d{2}[\s.-](?:9\d{4}|\d{4})[\s.-]?\d{4}\b`)
+	mobileDashPhonePattern    = regexp.MustCompile(`\b9\d{4}-\d{4}\b`)
+	compactMobilePhonePattern = regexp.MustCompile(`\b(?:55)?\d{2}9\d{8}\b`)
+	uncheckedTaskPattern      = regexp.MustCompile(`^\s*[-*]\s+\[\s\]\s*`)
+	checkedTaskPattern        = regexp.MustCompile(`^\s*[-*]\s+\[[xX]\]\s*`)
 )
 
 type sectionKey string
@@ -372,7 +372,7 @@ func scrubContactData(text string) string {
 	cleaned = parenPhonePattern.ReplaceAllString(cleaned, "")
 	cleaned = dddPhonePattern.ReplaceAllString(cleaned, "")
 	cleaned = mobileDashPhonePattern.ReplaceAllString(cleaned, "")
-	cleaned = compactMobilePhonePatten.ReplaceAllString(cleaned, "")
+	cleaned = compactMobilePhonePattern.ReplaceAllString(cleaned, "")
 	return cleaned
 }
 
