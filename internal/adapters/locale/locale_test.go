@@ -413,3 +413,90 @@ func TestEveryLocaleRendersTheNewPostBodyLayout(t *testing.T) {
 		})
 	}
 }
+
+func TestEveryLocaleRendersAbroadWarningRightAfterLocation(t *testing.T) {
+	de, err := domain.NewCountry("DE")
+	if err != nil {
+		t.Fatalf("NewCountry(DE): %v", err)
+	}
+	br, err := domain.NewCountry("BR")
+	if err != nil {
+		t.Fatalf("NewCountry(BR): %v", err)
+	}
+	lang, err := domain.NewContentLanguage("en-US")
+	if err != nil {
+		t.Fatalf("NewContentLanguage: %v", err)
+	}
+
+	makeJob := func(workModel domain.WorkModel, loc domain.Location) domain.Job {
+		t.Helper()
+		j, err := domain.NewJob(domain.JobCandidate{
+			Title:          "Backend Engineer",
+			Company:        "Acme",
+			SourceName:     "fake",
+			SourceURL:      "https://jobs.example/1",
+			ContractType:   domain.ContractEmployee,
+			WorkModel:      workModel,
+			Area:           domain.AreaBackend,
+			Level:          domain.LevelSenior,
+			Location:       loc,
+			Language:       lang,
+			StackLanguages: []domain.ProgrammingLanguage{domain.LanguageGo},
+			PublishedAt:    time.Date(2026, 11, 24, 12, 0, 0, 0, time.UTC),
+		})
+		if err != nil {
+			t.Fatalf("NewJob: %v", err)
+		}
+		return j
+	}
+
+	cases := []struct {
+		name      string
+		workModel domain.WorkModel
+		location  domain.Location
+		want      bool
+	}{
+		{"onsite outside Brazil", domain.WorkModelOnsite, domain.CountryLocation(de), true},
+		{"hybrid outside Brazil", domain.WorkModelHybrid, domain.CountryLocation(de), true},
+		{"onsite in Brazil", domain.WorkModelOnsite, domain.CountryLocation(br), false},
+		{"remote worldwide", domain.WorkModelRemote, domain.RemoteLocation(domain.WorldwideScope()), false},
+	}
+
+	for _, name := range []string{app.LocaleEnglish, app.LocalePortuguese} {
+		messages, err := locale.Load(name)
+		if err != nil {
+			t.Fatalf("Load %s: %v", name, err)
+		}
+		warning := messages[app.MessageAbroadWarning]
+		if warning == "" {
+			t.Fatalf("bundle %s lacks %s", name, app.MessageAbroadWarning)
+		}
+		renderer, err := app.NewPostRenderer(messages)
+		if err != nil {
+			t.Fatalf("NewPostRenderer %s: %v", name, err)
+		}
+		for _, tc := range cases {
+			t.Run(name+"/"+tc.name, func(t *testing.T) {
+				post, err := renderer.Render(makeJob(tc.workModel, tc.location), domain.LanguageEvaluation{})
+				if err != nil {
+					t.Fatalf("Render: %v", err)
+				}
+				lines := strings.Split(post.Body, "\n")
+				locPrefix := messages[app.MessageLocation] + ": "
+				locAt := slices.IndexFunc(lines, func(l string) bool { return strings.HasPrefix(l, locPrefix) })
+				if locAt < 0 || locAt+1 >= len(lines) {
+					t.Fatalf("no location line in %v", lines)
+				}
+				if tc.want {
+					if lines[locAt+1] != warning {
+						t.Fatalf("line after location = %q, want %q", lines[locAt+1], warning)
+					}
+					return
+				}
+				if slices.Contains(lines, warning) {
+					t.Fatalf("unexpected abroad warning in body:\n%s", post.Body)
+				}
+			})
+		}
+	}
+}
