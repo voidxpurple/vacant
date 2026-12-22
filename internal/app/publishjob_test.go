@@ -32,7 +32,8 @@ func newPublishHarness(t *testing.T) publishHarness {
 		publisher:  publisher,
 		logs:       logs,
 		renderer:   renderer,
-		useCase:    app.NewPublishJob(renderer, repository, publisher, slog.New(slog.NewTextHandler(logs, nil))),
+		useCase: app.NewPublishJob(testkit.FixedRenderer(renderer), repository, publisher,
+			slog.New(slog.NewTextHandler(logs, nil))),
 	}
 }
 
@@ -249,7 +250,8 @@ func TestPublishJobStopsWhenThePostCannotBeRendered(t *testing.T) {
 	h := newPublishHarness(t)
 	job, evaluation := maximumJob(t)
 	renderer := rendererFor(t, messagesWithLabelsOf(200))
-	useCase := app.NewPublishJob(renderer, h.repository, h.publisher, slog.New(slog.NewTextHandler(h.logs, nil)))
+	useCase := app.NewPublishJob(testkit.FixedRenderer(renderer), h.repository, h.publisher,
+		slog.New(slog.NewTextHandler(h.logs, nil)))
 
 	err := useCase.Run(t.Context(), job, evaluation)
 
@@ -290,7 +292,7 @@ func (n *fakeDMNotifier) NotifyPendingDMs() {
 func TestPublishJobNotifiesPendingDMsAfterRecordingThread(t *testing.T) {
 	h := newPublishHarness(t)
 	notifier := &fakeDMNotifier{}
-	useCase := app.NewPublishJob(h.renderer, h.repository, h.publisher,
+	useCase := app.NewPublishJob(testkit.FixedRenderer(h.renderer), h.repository, h.publisher,
 		slog.New(slog.NewTextHandler(h.logs, nil)), app.WithDMNotifier(notifier))
 	job, evaluation := acceptedJob(t, domain.LanguageGo)
 
@@ -312,7 +314,7 @@ func TestPublishJobNotifiesPendingDMsAfterRecordingThread(t *testing.T) {
 func TestPublishJobDoesNotNotifyPendingDMsWhenPublicationFails(t *testing.T) {
 	h := newPublishHarness(t)
 	notifier := &fakeDMNotifier{}
-	useCase := app.NewPublishJob(h.renderer, h.repository, h.publisher,
+	useCase := app.NewPublishJob(testkit.FixedRenderer(h.renderer), h.repository, h.publisher,
 		slog.New(slog.NewTextHandler(h.logs, nil)), app.WithDMNotifier(notifier))
 	h.publisher.FailWith(errBoom)
 	job, evaluation := acceptedJob(t, domain.LanguageGo)

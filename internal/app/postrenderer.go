@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"maps"
@@ -113,6 +114,34 @@ func NewPostRenderer(messages Messages) (PostRenderer, error) {
 		tags:      tags,
 		regions:   display.Regions(localeTag),
 		languages: display.Languages(localeTag),
+	}, nil
+}
+
+type RendererSource func(ctx context.Context) (PostRenderer, error)
+
+func RecordedPostRenderer(setup SetupReader, bundles map[string]Messages) (RendererSource, error) {
+	renderers := make(map[string]PostRenderer, len(bundles))
+	for locale, messages := range bundles {
+		renderer, err := NewPostRenderer(messages)
+		if err != nil {
+			return nil, fmt.Errorf("post renderer for the locale %q: %w", locale, err)
+		}
+		renderers[locale] = renderer
+	}
+	return func(ctx context.Context) (PostRenderer, error) {
+		record, found, err := setup.ReadSetup(ctx)
+		if err != nil {
+			return PostRenderer{}, fmt.Errorf("read the setup record: %w", err)
+		}
+		locale := LocaleEnglish
+		if found {
+			locale = record.Locale
+		}
+		renderer, ok := renderers[locale]
+		if !ok {
+			return PostRenderer{}, fmt.Errorf("%w: no bundle for the locale %q", ErrMissingMessage, locale)
+		}
+		return renderer, nil
 	}, nil
 }
 

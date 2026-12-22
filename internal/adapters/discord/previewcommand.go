@@ -18,8 +18,8 @@ const (
 func NewPreviewCommand(preview *app.PreviewPost) Command {
 	return Command{
 		Name: PreviewName,
-		Handler: func(_ context.Context, _ Call) (Reply, error) {
-			post, err := preview.Run()
+		Handler: func(ctx context.Context, _ Call) (Reply, error) {
+			post, err := preview.Run(ctx)
 			if err != nil {
 				return Reply{}, fmt.Errorf("preview the sample post: %w", err)
 			}

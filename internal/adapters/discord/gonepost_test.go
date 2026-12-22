@@ -151,7 +151,7 @@ func newGoneHarness(t *testing.T, server *goneServer) *goneHarness {
 		t.Fatalf("NewPostRenderer: %v", err)
 	}
 	w := &waits{}
-	poster, err := discord.NewGonePoster(renderer, client, defaultRetry(), w.wait)
+	poster, err := discord.NewGonePoster(testkit.FixedRenderer(renderer), client, defaultRetry(), w.wait)
 	if err != nil {
 		t.Fatalf("NewGonePoster: %v", err)
 	}
@@ -344,20 +344,21 @@ func TestNewGonePosterNeedsItsParts(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewPostRenderer: %v", err)
 	}
+	renderers := testkit.FixedRenderer(renderer)
 	client := clientFor("http://127.0.0.1:1")
 	w := &waits{}
 	cases := map[string]func() (*discord.GonePoster, error){
 		"channels": func() (*discord.GonePoster, error) {
-			return discord.NewGonePoster(renderer, nil, defaultRetry(), w.wait)
+			return discord.NewGonePoster(renderers, nil, defaultRetry(), w.wait)
 		},
 		"wait": func() (*discord.GonePoster, error) {
-			return discord.NewGonePoster(renderer, client, defaultRetry(), nil)
+			return discord.NewGonePoster(renderers, client, defaultRetry(), nil)
 		},
 		"attempts": func() (*discord.GonePoster, error) {
-			return discord.NewGonePoster(renderer, client, discord.RetryPolicy{Backoff: 1}, w.wait)
+			return discord.NewGonePoster(renderers, client, discord.RetryPolicy{Backoff: 1}, w.wait)
 		},
 		"backoff": func() (*discord.GonePoster, error) {
-			return discord.NewGonePoster(renderer, client, discord.RetryPolicy{MaxAttempts: 1}, w.wait)
+			return discord.NewGonePoster(renderers, client, discord.RetryPolicy{MaxAttempts: 1}, w.wait)
 		},
 	}
 	for name, build := range cases {

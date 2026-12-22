@@ -318,19 +318,18 @@ func startCollection(ctx context.Context, deps collectionDeps) error {
 		deps.Log.InfoContext(ctx, "collection is off: /vacant setup is needed")
 		return nil
 	}
-	messages, ok := deps.Bundles[record.Locale]
-	if !ok {
+	if _, ok := deps.Bundles[record.Locale]; !ok {
 		return fmt.Errorf("no message bundle for the locale %q", record.Locale)
 	}
-	renderer, err := app.NewPostRenderer(messages)
+	renderers, err := app.RecordedPostRenderer(deps.Setup, deps.Bundles)
 	if err != nil {
-		return fmt.Errorf("post renderer: %w", err)
+		return fmt.Errorf("start the collection: %w", err)
 	}
 	var publishOpts []app.PublishOption
 	if deps.DMNotifier != nil {
 		publishOpts = append(publishOpts, app.WithDMNotifier(deps.DMNotifier))
 	}
-	publish := app.NewPublishJob(renderer, deps.Repository, deps.Publisher, deps.Log, publishOpts...)
+	publish := app.NewPublishJob(renderers, deps.Repository, deps.Publisher, deps.Log, publishOpts...)
 
 	gone, err := newGoneJobs(deps)
 	if err != nil {

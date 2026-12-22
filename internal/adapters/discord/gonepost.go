@@ -32,14 +32,14 @@ func (e *MissingPermissionError) Unwrap() error { return ErrMissingPermission }
 var _ app.GonePoster = (*GonePoster)(nil)
 
 type GonePoster struct {
-	renderer app.PostRenderer
-	channels rest.Channels
-	retry    RetryPolicy
-	wait     Wait
+	renderers app.RendererSource
+	channels  rest.Channels
+	retry     RetryPolicy
+	wait      Wait
 }
 
 func NewGonePoster(
-	renderer app.PostRenderer,
+	renderers app.RendererSource,
 	channels rest.Channels,
 	retry RetryPolicy,
 	wait Wait,
@@ -54,7 +54,7 @@ func NewGonePoster(
 	case retry.Backoff <= 0:
 		return nil, fmt.Errorf("gone poster needs a positive backoff, got %s", retry.Backoff)
 	}
-	return &GonePoster{renderer: renderer, channels: channels, retry: retry, wait: wait}, nil
+	return &GonePoster{renderers: renderers, channels: channels, retry: retry, wait: wait}, nil
 }
 
 func (p *GonePoster) Apply(ctx context.Context, post app.GonePost) error {
@@ -85,7 +85,11 @@ func (p *GonePoster) Apply(ctx context.Context, post app.GonePost) error {
 }
 
 func (p *GonePoster) closePost(ctx context.Context, post app.GonePost, threadID snowflake.ID) error {
-	closed, err := p.renderer.RenderClosed(post.Job, domain.LanguageEvaluation{})
+	renderer, err := p.renderers(ctx)
+	if err != nil {
+		return fmt.Errorf("render the closed post of %s: %w", post.Job.Fingerprint(), err)
+	}
+	closed, err := renderer.RenderClosed(post.Job, domain.LanguageEvaluation{})
 	if err != nil {
 		return fmt.Errorf("render the closed post of %s: %w", post.Job.Fingerprint(), err)
 	}

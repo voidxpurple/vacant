@@ -9,9 +9,9 @@ import (
 )
 
 func TestPreviewPostRendersTheBuiltInSampleAsTheGoldenPost(t *testing.T) {
-	preview := app.NewPreviewPost(rendererFor(t, englishMessages()))
+	preview := app.NewPreviewPost(testkit.FixedRenderer(rendererFor(t, englishMessages())))
 
-	post, err := preview.Run()
+	post, err := preview.Run(t.Context())
 	if err != nil {
 		t.Fatalf("Run: %v", err)
 	}
@@ -20,7 +20,7 @@ func TestPreviewPostRendersTheBuiltInSampleAsTheGoldenPost(t *testing.T) {
 }
 
 func TestPreviewPostSampleKeepsTheLimitsOfTheTemplate(t *testing.T) {
-	post, err := app.NewPreviewPost(rendererFor(t, englishMessages())).Run()
+	post, err := app.NewPreviewPost(testkit.FixedRenderer(rendererFor(t, englishMessages()))).Run(t.Context())
 	if err != nil {
 		t.Fatalf("Run: %v", err)
 	}
@@ -35,13 +35,13 @@ func TestPreviewPostSampleKeepsTheLimitsOfTheTemplate(t *testing.T) {
 }
 
 func TestPreviewPostIsTheSameEveryTime(t *testing.T) {
-	preview := app.NewPreviewPost(rendererFor(t, englishMessages()))
+	preview := app.NewPreviewPost(testkit.FixedRenderer(rendererFor(t, englishMessages())))
 
-	first, err := preview.Run()
+	first, err := preview.Run(t.Context())
 	if err != nil {
 		t.Fatalf("first Run: %v", err)
 	}
-	second, err := preview.Run()
+	second, err := preview.Run(t.Context())
 	if err != nil {
 		t.Fatalf("second Run: %v", err)
 	}

@@ -63,7 +63,7 @@ func newLogCollectHarness(
 	resultLog := &fakeResultLog{}
 	logs := &bytes.Buffer{}
 	logger := slog.New(slog.NewTextHandler(logs, nil))
-	publish := app.NewPublishJob(rendererFor(t, englishMessages()), repository, publisher, logger)
+	publish := app.NewPublishJob(testkit.FixedRenderer(rendererFor(t, englishMessages())), repository, publisher, logger)
 	bundles := map[string]app.Messages{
 		app.LocaleEnglish:    logEnglishMessages(),
 		app.LocalePortuguese: logPortugueseMessages(),
