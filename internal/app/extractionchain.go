@@ -22,7 +22,7 @@ func NewExtractionChain(stack *StackDetector, classifier *Classifier) *Extractio
 
 func (c *ExtractionChain) Extract(raw RawJob) (Candidate, error) {
 	text := raw.Title + "\n" + raw.Body
-	classification := c.classify(raw.Title, text)
+	classification := c.classify(raw, text)
 	workModel := firstSet(parsedWorkModel(raw.WorkModel), classification.WorkModel)
 	stack := c.stack.Detect(text)
 	return Candidate{
@@ -63,15 +63,28 @@ func detectedLanguage(text string) domain.ContentLanguage {
 	return language
 }
 
-func (c *ExtractionChain) classify(title, text string) Classification {
-	fromTitle := c.classifier.Classify(title)
+func (c *ExtractionChain) classify(raw RawJob, text string) Classification {
+	fromTitle := c.classifier.Classify(raw.Title)
 	fromText := c.classifier.Classify(text)
 	return Classification{
-		Area:         firstSet(fromTitle.Area, fromText.Area),
-		Level:        firstSet(fromTitle.Level, fromText.Level),
-		ContractType: firstSet(fromTitle.ContractType, fromText.ContractType),
+		Area: c.pickArea(
+			c.classifier.Classify(raw.Category).Area,
+			fromTitle.Area,
+			fromText.Area,
+		),
+		Level:        firstSet(c.classifier.Classify(raw.Level).Level, firstSet(fromTitle.Level, fromText.Level)),
+		ContractType: firstSet(c.classifier.Classify(raw.Type).ContractType, firstSet(fromTitle.ContractType, fromText.ContractType)),
 		WorkModel:    firstSet(fromTitle.WorkModel, fromText.WorkModel),
 	}
+}
+
+func (c *ExtractionChain) pickArea(fromCategory, fromTitle, fromText domain.Area) domain.Area {
+	for _, area := range []domain.Area{fromCategory, fromTitle, fromText} {
+		if area != "" && !c.classifier.isFallbackArea(area) {
+			return area
+		}
+	}
+	return firstSet(fromCategory, firstSet(fromTitle, fromText))
 }
 
 func firstSet[T comparable](preferred, fallback T) T {

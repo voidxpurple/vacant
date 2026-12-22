@@ -61,6 +61,10 @@ func (c *Classifier) Classify(text string) Classification {
 	}
 }
 
+func (c *Classifier) isFallbackArea(area domain.Area) bool {
+	return area != "" && c.areas[area].fallback
+}
+
 func soleValue[K comparable](normalized, lowered string, entries map[K]aliasEntry, catalog []K) K {
 	var specific, generic []K
 	for _, value := range catalog {

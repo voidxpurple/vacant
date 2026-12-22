@@ -490,3 +490,72 @@ func TestChainFeedsCollectJobsAndStoresTheRejectionReason(t *testing.T) {
 		t.Fatalf("rejections = %+v", rejections)
 	}
 }
+
+func TestChainPrefersKnownStructuredLevelTypeAndAreaOverText(t *testing.T) {
+	raw := chainRaw()
+	raw.Title = "Junior Frontend Developer"
+	raw.Body = englishBody + " Work model: remote."
+	raw.Level = "senior"
+	raw.Type = "B2B"
+	raw.Category = "devops"
+
+	job := mustAccept(t, raw).job
+
+	if job.Level() != domain.LevelSenior || job.ContractType() != domain.ContractContractor ||
+		job.Area() != domain.AreaDevops {
+		t.Fatalf("classification = %s %s %s, want senior contractor devops",
+			job.Level(), job.ContractType(), job.Area())
+	}
+}
+
+func TestChainFallsBackToTextWhenStructuredFieldsMapToNothing(t *testing.T) {
+	raw := chainRaw()
+	raw.Level = "Midweight"
+	raw.Type = "Full-Time"
+	raw.Category = "Data Science & Analytics"
+
+	job := mustAccept(t, raw).job
+
+	if job.Level() != domain.LevelSenior || job.ContractType() != domain.ContractEmployee ||
+		job.Area() != domain.AreaBackend {
+		t.Fatalf("classification = %s %s %s, want senior employee backend",
+			job.Level(), job.ContractType(), job.Area())
+	}
+}
+
+func TestChainFallbackCategoryAreaYieldsToSpecificAreaFromTitleOrText(t *testing.T) {
+	for name, modify := range map[string]func(*app.RawJob){
+		"specific area in title": func(raw *app.RawJob) {
+			raw.Title = "Senior Backend Developer"
+		},
+		"specific area in body": func(raw *app.RawJob) {
+			raw.Title = "Senior Developer"
+			raw.Body = englishBody + " Looking for backend experience. Work model: remote."
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			raw := chainRaw()
+			raw.Category = "software engineer"
+			modify(&raw)
+
+			job := mustAccept(t, raw).job
+
+			if job.Area() != domain.AreaBackend {
+				t.Fatalf("area = %s, want backend", job.Area())
+			}
+		})
+	}
+}
+
+func TestChainFallbackCategoryAreaIsUsedWhenTitleAndTextGiveNoSpecificArea(t *testing.T) {
+	raw := chainRaw()
+	raw.Title = "Senior Developer"
+	raw.Body = englishBody + " Work model: remote."
+	raw.Category = "software engineer"
+
+	job := mustAccept(t, raw).job
+
+	if job.Area() != domain.AreaSoftwareEngineer {
+		t.Fatalf("area = %s, want software-engineer", job.Area())
+	}
+}
