@@ -33,6 +33,8 @@ const (
 
 	MessageSetupReasonCommunity = "command.setup.reason_community"
 	MessageSetupNeeded          = "command.setup.needed"
+	MessageSetupLogMissing      = "command.setup.log_missing"
+	MessageSetupLogRefused      = "command.setup.log_refused"
 )
 
 const listSeparator = ", "
@@ -80,20 +82,41 @@ func NewSetupCommand(setup *app.SetupForum, registrar CommandRegistrar) Command 
 					"permissions": strings.Join(report.Missing, listSeparator),
 				}}, nil
 			}
+			var reply Reply
 			if failed, ok := registrationFailure(registrar.Register(ctx, report.Locale, call.GuildID)); ok {
-				return failed, nil
+				reply = failed
+			} else {
+				values := map[string]string{
+					"created": strconv.Itoa(len(report.Tags.Created)),
+					"total":   strconv.Itoa(report.Tags.Wanted),
+				}
+				if len(report.Tags.Extra) > 0 {
+					values["extra"] = strings.Join(report.Tags.Extra, listSeparator)
+					reply = Reply{Key: MessageSetupDoneExtra, Values: values}
+				} else {
+					reply = Reply{Key: MessageSetupDone, Values: values}
+				}
 			}
-			values := map[string]string{
-				"created": strconv.Itoa(len(report.Tags.Created)),
-				"total":   strconv.Itoa(report.Tags.Wanted),
-			}
-			if len(report.Tags.Extra) > 0 {
-				values["extra"] = strings.Join(report.Tags.Extra, listSeparator)
-				return Reply{Key: MessageSetupDoneExtra, Values: values}, nil
-			}
-			return Reply{Key: MessageSetupDone, Values: values}, nil
+			reply.Extra = logNotes(report)
+			return reply, nil
 		},
 	}
+}
+
+func logNotes(report app.SetupReport) []Reply {
+	if len(report.LogMissing) > 0 {
+		return []Reply{{
+			Key:    MessageSetupLogMissing,
+			Values: map[string]string{"permissions": strings.Join(report.LogMissing, listSeparator)},
+		}}
+	}
+	if report.LogRefused != "" {
+		return []Reply{{
+			Key:    MessageSetupLogRefused,
+			Values: map[string]string{"error": report.LogRefused},
+		}}
+	}
+	return nil
 }
 
 func registrationFailure(err error) (Reply, bool) {

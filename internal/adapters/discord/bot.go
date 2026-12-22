@@ -97,6 +97,7 @@ type Bot struct {
 	commands     *Commands
 	publisher    *ForumPublisher
 	gonePoster   *GonePoster
+	logWriter    *LogWriter
 	dmWorker     *DMWorker
 	cleanupRoles *app.CleanupRoles
 	cancelWorker context.CancelFunc
@@ -154,6 +155,10 @@ func NewBot(
 	if err != nil {
 		return nil, fmt.Errorf("forum creator: %w", err)
 	}
+	logSetup, err := NewLogChannelSetup(applicationID, client, client, client)
+	if err != nil {
+		return nil, fmt.Errorf("log channel setup: %w", err)
+	}
 	guildRoles, err := NewGuildRoles(client, RetryPolicy{MaxAttempts: publishAttempts, Backoff: publishBackoff}, Sleep)
 	if err != nil {
 		return nil, fmt.Errorf("guild roles: %w", err)
@@ -162,7 +167,7 @@ func NewBot(
 	if err != nil {
 		return nil, fmt.Errorf("cleanup roles: %w", err)
 	}
-	setupForum, err := app.NewSetupForum(store, opener, creator, bundles, emoji)
+	setupForum, err := app.NewSetupForum(store, opener, creator, bundles, emoji, app.WithLogChannelSetup(logSetup))
 	if err != nil {
 		return nil, fmt.Errorf("setup: %w", err)
 	}
@@ -209,10 +214,15 @@ func NewBot(
 	if err != nil {
 		return nil, fmt.Errorf("gone poster: %w", err)
 	}
+	logWriter, err := NewLogWriter(store, client, Sleep, log)
+	if err != nil {
+		return nil, fmt.Errorf("log writer: %w", err)
+	}
 	bot := &Bot{
 		commands:     commands,
 		publisher:    publisher,
 		gonePoster:   gonePoster,
+		logWriter:    logWriter,
 		cleanupRoles: cleanupRoles,
 		started:      settings.started,
 		log:          log,
@@ -311,6 +321,8 @@ func Serve(
 func (b *Bot) Publisher() app.Publisher { return b.publisher }
 
 func (b *Bot) GonePoster() app.GonePoster { return b.gonePoster }
+
+func (b *Bot) LogWriter() *LogWriter { return b.logWriter }
 
 func (b *Bot) Probe() app.Probe { return b.session }
 

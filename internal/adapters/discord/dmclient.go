@@ -119,10 +119,14 @@ func dmRateLimit(restErr *rest.Error) (time.Duration, bool) {
 	if !tooMany && !tooFast {
 		return 0, false
 	}
+	return retryAfterDelay(restErr), true
+}
+
+func retryAfterDelay(restErr *rest.Error) time.Duration {
 	if restErr.Response != nil {
 		if raw := strings.TrimSpace(restErr.Response.Header.Get("Retry-After")); raw != "" {
 			if secs, err := strconv.ParseFloat(raw, 64); err == nil && secs > 0 {
-				return time.Duration(secs * float64(time.Second)), true
+				return time.Duration(secs * float64(time.Second))
 			}
 		}
 	}
@@ -130,7 +134,7 @@ func dmRateLimit(restErr *rest.Error) (time.Duration, bool) {
 		RetryAfter float64 `json:"retry_after"`
 	}
 	if len(restErr.RsBody) > 0 && json.Unmarshal(restErr.RsBody, &payload) == nil && payload.RetryAfter > 0 {
-		return time.Duration(payload.RetryAfter * float64(time.Second)), true
+		return time.Duration(payload.RetryAfter * float64(time.Second))
 	}
-	return 0, true
+	return 0
 }

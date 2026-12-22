@@ -54,6 +54,7 @@ type Reply struct {
 	Localized  map[string]string
 	Text       string
 	Components []discord.LayoutComponent
+	Extra      []Reply
 }
 
 type Handler func(ctx context.Context, call Call) (Reply, error)
@@ -561,6 +562,26 @@ func (c *Commands) HandleComponent(ctx context.Context, call ComponentCall) erro
 }
 
 func renderReplyText(messages app.Messages, reply Reply) (string, error) {
+	mainText, err := renderSingleReply(messages, reply)
+	if err != nil {
+		return "", err
+	}
+	if len(reply.Extra) == 0 {
+		return mainText, nil
+	}
+	parts := make([]string, 0, 1+len(reply.Extra))
+	parts = append(parts, mainText)
+	for _, extra := range reply.Extra {
+		text, err := renderSingleReply(messages, extra)
+		if err != nil {
+			return "", err
+		}
+		parts = append(parts, text)
+	}
+	return strings.Join(parts, "\n"), nil
+}
+
+func renderSingleReply(messages app.Messages, reply Reply) (string, error) {
 	if reply.Key == "" && reply.Text != "" {
 		return reply.Text, nil
 	}

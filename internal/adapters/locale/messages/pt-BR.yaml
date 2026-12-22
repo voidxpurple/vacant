@@ -59,6 +59,9 @@ forum.name: vagas-vacant
 command.setup.other_guild: O bot já está configurado em outro servidor. Nada foi alterado.
 command.setup.commands_failed: "A configuração foi salva, mas o bot não conseguiu registrar os comandos: {error}. Os comandos são registrados de novo na próxima inicialização ou na próxima configuração."
 command.setup.needed: O bot ainda não foi configurado. Um administrador precisa rodar o comando de configuração antes.
+log.channel.name: log-vacant
+command.setup.log_missing: "O canal de log não foi criado porque o bot não tem estas permissões no servidor: {permissions}."
+command.setup.log_refused: "O canal de log não pôde ser criado nem verificado: {error}."
 command.preview.description: Ver uma vaga de exemplo sem publicar
 command.name.vacant: vacant
 command.description.vacant: Administrar o Vacant
