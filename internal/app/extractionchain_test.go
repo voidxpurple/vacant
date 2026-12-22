@@ -559,3 +559,15 @@ func TestChainFallbackCategoryAreaIsUsedWhenTitleAndTextGiveNoSpecificArea(t *te
 		t.Fatalf("area = %s, want software-engineer", job.Area())
 	}
 }
+
+func TestChainClassifiesTitleWithMultipleAreasByFirstMention(t *testing.T) {
+	raw := chainRaw()
+	raw.Title = "Senior Frontend and Backend Developer"
+	raw.Body = englishBody + " Work model: remote."
+
+	job := mustAccept(t, raw).job
+
+	if job.Area() != domain.AreaFrontend {
+		t.Fatalf("area = %s, want frontend", job.Area())
+	}
+}
