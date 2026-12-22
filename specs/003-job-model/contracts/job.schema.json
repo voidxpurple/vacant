@@ -135,6 +135,7 @@
         ]
       }
     },
-    "published_at": { "type": "string", "format": "date-time" }
+    "published_at": { "type": "string", "format": "date-time" },
+    "expires_at": { "type": "string", "format": "date-time" }
   }
 }

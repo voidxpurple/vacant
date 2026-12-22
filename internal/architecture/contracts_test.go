@@ -163,14 +163,14 @@ func TestJobFieldsAreDerivedFromTheJobType(t *testing.T) {
 	fields := jobFields(t)
 	all, required := fields.all, fields.required
 	wantAll := []string{
-		"apply_link", "area", "company", "contract_type", "language",
+		"apply_link", "area", "company", "contract_type", "expires_at", "language",
 		"level", "location", "published_at", "salary", "source_name",
 		"source_url", "stack_languages", "summary", "title", "work_model",
 	}
 	if !slices.Equal(all, wantAll) {
 		t.Fatalf("fields = %v, want %v", all, wantAll)
 	}
-	optional := []string{"apply_link", "salary", "stack_languages", "summary"}
+	optional := []string{"apply_link", "expires_at", "salary", "stack_languages", "summary"}
 	for _, name := range optional {
 		if slices.Contains(required, name) {
 			t.Fatalf("required = %v: %s is optional (R-001, R-003, R-005)", required, name)
