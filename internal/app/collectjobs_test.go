@@ -652,7 +652,7 @@ func TestCollectJobsDoesNotPublishAGoneOrStalePendingJob(t *testing.T) {
 	if err := h.repository.SavePending(t.Context(), staleJob, nil); err != nil {
 		t.Fatalf("SavePending stale: %v", err)
 	}
-	if err := h.repository.SaveRejection(t.Context(), app.RawJob{SourceName: "a", SourceURL: staleURL}, "stale"); err != nil {
+	if err := h.repository.SaveRejection(t.Context(), app.RawJob{SourceName: "a", SourceURL: staleURL}, domain.ReasonStale); err != nil {
 		t.Fatalf("SaveRejection: %v", err)
 	}
 
@@ -857,5 +857,138 @@ func TestCollectJobsPublishesAPendingJobReturnedAgainOnce(t *testing.T) {
 
 	if report.Published != 1 || report.Duplicates != 0 || len(h.publisher.Published()) != 1 {
 		t.Fatalf("report = %+v, published = %d; want 1 published once", report, len(h.publisher.Published()))
+	}
+}
+
+func TestCollectJobsRejectsFetchedJobOlderThanThirtyDaysAndAcceptsThirtyDays(t *testing.T) {
+	oldURL := "https://jobs.example/old"
+	exactURL := "https://jobs.example/exact"
+	oldCandidate := candidateFor(t, oldURL, domain.LanguageGo)
+	oldCandidate.SourceName = "a"
+	oldCandidate.PublishedAt = time.Date(2026, 11, 18, 12, 0, 0, 0, time.UTC)
+	exactCandidate := candidateFor(t, exactURL, domain.LanguageGo)
+	exactCandidate.SourceName = "a"
+	exactCandidate.PublishedAt = time.Date(2026, 11, 19, 12, 0, 0, 0, time.UTC)
+
+	source := testkit.NewFakeSource("a", []app.RawJob{rawAt(oldURL), rawAt(exactURL)}, nil)
+	h := newHarness(t, map[string]app.Candidate{
+		oldURL:   oldCandidate,
+		exactURL: exactCandidate,
+	}, source)
+
+	report := run(t, h).Sources[0]
+
+	if report.Published != 1 || report.Rejected != 1 {
+		t.Fatalf("report = %+v, want 1 published and 1 rejected", report)
+	}
+	published := h.publisher.Published()
+	if len(published) != 1 || !strings.Contains(published[0].Post.Body, exactURL) {
+		t.Fatalf("published = %+v, want only %s", published, exactURL)
+	}
+	rejections := h.repository.Rejections()
+	if len(rejections) != 1 || rejections[0].Raw.SourceURL != oldURL || rejections[0].Reason != domain.ReasonTooOld {
+		t.Fatalf("rejections = %+v, want one too-old rejection for %s", rejections, oldURL)
+	}
+	pending, err := h.repository.PendingJobs(t.Context(), "a")
+	if err != nil {
+		t.Fatalf("PendingJobs: %v", err)
+	}
+	if len(pending) != 0 {
+		t.Fatalf("pending = %+v, want none", pending)
+	}
+}
+
+func TestCollectJobsDoesNotRejectPublishedJobThatTurnsOld(t *testing.T) {
+	url := "https://jobs.example/published"
+	candidate := candidateFor(t, url, domain.LanguageGo)
+	candidate.SourceName = "a"
+	source := testkit.NewFakeSource("a", []app.RawJob{rawAt(url)}, nil)
+	h := newHarness(t, map[string]app.Candidate{url: candidate}, source)
+
+	first := run(t, h).Sources[0]
+	if first.Published != 1 {
+		t.Fatalf("first = %+v, want 1 published", first)
+	}
+
+	h.clock.Advance(40 * 24 * time.Hour)
+	second := run(t, h).Sources[0]
+
+	if second.Duplicates != 1 || second.Rejected != 0 || second.Published != 0 {
+		t.Fatalf("second = %+v, want 1 duplicate and 0 rejected", second)
+	}
+	if len(h.publisher.Published()) != 1 {
+		t.Fatalf("published = %d, want 1", len(h.publisher.Published()))
+	}
+	if len(h.repository.Rejections()) != 0 {
+		t.Fatalf("rejections = %+v, want none", h.repository.Rejections())
+	}
+}
+
+func TestCollectJobsRejectsGitHubIssueLabeledStaleCaseSensitively(t *testing.T) {
+	staleURL := "https://jobs.example/stale-issue"
+	lowerURL := "https://jobs.example/lower-stale-issue"
+	staleRaw := rawAt(staleURL)
+	staleRaw.Labels = []string{"Stale"}
+	lowerRaw := rawAt(lowerURL)
+	lowerRaw.Labels = []string{"stale"}
+
+	staleCandidate := candidateFor(t, staleURL, domain.LanguageGo)
+	staleCandidate.SourceName = "a"
+	lowerCandidate := candidateFor(t, lowerURL, domain.LanguageGo)
+	lowerCandidate.SourceName = "a"
+
+	source := testkit.NewFakeSource("a", []app.RawJob{staleRaw, lowerRaw}, nil)
+	h := newHarness(t, map[string]app.Candidate{
+		staleURL: staleCandidate,
+		lowerURL: lowerCandidate,
+	}, source)
+
+	report := run(t, h).Sources[0]
+
+	if report.Published != 1 || report.Rejected != 1 {
+		t.Fatalf("report = %+v, want 1 published and 1 rejected", report)
+	}
+	published := h.publisher.Published()
+	if len(published) != 1 || !strings.Contains(published[0].Post.Body, lowerURL) {
+		t.Fatalf("published = %+v, want only %s", published, lowerURL)
+	}
+	rejections := h.repository.Rejections()
+	if len(rejections) != 1 || rejections[0].Raw.SourceURL != staleURL || rejections[0].Reason != domain.ReasonStale {
+		t.Fatalf("rejections = %+v, want one stale rejection for %s", rejections, staleURL)
+	}
+}
+
+func TestCollectJobsRejectsPendingJobReturnedLaterWithStaleLabel(t *testing.T) {
+	url := "https://jobs.example/pending-stale-issue"
+	candidate := candidateFor(t, url, domain.LanguageGo)
+	candidate.SourceName = "a"
+	job, err := domain.NewJob(candidate.JobCandidate)
+	if err != nil {
+		t.Fatalf("NewJob: %v", err)
+	}
+	staleRaw := rawAt(url)
+	staleRaw.SourceName = "a"
+	staleRaw.Labels = []string{"Stale"}
+
+	source := testkit.NewFakeSource("a", []app.RawJob{staleRaw}, nil)
+	h := newHarness(t, map[string]app.Candidate{url: candidate}, source)
+	if err := h.repository.SavePending(t.Context(), job, nil); err != nil {
+		t.Fatalf("SavePending: %v", err)
+	}
+
+	first := run(t, h).Sources[0]
+
+	if first.Published != 0 || first.Rejected != 1 || len(h.publisher.Published()) != 0 {
+		t.Fatalf("first = %+v, published = %d; want 0 published and 1 rejected", first, len(h.publisher.Published()))
+	}
+	rejections := h.repository.Rejections()
+	if len(rejections) != 1 || rejections[0].Raw.SourceURL != url || rejections[0].Reason != domain.ReasonStale {
+		t.Fatalf("rejections = %+v, want one stale rejection for %s", rejections, url)
+	}
+
+	source.SetJobs(nil)
+	second := run(t, h).Sources[0]
+	if second.Published != 0 || len(h.publisher.Published()) != 0 {
+		t.Fatalf("second = %+v, published = %d; want nothing published", second, len(h.publisher.Published()))
 	}
 }

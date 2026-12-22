@@ -502,7 +502,7 @@ func runPendingJobsContract(t *testing.T, open func(tb testing.TB) RepositoryHar
 		mustNil(t, "RecordThread", h.Repository.RecordThread(ctx, published.Fingerprint(), "thread-1"))
 		mustNil(t, "MarkGone", h.Repository.MarkGone(ctx, gone.Fingerprint(), h.Clock.Now()))
 		mustNil(t, "SaveRejection stale", h.Repository.SaveRejection(ctx,
-			app.RawJob{SourceName: "fixture", SourceURL: stale.SourceURL()}, "stale"))
+			app.RawJob{SourceName: "fixture", SourceURL: stale.SourceURL()}, domain.ReasonStale))
 		mustNil(t, "SaveRejection too-old", h.Repository.SaveRejection(ctx,
 			app.RawJob{SourceName: "fixture", SourceURL: tooOld.SourceURL()}, domain.ReasonTooOld))
 
