@@ -4,12 +4,9 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"unicode/utf16"
 
 	"vacant/internal/domain"
 )
-
-const summaryEllipsis = "…"
 
 type ExtractionChain struct {
 	stack      *StackDetector
@@ -32,7 +29,7 @@ func (c *ExtractionChain) Extract(raw RawJob) (Candidate, error) {
 			SourceName:     raw.SourceName,
 			SourceURL:      raw.SourceURL,
 			ApplyLink:      raw.ApplyLink,
-			Summary:        shortenSummary(raw.Body),
+			Summary:        ShortenSummary(raw.Body),
 			ContractType:   classification.ContractType,
 			WorkModel:      workModel,
 			Area:           classification.Area,
@@ -94,28 +91,6 @@ func firstSet[T comparable](preferred, fallback T) T {
 	}
 	return fallback
 }
-
-func shortenSummary(body string) string {
-	text := collapseSpaces(body)
-	if utf16Units(text) <= domain.MaxSummaryLength {
-		return text
-	}
-	room := domain.MaxSummaryLength - utf16Units(summaryEllipsis)
-	kept := ""
-	for _, word := range strings.Fields(text) {
-		next := word
-		if kept != "" {
-			next = kept + " " + word
-		}
-		if utf16Units(next) > room {
-			break
-		}
-		kept = next
-	}
-	return kept + summaryEllipsis
-}
-
-func utf16Units(s string) int { return len(utf16.Encode([]rune(s))) }
 
 func chainLocation(raw RawJob, workModel domain.WorkModel) domain.Location {
 	text := strings.TrimSpace(raw.Location)

@@ -466,6 +466,23 @@ func TestBackendBRExtractorShortensLongSummaryInUTF16Units(t *testing.T) {
 	}
 }
 
+func TestBackendBRExtractorKeepsSummaryLineBreaksAndDropsMarkdown(t *testing.T) {
+	extractor := newTestBackendBRExtractor(t)
+	desc := "#### Responsabilidades\n\nAtuar em nossa equipe com **Java**.\n\n- APIs REST\n- Testes automatizados"
+	raw := portugueseRaw(
+		"[Remoto] Desenvolvedor Back-end Java na Empresa Iota",
+		"### Descri\u00e7\u00e3o da vaga\n\n"+desc+"\n\n### Local\n\nBrasil",
+		"Pleno", "CLT", "Remoto", "Java",
+	)
+
+	job := mustBuildJob(t, extractor, raw)
+
+	want := "Responsabilidades\n\nAtuar em nossa equipe com Java.\n\n- APIs REST\n- Testes automatizados"
+	if job.Summary() != want {
+		t.Fatalf("summary = %q, want %q", job.Summary(), want)
+	}
+}
+
 func TestBackendBRExtractorHandlesSectionFallbacksCheckboxesAndTrailingTags(t *testing.T) {
 	extractor := newTestBackendBRExtractor(t)
 	body := strings.Join([]string{

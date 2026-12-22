@@ -45,7 +45,7 @@ func (e *DevOpsBrasilExtractor) Extract(raw app.RawJob) (app.Candidate, error) {
 
 	area := e.resolveArea(role, parsed.leadingTag, labels, sections[sectionDescription])
 
-	summary := shortenSummary(firstSectionText(sections, sectionDescription, sectionRequirements, sectionStack))
+	summary := app.ShortenSummary(firstSectionText(sections, sectionDescription, sectionRequirements, sectionStack))
 	location := resolveDevOpsBrasilLocation(sections[sectionLocation], raw.Labels, workModel)
 	salary := parseDevOpsBrasilSalary(sections[sectionSalary], sections[sectionCurrency])
 	applyLink := firstSet(extractApplyLink(sections[sectionApply]), extractApplyLink(sections[sectionJobLink]))

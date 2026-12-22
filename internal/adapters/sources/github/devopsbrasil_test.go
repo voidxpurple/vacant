@@ -420,6 +420,24 @@ func TestDevOpsBrasilExtractorHandlesSectionsConflictsAndSummaryBounds(t *testin
 		t.Errorf("summary length = %d, summary = %q", units, job.Summary())
 	}
 
+	summaryBody := strings.Join([]string{
+		"### \U0001F4CB Descri\u00e7\u00e3o da Vaga",
+		"#### Atividades",
+		"Atuar em nossa equipe com **Kubernetes**.",
+		"",
+		"- Automacao de deploy",
+		"- Observabilidade",
+		"### \U0001F4CD Localiza\u00e7\u00e3o",
+		"Brasil",
+		"### \U0001F4DD Tipo de Contrata\u00e7\u00e3o",
+		"CLT",
+	}, "\n")
+	summaryJob := extractDevOpsJob(t, extractor, devOpsBrasilRaw("[Remoto] Engenheiro DevOps na Empresa Theta", summaryBody, "Pleno", "CLT", "Remoto"))
+	wantSummary := "Atividades\nAtuar em nossa equipe com Kubernetes.\n\n- Automacao de deploy\n- Observabilidade"
+	if summaryJob.Summary() != wantSummary {
+		t.Fatalf("summary = %q, want %q", summaryJob.Summary(), wantSummary)
+	}
+
 	ambiguousContract := devOpsBrasilRaw(
 		"[Engenheiro DevOps] Empresa Theta - SP",
 		"### Cargo\n\nEngenheiro DevOps\n\n### Empresa\n\nEmpresa Theta\n\n### Tipo de Contrata\u00e7\u00e3o\n\nCLT ou PJ\n\n### Localiza\u00e7\u00e3o\n\nS\u00e3o Paulo/SP\n\n### Descri\u00e7\u00e3o da Vaga\n\nAtuar em nossa equipe com infraestrutura e automa\u00e7\u00e3o.",
