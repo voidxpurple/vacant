@@ -69,7 +69,7 @@ func newSearchEndToEndHarness(t *testing.T, serverLocale string) *searchEndToEnd
 		t.Fatalf("LoadTagEmoji: %v", err)
 	}
 	srv := testkit.NewServer(t, orderedRecorder{discordRecorder: h.recorder, order: order})
-	create := func(_ string, handler gateway.EventHandlerFunc, _ ...gateway.ConfigOpt) gateway.Gateway {
+	create := func(_ string, handler gateway.EventHandlerFunc, _ gateway.CloseHandlerFunc, _ ...gateway.ConfigOpt) gateway.Gateway {
 		h.handler = handler
 		return h.gateway
 	}

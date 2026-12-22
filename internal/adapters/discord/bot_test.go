@@ -156,7 +156,7 @@ func newBotHarnessWith(t *testing.T, openErr error, store app.RecordStore) *botH
 	}
 	srv := testkit.NewServer(t, orderedRecorder{discordRecorder: h.recorder, order: order})
 	h.serverURL = srv.URL
-	create := func(_ string, handler gateway.EventHandlerFunc, _ ...gateway.ConfigOpt) gateway.Gateway {
+	create := func(_ string, handler gateway.EventHandlerFunc, _ gateway.CloseHandlerFunc, _ ...gateway.ConfigOpt) gateway.Gateway {
 		h.handler = handler
 		return h.gateway
 	}
@@ -473,7 +473,7 @@ func serveFor(ctx context.Context, t *testing.T, h *botHarness, extra ...discord
 	t.Helper()
 	log := slog.New(startedHandler{Handler: slog.NewTextHandler(io.Discard, nil), started: h.started, once: &sync.Once{}})
 	opts := append([]discord.BotOption{
-		discord.WithRESTURL(h.serverURL), discord.WithGateway(func(_ string, handler gateway.EventHandlerFunc, _ ...gateway.ConfigOpt) gateway.Gateway {
+		discord.WithRESTURL(h.serverURL), discord.WithGateway(func(_ string, handler gateway.EventHandlerFunc, _ gateway.CloseHandlerFunc, _ ...gateway.ConfigOpt) gateway.Gateway {
 			h.handler = handler
 			return h.gateway
 		})}, extra...)
@@ -771,7 +771,9 @@ func newForumBotHarness(t *testing.T, locale string, forum *forumStartRecorder) 
 	srv := testkit.NewServer(t, forum)
 	logs := &strings.Builder{}
 	gw := &orderedGateway{order: &orderLog{}}
-	create := func(_ string, _ gateway.EventHandlerFunc, _ ...gateway.ConfigOpt) gateway.Gateway { return gw }
+	create := func(_ string, _ gateway.EventHandlerFunc, _ gateway.CloseHandlerFunc, _ ...gateway.ConfigOpt) gateway.Gateway {
+		return gw
+	}
 	bot, err := discord.NewBot(t.Context(), botConfig(), setupStore(t, locale), bundles(t), testkit.TagEmoji(t),
 		slog.New(slog.NewTextHandler(logs, nil)),
 		discord.WithRESTURL(srv.URL), discord.WithGateway(create))
@@ -925,7 +927,9 @@ func TestBotStartDeliversPendingDMsAndStopsOnClose(t *testing.T) {
 	})
 	srv := testkit.NewServer(t, handler)
 	gw := &orderedGateway{order: &orderLog{}}
-	create := func(_ string, _ gateway.EventHandlerFunc, _ ...gateway.ConfigOpt) gateway.Gateway { return gw }
+	create := func(_ string, _ gateway.EventHandlerFunc, _ gateway.CloseHandlerFunc, _ ...gateway.ConfigOpt) gateway.Gateway {
+		return gw
+	}
 	var notifier app.DMNotifier
 	bot, err := discord.NewBot(
 		t.Context(),
@@ -972,7 +976,7 @@ func TestBotRoutesNotifySlashAndComponentEventsAndSendsConfirmDM(t *testing.T) {
 	srv := testkit.NewServer(t, handler)
 	gw := &orderedGateway{order: &orderLog{}}
 	var captured gateway.EventHandlerFunc
-	create := func(_ string, h gateway.EventHandlerFunc, _ ...gateway.ConfigOpt) gateway.Gateway {
+	create := func(_ string, h gateway.EventHandlerFunc, _ gateway.CloseHandlerFunc, _ ...gateway.ConfigOpt) gateway.Gateway {
 		captured = h
 		return gw
 	}
@@ -1092,7 +1096,9 @@ func TestBotStartDeletesRecordedRolesAndDropsRecordsWithoutTouchingOthers(t *tes
 		testkit.TagEmoji(t),
 		slog.New(slog.DiscardHandler),
 		discord.WithRESTURL(srv.URL),
-		discord.WithGateway(func(_ string, _ gateway.EventHandlerFunc, _ ...gateway.ConfigOpt) gateway.Gateway { return gw }),
+		discord.WithGateway(func(_ string, _ gateway.EventHandlerFunc, _ gateway.CloseHandlerFunc, _ ...gateway.ConfigOpt) gateway.Gateway {
+			return gw
+		}),
 	)
 	if err != nil {
 		t.Fatalf("NewBot: %v", err)
@@ -1134,7 +1140,9 @@ func TestBotStartKeepsFailedRoleRecordKeepsRunningAndRetriesOnNextStart(t *testi
 		testkit.TagEmoji(t),
 		slog.New(slog.NewTextHandler(logs, nil)),
 		discord.WithRESTURL(srv.URL),
-		discord.WithGateway(func(_ string, _ gateway.EventHandlerFunc, _ ...gateway.ConfigOpt) gateway.Gateway { return gw }),
+		discord.WithGateway(func(_ string, _ gateway.EventHandlerFunc, _ gateway.CloseHandlerFunc, _ ...gateway.ConfigOpt) gateway.Gateway {
+			return gw
+		}),
 	)
 	if err != nil {
 		t.Fatalf("NewBot: %v", err)
@@ -1242,7 +1250,9 @@ func TestBotStartCreatesAndPinsGuideAfterTagRenamesAndBeforeCollection(t *testin
 		testkit.TagEmoji(t),
 		slog.New(slog.DiscardHandler),
 		discord.WithRESTURL(srv.URL),
-		discord.WithGateway(func(_ string, _ gateway.EventHandlerFunc, _ ...gateway.ConfigOpt) gateway.Gateway { return gw }),
+		discord.WithGateway(func(_ string, _ gateway.EventHandlerFunc, _ gateway.CloseHandlerFunc, _ ...gateway.ConfigOpt) gateway.Gateway {
+			return gw
+		}),
 	)
 	if err != nil {
 		t.Fatalf("NewBot: %v", err)

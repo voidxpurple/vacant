@@ -42,8 +42,8 @@ same line as the label:
 
 ### github.com/disgoorg/disgo
 
-- **What it solves:** the Discord gateway client (v0.20.0, Apache-2.0,
-  released 2026-11-06), chosen in ADR-004. `internal/adapters/discord` uses
+- **What it solves:** the Discord gateway client (v0.21.0, Apache-2.0,
+  released 2026-12-21), chosen in ADR-004. `internal/adapters/discord` uses
   its `gateway` package to connect, identify, resume, heartbeat and
   reconnect, and to read the connection state for the readiness probe
   (R-017). The same module is meant to carry slash commands, forum posts with
