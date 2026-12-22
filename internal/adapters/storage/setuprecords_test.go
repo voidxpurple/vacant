@@ -48,6 +48,11 @@ func TestSetupTableRefusesAnUnknownLocale(t *testing.T) {
 	assertRefused(t, db, "INSERT INTO setup (guild_id, forum_id, locale) VALUES ('g1', 'f1', 'fr')")
 }
 
+func TestSetupTableRefusesAnEmptyLogChannelID(t *testing.T) {
+	db := openFile(t, filepath.Join(t.TempDir(), "vacant.db"))
+	assertRefused(t, db, "INSERT INTO setup (guild_id, forum_id, locale, log_channel_id) VALUES ('g1', 'f1', 'en', '')")
+}
+
 func TestRoleTableRefusesAValueOfTheOtherKind(t *testing.T) {
 	db := openFile(t, filepath.Join(t.TempDir(), "vacant.db"))
 	for _, statement := range []string{
