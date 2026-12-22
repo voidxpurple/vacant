@@ -232,14 +232,53 @@ func (r *JobRepository) SaveRejection(ctx context.Context, raw app.RawJob, reaso
 }
 
 func (r *JobRepository) RecordThread(ctx context.Context, fingerprint domain.Fingerprint, threadID string) error {
-	updated, err := affected(r.db.ExecContext(ctx,
-		"UPDATE job SET state = 'published', thread_id = ? WHERE fingerprint = ?",
-		threadID, string(fingerprint)))
+	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
-		return fmt.Errorf("record thread: %w", err)
+		return fmt.Errorf("record thread: begin: %w", err)
 	}
-	if updated == 0 {
-		return fmt.Errorf("record thread: %w: %s", ErrJobNotFound, fingerprint)
+	var row storedJob
+	err = tx.QueryRowContext(ctx,
+		`SELECT `+storedJobColumns+` FROM job WHERE fingerprint = ?`,
+		string(fingerprint)).Scan(row.scanColumns()...)
+	if errors.Is(err, sql.ErrNoRows) {
+		return errors.Join(fmt.Errorf("record thread: %w: %s", ErrJobNotFound, fingerprint), rollback(tx))
+	}
+	if err != nil {
+		return errors.Join(fmt.Errorf("record thread: read: %w", err), rollback(tx))
+	}
+	if err := insertOne(tx.ExecContext(ctx,
+		"UPDATE job SET state = 'published', thread_id = ? WHERE fingerprint = ?",
+		threadID, string(fingerprint))); err != nil {
+		return errors.Join(fmt.Errorf("record thread: %w", err), rollback(tx))
+	}
+	if !row.threadID.Valid {
+		if err := queueMatchingDMs(ctx, tx, row, r.clock.Now().Unix()); err != nil {
+			return errors.Join(err, rollback(tx))
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("record thread: commit: %w", err)
+	}
+	return nil
+}
+
+func queueMatchingDMs(ctx context.Context, tx *sql.Tx, row storedJob, now int64) error {
+	job, err := rebuildJob(ctx, tx, row)
+	if err != nil {
+		return fmt.Errorf("record thread: rebuild job: %w", err)
+	}
+	filters, err := listFiltersTx(ctx, tx)
+	if err != nil {
+		return fmt.Errorf("record thread: list member filters: %w", err)
+	}
+	for _, userID := range app.MatchingMembers(job, filters) {
+		if err := execOnly(tx.ExecContext(ctx,
+			`INSERT INTO pending_dm (user_id, fingerprint, created_at)
+			VALUES (?, ?, ?)
+			ON CONFLICT (user_id, fingerprint) DO NOTHING`,
+			userID, row.fingerprint, now)); err != nil {
+			return fmt.Errorf("record thread: queue pending DM: %w", err)
+		}
 	}
 	return nil
 }
