@@ -655,3 +655,25 @@ func TestTheRealGatewayAndTheRealRESTClientNeedNoNetworkUntilStart(t *testing.T)
 
 	bot.Close(t.Context())
 }
+
+func TestNewBotExposesItsProbeAndCallsWithProbe(t *testing.T) {
+	srv := testkit.NewServer(t, &discordRecorder{t: t})
+	var seen app.Probe
+	bot, err := discord.NewBot(t.Context(), botConfig(), setupStore(t, app.LocaleEnglish), bundles(t), testkit.TagEmoji(t), slog.New(slog.DiscardHandler),
+		discord.WithRESTURL(srv.URL),
+		discord.WithProbe(func(probe app.Probe) {
+			seen = probe
+		}),
+	)
+	if err != nil {
+		t.Fatalf("NewBot: %v", err)
+	}
+	defer bot.Close(t.Context())
+
+	if seen == nil || seen != bot.Probe() || seen.Name() != "discord" {
+		t.Fatalf("seen = %v, bot.Probe() = %v; want matching discord probe", seen, bot.Probe())
+	}
+	if err := seen.Check(t.Context()); err == nil {
+		t.Fatal("Check before Start = nil, want error")
+	}
+}

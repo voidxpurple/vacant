@@ -27,6 +27,7 @@ type botSettings struct {
 	restOpts []rest.ClientConfigOpt
 	create   gateway.CreateFunc
 	started  func(ctx context.Context, publisher app.Publisher, gone app.GonePoster)
+	onProbe  func(app.Probe)
 	search   app.SearchRepository
 	clock    app.Clock
 }
@@ -43,6 +44,10 @@ func WithClock(clock app.Clock) BotOption {
 
 func WithStarted(started func(ctx context.Context, publisher app.Publisher, gone app.GonePoster)) BotOption {
 	return func(s *botSettings) { s.started = started }
+}
+
+func WithProbe(onProbe func(app.Probe)) BotOption {
+	return func(s *botSettings) { s.onProbe = onProbe }
 }
 
 func WithRESTURL(url string) BotOption {
@@ -171,6 +176,9 @@ func NewBot(
 		guildID:    guildID,
 	}
 	bot.session = NewSession(cfg.DiscordToken, log, settings.create, WithEventHandler(bot.onEvent))
+	if settings.onProbe != nil {
+		settings.onProbe(bot.session)
+	}
 	return bot, nil
 }
 
@@ -219,6 +227,8 @@ func Serve(
 func (b *Bot) Publisher() app.Publisher { return b.publisher }
 
 func (b *Bot) GonePoster() app.GonePoster { return b.gonePoster }
+
+func (b *Bot) Probe() app.Probe { return b.session }
 
 func (b *Bot) RunStarted(ctx context.Context) {
 	if b.started != nil {
