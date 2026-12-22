@@ -93,12 +93,12 @@ func (e *DevOpsBrasilExtractor) resolveArea(
 	labels labelClassification,
 	description string,
 ) domain.Area {
-	roleArea := e.classifier.Classify(role).Area
+	roleArea := e.classifier.ClassifyTitleArea(role)
 	if roleArea != "" && roleArea != domain.AreaSoftwareEngineer {
 		return roleArea
 	}
 	if titleTag != "" && titleTag != role {
-		titleArea := e.classifier.Classify(titleTag).Area
+		titleArea := e.classifier.ClassifyTitleArea(titleTag)
 		if titleArea != "" && titleArea != domain.AreaSoftwareEngineer {
 			return titleArea
 		}

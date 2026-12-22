@@ -78,13 +78,11 @@ func (e *BackendBRExtractor) resolveArea(
 	stack app.Stack,
 	description string,
 ) domain.Area {
-	roleArea := e.classifier.Classify(role).Area
+	roleArea := e.classifier.ClassifyTitleArea(role)
 	roleSpecific := roleArea != "" && roleArea != domain.AreaSoftwareEngineer
 	labelSpecific := labels.area != ""
 
 	switch {
-	case roleSpecific && labelSpecific && roleArea != labels.area:
-		return ""
 	case roleSpecific:
 		return roleArea
 	case labelSpecific:
