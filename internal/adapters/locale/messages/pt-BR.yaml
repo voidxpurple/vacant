@@ -105,61 +105,30 @@ role.level.senior: Sênior
 role.level.specialist: Especialista
 command.preview.done: "Prévia de uma vaga de exemplo. Nada foi guardado nem publicado.\n\n**{title}**\nTags: {tags}\n\n{body}"
 command.name.notify: notificar
-command.description.notify: Gerenciar seus cargos de notificação
-command.name.notify.add: adicionar
-command.description.notify.add: Receber cargos de notificação
-command.name.notify.remove: remover
-command.description.notify.remove: Remover cargos de notificação
-command.name.notify.add.area: area
-command.description.notify.add.area: A área que você quer seguir
-command.name.notify.add.level: nivel
-command.description.notify.add.level: O nível que você quer seguir
-command.name.notify.remove.area: area
-command.description.notify.remove.area: A área que você quer deixar de seguir
-command.name.notify.remove.level: nivel
-command.description.notify.remove.level: O nível que você quer deixar de seguir
-command.choice.notify.add.area.backend: Backend
-command.choice.notify.add.area.frontend: Frontend
-command.choice.notify.add.area.fullstack: Fullstack
-command.choice.notify.add.area.gamedev: Games
-command.choice.notify.add.area.mobile: Mobile
-command.choice.notify.add.area.devops: DevOps
-command.choice.notify.add.area.cloud: Cloud
-command.choice.notify.add.area.infra-sre: Infra / SRE
-command.choice.notify.add.area.security: Segurança
-command.choice.notify.add.area.qa: QA
-command.choice.notify.add.area.low-level: Baixo nível
-command.choice.notify.add.area.crypto-web3: Cripto / Web3
-command.choice.notify.add.area.architect: Arquitetura
-command.choice.notify.add.area.software-engineer: Eng. de software
-command.choice.notify.add.level.intern: Estagiário
-command.choice.notify.add.level.trainee: Trainee
-command.choice.notify.add.level.junior: Júnior
-command.choice.notify.add.level.mid: Pleno
-command.choice.notify.add.level.senior: Sênior
-command.choice.notify.add.level.specialist: Especialista
-command.choice.notify.remove.area.backend: Backend
-command.choice.notify.remove.area.frontend: Frontend
-command.choice.notify.remove.area.fullstack: Fullstack
-command.choice.notify.remove.area.gamedev: Games
-command.choice.notify.remove.area.mobile: Mobile
-command.choice.notify.remove.area.devops: DevOps
-command.choice.notify.remove.area.cloud: Cloud
-command.choice.notify.remove.area.infra-sre: Infra / SRE
-command.choice.notify.remove.area.security: Segurança
-command.choice.notify.remove.area.qa: QA
-command.choice.notify.remove.area.low-level: Baixo nível
-command.choice.notify.remove.area.crypto-web3: Cripto / Web3
-command.choice.notify.remove.area.architect: Arquitetura
-command.choice.notify.remove.area.software-engineer: Eng. de software
-command.choice.notify.remove.level.intern: Estagiário
-command.choice.notify.remove.level.trainee: Trainee
-command.choice.notify.remove.level.junior: Júnior
-command.choice.notify.remove.level.mid: Pleno
-command.choice.notify.remove.level.senior: Sênior
-command.choice.notify.remove.level.specialist: Especialista
-command.notify.done: Seus cargos de notificação foram atualizados.
-command.notify.missing: Esse cargo ainda não foi configurado. Peça a um administrador para rodar /vacant cargos configurar.
+command.description.notify: Gerenciar seus filtros de notificação de vagas
+command.name.notify.set: definir
+command.description.notify.set: Definir seus filtros de notificação de vagas
+command.name.notify.set.include_no_stack: incluir_sem_stack
+command.description.notify.set.include_no_stack: Receber vagas sem stack detectada ao filtrar por stack
+command.name.notify.show: ver
+command.description.notify.show: Ver seus filtros de notificação salvos
+command.name.notify.clear: limpar
+command.description.notify.clear: Limpar seus filtros de notificação salvos
+command.notify.menu.stacks: Escolha as stacks (vazio = qualquer)
+command.notify.menu.areas: Escolha as áreas (vazio = qualquer)
+command.notify.menu.levels: Escolha os níveis (vazio = qualquer)
+command.notify.menu.work_models: Escolha os modelos de trabalho (vazio = qualquer)
+command.notify.menu.contract_types: Escolha os tipos de contrato (vazio = qualquer)
+command.notify.set_prompt: Escolha seus filtros de notificação abaixo. Filtros vazios aceitam qualquer valor. Mantenha as mensagens diretas de membros do servidor ativadas nas configurações de privacidade.
+command.notify.saved: Filtros salvos. Mantenha as mensagens diretas de membros do servidor ativadas nas configurações de privacidade do servidor para receber os alertas.
+command.notify.dm_blocked: Filtros salvos, mas o bot não conseguiu enviar uma mensagem direta para você (erro 50007). Ative as mensagens diretas de membros do servidor nas configurações de privacidade.
+command.notify.confirm_dm: Seus filtros de notificação de vagas estão ativos. Você receberá uma mensagem direta aqui quando uma nova vaga compatível for publicada.
+command.notify.empty: Você não tem filtros de notificação salvos. Use /notificar definir para configurá-los.
+command.notify.cleared: Seus filtros de notificação e entregas pendentes foram removidos.
+command.notify.show: "Seus filtros de notificação salvos:\n- **Stacks:** {stacks}\n- **Áreas:** {areas}\n- **Níveis:** {levels}\n- **Modelos de trabalho:** {work_models}\n- **Tipos de contrato:** {contract_types}\n- **Incluir vagas sem stack:** {include_no_stack}"
+command.notify.any: Qualquer
+command.notify.yes: Sim
+command.notify.no: Não
 search.page: "Página {page} de {pages} · total: {total}"
 search.none: Nenhuma vaga encontrada para esta busca.
 search.page_out_of_range: A página {page} não existe. A última página é {pages}.

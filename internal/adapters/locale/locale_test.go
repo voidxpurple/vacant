@@ -45,6 +45,16 @@ func TestEveryConfiguredLocaleLoadsABundleThatBuildsTheRendererAndTheTags(t *tes
 				"command.name.vacant.roles", "command.description.vacant.roles",
 				"command.name.vacant.roles.setup", "command.description.vacant.roles.setup",
 				"command.name.vacant.roles.delete", "command.description.vacant.roles.delete",
+				"command.name.notify", "command.description.notify",
+				"command.name.notify.set", "command.description.notify.set",
+				"command.name.notify.set.include_no_stack", "command.description.notify.set.include_no_stack",
+				"command.name.notify.show", "command.description.notify.show",
+				"command.name.notify.clear", "command.description.notify.clear",
+				"command.notify.set_prompt", "command.notify.saved",
+				"command.notify.dm_blocked", "command.notify.confirm_dm",
+				"command.notify.empty", "command.notify.cleared",
+				"command.notify.show", "command.notify.any",
+				"command.notify.yes", "command.notify.no",
 				"dm.job_alert",
 			} {
 				if messages[key] == "" {
