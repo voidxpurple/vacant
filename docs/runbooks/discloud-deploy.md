@@ -131,14 +131,20 @@ setting them is what turns the automatic deploy on, and the order matters:
    `-` in it.
 5. Push to `main` or re-run the last `deploy` run. The job packages the zip,
    sends it with the commit call of the Discloud API, restarts the app and
-   polls its status for about five minutes. It fails when the app does not
-   run.
+   polls its status and app logs (`GET /app/<app id>/logs`) for about five
+   minutes. Once the container runs, it looks after the last `bot starting`
+   line for `discord commands registered`, so a deploy passes only after the
+   bot connects to Discord.
 
 If the deploy fails, open the `deploy` workflow run on GitHub Actions and
 read the log of the `Upload the zip and check the app` step. When Discloud
-refuses the upload, restart or status call, the script prints the HTTP status,
-the `message` field and the last lines of `logs`, with the token redacted. If
-the upload succeeded and the app stayed offline, read the app logs in the
+refuses the upload, restart, status or logs call, the script prints the HTTP
+status, the `message` field and the last lines of `logs`, with the token
+redacted. When the app runs without connecting within the poll limit, the
+script fails without printing the raw app logs; if the last start logged
+`discord start step failed, waiting to try again`, the failure says that
+the bot keeps trying on its own and that another deploy does not help. In
+that case, or when the app stayed offline, read the app logs in the
 Discloud dashboard.
 
 A push to `main` goes live only after `ci` passes, but nothing else gates it
