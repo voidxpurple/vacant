@@ -49,7 +49,7 @@ func approvedSources() []sourceEntry {
 		{Name: "github:DevOps-Brasil/Vagas", Enabled: true, Open: openDevOpsBrasil},
 		{Name: "jobicy", Enabled: true, Open: openJobicy},
 		{Name: "himalayas", Enabled: true, Open: openHimalayas},
-		{Name: "weworkremotely", Open: openWeWorkRemotely},
+		{Name: "weworkremotely", Enabled: true, Open: openWeWorkRemotely},
 		{Name: "lever", Open: openLever},
 	}
 }
@@ -197,11 +197,18 @@ func openLeverFrom(client *etiquette.Client, companiesPath, aliasesPath string) 
 }
 
 func openWeWorkRemotely(client *etiquette.Client) (sourceKit, error) {
-	source, err := weworkremotely.NewSource(client, weworkremotely.Config{BaseURL: weWorkRemotelyBaseURL})
-	if err != nil {
-		return sourceKit{}, fmt.Errorf("weworkremotely source: %w", err)
-	}
-	return sourceKit{Source: source}, nil
+	return openWeWorkRemotelyFrom(client, weWorkRemotelyBaseURL, classifierAliasesPath, languagePolicyPath)
+}
+
+func openWeWorkRemotelyFrom(
+	client *etiquette.Client,
+	baseURL string,
+	aliasesPath string,
+	policyPath string,
+) (sourceKit, error) {
+	return openChainSource("weworkremotely", aliasesPath, policyPath, func() (app.JobSource, error) {
+		return weworkremotely.NewSource(client, weworkremotely.Config{BaseURL: baseURL})
+	})
 }
 
 func openChainSource(
