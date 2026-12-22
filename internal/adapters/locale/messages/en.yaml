@@ -52,7 +52,6 @@ command.setup.done_extra: "Forum ready: {created} tags created. These extra tags
 command.setup.missing: "The bot is missing these permissions in the forum: {permissions}. Nothing was changed."
 command.setup.too_many: "The forum would pass 20 tags. Nothing was changed. Remove these tags by hand and run the command again: {extra}."
 command.setup.tag_collision: "The new locale would give these tags the same name. Nothing was changed. Remove or rename the extra tags by hand and run the command again: {tags}."
-command.setup.role_collision: "The new locale would give these notification roles the same name. Nothing was changed. Rename the roles by hand and run the command again: {roles}."
 command.setup.not_forum: The chosen channel is not a forum. Nothing was changed.
 command.setup.forum_refused: "The bot could not create the forum: {reason}. Nothing was changed. Choose a forum with the forum option."
 command.setup.reason_community: the server is not a Community server
@@ -73,30 +72,6 @@ command.choice.vacant.setup.locale.en: English
 command.choice.vacant.setup.locale.pt-BR: Brazilian Portuguese
 command.name.vacant.preview: preview
 command.description.vacant.preview: Preview a sample post without publishing it
-command.name.vacant.roles: roles
-command.description.vacant.roles: Manage the notification roles
-command.name.vacant.roles.setup: setup
-command.description.vacant.roles.setup: Create and rename the notification roles
-command.name.vacant.roles.delete: delete
-command.description.vacant.roles.delete: Delete the notification roles of the bot
-command.roles.setup_done: "Roles ready: {created} created, {renamed} renamed, {dropped} dropped from the record, {total} in place."
-command.roles.delete_done: "{deleted} roles deleted. No role is recorded now."
-command.roles.too_high: "These roles are not below the highest role of the bot: {roles}. Nothing was changed. Move the role of the bot above them in the server settings and run the command again."
-command.roles.limit: "Discord refused a new role because the server has the limit of 250 roles (error 30005). {created} roles were created and recorded before that. Delete roles by hand and run the command again."
-role.area.backend: Backend
-role.area.frontend: Frontend
-role.area.fullstack: Fullstack
-role.area.gamedev: Game dev
-role.area.mobile: Mobile
-role.area.devops: DevOps
-role.area.cloud: Cloud
-role.area.infra-sre: Infra / SRE
-role.area.security: Security
-role.area.qa: QA
-role.area.low-level: Low-level
-role.area.crypto-web3: Crypto / Web3
-role.area.architect: Architect
-role.area.software-engineer: Software engineer
 role.level.intern: Intern
 role.level.trainee: Trainee
 role.level.junior: Junior
