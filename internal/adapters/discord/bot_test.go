@@ -8,6 +8,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -675,5 +676,219 @@ func TestNewBotExposesItsProbeAndCallsWithProbe(t *testing.T) {
 	}
 	if err := seen.Check(t.Context()); err == nil {
 		t.Fatal("Check before Start = nil, want error")
+	}
+}
+
+type forumTagRecord struct {
+	ID        string `json:"id"`
+	Name      string `json:"name"`
+	EmojiName string `json:"emoji_name,omitempty"`
+	EmojiID   string `json:"emoji_id,omitempty"`
+}
+
+type forumStartRecorder struct {
+	*discordRecorder
+	mu          sync.Mutex
+	tags        []forumTagRecord
+	patchCalls  int
+	getCalls    int
+	failPatch   bool
+	postedTags  []string
+	postCreated int
+}
+
+func (f *forumStartRecorder) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	switch {
+	case r.Method == http.MethodGet && r.URL.Path == "/channels/1000":
+		f.mu.Lock()
+		f.getCalls++
+		tags := slices.Clone(f.tags)
+		f.mu.Unlock()
+		w.Header().Set("Content-Type", "application/json")
+		f.check(json.NewEncoder(w).Encode(map[string]any{
+			"id":             "1000",
+			"type":           15,
+			"name":           "vagas",
+			"available_tags": tags,
+		}))
+	case r.Method == http.MethodPatch && r.URL.Path == "/channels/1000":
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		if f.failPatch {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusInternalServerError)
+			f.check(json.NewEncoder(w).Encode(map[string]any{"message": "boom", "code": 0}))
+			return
+		}
+		var body struct {
+			AvailableTags []forumTagRecord `json:"available_tags"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			f.t.Errorf("decode patch body: %v", err)
+		}
+		f.tags = slices.Clone(body.AvailableTags)
+		f.patchCalls++
+		w.Header().Set("Content-Type", "application/json")
+		f.check(json.NewEncoder(w).Encode(map[string]any{
+			"id":             "1000",
+			"type":           15,
+			"name":           "vagas",
+			"available_tags": f.tags,
+		}))
+	case r.Method == http.MethodPost && r.URL.Path == "/channels/1000/threads":
+		var body struct {
+			AppliedTags []string `json:"applied_tags"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			f.t.Errorf("decode post body: %v", err)
+		}
+		f.mu.Lock()
+		f.postedTags = slices.Clone(body.AppliedTags)
+		f.postCreated++
+		f.mu.Unlock()
+		w.Header().Set("Content-Type", "application/json")
+		f.check(json.NewEncoder(w).Encode(map[string]any{
+			"id":        "2001",
+			"type":      11,
+			"name":      "post",
+			"parent_id": "1000",
+		}))
+	default:
+		f.discordRecorder.ServeHTTP(w, r)
+	}
+}
+
+func newForumBotHarness(t *testing.T, locale string, forum *forumStartRecorder) (*discord.Bot, *strings.Builder) {
+	t.Helper()
+	srv := testkit.NewServer(t, forum)
+	logs := &strings.Builder{}
+	gw := &orderedGateway{order: &orderLog{}}
+	create := func(_ string, _ gateway.EventHandlerFunc, _ ...gateway.ConfigOpt) gateway.Gateway { return gw }
+	bot, err := discord.NewBot(t.Context(), botConfig(), setupStore(t, locale), bundles(t), testkit.TagEmoji(t),
+		slog.New(slog.NewTextHandler(logs, nil)),
+		discord.WithRESTURL(srv.URL), discord.WithGateway(create))
+	if err != nil {
+		t.Fatalf("NewBot: %v", err)
+	}
+	t.Cleanup(func() { bot.Close(t.Context()) })
+	return bot, logs
+}
+
+func TestStartRenamesOldPortugueseContractTagsInPlaceAndPublishesWithThem(t *testing.T) {
+	forum := &forumStartRecorder{
+		discordRecorder: &discordRecorder{t: t},
+		tags: []forumTagRecord{
+			{ID: "1", Name: "Back-end", EmojiName: "\U0001F529"},
+			{ID: "2", Name: "Remoto", EmojiName: "\U0001F3E0"},
+			{ID: "3", Name: "Empregado", EmojiName: "\U0001F4BC"},
+			{ID: "4", Name: "Contratado", EmojiName: "\U0001F91D"},
+			{ID: "5", Name: "Est\u00e1gio", EmojiName: "\U0001F393"},
+			{ID: "6", Name: "CLT", EmojiID: "99"},
+			{ID: "7", Name: "PJ"},
+		},
+	}
+	bot, logs := newForumBotHarness(t, app.LocalePortuguese, forum)
+
+	if err := bot.Start(t.Context()); err != nil {
+		t.Fatalf("Start: %v", err)
+	}
+	if strings.Contains(logs.String(), "cannot rename contract tags") {
+		t.Fatalf("unexpected rename error in logs: %s", logs.String())
+	}
+
+	want := []forumTagRecord{
+		{ID: "1", Name: "Back-end", EmojiName: "\U0001F529"},
+		{ID: "2", Name: "Remoto", EmojiName: "\U0001F3E0"},
+		{ID: "3", Name: "CLT/Efetivo", EmojiName: "\U0001F4BC"},
+		{ID: "4", Name: "PJ/Freelancer", EmojiName: "\U0001F91D"},
+		{ID: "5", Name: "Est\u00e1gio", EmojiName: "\U0001F393"},
+		{ID: "6", Name: "CLT", EmojiID: "99"},
+		{ID: "7", Name: "PJ"},
+	}
+	if !slices.Equal(forum.tags, want) {
+		t.Fatalf("forum tags = %+v, want %+v", forum.tags, want)
+	}
+
+	postID, err := bot.Publisher().Publish(t.Context(), app.Post{
+		Title: "title",
+		Body:  "body",
+		Tags:  []string{"Back-end", "Remoto", "CLT/Efetivo"},
+	})
+	if err != nil {
+		t.Fatalf("Publish: %v", err)
+	}
+	if postID != "2001" {
+		t.Fatalf("postID = %q, want 2001", postID)
+	}
+	if !slices.Equal(forum.postedTags, []string{"1", "2", "3"}) {
+		t.Fatalf("postedTags = %v, want [1 2 3]", forum.postedTags)
+	}
+}
+
+func TestStartChangesNothingWhenPortugueseContractTagsAreAlreadyRenamed(t *testing.T) {
+	forum := &forumStartRecorder{
+		discordRecorder: &discordRecorder{t: t},
+		tags: []forumTagRecord{
+			{ID: "3", Name: "CLT/Efetivo", EmojiName: "\U0001F4BC"},
+			{ID: "4", Name: "PJ/Freelancer", EmojiName: "\U0001F91D"},
+			{ID: "5", Name: "Est\u00e1gio", EmojiName: "\U0001F393"},
+		},
+	}
+	bot, logs := newForumBotHarness(t, app.LocalePortuguese, forum)
+
+	if err := bot.Start(t.Context()); err != nil {
+		t.Fatalf("Start: %v", err)
+	}
+	if strings.Contains(logs.String(), "cannot rename contract tags") {
+		t.Fatalf("unexpected rename error in logs: %s", logs.String())
+	}
+
+	if forum.patchCalls != 0 {
+		t.Fatalf("patchCalls = %d, want 0", forum.patchCalls)
+	}
+}
+
+func TestStartLogsFailedContractTagRenameAndKeepsTagsUnchanged(t *testing.T) {
+	forum := &forumStartRecorder{
+		discordRecorder: &discordRecorder{t: t},
+		failPatch:       true,
+		tags: []forumTagRecord{
+			{ID: "3", Name: "Empregado", EmojiName: "\U0001F4BC"},
+			{ID: "4", Name: "Contratado", EmojiName: "\U0001F91D"},
+		},
+	}
+	bot, logs := newForumBotHarness(t, app.LocalePortuguese, forum)
+
+	if err := bot.Start(t.Context()); err != nil {
+		t.Fatalf("Start: %v", err)
+	}
+
+	logOutput := logs.String()
+	if !strings.Contains(logOutput, "Empregado") || !strings.Contains(logOutput, "Contratado") || !strings.Contains(logOutput, "boom") {
+		t.Fatalf("logs = %q, want Empregado, Contratado and error", logOutput)
+	}
+	if len(forum.tags) != 2 || forum.tags[0].Name != "Empregado" || forum.tags[1].Name != "Contratado" {
+		t.Fatalf("forum tags = %+v, want unchanged", forum.tags)
+	}
+}
+
+func TestStartDoesNotTouchTagsInEnglishLocale(t *testing.T) {
+	forum := &forumStartRecorder{
+		discordRecorder: &discordRecorder{t: t},
+		tags: []forumTagRecord{
+			{ID: "3", Name: "Empregado", EmojiName: "\U0001F4BC"},
+		},
+	}
+	bot, logs := newForumBotHarness(t, app.LocaleEnglish, forum)
+
+	if err := bot.Start(t.Context()); err != nil {
+		t.Fatalf("Start: %v", err)
+	}
+	if strings.Contains(logs.String(), "cannot rename contract tags") {
+		t.Fatalf("unexpected rename error in logs: %s", logs.String())
+	}
+
+	if forum.getCalls != 0 || forum.patchCalls != 0 {
+		t.Fatalf("getCalls = %d, patchCalls = %d, want 0 and 0", forum.getCalls, forum.patchCalls)
 	}
 }
