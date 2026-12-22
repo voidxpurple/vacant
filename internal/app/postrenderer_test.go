@@ -26,6 +26,9 @@ func units(s string) int { return len(utf16.Encode([]rune(s))) }
 func englishMessages() app.Messages {
 	messages := postMessages()
 	maps.Copy(messages, testkit.TagMessages())
+	for _, level := range domain.Levels() {
+		messages[app.RoleKey(app.RoleKindLevel, string(level))] = "L-" + string(level)
+	}
 	return messages
 }
 
@@ -299,7 +302,7 @@ func TestPostRendererTitleListsTheThreeHighestPriorityLanguages(t *testing.T) {
 		}
 	})
 	post := render(t, renderer, job, domain.LanguageEvaluation{})
-	if want := "[PT][BR] [senior] backend · SQL, Java, Kotlin — Acme"; post.Title != want {
+	if want := "[PT · BR] L-senior · T-backend · SQL, Java, Kotlin | Acme"; post.Title != want {
 		t.Fatalf("title = %q, want %q", post.Title, want)
 	}
 	if !strings.Contains(post.Body, "Stack: SQL, Java, Kotlin, Go\n") {
@@ -311,7 +314,7 @@ func TestPostRendererTitleWithoutLanguages(t *testing.T) {
 	renderer := rendererFor(t, englishMessages())
 	job := jobWith(t, func(c *domain.JobCandidate) { c.StackLanguages = nil })
 	post := render(t, renderer, job, domain.LanguageEvaluation{})
-	if want := "[PT][BR] [senior] backend — Acme"; post.Title != want {
+	if want := "[PT · BR] L-senior · T-backend | Acme"; post.Title != want {
 		t.Fatalf("title = %q, want %q", post.Title, want)
 	}
 	if strings.Contains(post.Body, "Stack:") {
@@ -344,33 +347,33 @@ func TestPostRendererTitlePrefixShowsTheLanguageAndTheScope(t *testing.T) {
 			name: "onsite in Brazil in Portuguese", location: countryLocation(t, "BR"), language: "pt-BR",
 			level: domain.LevelJunior, area: domain.AreaBackend,
 			stack:   []domain.ProgrammingLanguage{domain.LanguageGo, domain.LanguagePython},
-			company: "Acme", want: "[PT][BR] [junior] backend · Go, Python — Acme",
+			company: "Acme", want: "[PT · BR] L-junior · T-backend · Go, Python | Acme",
 		},
 		{
 			name: "remote worldwide in English", location: worldwide, language: "en",
 			level: domain.LevelSenior, area: domain.AreaFrontend,
 			stack:   []domain.ProgrammingLanguage{domain.LanguageTypeScript},
-			company: "Globex", want: "[EN][Worldwide] [senior] frontend · TypeScript — Globex",
+			company: "Globex", want: "[EN · Worldwide] L-senior · T-frontend · TypeScript | Globex",
 		},
 		{
 			name: "remote for a region", location: latamLocation(t), language: "es",
 			level: domain.LevelMid, area: domain.AreaQA, company: "Initech",
-			want: "[ES][LATAM] [mid] qa — Initech",
+			want: "[ES · LATAM] L-mid · T-qa | Initech",
 		},
 		{
 			name: "remote for one country", location: remoteIn(t, "BR"), language: "pt",
 			level: domain.LevelMid, area: domain.AreaQA, company: "Initech",
-			want: "[PT][BR] [mid] qa — Initech",
+			want: "[PT · BR] L-mid · T-qa | Initech",
 		},
 		{
 			name: "remote for three countries", location: remoteIn(t, "BR", "AR", "PT"), language: "es",
 			level: domain.LevelMid, area: domain.AreaQA, company: "Initech",
-			want: "[ES][BR/AR/PT] [mid] qa — Initech",
+			want: "[ES · BR/AR/PT] L-mid · T-qa | Initech",
 		},
 		{
 			name: "remote for five countries", location: remoteIn(t, "BR", "AR", "PT", "CL", "PE"), language: "es",
 			level: domain.LevelMid, area: domain.AreaQA, company: "Initech",
-			want: "[ES][BR/AR/PT+2] [mid] qa — Initech",
+			want: "[ES · BR/AR/PT+2] L-mid · T-qa | Initech",
 		},
 	}
 	renderer := rendererFor(t, englishMessages())
@@ -401,11 +404,30 @@ func TestPostRendererWorldwideWordComesFromTheBundle(t *testing.T) {
 		c.Language = languageOf(t, "en")
 	})
 	post := render(t, renderer, job, domain.LanguageEvaluation{})
-	if want := "[EN][Mundo] [senior] backend · Java — Acme"; post.Title != want {
+	if want := "[EN · Mundo] L-senior · T-backend · Java | Acme"; post.Title != want {
 		t.Fatalf("title = %q, want %q", post.Title, want)
 	}
 	if !strings.Contains(post.Body, "Country and language: Mundo / en\n") {
 		t.Fatalf("the body line does not use the bundle word:\n%s", post.Body)
+	}
+}
+
+func TestPostRendererUsesBundleNamesForLevelAndAreaInTitle(t *testing.T) {
+	messages := englishMessages()
+	messages[app.RoleKey(app.RoleKindLevel, string(domain.LevelMid))] = "Pleno"
+	messages[app.AreaTagKey(domain.AreaDevops)] = "DevOps"
+	renderer := rendererFor(t, messages)
+	job := jobWith(t, func(c *domain.JobCandidate) {
+		c.Location = countryLocation(t, "BR")
+		c.WorkModel = domain.WorkModelOnsite
+		c.Language = languageOf(t, "pt-BR")
+		c.Level, c.Area = domain.LevelMid, domain.AreaDevops
+		c.StackLanguages = []domain.ProgrammingLanguage{domain.LanguageGo, domain.LanguagePython}
+		c.Company = "Proativa RH"
+	})
+	post := render(t, renderer, job, domain.LanguageEvaluation{})
+	if want := "[PT · BR] Pleno · DevOps · Go, Python | Proativa RH"; post.Title != want {
+		t.Fatalf("title = %q, want %q", post.Title, want)
 	}
 }
 
@@ -456,7 +478,7 @@ func TestPostRendererKeepsThePrefixTheLevelAndTheAreaWhole(t *testing.T) {
 	})
 	post := render(t, renderer, job, domain.LanguageEvaluation{})
 	wantScope := "BR/" + countries[1].Code() + "/" + countries[2].Code() + "+" + strconv.Itoa(len(countries)-3)
-	wantHead := "[ZH][" + wantScope + "] [specialist] software-engineer · Kotlin, TypeScript, JavaScript — "
+	wantHead := "[ZH · " + wantScope + "] L-specialist · T-software-engineer · Kotlin, TypeScript, JavaScript | "
 	if !strings.HasPrefix(post.Title, wantHead) {
 		t.Fatalf("title = %q, want it to start with %q", post.Title, wantHead)
 	}
@@ -475,7 +497,7 @@ func TestPostRendererTruncatesTheCompanyBeforeAnythingElse(t *testing.T) {
 		}
 	})
 	post := render(t, renderer, job, domain.LanguageEvaluation{})
-	want := "[PT][BR] [specialist] software-engineer · SQL, Java, Kotlin — " + strings.Repeat("C", 37) + "…"
+	want := "[PT · BR] L-specialist · T-software-engineer · SQL, Java, Kotlin | " + strings.Repeat("C", 32) + "…"
 	if post.Title != want {
 		t.Fatalf("title = %q, want %q", post.Title, want)
 	}
@@ -499,7 +521,7 @@ func TestPostRendererNeverSplitsASurrogatePairInTheTitle(t *testing.T) {
 	if units(post.Title) > maxTitleUnits {
 		t.Fatalf("title has %d units", units(post.Title))
 	}
-	if !strings.HasSuffix(post.Title, strings.Repeat(emoji, 35)+"…") {
+	if !strings.HasSuffix(post.Title, strings.Repeat(emoji, 33)+"…") {
 		t.Fatalf("title = %q", post.Title)
 	}
 }
@@ -728,7 +750,11 @@ func TestPostRendererFailsWhenNothingLeftToCutFits(t *testing.T) {
 }
 
 func TestNewPostRendererRequiresEveryMessage(t *testing.T) {
-	for _, key := range app.PostMessageKeys() {
+	keys := append([]string{}, app.PostMessageKeys()...)
+	for _, level := range domain.Levels() {
+		keys = append(keys, app.RoleKey(app.RoleKindLevel, string(level)))
+	}
+	for _, key := range keys {
 		t.Run(key, func(t *testing.T) {
 			missing := englishMessages()
 			delete(missing, key)

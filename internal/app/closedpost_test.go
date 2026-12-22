@@ -34,7 +34,7 @@ func TestRenderClosedPutsTheMarkerAndASpaceBeforeTheTitle(t *testing.T) {
 
 	post := renderClosed(t, renderer, globexJob(t, "Globex"))
 
-	want := "[Closed] [EN][Worldwide] [senior] frontend · TypeScript — Globex"
+	want := "[Closed] [EN · Worldwide] L-senior · T-frontend · TypeScript | Globex"
 	if post.Title != want {
 		t.Fatalf("title = %q, want %q", post.Title, want)
 	}
@@ -47,7 +47,7 @@ func TestRenderClosedUsesTheMarkerOfTheBundle(t *testing.T) {
 
 	post := renderClosed(t, renderer, globexJob(t, "Globex"))
 
-	if !strings.HasPrefix(post.Title, "[Encerrada] [EN][Worldwide]") {
+	if !strings.HasPrefix(post.Title, "[Encerrada] [EN · Worldwide]") {
 		t.Fatalf("title = %q, want the pt-BR marker first", post.Title)
 	}
 }
@@ -58,7 +58,7 @@ func TestRenderClosedCutsTheCompanyToKeepTheTitleAtOneHundredUnits(t *testing.T)
 
 	post := renderClosed(t, renderer, job)
 
-	want := "[Closed] [EN][Worldwide] [senior] frontend · TypeScript — Global Exchange of Industrial Software En…"
+	want := "[Closed] [EN · Worldwide] L-senior · T-frontend · TypeScript | Global Exchange of Industrial Softwa…"
 	if post.Title != want || units(post.Title) != maxTitleUnits {
 		t.Fatalf("title = %q (%d units), want %q (100 units)", post.Title, units(post.Title), want)
 	}
@@ -72,7 +72,7 @@ func TestRenderClosedKeepsTheMarkerWholeWhenTheMarkerIsAtTheLimit(t *testing.T) 
 
 	post := renderClosed(t, renderer, job)
 
-	if units(post.Title) > maxTitleUnits || !strings.HasPrefix(post.Title, "[Encerradax] [EN][Worldwide] [senior] frontend · TypeScript — ") {
+	if units(post.Title) > maxTitleUnits || !strings.HasPrefix(post.Title, "[Encerradax] [EN · Worldwide] L-senior · T-frontend · TypeScript | ") {
 		t.Fatalf("title = %q (%d units), want at most 100 with the marker and the template whole", post.Title, units(post.Title))
 	}
 }

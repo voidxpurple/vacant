@@ -7,6 +7,7 @@ import (
 
 	"vacant/internal/adapters/discord"
 	"vacant/internal/app"
+	"vacant/internal/domain"
 	"vacant/internal/testkit"
 )
 
@@ -36,6 +37,9 @@ func rendererForPreview(t *testing.T) app.PostRenderer {
 		app.MessageNoticeGone:      "This job is no longer available.",
 	}
 	maps.Copy(messages, testkit.TagMessages())
+	for _, level := range domain.Levels() {
+		messages["role.level."+string(level)] = "L-" + string(level)
+	}
 	renderer, err := app.NewPostRenderer(messages)
 	if err != nil {
 		t.Fatalf("NewPostRenderer: %v", err)
@@ -60,7 +64,7 @@ func TestPreviewCommandRepliesWithTheTitleBodyAndTagsOfTheSample(t *testing.T) {
 	if reply.Key != discord.MessagePreviewDone {
 		t.Fatalf("reply key = %q, want %q", reply.Key, discord.MessagePreviewDone)
 	}
-	if reply.Values["title"] != "[PT][BR] [senior] backend · Java, Go — Acme" {
+	if reply.Values["title"] != "[PT · BR] L-senior · T-backend · Java, Go | Acme" {
 		t.Fatalf("title = %q, want the sample title", reply.Values["title"])
 	}
 	if reply.Values["tags"] != "T-backend, T-remote, T-employee" {
@@ -95,7 +99,7 @@ func TestAMaintainerGetsOneEphemeralPreviewAndNothingElseHappens(t *testing.T) {
 	}
 
 	text := h.recorder.replyText(t)
-	for _, want := range []string{"Preview only.", "[PT][BR] [senior] backend · Java, Go — Acme", "Tags: T-backend, T-remote, T-employee", "Apply link: https://jobs.example/sample/apply"} {
+	for _, want := range []string{"Preview only.", "[PT · BR] L-senior · T-backend · Java, Go | Acme", "Tags: T-backend, T-remote, T-employee", "Apply link: https://jobs.example/sample/apply"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("reply %q does not contain %q", text, want)
 		}
