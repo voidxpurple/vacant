@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"vacant/internal/adapters/sources/etiquette"
+	"vacant/internal/adapters/sources/htmltext"
 	"vacant/internal/app"
 	"vacant/internal/domain"
 )
@@ -95,8 +96,17 @@ type postingFields struct {
 	SalaryRange   *salaryRange    `json:"salaryRange"`
 }
 
+type postingList struct {
+	Text    string `json:"text"`
+	Content string `json:"content"`
+}
+
 type postingDescription struct {
-	DescriptionPlain string `json:"descriptionPlain"`
+	DescriptionPlain       string        `json:"descriptionPlain"`
+	DescriptionBody        string        `json:"descriptionBody"`
+	Lists                  []postingList `json:"lists"`
+	SalaryDescriptionPlain string        `json:"salaryDescriptionPlain"`
+	AdditionalPlain        string        `json:"additionalPlain"`
 }
 
 type pageResult struct {
@@ -438,7 +448,7 @@ func (s *Source) decodeItem(company Company, rawItem json.RawMessage) (app.RawJo
 		SourceURL:   fields.HostedURL,
 		Title:       fields.Text,
 		Company:     company.displayName(),
-		Body:        desc.DescriptionPlain,
+		Body:        buildBody(desc),
 		PublishedAt: time.UnixMilli(fields.CreatedAt).UTC(),
 		Location:    location,
 		Country:     country,
@@ -554,4 +564,48 @@ func joinNonEmpty(parts ...string) string {
 		}
 	}
 	return strings.Join(kept, ", ")
+}
+
+func buildBody(desc postingDescription) string {
+	var parts []string
+	descPlain := normalizePlain(desc.DescriptionPlain)
+	if descPlain != "" {
+		parts = append(parts, descPlain)
+	}
+	if descBody := htmltext.PlainText(desc.DescriptionBody); descBody != "" &&
+		(descPlain == "" || !containsNormalized(descPlain, descBody)) {
+		parts = append(parts, descBody)
+	}
+	for _, item := range desc.Lists {
+		if section := joinLines(normalizePlain(item.Text), htmltext.PlainText(item.Content)); section != "" {
+			parts = append(parts, section)
+		}
+	}
+	if salary := normalizePlain(desc.SalaryDescriptionPlain); salary != "" {
+		parts = append(parts, salary)
+	}
+	if additional := normalizePlain(desc.AdditionalPlain); additional != "" {
+		parts = append(parts, additional)
+	}
+	return strings.Join(parts, "\n\n")
+}
+
+func normalizePlain(raw string) string {
+	text := strings.ReplaceAll(raw, "\r\n", "\n")
+	text = strings.ReplaceAll(text, "\r", "\n")
+	return strings.TrimSpace(text)
+}
+
+func containsNormalized(haystack, needle string) bool {
+	return strings.Contains(strings.Join(strings.Fields(haystack), " "), strings.Join(strings.Fields(needle), " "))
+}
+
+func joinLines(lines ...string) string {
+	kept := make([]string, 0, len(lines))
+	for _, line := range lines {
+		if line != "" {
+			kept = append(kept, line)
+		}
+	}
+	return strings.Join(kept, "\n")
 }

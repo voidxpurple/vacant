@@ -1773,6 +1773,123 @@ func TestOpenLeverFromExtractsCandidatesAndUsesChainAndPolicy(t *testing.T) {
 	}
 }
 
+func TestOpenLeverFromExtractsListsAndDescriptionBodyAndRejectsPHPInLists(t *testing.T) {
+	t.Chdir("../..")
+	companiesPath := filepath.Join(t.TempDir(), "lever-companies.yaml")
+	if err := os.WriteFile(companiesPath, []byte("companies:\n  - product: lever\n    site: list-co\n    instance: global\n    name: List Co\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	postings := `[
+		{
+			"id": "lever-php-list",
+			"text": "Senior Backend Engineer",
+			"hostedUrl": "https://jobs.example/list-co/lever-php-list",
+			"applyUrl": "https://jobs.example/list-co/lever-php-list/apply",
+			"createdAt": 1797589800000,
+			"categories": {
+				"commitment": "Contractor",
+				"department": "Engineering",
+				"location": "Remote - Brazil",
+				"team": "Platform",
+				"allLocations": ["Remote - Brazil"]
+			},
+			"workplaceType": "remote",
+			"country": "BR",
+			"descriptionPlain": "We are looking for you to join our company and team with experience.",
+			"lists": [
+				{
+					"text": "Requirements",
+					"content": "<ul><li>Experience building APIs with PHP</li></ul>"
+				}
+			]
+		},
+		{
+			"id": "lever-html-and-salary",
+			"text": "Backend Engineer",
+			"hostedUrl": "https://jobs.example/list-co/lever-html-and-salary",
+			"applyUrl": "https://jobs.example/list-co/lever-html-and-salary/apply",
+			"createdAt": 1797503400000,
+			"categories": {
+				"commitment": "Contractor",
+				"department": "Engineering",
+				"location": "Remote - Brazil",
+				"team": "Platform",
+				"allLocations": ["Remote - Brazil"]
+			},
+			"workplaceType": "remote",
+			"country": "BR",
+			"descriptionPlain": "We are looking for you to join our company and team with experience.",
+			"descriptionBody": "<p>Join our senior team building Go services.</p>",
+			"lists": [
+				{
+					"text": "Nice to have",
+					"content": "<ul><li>SQL queries</li></ul>"
+				}
+			],
+			"salaryDescriptionPlain": "Compensation: USD 80 per hour.",
+			"additionalPlain": "Remote position open to Brazil."
+		}
+	]`
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/robots.txt" {
+			http.NotFound(w, r)
+			return
+		}
+		if r.URL.Path != "/v0/postings/list-co" {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		if written, err := w.Write([]byte(postings)); err != nil || written != len(postings) {
+			t.Errorf("write body: %d of %d bytes: %v", written, len(postings), err)
+		}
+	}))
+	defer server.Close()
+
+	clock := &fixedClock{now: time.Date(2026, 12, 19, 12, 0, 0, 0, time.UTC)}
+	sleep := func(_ context.Context, d time.Duration) error {
+		clock.advance(d)
+		return nil
+	}
+	client := etiquette.NewClient(etiquette.DefaultClientConfig("1.2.3"), clock, etiquette.Sleep(sleep))
+	kit, err := openLeverFrom(client, server.URL, server.URL, companiesPath, classifierAliasesPath, languagePolicyPath, clock)
+	if err != nil {
+		t.Fatalf("openLeverFrom: %v", err)
+	}
+	raws, err := kit.Source.Fetch(context.Background())
+	if err != nil || len(raws) != 2 {
+		t.Fatalf("Fetch = %d jobs, err = %v; want 2", len(raws), err)
+	}
+
+	phpCandidate, err := kit.Extract(raws[0])
+	if err != nil {
+		t.Fatalf("Extract php listing: %v", err)
+	}
+	if phpCandidate.Area != domain.AreaBackend || len(phpCandidate.StackLanguages) != 1 || phpCandidate.StackLanguages[0] != domain.LanguagePHP {
+		t.Fatalf("php candidate = %+v, want backend area and [PHP] from lists", phpCandidate)
+	}
+	if eval := kit.Policy.Evaluate(phpCandidate.Area, phpCandidate.StackLanguages, phpCandidate.Frameworks); !eval.Rejected() || eval.Reason != domain.ReasonLanguageBanned {
+		t.Fatalf("php policy evaluation = %+v, want rejected with language-banned", eval)
+	}
+
+	goCandidate, err := kit.Extract(raws[1])
+	if err != nil {
+		t.Fatalf("Extract go listing: %v", err)
+	}
+	if goCandidate.Level != domain.LevelSenior ||
+		goCandidate.Salary.Kind() != domain.SalaryFixed ||
+		goCandidate.Salary.Period() != domain.PeriodHour ||
+		goCandidate.Salary.Min().Amount() != 8000 ||
+		len(goCandidate.StackLanguages) != 2 {
+		t.Fatalf("go candidate = %+v, want senior from descriptionBody, USD 80/hour from salaryDescriptionPlain, and Go+SQL stack", goCandidate)
+	}
+	if job, err := domain.NewJob(goCandidate.JobCandidate); err != nil {
+		t.Fatalf("NewJob: %v", err)
+	} else if eval := kit.Policy.Evaluate(job.Area(), job.StackLanguages(), goCandidate.Frameworks); eval.Rejected() {
+		t.Fatalf("go policy evaluation = %+v, want allowed", eval)
+	}
+}
+
 func TestOpenLeverFromRejectsMissingContractsAndInvalidConfig(t *testing.T) {
 	t.Chdir("../..")
 	badFile := filepath.Join(t.TempDir(), "broken.yaml")

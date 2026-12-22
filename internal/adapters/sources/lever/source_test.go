@@ -1077,3 +1077,55 @@ func TestOnDropLocationReportsTheLocationTextAndTheReasonOfEachDroppedPosting(t 
 		t.Fatalf("locations = %+v, want %+v", r.locations, want)
 	}
 }
+
+func TestFetchBuildsBodyFromDescriptionListsSalaryAndAdditionalInOrder(t *testing.T) {
+	cases := map[string]struct {
+		extra    string
+		wantBody string
+	}{
+		"all parts in order when descriptionBody adds new text": {
+			extra: `,"descriptionPlain":"Company introduction.",` +
+				`"descriptionBody":"<p>Build <strong>Go</strong> &amp; SQL services.</p>",` +
+				`"lists":[{"text":"Requirements","content":"<ul><li>Senior experience</li><li>Write tests</li></ul>"},` +
+				`{"text":"Nice to have","content":"<p>Docker</p>"}],` +
+				`"salaryDescriptionPlain":"USD 90000 to 120000 per year.",` +
+				`"additionalPlain":"Apply in English."`,
+			wantBody: "Company introduction.\n\n" +
+				"Build Go & SQL services.\n\n" +
+				"Requirements\nSenior experience\nWrite tests\n\n" +
+				"Nice to have\nDocker\n\n" +
+				"USD 90000 to 120000 per year.\n\n" +
+				"Apply in English.",
+		},
+		"skips descriptionBody when descriptionPlain already contains it": {
+			extra: `,"descriptionPlain":"Company introduction.\nBuild Go & SQL services.",` +
+				`"descriptionBody":"<p>Build <strong>Go</strong> &amp; SQL services.</p>",` +
+				`"lists":[{"text":"Stack","content":"<ul><li>Go</li></ul>"}]`,
+			wantBody: "Company introduction.\nBuild Go & SQL services.\n\nStack\nGo",
+		},
+		"uses descriptionBody when descriptionPlain is empty": {
+			extra: `,"descriptionPlain":"",` +
+				`"descriptionBody":"<h2>Role</h2><p>Backend services &amp; APIs.</p>",` +
+				`"additionalPlain":"Remote role."`,
+			wantBody: "Role\n\nBackend services & APIs.\n\nRemote role.",
+		},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			item := postingJSON(1, "remote", "BR", "Remote - Brazil", tc.extra)
+			r := newRig(t, []lever.Company{globalCompany("body-co", "Body Co")},
+				func(w http.ResponseWriter, _ *http.Request, _ int) {
+					writeText(t, w, []byte("["+item+"]"))
+				}, nopRespond)
+
+			jobs, err := r.source.Fetch(context.Background())
+
+			if err != nil || len(jobs) != 1 {
+				t.Fatalf("Fetch = %d jobs, err = %v; want 1 job", len(jobs), err)
+			}
+			if jobs[0].Body != tc.wantBody {
+				t.Fatalf("Body = %q, want %q", jobs[0].Body, tc.wantBody)
+			}
+		})
+	}
+}
