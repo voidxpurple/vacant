@@ -16,7 +16,8 @@ import (
 )
 
 const (
-	NotifyRoot = "notify"
+	NotifyRoot           = "notify"
+	NotifyRootPortuguese = "notificar"
 
 	NotifySetName   = "set"
 	NotifyShowName  = "show"
