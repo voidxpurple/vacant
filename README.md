@@ -132,9 +132,14 @@ members of the Void community. Pick an issue from the Ready column of the
 
 ## Development setup
 
-These steps require Go, Git 2.9 or later, Bash and `make`. The tool
+These steps require Go, Git 2.34 or later, Bash and `make`. The tool
 installer also needs `curl`, `awk`, `tar`, `unzip` and `sha256sum`. It builds
 `govulncheck` with Go and downloads the other pinned tools for Linux on x86_64.
+
+The pipeline needs more: a C compiler such as `gcc` for `go test -race`, and
+`jq`, `zip` and `ssh-keygen` (from OpenSSH) for the self-tests. The installer
+does not provide them, so install them with your system package manager. To
+commit, Git also needs your `user.name` and `user.email`.
 
 1. Set up the clone once:
 
