@@ -33,6 +33,16 @@ assert_contains() {
   esac
 }
 
+assert_not_contains() {
+  case $1 in
+    *"$2"*)
+      printf '  unexpected: %s\n' "$2" >&2
+      printf '%s\n' "$1" | sed 's/^/    /' >&2
+      exit 1
+      ;;
+  esac
+}
+
 run_case() {
   local name=$1
   total=$((total + 1))
@@ -55,8 +65,32 @@ module() {
   fi
 }
 
+# pkg <module> <subpkg> <lib body> [<test body>]: adds a subpackage.
+pkg() {
+  mkdir -p "$tmp/$1/$2"
+  printf 'package %s\n\n%s\n' "$2" "$3" >"$tmp/$1/$2/lib.go"
+  if [ $# -ge 4 ]; then
+    printf 'package %s\n\nimport "testing"\n\n%s\n' "$2" "$4" \
+      >"$tmp/$1/$2/lib_test.go"
+  fi
+}
+
+# multimodule <name>: initializes an empty fixture module.
+multimodule() {
+  mkdir -p "$tmp/$1"
+  printf 'module example.test/%s\n\ngo 1.21\n' "$1" >"$tmp/$1/go.mod"
+}
+
 run_step() {
   GO_ROOT=$tmp/$1 PROJECT_ROOT=$tmp/$1 RUNNER_MODE=ci bash "$step" 2>&1
+}
+
+tail_output() {
+  printf '%s\n' "$1" | tail -n 25
+}
+
+summary_section() {
+  printf '%s\n' "$1" | awk '/^go-test: failure summary$/ { show = 1 } show'
 }
 
 test_passing_tests_pass() {
@@ -66,6 +100,7 @@ test_passing_tests_pass() {
   out=$(run_step good)
   rc=$?
   assert_status 0 "$rc"
+  assert_not_contains "$out" 'failure summary'
 }
 
 test_deleted_tests_fail() {
@@ -197,6 +232,152 @@ test_runner_registers_the_step() {
   grep -qE '^register_step "pre-push ci" go-test ' "$runner"
 }
 
+test_failed_non_last_package_in_engine_tail() {
+  multimodule engtail
+  pkg engtail a 'func One() int { return 1 }' \
+    'func TestFailA(t *testing.T) { t.Fatal("boom") }'
+  local ztests='' i
+  for i in $(seq -w 1 30); do
+    ztests+="func TestPass${i}(t *testing.T) {}"$'\n'
+  done
+  pkg engtail z 'func Two() int { return 2 }' "$ztests"
+  local out rc
+  out=$(
+    PROJECT_ROOT=$tmp/engtail
+    GO_ROOT=$tmp/engtail
+    RUNNER_MODE=ci
+    export PROJECT_ROOT GO_ROOT RUNNER_MODE
+    # shellcheck source=../logging.sh
+    source "$root/.devsecops/logging.sh"
+    # shellcheck source=../engine.sh
+    source "$root/.devsecops/engine.sh"
+    engine_add_step go-test "Go test" "" "$step"
+    engine_run
+  )
+  rc=$?
+  assert_status 1 "$rc"
+  grep -qx 'ENGINE_TAIL_LINES=25' "$root/.devsecops/engine.sh" || exit 1
+  assert_contains "$out" 'FAIL example.test/engtail/a (-test.shuffle '
+  assert_contains "$out" 'test example.test/engtail/a: TestFailA'
+}
+
+test_data_race_summary_in_tail() {
+  multimodule racetail
+  pkg racetail a 'func Inc(n *int) { *n++ }' \
+    'func TestRace(t *testing.T) {
+	n := 0
+	done := make(chan bool)
+	go func() { Inc(&n); done <- true }()
+	Inc(&n)
+	<-done
+}'
+  pkg racetail z 'func Ok() int { return 1 }' \
+    'func TestOk(t *testing.T) {}'
+  local out rc tail
+  out=$(run_step racetail)
+  rc=$?
+  assert_status 1 "$rc"
+  tail=$(tail_output "$out")
+  assert_contains "$tail" 'FAIL example.test/racetail/a (-test.shuffle '
+  assert_contains "$tail" 'data race'
+  assert_contains "$tail" 'test example.test/racetail/a: TestRace'
+}
+
+test_compile_error_summary_names_package() {
+  multimodule buildfail
+  pkg buildfail a 'func Bad() { missingSymbol() }' \
+    'func TestA(t *testing.T) {}'
+  pkg buildfail z 'func Ok() int { return 1 }' \
+    'func TestOk(t *testing.T) {}'
+  local out rc tail
+  out=$(run_step buildfail)
+  rc=$?
+  assert_status 1 "$rc"
+  tail=$(tail_output "$out")
+  assert_contains "$tail" 'FAIL example.test/buildfail/a (build failed)'
+}
+
+test_panic_summary_names_package() {
+  multimodule panicfail
+  pkg panicfail a 'func Ok() int { return 1 }' \
+    'func TestBgPanic(t *testing.T) {
+	ch := make(chan struct{})
+	go func() { panic("bgboom") }()
+	<-ch
+}'
+  pkg panicfail b 'func Ok() int { return 1 }' \
+    'func TestDirectPanic(t *testing.T) { panic("directboom") }'
+  pkg panicfail z 'func Ok() int { return 1 }' \
+    'func TestOk(t *testing.T) {}'
+  local out rc tail
+  out=$(run_step panicfail)
+  rc=$?
+  assert_status 1 "$rc"
+  tail=$(tail_output "$out")
+  assert_contains "$tail" 'FAIL example.test/panicfail/a (-test.shuffle '
+  assert_contains "$tail" 'panic'
+  assert_contains "$tail" 'FAIL example.test/panicfail/b (-test.shuffle '
+  assert_contains "$tail" 'test example.test/panicfail/b: TestDirectPanic'
+}
+
+test_many_failures_prioritize_packages_and_count_omitted() {
+  multimodule manyfail
+  local atests='' i
+  for i in $(seq -w 1 26); do
+    atests+="func TestA${i}(t *testing.T) { t.Fatal(\"fail\") }"$'\n'
+  done
+  pkg manyfail a 'func One() int { return 1 }' "$atests"
+  pkg manyfail b 'func Two() int { return 2 }' \
+    'func TestB01(t *testing.T) { t.Fatal("fail") }'
+  local out rc summary line_count pkg_a_line pkg_b_line first_test_line
+  out=$(run_step manyfail)
+  rc=$?
+  assert_status 1 "$rc"
+  summary=$(summary_section "$out")
+  line_count=$(printf '%s\n' "$summary" | wc -l)
+  if [ "$line_count" -gt 25 ]; then
+    printf '  summary too long: %d lines\n' "$line_count" >&2
+    exit 1
+  fi
+  assert_contains "$summary" 'FAIL example.test/manyfail/a (-test.shuffle '
+  assert_contains "$summary" 'FAIL example.test/manyfail/b (-test.shuffle '
+  assert_contains "$summary" '6 more failing test(s) omitted'
+  pkg_a_line=$(printf '%s\n' "$summary" |
+    grep -n 'FAIL example.test/manyfail/a ' | cut -d: -f1)
+  pkg_b_line=$(printf '%s\n' "$summary" |
+    grep -n 'FAIL example.test/manyfail/b ' | cut -d: -f1)
+  first_test_line=$(printf '%s\n' "$summary" |
+    grep -n '^  test ' | head -n 1 | cut -d: -f1)
+  if [ -z "$first_test_line" ] ||
+    [ "$pkg_a_line" -ge "$first_test_line" ] ||
+    [ "$pkg_b_line" -ge "$first_test_line" ]; then
+    printf '  package lines must precede all test lines\n' >&2
+    printf '%s\n' "$summary" >&2
+    exit 1
+  fi
+}
+
+test_many_failed_packages_fit_tail_and_count_omitted() {
+  multimodule manypkgs
+  local i
+  for i in $(seq -w 1 26); do
+    pkg manypkgs "p${i}" 'func One() int { return 1 }' \
+      "func TestP${i}(t *testing.T) { t.Fatal(\"fail\") }"
+  done
+  local out rc summary line_count
+  out=$(run_step manypkgs)
+  rc=$?
+  assert_status 1 "$rc"
+  summary=$(summary_section "$out")
+  line_count=$(printf '%s\n' "$summary" | wc -l)
+  if [ "$line_count" -gt 25 ]; then
+    printf '  summary too long: %d lines\n' "$line_count" >&2
+    exit 1
+  fi
+  assert_contains "$summary" '3 more failed package(s)'
+  assert_contains "$summary" '26 failing test(s) omitted'
+}
+
 run_case test_passing_tests_pass
 run_case test_deleted_tests_fail
 run_case test_failing_test_fails
@@ -212,6 +393,12 @@ run_case test_step_uses_race_and_shuffle
 run_case test_missing_module_skips
 run_case test_missing_project_root_fails
 run_case test_runner_registers_the_step
+run_case test_failed_non_last_package_in_engine_tail
+run_case test_data_race_summary_in_tail
+run_case test_compile_error_summary_names_package
+run_case test_panic_summary_names_package
+run_case test_many_failures_prioritize_packages_and_count_omitted
+run_case test_many_failed_packages_fit_tail_and_count_omitted
 
 printf '%d test(s), %d failure(s)\n' "$total" "$failures"
 exit $((failures > 0))
