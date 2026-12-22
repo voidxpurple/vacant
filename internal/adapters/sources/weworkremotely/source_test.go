@@ -171,6 +171,7 @@ func TestFetchReturnsTheThreeJobsOfTheFixtureWithTheFieldsOfTheADRAndNoSalary(t 
 			Body:        "Go, PostgreSQL, and Docker",
 			PublishedAt: time.Date(2026, time.December, 18, 10, 30, 0, 0, time.UTC),
 			Location:    "Anywhere in the World",
+			WorkModel:   "remote",
 			Type:        "Full-Time",
 			Category:    "Back-End Programming",
 			ApplyLink:   postBase + "example-company-one-backend-engineer?utm_source=rss",
@@ -182,6 +183,7 @@ func TestFetchReturnsTheThreeJobsOfTheFixtureWithTheFieldsOfTheADRAndNoSalary(t 
 			Company:     "Example Company Two",
 			PublishedAt: time.Date(2026, time.December, 17, 16, 6, 1, 0, time.UTC),
 			Location:    "USA Only, Canada, Ontario",
+			WorkModel:   "remote",
 			Type:        "Contract",
 			Category:    "Customer Support",
 			ApplyLink:   postBase + "example-company-two-part-time-support-agent?utm_source=rss",
@@ -194,6 +196,7 @@ func TestFetchReturnsTheThreeJobsOfTheFixtureWithTheFieldsOfTheADRAndNoSalary(t 
 			Body:        "SQL and Statistics",
 			PublishedAt: time.Date(2026, time.December, 16, 9, 40, 0, 0, time.UTC),
 			Location:    "Europe Only, Poland",
+			WorkModel:   "remote",
 			Type:        "Full-Time",
 			Category:    "All Other Remote",
 			ApplyLink:   postBase + "example-company-three-data-analyst?utm_source=rss",
@@ -205,6 +208,9 @@ func TestFetchReturnsTheThreeJobsOfTheFixtureWithTheFieldsOfTheADRAndNoSalary(t 
 	for i := range want {
 		if !reflect.DeepEqual(jobs[i], want[i]) {
 			t.Errorf("job %d = %+v, want %+v", i, jobs[i], want[i])
+		}
+		if jobs[i].WorkModel != "remote" {
+			t.Errorf("job %d work model = %q, want remote", i, jobs[i].WorkModel)
 		}
 	}
 }

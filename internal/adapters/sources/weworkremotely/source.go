@@ -136,6 +136,7 @@ func (l listing) toRawJob() (app.RawJob, error) {
 		Body:        strings.TrimSpace(l.Skills),
 		PublishedAt: published.UTC(),
 		Location:    joinNonEmpty(l.Region, l.Country, l.State),
+		WorkModel:   "remote",
 		Type:        strings.TrimSpace(l.Type),
 		Category:    strings.TrimSpace(l.Category),
 		ApplyLink:   link,
