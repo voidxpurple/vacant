@@ -36,11 +36,53 @@ body=$(mktemp "${TMPDIR:-/tmp}/vacant-deploy.XXXXXX") ||
   fail 'cannot create a temporary file'
 trap 'rm -f "$body"' EXIT HUP INT TERM
 
+print_field() {
+  local label=$1 filter=$2 first=1 line
+  while IFS= read -r line; do
+    if [[ $label == message ]]; then
+      printf 'deploy-discloud: message: %s\n' "$line" >&2
+    else
+      if ((first)); then
+        printf 'deploy-discloud: %s:\n' "$label" >&2
+        first=0
+      fi
+      printf 'deploy-discloud:   %s\n' "$line" >&2
+    fi
+  done < <(
+    jq -r "$filter" "$body" 2>/dev/null |
+      tr -d '\000-\010\013-\037\177' || true
+  )
+}
+
+print_reason() {
+  [[ -s $body ]] || return 0
+  local common msg_filter logs_filter
+  common='
+    def as_text:
+      if . == null then empty
+      elif type == "string" then .
+      elif type == "array" then
+        map(if type == "string" then . else tojson end) | join("\n")
+      else tostring
+      end;
+    def clean:
+      (env.DISCLOUD_TOKEN // "") as $t
+      | (if $t != "" then split($t) | join("[REDACTED]") else . end)
+      | gsub("\r\n?"; "\n")
+      | gsub("[\u0000-\u0008\u000b-\u001f\u007f]"; "");
+  '
+  msg_filter='if type == "object" then .message | as_text | clean | sub("\n+$"; "") | select(length > 0) else empty end'
+  logs_filter='if type == "object" then .logs | as_text | clean | sub("\n+$"; "") | split("\n") | .[-50:] | join("\n") | if length > 4000 then .[-4000:] else . end | select(length > 0) else empty end'
+  print_field message "$common $msg_filter"
+  print_field logs "$common $logs_filter"
+}
+
 call() {
   local method=$1 path=$2 max_time=$3
   shift 3
   local attempt=1 code rc
   while :; do
+    : >"$body"
     code=$(printf 'header = "api-token: %s"\n' "$token" |
       curl -sS -K - --max-time "$max_time" -X "$method" \
         -o "$body" -w '%{http_code}' "$@" "$api$path")
@@ -51,11 +93,13 @@ call() {
     if ((rc == 0)) && [[ $code != 429 && ! $code =~ ^5 ]]; then
       printf 'deploy-discloud: %s %s answered HTTP %s\n' \
         "$method" "$path" "$code" >&2
+      print_reason
       return 1
     fi
     if ((attempt >= 3)); then
       printf 'deploy-discloud: %s %s failed after %d attempts (curl %d, HTTP %s)\n' \
         "$method" "$path" "$attempt" "$rc" "$code" >&2
+      print_reason
       return 1
     fi
     attempt=$((attempt + 1))
