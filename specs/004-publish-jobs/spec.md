@@ -18,10 +18,8 @@ template and a small, stable set of tags. Milestone: M2.
   is at most 100 UTF-16 code units. When the job has no stack, `<languages>`
   and its preceding ` · ` are omitted:
   `[<language> · <scope>] <level> · <area> | <company>`. Level and area
-  use their bundle display names (R-018), not the catalog values. When the
-  post has recorded notification roles (R-037), the role mention line is
-  the first line of the body, before the first block. The body has five
-  blocks separated by a blank line:
+  use their bundle display names (R-018), not the catalog values. The body
+  has five blocks separated by a blank line:
   1. Role (the job title) and company.
   2. Level, area, contract, work model and salary.
   3. Location, posting language, stack and publication date. A job with a
@@ -67,8 +65,7 @@ template and a small, stable set of tags. Milestone: M2.
   R-001. When the body exceeds 2000 UTF-16 code units, only the short
   summary is truncated first, ending with `…`. If the body is still too
   long without the summary, the stack list is truncated, keeping whole
-  items. The role mention line, earlier fields and the links block are
-  never truncated.
+  items. The earlier fields and the links block are never truncated.
 - **Links and previews:** The links block holds an apply link and a source
   link with short labels from the bundle. The source link keeps the name
   of the source, which some terms require (ADR-014). When the job has no
@@ -89,11 +86,10 @@ template and a small, stable set of tags. Milestone: M2.
     the prefix is `[ES · BR/AR/PT+2]`, when the posting is in Spanish.
   - Given a company name that makes the title pass 100 UTF-16 code units,
     then the prefix, the level and the area stay whole.
-  - Given any accepted job, then the body holds the role mention line first
-    when recorded, then five blocks separated by a blank line: role and
-    company; level, area, contract, work model and salary; location,
-    posting language, stack and publication date; summary; apply link and
-    source link.
+  - Given any accepted job, then the body holds five blocks separated by a
+    blank line: role and company; level, area, contract, work model and
+    salary; location, posting language, stack and publication date; summary;
+    apply link and source link.
   - Given a job in `en` with location `BR`, posting language `pt`, date
     `2026-12-01` and a `fixed` salary of `USD 50.00` per `hour`, then the
     body has separate location and posting language lines with their
@@ -200,9 +196,8 @@ template and a small, stable set of tags. Milestone: M2.
       ([Discord, Bitwise Permission Flags](https://docs.discord.com/developers/topics/permissions#permissions-bitwise-permission-flags));
     - the role of the bot, the role whose `tags.bot_id` is the id of the
       bot: View Channel, Send Messages, Send Messages in Threads and Embed
-      Links to publish, Manage Channels for the tags (R-008), Manage
-      Threads for the posts of gone jobs (R-040) and Mention Everyone for
-      the role mentions (R-037) allowed.
+      Links to publish, Manage Channels for the tags (R-008) and Manage
+      Threads for the posts of gone jobs (R-040) allowed.
     An overwrite can allow or deny only the permissions the bot has in the
     guild (Create Guild Channel), so setup checks that the bot has all of
     them in the guild before it creates the forum, and reports any missing
@@ -230,8 +225,8 @@ template and a small, stable set of tags. Milestone: M2.
   of R-013 of `specs/005-collect-jobs/spec.md`, next to the jobs, so it
   survives a restart, like the published jobs. The engine of that storage
   is not decided: ADR-006 decides it, and ADR-006 must cover this record
-  and the role records of R-037. Until ADR-006 is accepted, this rule is
-  not built.
+  and the notification filter records of R-037. Until ADR-006 is accepted,
+  this rule is not built.
 - **One guild:** the bot keeps one record of setup. Setup in another guild
   than the recorded one answers with the text of `command.setup.other_guild`
   and changes nothing.
@@ -247,9 +242,9 @@ template and a small, stable set of tags. Milestone: M2.
   of the 20 found under neither name is created. When the rename would
   give two tags the same name, setup fails before changing anything and
   names the tags. Posts already published keep their text; only new posts
-  and the edits of R-040 use the new locale. The names of the roles of
-  R-037 follow the locale in the same way, and so do the names and the
-  descriptions of the commands, which setup registers again (R-018).
+  and the edits of R-040 use the new locale. The names and the descriptions
+  of the commands follow the locale in the same way, and setup registers
+  them again (R-018).
 - **Acceptance:**
   - Given an empty forum, when `/vacant setup` runs twice, then the forum
     has exactly 20 tags. Given a job, then its post has at most 4 tags.
@@ -290,7 +285,7 @@ template and a small, stable set of tags. Milestone: M2.
     the guild id) that allows View Channel and denies Send Messages and
     Send Messages in Threads, and an overwrite for the role of the bot that
     allows View Channel, Send Messages, Send Messages in Threads, Embed
-    Links, Manage Channels, Manage Threads and Mention Everyone.
+    Links, Manage Channels and Manage Threads.
   - Given no record, no option `forum` and a guild without the `COMMUNITY`
     feature, when Discord refuses to create the forum, then setup answers
     with the text of `command.setup.forum_refused` naming the Community
@@ -302,10 +297,10 @@ template and a small, stable set of tags. Milestone: M2.
   - Given a check of setup that fails, then the record is unchanged.
   - Given a record for one guild, when setup runs in another guild, then
     it answers with `command.setup.other_guild` and changes nothing.
-  - Given no record, when a member runs `/vacant preview`, `/vacant roles`
-    or `/notify`, then the answer is the text of `command.setup.needed`,
-    seen only by that member, and nothing changes. Given no record, when
-    a collection would run, then nothing is collected or published.
+  - Given no record, when a member runs `/vacant preview` or `/notify`,
+    then the answer is the text of `command.setup.needed`, seen only by that
+    member, and nothing changes. Given no record, when a collection would
+    run, then nothing is collected or published.
   - Given a forum set up in `pt-BR`, when setup runs with `locale` `en`,
     then each of the 20 tags keeps its id and emoji and has its `en` name,
     the forum still has exactly 20 tags, the posts already published are
@@ -331,127 +326,195 @@ template and a small, stable set of tags. Milestone: M2.
     then the log names the tag and the error, no tag is created or
     deleted, and the next start tries again.
 
-### R-037 — Notification roles
+### R-037 — Personal notification filters by direct message
 
-- **Requirement:** The guild may have one notification role per area (14)
-  and one per level (6), 20 roles at most. The bot creates, renames and
-  deletes these roles; no setting holds a role id (R-016 of
-  `specs/002-foundations/spec.md`). Each role the bot creates is recorded
-  in the storage of R-008 ("Where the choice is kept") with its kind
-  (`area` or `level`), its catalog value and its id. A value with no
-  recorded role has no role for the bot.
-- **Only its own roles:** the bot renames, deletes, gives or takes away
-  only a role that it created and recorded. It never changes another role
-  of the guild, even one with the same name as a notification role. A
-  recorded role that Discord no longer has is dropped from the record.
-- **Commands:**
-  - `/vacant roles setup` creates each missing role of the 20 and records
-    it, and sets the name of each recorded role to its bundle name in the
-    recorded locale (keys `role.area.<value>` and `role.level.<value>`).
-    It is idempotent: a second run changes nothing. It creates each role
-    with `permissions` `"0"`, `hoist` false and `mentionable` false, so
-    the role grants nothing and members cannot ping it.
-  - `/vacant roles delete` deletes every recorded role and drops it from
-    the record. Posts published later mention no role.
-  - Both are administrative commands (R-015). A change of locale by
-    `/vacant setup` renames the recorded roles in the same way (R-008).
-- **Mentions:** a post mentions the recorded role of its area and the
-  recorded role of its level, in one line at the start of the body, before
-  the first field. The message sets `allowed_mentions` to exactly the roles
-  it mentions and sets the other parse kinds (users, `@everyone`, `@here`)
-  to none, and the bot never parses a mention from the text of a source.
-  A post with no recorded role has no mention line and an empty
-  `allowed_mentions`. A role that is not mentionable notifies its members
-  only when the bot has the Mention Everyone permission
-  ([Discord, Allowed Mentions Object](https://docs.discord.com/developers/resources/message#allowed-mentions-object)),
-  so the bot needs Mention Everyone in the forum. It cannot ping
-  `@everyone` or `@here` with it, because `allowed_mentions` never allows
-  them.
-- **How a member gets a role:** both ways are allowed.
-  - The community features of Discord: an administrator sets them up in
-    the server settings, for example an onboarding question whose options
-    give roles to the member who picks them
-    ([Discord, Guild Onboarding, Prompt Option Structure](https://docs.discord.com/developers/resources/guild#guild-onboarding-object-prompt-option-structure)).
-    The bot takes no part; it only provides ordinary roles.
-  - The member command `/notify`, with the subcommands `add` and `remove`,
-    each with two optional string options: `area`, with the 14 areas as
-    choices, and `level`, with the 6 levels as choices. At least one is
-    given. Its names follow the recorded locale (R-018): in `en`
-    `/notify add` and `/notify remove`, with the options `area` and
-    `level`; in `pt-BR` `/notificar adicionar` and `/notificar remover`,
-    with the options `area` and `nivel`. `add` gives the member the
-    recorded roles of the chosen values and `remove` takes them away. Any
-    member can run it: it is not under `/vacant` and its registration sets
-    no `default_member_permissions`.
-    The answer is seen only by that member, with the text of
-    `command.notify.done`, or of `command.notify.missing` when a chosen
-    value has no recorded role, in which case nothing changes.
-- **Permissions and position:** the bot needs the Manage Roles permission
-  in the guild, which creating, editing and deleting a role and giving or
-  taking a role from a member all require
-  ([Discord, Create Guild Role](https://docs.discord.com/developers/resources/guild#create-guild-role);
-  [Discord, Add Guild Member Role](https://docs.discord.com/developers/resources/guild#add-guild-member-role)).
-  A bot can only edit and give roles below its own highest role
-  ([Discord, Permission Hierarchy](https://docs.discord.com/developers/topics/permissions#permission-hierarchy)),
-  so the role of the bot sits above the 20 roles it manages and below the
-  roles of the administrators; an administrator places it, the bot never
-  moves a role. `/vacant setup` and `/vacant roles setup` report Manage
-  Roles and Mention Everyone as missing like every other permission
-  (`command.setup.missing`) and change nothing. `/vacant roles setup` also
-  names, with the text of `command.roles.too_high`, each recorded role that
-  is not below the highest role of the bot, and changes nothing. A guild
-  holds at most 250 roles
-  ([Discord, JSON Error Codes, 30005](https://docs.discord.com/developers/topics/opcodes-and-status-codes#json-json-error-codes)):
-  when Discord refuses a role for that limit, the command names the error,
-  keeps the roles already created and recorded, and a second run goes on.
+- **Requirement:** Members receive job notifications by direct message
+  instead of guild role mentions. Each member sets personal filters across
+  five dimensions: `stacks` (stack languages), `areas` (the 14 areas of
+  `catalogs.yaml`), `levels` (the 6 levels), `work models` (the 3 work
+  models) and `contract types` (the 3 contract types). The `stacks`
+  options are the language catalog of `specs/003-job-model/spec.md`
+  (`contracts/aliases.yaml`) without the languages banned everywhere by
+  `specs/003-job-model/contracts/language-policy.yaml` (13 languages).
+- **Matching rule:**
+  - Inside one filter, any saved value matches (logical OR, for example
+    `Java` or `Go`).
+  - Between filters, all non-empty filters must match (logical AND, for
+    example `(Java or Go) and backend`).
+  - An empty filter accepts any value in that dimension.
+  - A member who has saved nothing (all five filters empty, or no stored
+    record) receives nothing.
+  - **Jobs with no stack:** A job with no detected stack reaches members
+    who filter by `stacks` only if they keep the `include_no_stack` option
+    on. That option is on by default. When a member's `stacks` filter is
+    empty, any job matches on stack regardless of whether it has a stack.
+  - **Examples:**
+    - A member saves `stacks: [Java, Go]`, `areas: [backend]`, other
+      filters empty, `include_no_stack: true`:
+      - Passes: a `backend` `mid` job with stack `[Go, SQL]`.
+      - Passes: a `backend` `senior` job with no stack (`include_no_stack`
+        is on).
+      - Fails: a `frontend` `mid` job with stack `[Go]` (area does not
+        match).
+      - Fails: a `backend` `mid` job with stack `[Rust]` (stack does not
+        match).
+    - A member saves `stacks: [Java]`, `include_no_stack: false`:
+      - Fails: a `backend` `senior` job with no stack (`include_no_stack`
+        is off).
+    - A member saves no filters (all empty or cleared):
+      - Fails: any job (receives nothing).
+- **Direct message delivery:** When a job is published to the forum, the
+  bot matches it against all stored member filter records and queues one
+  direct message per matching member and job in the same storage operation
+  that records the post thread id, so a job queues DMs only once. Queuing
+  never delays forum publication. Each DM carries the job title and the
+  link to the forum post.
+  - **Queue durability and removal:** The DM queue survives a restart. An
+    entry is removed from the queue when sent, when Discord returns `403`
+    with `50007`, when the member runs `/notify clear`, or after 24 hours
+    unsent. On `429 Too Many Requests` or another transient failure, the
+    entry stays queued for retry. Delivery is at least once: a stop
+    between sending a DM and removing its queue entry may repeat one DM.
+  - **Opening and sending a DM:** The bot opens (or retrieves) the DM
+    channel via `POST /users/@me/channels` (`Create DM`) with
+    `recipient_id` set to the member's Discord user id
+    ([Discord, Create DM](https://docs.discord.com/developers/resources/user#create-dm)),
+    and sends the message via `POST /channels/{channel.id}/messages`
+    ([Discord, Create Message](https://docs.discord.com/developers/resources/message#create-message)).
+  - **Rate limits and anti-spam:** Discord enforces per-route rate limits
+    (`429 Too Many Requests` with `retry_after`), a global rate limit of
+    50 requests per second, and an invalid-request limit of 10,000 `401`,
+    `403` or `429` responses in 10 minutes
+    ([Discord, Rate Limits](https://docs.discord.com/developers/topics/rate-limits)).
+    Opening DMs too quickly returns JSON error code `40003` ("You are
+    opening direct messages too fast")
+    ([Discord, JSON Error Codes, 40003](https://docs.discord.com/developers/topics/opcodes-and-status-codes#json-json-error-codes)),
+    and `Create DM` warns against bulk unsolicited messaging, which can
+    flag or quarantine the bot. To respect these rules:
+    - DMs are sent only to members who opted in by saving filters.
+    - The bot caches the opened DM channel id in memory during a session
+      so it does not call `Create DM` before every message.
+    - The bot honors `retry_after` and paces DM sends, never failing
+      forum publication or collection if a DM is rate-limited.
+- **When a member cannot receive DMs:** Discord answers with HTTP
+  `403 Forbidden` and JSON error code `50007` ("Cannot send messages to
+  this user") when the member disabled direct messages from server
+  members, blocked the bot, or shares no mutual server with the bot
+  ([Discord, JSON Error Codes, 50007](https://docs.discord.com/developers/topics/opcodes-and-status-codes#json-json-error-codes)).
+  - **What the bot does:** The bot treats `403` / `50007` as a non-fatal
+    delivery skip for that job, does not retry that DM in the same run,
+    continues notifying other members, and logs the skip at level warn
+    without the Discord user id.
+  - **How the member learns it:** On the first save of `/notify set`
+    (when the member had no stored filter record before), the bot sends
+    one confirmation DM. If that DM fails with `50007`, the ephemeral
+    reply (`command.notify.dm_blocked`) tells the member that DMs are
+    blocked. Every ephemeral reply that saves filters
+    (`command.notify.saved`) also reminds the member to keep direct
+    messages from server members enabled in server privacy settings.
+- **Discord option and select-menu limits:** A slash command option
+  (`STRING`, `INTEGER`, `NUMBER`) accepts at most 25 `choices`
+  ([Discord, Application Command Option Structure](https://docs.discord.com/developers/interactions/application-commands#application-command-object-application-command-option-structure)),
+  and a String Select menu (`type: 3`) accepts at most 25 `options` per
+  menu
+  ([Discord, String Select](https://docs.discord.com/developers/components/reference#string-select)).
+  The catalogs `areas` (14), `levels` (6), `work_models` (3),
+  `contract_types` (3) and the allowed `stacks` (13) each fit within 25.
+- **Commands:** Any guild member can run `/notify` (`pt-BR`: `/notificar`);
+  registration sets no `default_member_permissions`, and every reply is
+  ephemeral (seen only by that member):
+  - `/notify set` (`pt-BR`: `/notificar definir`): takes an optional
+    boolean option `include_no_stack` (when omitted, the stored value
+    stays, defaulting to `true` on first save) and replies ephemerally
+    with five multi-select String Select menus (`type: 3`), one per filter
+    (`stacks`, `areas`, `levels`, `work_models`, `contract_types`). Each
+    menu opens with the member's stored values selected and accepts zero
+    selections (`min_values: 0`), so a filter can be cleared. Each menu
+    selection replaces only that filter, and clearing a menu empties it.
+  - `/notify show` (`pt-BR`: `/notificar ver`): displays the member's
+    currently stored filters, or `command.notify.empty` when none exist.
+  - `/notify clear` (`pt-BR`: `/notificar limpar`): deletes the member's
+    stored filters and pending DM deliveries, and replies with
+    `command.notify.cleared`.
+- **Storage and privacy:** The stored data is the Discord user id, the
+  member's filters (`stacks`, `areas`, `levels`, `work_models`,
+  `contract_types`, `include_no_stack`) and the pending DM deliveries in
+  the storage of R-013 / ADR-006. No other personal data (such as username
+  or display name) is stored, and **no log carries the Discord user id**.
+  Deleting filters via `/notify clear` removes the member's filter record
+  and pending deliveries from storage.
+- **Transition from notification roles:** Because the bot runs in
+  production on every merge to `main`, the switch from roles to DM filters
+  follows an order that leaves no period without notifications and no
+  orphan role:
+  1. Deploy DM filter support (replacing `/notify add` and `/notify remove`
+     with `/notify set`, `/notify show` and `/notify clear`, filter
+     storage, DM queue and DM delivery on publish) while existing
+     notification roles remain active, so members can save their filters
+     before role pings stop.
+  2. Remove role mentions from newly published forum posts and remove the
+     `/vacant roles` commands.
+  3. On startup (idempotent migration), read any recorded notification
+     roles from storage, delete each recorded role from the Discord guild
+     (ignoring missing/404 roles and touching only roles the bot created
+     and recorded), and delete the role records from storage. A failed
+     role deletion keeps its record, the next start tries again, and the
+     bot keeps running.
+  4. Existing forum posts keep their published text untouched (R-007).
 - **Acceptance:**
-  - Given recorded roles of `backend` and `senior`, when a backend senior
-    job is published, then the body starts with the mention of both roles
-    and `allowed_mentions` lists exactly those two role ids.
-  - Given only the recorded role of `backend`, then the post mentions that
-    role and `allowed_mentions` lists exactly it.
-  - Given no recorded role, then the post has no mention line and
-    `allowed_mentions` is empty.
-  - Given a company name or a summary that holds `@everyone` or a role
-    mention, then nobody is pinged, because `allowed_mentions` lists only
-    the recorded roles of the job.
-  - Given a guild with no notification role, when `/vacant roles setup`
-    runs twice, then the guild has exactly 20 new roles, each recorded,
-    each with `permissions` `"0"`, `hoist` false and `mentionable` false,
-    and the second run makes no request that creates or edits a role.
-  - Given a guild with a role named `backend` that the bot did not create,
-    when `/vacant roles setup` runs, then that role is unchanged and the
-    bot creates and records its own role for `backend`.
-  - Given recorded roles, when `/vacant roles delete` runs, then every
-    recorded role is deleted, the record holds no role and no other role
-    of the guild is touched.
-  - Given a recorded role deleted by hand, when `/vacant roles setup` runs,
-    then the bot drops it from the record, creates a new one and records
-    it.
-  - Given recorded roles in `pt-BR`, when `/vacant setup` runs with `en`,
-    then each recorded role keeps its id and has its `en` name.
-  - Given a bot without Manage Roles or without Mention Everyone, then
-    `/vacant setup` and `/vacant roles setup` name the permission as
-    missing and change nothing.
-  - Given a recorded role at or above the highest role of the bot, then
-    `/vacant roles setup` names it with `command.roles.too_high` and changes
-    nothing.
-  - Given a member who runs `/notify add` with `area` `backend` and
-    `level` `senior`, then the member has both recorded roles and the
-    answer is seen only by that member. Given `/notify remove` with the
-    same options, then the member has neither.
-  - Given `/notify add` with a value that has no recorded role, then the
-    answer is the text of `command.notify.missing` and the member's roles
-    are unchanged.
-  - Given the registration of `/notify`, then it has no
-    `default_member_permissions`, its options `area` and `level` are string
-    options whose choice values are exactly the 14 area values and the 6
-    level values of the catalogs, it has no
-    role option, and a member without Administrator can run it.
-  - Given a record in `pt-BR`, then the command is registered as
-    `/notificar` with the subcommands `adicionar` and `remover`, each with
-    the options `area` and `nivel`. Given a record in `en`, then it is
-    `/notify` with `add` and `remove`, each with `area` and `level`.
+  - Given a member with `stacks: [Java, Go]`, `areas: [backend]`, other
+    filters empty and `include_no_stack: true`, when a `backend` job with
+    `[Go, SQL]` is published, then the member receives one DM with the
+    job title and forum post link; when a `backend` job with no stack is
+    published, then the member receives one DM; when a `frontend` job with
+    `[Go]` or a `backend` job with `[Rust]` is published, then the member
+    receives no DM.
+  - Given a member with `stacks: [Java]` and `include_no_stack: false`,
+    when a `backend` job with no stack is published, then the member
+    receives no DM.
+  - Given a member with no saved filters (all empty or cleared), when any
+    job is published, then the member receives no DM.
+  - Given `/notify set`, then the `stacks` String Select menu holds the 13
+    languages from `contracts/aliases.yaml` without `PHP` and `Ruby`, and
+    the other four menus hold the catalog values of `areas`, `levels`,
+    `work_models` and `contract_types`.
+  - Given a member who opens `/notify set`, then each menu shows the
+    member's stored values selected and accepts zero selections; when the
+    member submits the `areas` String Select menu, then only `areas` is
+    replaced and the other four filters keep their values; when the member
+    clears a menu, then that filter becomes empty; when `include_no_stack`
+    is omitted, then the stored `include_no_stack` value stays unchanged.
+  - Given a member saving filters for the first time via `/notify set`,
+    then the bot stores only the Discord user id, the filters and any
+    queued deliveries, sends one confirmation DM, and no log contains the
+    user id; if that confirmation DM fails with `50007`, then the
+    ephemeral reply states that DMs are blocked.
+  - Given a member with stored filters, when the member runs
+    `/notify show`, then the ephemeral reply shows the saved filters; when
+    the member runs `/notify clear`, then the filter record and pending
+    deliveries are deleted from storage and later jobs send no DM.
+  - Given a matching job published to the forum, then one DM delivery per
+    matching member is queued in the same storage operation that records
+    the post thread id, without delaying forum publication, survives a
+    restart, and is removed when sent, on `50007`, on `/notify clear`, or
+    after 24 hours unsent; on `429` or another transient error, the entry
+    stays queued; if the bot stops between sending and removing, that DM
+    may be sent again after the restart.
+  - Given a job whose post thread id is recorded in storage, then no
+    second DM delivery is queued for that job.
+  - Given a member whose queued DM fails with HTTP `403` and JSON error
+    `50007`, then the bot removes that queue entry, skips without
+    stopping other members, logs a warning without the user id, and does
+    not fail the publication.
+  - Given a published job matching a member, when the bot sends a DM after
+    opening the channel once, then subsequent DMs in the same session
+    reuse the cached DM channel id without calling `Create DM` again.
+  - Given a guild with recorded notification roles in storage from before
+    the change, when the bot starts after role removal, then it deletes
+    every recorded role from the guild, clears the role records from
+    storage, leaves non-recorded guild roles untouched, and leaves no
+    orphan role; if a role deletion fails, then its record stays, the bot
+    keeps running, and the next start tries again.
 
 ### R-038 — Publication order of a run
 
@@ -482,7 +545,7 @@ template and a small, stable set of tags. Milestone: M2.
   `specs/005-collect-jobs/spec.md`) and has a post, the bot does the one
   action its source declared. A post of a job that is not gone is never
   touched, and an action never pings: every edit sets `allowed_mentions` to
-  none, whatever roles are recorded (R-037).
+  none.
 - **Action close:** in this order, (1) edit the title, (2) edit the body,
   (3) close and lock the post.
   - The title is the title of R-007 with the bundle marker and a space in
@@ -500,8 +563,7 @@ template and a small, stable set of tags. Milestone: M2.
     its truncation rules are those of R-007 and ADR-005, and the apply link
     and source link are never cut.
   - The order in the body of a closed post is: the notice line, then the
-    role mention line of R-037 when the job has one, then the first block of
-    R-007.
+    first block of R-007.
   - Close and lock is one request that sets the post archived and locked.
 - **Action delete:** the post is deleted.
 - **After the action:** in both actions the job stays stored as gone (R-039
@@ -544,9 +606,8 @@ template and a small, stable set of tags. Milestone: M2.
   - Given any gone job with the action close, then the body starts with the
     notice line, the golden body is at most 2000 units, it has no link
     preview and its apply link and source link are whole.
-  - Given a gone job with the action close whose post had a role mention
-    line, then the body starts with the notice line, the mention line comes
-    second and the first block comes third, and nobody is pinged.
+  - Given any gone job with the action close, then the body starts with the
+    notice line, the first block comes second, and nobody is pinged.
   - Given any edit of a post, then the request sets `allowed_mentions` to
     none, with or without recorded roles.
   - Given a gone job with the action delete, then the post is deleted, and
@@ -569,8 +630,8 @@ template and a small, stable set of tags. Milestone: M2.
   members who have the Administrator permission in the guild. The owner of
   the guild counts as an administrator. Any administrator can run
   `/vacant setup`. The limit needs no configured role id and no gateway
-  intent. The administrative commands are `/vacant setup`,
-  `/vacant preview`, `/vacant roles setup` and `/vacant roles delete`.
+  intent. The administrative commands are `/vacant setup` and
+  `/vacant preview`.
 - **Names by locale:** the names of the administrative commands follow the
   recorded locale like every command (R-018). The root `vacant` is the
   name of the product and is the same in both locales; its subcommands and
@@ -578,12 +639,10 @@ template and a small, stable set of tags. Milestone: M2.
   - `en` `/vacant setup` with the options `forum` and `locale`; `pt-BR`
     `/vacant configurar` with the options `forum` and `idioma`.
   - `en` `/vacant preview`; `pt-BR` `/vacant previa`.
-  - `en` `/vacant roles setup`; `pt-BR` `/vacant cargos configurar`.
-  - `en` `/vacant roles delete`; `pt-BR` `/vacant cargos apagar`.
   The rest of this spec names the commands by their `en` names.
 - **Member command:** `/notify` (R-037) is not administrative: any member
   of the guild can run it, and the bot does not check the Administrator
-  bit for it. It changes only the notification roles of the member who
+  bit for it. It changes only the notification filters of the member who
   runs it.
 - **Registration:** The bot registers `/vacant` with
   `default_member_permissions` set to the Administrator bit (`"8"`), so by
@@ -606,11 +665,10 @@ template and a small, stable set of tags. Milestone: M2.
   - Given the registration of `/vacant`, then its
     `default_member_permissions` is `"8"`.
   - Given a record in `pt-BR`, then the root is `vacant` and its
-    subcommands are `configurar`, `previa` and the group `cargos` with
-    `configurar` and `apagar`, and `configurar` has the options `forum` and
-    `idioma`. Given a record in `en` or no record, then they are `setup`,
-    `preview` and the group `roles` with `setup` and `delete`, and `setup`
-    has the options `forum` and `locale`.
+    subcommands are `configurar` and `previa`, and `configurar` has the
+    options `forum` and `idioma`. Given a record in `en` or no record, then
+    they are `setup` and `preview`, and `setup` has the options `forum`
+    and `locale`.
   - Given a member whose permissions hold the Administrator bit, when the
     member runs `/vacant setup`, then the command runs.
   - Given the owner of the guild, when the owner runs `/vacant setup`, then
@@ -624,9 +682,9 @@ template and a small, stable set of tags. Milestone: M2.
     with no role id, when an administrator runs `/vacant setup`, then the
     command runs, and when another member runs it, then it is refused.
   - Given a member without the Administrator permission, when the member
-    runs `/vacant roles setup` or `/vacant roles delete`, then the answer
-    is the text of `command.refused` and no role changes. When the same
-    member runs `/notify add`, then the command runs for that member only.
+    runs `/vacant setup` or `/vacant preview`, then the answer is the text
+    of `command.refused`. When the same member runs `/notify`, then the
+    command runs for that member only.
 
 ### R-018 — Messages and locales
 
@@ -724,8 +782,8 @@ template and a small, stable set of tags. Milestone: M2.
     the option `area` is registered with its name from the `pt-BR` bundle
     and the value `backend`, and every other choice is registered with its
     `pt-BR` name and the same value as in `en`.
-  - Given no record, then the bot replies, publishes and names tags and
-    roles in `en`, and its commands are global with the `en` names.
+  - Given no record, then the bot replies, publishes and names tags in
+    `en`, and its commands are global with the `en` names.
   - Given a record in `pt-BR`, then the commands of the guild have the
     `pt-BR` names, the list of global commands is empty, and no command has
     `name_localizations` or `description_localizations`.
@@ -762,22 +820,28 @@ template and a small, stable set of tags. Milestone: M2.
   never replaces an emoji already set.
 - Decided by the maintainer: the forum and the locale are chosen by
   `/vacant setup` and kept in storage, and the environment holds only the
-  token (R-008, R-016 of `specs/002-foundations/spec.md`); the bot
-  creates, renames and deletes the notification roles; a member gets a
-  role by the community features of Discord or by a command of the bot
-  (R-037).
-- Pending maintainer approval: the names `/vacant roles setup` and
-  `/vacant roles delete`; the rule that the bot changes only
-  a role it created and recorded; roles created not mentionable, with
-  Mention Everyone for the bot; one guild per bot; no collection before
-  the first setup; the rename of tags and roles on a change of locale; the
-  forum the bot creates is closed to posts by everyone but the bot.
+  token (R-008, R-016 of `specs/002-foundations/spec.md`); notification
+  roles are replaced by personal notification filters sent by direct
+  message, with filters for stacks, areas, levels, work models and contract
+  types, OR inside a filter, AND between filters, empty filters matching
+  anything, no saved filter receiving nothing, `include_no_stack` on by
+  default, one DM per matching job with the forum post link, member
+  view/delete, `/notify` subcommands (`set`, `show`, `clear` in `en`;
+  `definir`, `ver`, `limpar` in `pt-BR`) with five multi-select String
+  Select menus and optional `include_no_stack`, confirmation DM on first
+  save, durable DM queue in storage, only Discord user id, filters and
+  pending deliveries stored, no user id in logs, and removal of role
+  mentions, `/vacant roles` and recorded roles (R-037).
+- Pending maintainer approval: one guild per bot; no collection before
+  the first setup; the rename of tags on a change of locale; the forum
+  the bot creates is closed to posts by everyone but the bot.
 
 ## 4. Decisions as ADRs
 
 - ADR-004: Discord library or none.
-- ADR-006: storage. It must hold the record of setup and the role records
-  (R-008, R-037).
+- ADR-006: storage. It must hold the record of setup, the member
+  notification filter records and the pending DM deliveries (R-008,
+  R-037).
 - ADR-005: forum tags and post limits (verified against Discord's
   documentation).
 
@@ -787,9 +851,11 @@ template and a small, stable set of tags. Milestone: M2.
   for `es`). Accented text lives only here. R-008, R-018 and R-037 add the
   keys `forum.name`, `command.setup.needed`, `command.setup.other_guild`,
   `command.setup.forum_refused`, `command.setup.commands_failed`,
-  `command.roles.too_high`,
-  `command.notify.done`, `command.notify.missing`, `role.area.<value>` and
-  `role.level.<value>`,
+  `command.notify.saved`, `command.notify.cleared`,
+  `command.notify.empty`, `command.notify.show`,
+  `command.notify.dm_blocked`, `command.notify.confirm_dm` and
+  `dm.job_alert`, while `role.level.<value>` stays in the bundles as the
+  level display names used by post titles and bodies after roles go,
   with the names and the descriptions of every command, subcommand and
   option, and the name of every choice, keyed by its value; they enter the
   bundles with the code that uses them.
