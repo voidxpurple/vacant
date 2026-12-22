@@ -257,6 +257,7 @@ type collectionDeps struct {
 	GonePoster          app.GonePoster
 	GoneAfterMissedRuns int
 	DMNotifier          app.DMNotifier
+	ResultLog           app.ResultLogWriter
 }
 
 func newGoneJobs(deps collectionDeps) (*app.GoneJobs, error) {
@@ -302,6 +303,10 @@ func startCollection(ctx context.Context, deps collectionDeps) error {
 		deps.Log.InfoContext(ctx, "gone jobs are not handled")
 	}
 
+	var collectOpts []app.CollectOption
+	if deps.ResultLog != nil {
+		collectOpts = append(collectOpts, app.WithResultLog(deps.ResultLog, deps.Setup, deps.Bundles))
+	}
 	client := newSourceClient(deps.Clock, deps.Sleep)
 	var sources []scheduler.Source
 	for _, entry := range deps.Entries {
@@ -317,7 +322,7 @@ func startCollection(ctx context.Context, deps collectionDeps) error {
 		}
 		collect := app.NewCollectJobs(
 			[]app.JobSource{kit.Source}, kit.Extract, kit.Policy, deps.Repository, publish, gone,
-			deps.Clock, deps.Log)
+			deps.Clock, deps.Log, collectOpts...)
 		sources = append(sources, scheduler.Source{Name: entry.Name, Run: collect.Run})
 	}
 	if len(sources) == 0 {
