@@ -621,3 +621,30 @@ func TestChainClassifiesTitleWithMultipleAreasByFirstMention(t *testing.T) {
 		t.Fatalf("area = %s, want frontend", job.Area())
 	}
 }
+
+func TestChainClassifiesMixedStructuredLevelAndKeepsCandidateApplyLinkUnchanged(t *testing.T) {
+	raw := chainRaw()
+	raw.Title = "Junior Backend Developer (Go)"
+	raw.Body = "We are looking for an engineer to join our backend team with strong experience."
+	raw.WorkModel = "remote"
+	raw.Level = "Senior, Manager"
+	raw.Type = "Full Time"
+	raw.ApplyLink = "https://jobs.example/apply/backend?utm_source=api&ref=himalayas"
+
+	candidate, err := testChain(t).Extract(raw)
+	if err != nil {
+		t.Fatalf("Extract: %v", err)
+	}
+	if candidate.Level != domain.LevelSenior {
+		t.Errorf("level = %q, want senior from structured seniority", candidate.Level)
+	}
+	if candidate.ContractType != "" {
+		t.Errorf("contract type = %q, want empty when unmapped and absent from text", candidate.ContractType)
+	}
+	if candidate.WorkModel != domain.WorkModelRemote {
+		t.Errorf("work model = %q, want remote", candidate.WorkModel)
+	}
+	if candidate.ApplyLink != raw.ApplyLink {
+		t.Errorf("apply link = %q, want %q unchanged", candidate.ApplyLink, raw.ApplyLink)
+	}
+}
