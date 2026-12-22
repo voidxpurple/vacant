@@ -14,15 +14,26 @@ template and a small, stable set of tags. Milestone: M2.
 ### R-007 — Post template
 
 - **Requirement:** Every post follows one template. The title is
-  `[<language>][<scope>] [<level>] <area> · <languages> — <company>` and is
-  at most 100 characters. The body has these fields in this order: company,
-  level, area, contract, work model, salary, country and posting language,
-  stack, source and date, apply link, then a short summary. The field labels
-  come from the locale bundle (R-018). A job with a `language-warning`
-  (R-005) shows a warning line, from the bundle, right after the stack
-  field. The length of each field is bounded by R-001 of
-  `specs/003-job-model/spec.md`. When the job has no apply link, the apply
-  link field shows the source URL.
+  `[<language> · <scope>] <level> · <area> · <languages> | <company>` and
+  is at most 100 UTF-16 code units. When the job has no stack, `<languages>`
+  and its preceding ` · ` are omitted:
+  `[<language> · <scope>] <level> · <area> | <company>`. Level and area
+  use their bundle display names (R-018), not the catalog values. When the
+  post has recorded notification roles (R-037), the role mention line is
+  the first line of the body, before the first block. The body has five
+  blocks separated by a blank line:
+  1. Role (the job title) and company.
+  2. Level, area, contract, work model and salary.
+  3. Location, posting language, stack and publication date. A job with a
+     `language-warning` (R-005) shows the warning line from the bundle
+     right after the stack field.
+  4. Short summary.
+  5. Links: an apply link and a source link.
+  The field labels and the catalog values (level, area, contract, work
+  model, salary period, location and posting language) come from the
+  locale bundle of the bot (R-018); the job title, company, stack,
+  summary and URLs come from the job. The length of each field is bounded
+  by R-001 of `specs/003-job-model/spec.md`.
 - **Title prefix:** `<language>` is the primary tag of the posting language
   in upper case (`EN`, `PT`). `<scope>` tells where the candidate may live:
   - an onsite or hybrid job shows its country code (`BR`);
@@ -34,34 +45,72 @@ template and a small, stable set of tags. Milestone: M2.
     `/` in the order of the job (`BR/AR/PT`), and when the list has more,
     the first three followed by `+<n>` with the number left over
     (`BR/AR/PT+2`).
-  The scope is at most 12 UTF-16 code units. The prefix is never cut: only
-  the company and then the languages are truncated, as ADR-005 says. The
-  body line "country and posting language" shows the same two tokens, in
-  the form `<scope> / <language>`.
+  The scope is at most 12 UTF-16 code units. The prefix, the level and the
+  area are never cut: only the company and then the languages are
+  truncated, as ADR-005 says.
+- **Translated values and dates:** The catalog values in the body are
+  translated to the recorded locale of the bot: level, area, contract,
+  work model, salary period, location and posting language. Location and
+  posting language are two separate lines with their translated names, not
+  `<scope> / <language>`. In `pt-BR`, the contract labels are `CLT/Efetivo`
+  for `employee` and `PJ/Freelancer` for `contractor`. The publication date
+  is formatted as `dd/mm/yyyy` in `pt-BR` and `mm/dd/yyyy` in `en`.
 - **Salary line:** a `fixed` salary shows the currency, the amount and the
-  period (`USD 50.00 / hour`); a `range` shows the currency, the minimum, a
-  hyphen, the maximum and the period (`BRL 9000.00 - 12000.00 / month`);
-  a salary of kind `none` shows the text of the bundle key
-  `post.salary.none` (`Not informed` in `en`; the `pt-BR` text lives only in
-  its bundle, ER-002). The line is always present, so the field order never
-  changes.
+  translated period (`USD 50.00 / hour` in `en`); a `range` shows the
+  currency, the minimum, a hyphen, the maximum and the translated period
+  (`BRL 9000.00 - 12000.00 / month` in `en`); a salary of kind `none` shows
+  the text of the bundle key `post.salary.none` (`Not informed` in `en`;
+  the `pt-BR` text lives only in its bundle, ER-002). The line is always
+  present, so the block layout never changes.
+- **Summary and body truncation:** The short summary keeps its line breaks
+  and list items, with no leftover Markdown marks, inside the bound of
+  R-001. When the body exceeds 2000 UTF-16 code units, only the short
+  summary is truncated first, ending with `…`. If the body is still too
+  long without the summary, the stack list is truncated, keeping whole
+  items. The role mention line, earlier fields and the links block are
+  never truncated.
+- **Links and previews:** The links block holds an apply link and a source
+  link with short labels from the bundle. The source link keeps the name
+  of the source, which some terms require (ADR-014). When the job has no
+  apply link, the apply link shows the source URL. Every post shows no
+  link preview. Posts already published keep their text.
 - **Acceptance:**
   - Given any accepted job, then a golden test shows the same structure, a
-    title of at most 100 characters and a body inside the limit that
-    ADR-005 records for Discord.
-  - Given an onsite job in Brazil written in Portuguese, then the title is
-    `[PT][BR] [junior] backend · Go, Python — Acme`.
-  - Given a remote job open to the world written in English, then the title
-    is `[EN][Worldwide] [senior] frontend · TypeScript — Globex`.
+    title of at most 100 UTF-16 code units, a body inside the 2000 UTF-16
+    code unit limit that ADR-005 records for Discord, and no link preview on
+    the post.
+  - Given an onsite job in Brazil written in Portuguese with level `mid`,
+    area `devops`, stack `Python` and company `Proativa RH`, then the
+    title in `pt-BR` is `[PT · BR] Pleno · DevOps · Python | Proativa RH`.
+  - Given a remote job open to the world written in English with level
+    `senior`, area `frontend`, no stack and company `Globex`, then the
+    title is `[EN · Worldwide] Senior · Frontend | Globex`.
   - Given a remote job for Brazil, Argentina, Portugal, Chile and Peru, then
-    the prefix is `[ES][BR/AR/PT+2]`, when the posting is in Spanish.
-  - Given a company name that makes the title pass 100 characters, then the
-    prefix, the level and the area stay whole.
-  - Given a `fixed` salary, then the golden body has the line
-    `Salary: USD 50.00 / hour`. Given a `range`, then it has
+    the prefix is `[ES · BR/AR/PT+2]`, when the posting is in Spanish.
+  - Given a company name that makes the title pass 100 UTF-16 code units,
+    then the prefix, the level and the area stay whole.
+  - Given any accepted job, then the body holds the role mention line first
+    when recorded, then five blocks separated by a blank line: role and
+    company; level, area, contract, work model and salary; location,
+    posting language, stack and publication date; summary; apply link and
+    source link.
+  - Given a job in `en` with location `BR`, posting language `pt`, date
+    `2026-12-01` and a `fixed` salary of `USD 50.00` per `hour`, then the
+    body has separate location and posting language lines with their
+    English names, date `12/01/2026` and `Salary: USD 50.00 / hour`.
+  - Given a job in `pt-BR` with date `2026-12-01`, then the date is
+    `01/12/2026`, the salary period is translated and `employee` and
+    `contractor` use `CLT/Efetivo` and `PJ/Freelancer`.
+  - Given a `range` salary in `en`, then the golden body has the line
     `Salary: BRL 9000.00 - 12000.00 / month`. Given a salary of kind `none`
     with `en`, then it has `Salary: Not informed`, and with `pt-BR` it has
     the salary label and the text of `post.salary.none` of that bundle.
+  - Given a summary with line breaks, list items and Markdown marks, then
+    the rendered summary keeps the line breaks and list items without
+    leftover Markdown marks, inside the bound of R-001.
+  - Given a job whose body passes 2000 UTF-16 code units, then the summary
+    is truncated with `…` first, then stack items if needed, and the apply
+    link and source link stay whole.
 
 ### R-008 — Forum tags
 
@@ -77,6 +126,16 @@ template and a small, stable set of tags. Milestone: M2.
   the sync keeps them, never applies them to a post and never deletes them.
   Because they take two slots, setup fails and names them, and a maintainer
   removes them by hand before running setup again.
+- **Renamed contract tags:** In `pt-BR`, `Empregado` is renamed to
+  `CLT/Efetivo` and `Contratado` to `PJ/Freelancer`; the tag of
+  `post.tag.contract.internship` keeps its name. A forum set up earlier
+  can hold tags under those old contract names. When the bot starts,
+  before the first collection, and during `/vacant setup`, the bot renames
+  `Empregado` to `CLT/Efetivo` and `Contratado` to `PJ/Freelancer` in
+  place, keeping their ids, their emojis and the tags already applied to
+  posts. This rule does not touch the extra tags `CLT` and `PJ` of "Old
+  contract tags". If a rename fails, the log names the tag and the error,
+  no tag is created or deleted, and the next start tries again.
 - **Tag emoji:** Each of the 20 tags has one standard Unicode emoji that
   suggests its meaning, and no two tags share one. A tag never gets a
   custom emoji of a guild. A forum tag holds an emoji in two fields,
@@ -261,6 +320,16 @@ template and a small, stable set of tags. Milestone: M2.
   - Given a forum set up in `pt-BR` that holds one of the 20 tags under
     both its `pt-BR` name and its `en` name, when setup runs with `en`,
     then it changes nothing, records nothing and names both tags.
+  - Given a `pt-BR` forum that holds tags named `Empregado` and
+    `Contratado` (and optionally `CLT` and `PJ`), when the bot starts
+    before the first collection or when `/vacant setup` runs, then the bot
+    renames `Empregado` to `CLT/Efetivo` and `Contratado` to
+    `PJ/Freelancer` in place, keeping their ids, emojis and applied post
+    tags; `post.tag.contract.internship` keeps its name, and `CLT` and
+    `PJ` are not touched.
+  - Given a rename of `Empregado` or `Contratado` that fails on start,
+    then the log names the tag and the error, no tag is created or
+    deleted, and the next start tries again.
 
 ### R-037 — Notification roles
 
@@ -427,10 +496,12 @@ template and a small, stable set of tags. Milestone: M2.
     start from the key `post.notice.gone` that says the job is no longer
     available (`This job is no longer available.` in `en`; the `pt-BR` text
     lives only in its bundle, ER-002). The notice is at most 100 units. The
-    rest of the body, its limit of 2000 and its truncation rules are those of
-    ADR-005, and the apply link is never cut.
+    rest of the body, its limit of 2000, its link-preview suppression and
+    its truncation rules are those of R-007 and ADR-005, and the apply link
+    and source link are never cut.
   - The order in the body of a closed post is: the notice line, then the
-    role mention line of R-037 when the job has one, then the first field.
+    role mention line of R-037 when the job has one, then the first block of
+    R-007.
   - Close and lock is one request that sets the post archived and locked.
 - **Action delete:** the post is deleted.
 - **After the action:** in both actions the job stays stored as gone (R-039
@@ -459,23 +530,23 @@ template and a small, stable set of tags. Milestone: M2.
   - Given a gone job with a post and the action close, when the run
     handles it, then the post is edited (title, then body), then closed and
     locked, and the job is stored as gone with the action `done`.
-  - Given the title `[EN][Worldwide] [senior] frontend · TypeScript —
-    Globex` in `en`, then the new title is `[Closed] [EN][Worldwide]
-    [senior] frontend · TypeScript — Globex`. Given the title `[PT][BR]
-    [junior] backend · Go, Python — Acme` in `pt-BR`, then it is
-    `[Encerrada] [PT][BR] [junior] backend · Go, Python — Acme`.
+  - Given the title `[EN · Worldwide] Senior · Frontend · TypeScript | Globex`
+    in `en`, then the new title is `[Closed] [EN · Worldwide] Senior ·
+    Frontend · TypeScript | Globex`. Given the title `[PT · BR] Pleno ·
+    Backend · Go, Python | Acme` in `pt-BR`, then it is `[Encerrada] [PT ·
+    BR] Pleno · Backend · Go, Python | Acme`.
   - Given a company of 59 characters, `Global Exchange of Industrial
     Software Engineering Partners`, in the first job above, in `en`, then
-    the new title is `[Closed] [EN][Worldwide] [senior] frontend ·
-    TypeScript — Global Exchange of Industrial Software En…`, exactly 100
+    the new title is `[Closed] [EN · Worldwide] Senior · Frontend ·
+    TypeScript | Global Exchange of Industrial Software E…`, exactly 100
     units, with the marker, the prefix, the level, the area and the
     languages whole.
   - Given any gone job with the action close, then the body starts with the
-    notice line, the golden body is at most 2000 units and its apply link is
-    whole.
+    notice line, the golden body is at most 2000 units, it has no link
+    preview and its apply link and source link are whole.
   - Given a gone job with the action close whose post had a role mention
     line, then the body starts with the notice line, the mention line comes
-    second and the first field comes third, and nobody is pinged.
+    second and the first block comes third, and nobody is pinged.
   - Given any edit of a post, then the request sets `allowed_mentions` to
     none, with or without recorded roles.
   - Given a gone job with the action delete, then the post is deleted, and
