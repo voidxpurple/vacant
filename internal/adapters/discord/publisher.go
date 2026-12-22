@@ -120,8 +120,12 @@ func (p *ForumPublisher) Publish(ctx context.Context, post app.Post) (string, er
 		return "", err
 	}
 	create := discord.ThreadChannelPostCreate{
-		Name:        post.Title,
-		Message:     discord.MessageCreate{Content: post.Body, AllowedMentions: &allowed},
+		Name: post.Title,
+		Message: discord.MessageCreate{
+			Content:         post.Body,
+			AllowedMentions: &allowed,
+			Flags:           discord.MessageFlagSuppressEmbeds,
+		},
 		AppliedTags: tagIDs,
 	}
 	var created *discord.ThreadChannelPost

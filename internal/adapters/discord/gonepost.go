@@ -109,7 +109,8 @@ func (p *GonePoster) closePost(ctx context.Context, post app.GonePost, threadID 
 			return answeredFor(updated.ID(), threadID)
 		},
 		func() error {
-			update := discord.MessageUpdate{Content: &body, AllowedMentions: &none}
+			flags := discord.MessageFlagSuppressEmbeds
+			update := discord.MessageUpdate{Content: &body, AllowedMentions: &none, Flags: &flags}
 			edited, err := p.channels.UpdateMessage(threadID, threadID, update, rest.WithCtx(ctx))
 			if err != nil {
 				return fmt.Errorf("edit the starter message of thread %s: %w", threadID, err)
