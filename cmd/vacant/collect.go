@@ -50,7 +50,7 @@ func approvedSources() []sourceEntry {
 		{Name: "jobicy", Enabled: true, Open: openJobicy},
 		{Name: "himalayas", Enabled: true, Open: openHimalayas},
 		{Name: "weworkremotely", Enabled: true, Open: openWeWorkRemotely},
-		{Name: "lever", Open: openLever},
+		{Name: "lever", Enabled: true, Open: openLever},
 	}
 }
 
@@ -168,32 +168,43 @@ func openGitHubFrom(
 }
 
 func openLever(client *etiquette.Client) (sourceKit, error) {
-	return openLeverFrom(client, leverCompaniesPath, classifierAliasesPath)
+	return openLeverFrom(client, "", "", leverCompaniesPath, classifierAliasesPath, languagePolicyPath, systemClock{})
 }
 
-func openLeverFrom(client *etiquette.Client, companiesPath, aliasesPath string) (sourceKit, error) {
+func openLeverFrom(
+	client *etiquette.Client,
+	globalBaseURL string,
+	euBaseURL string,
+	companiesPath string,
+	aliasesPath string,
+	policyPath string,
+	clock app.Clock,
+) (sourceKit, error) {
 	ctx := context.Background()
 	companies, err := lever.LoadCompanies(ctx, companiesPath)
 	if err != nil {
 		return sourceKit{}, fmt.Errorf("lever companies: %w", err)
 	}
-	aliases, err := config.LoadClassifierAliases(ctx, aliasesPath)
+	stack, classifier, policy, err := loadExtractorKit("lever", aliasesPath, policyPath)
 	if err != nil {
-		return sourceKit{}, fmt.Errorf("lever classifier aliases: %w", err)
-	}
-	classifier, err := app.NewClassifier(aliases)
-	if err != nil {
-		return sourceKit{}, fmt.Errorf("lever classifier: %w", err)
+		return sourceKit{}, err
 	}
 	source, err := lever.NewSource(client, lever.Config{
-		Companies:  companies,
-		Classifier: classifier,
-		Clock:      systemClock{},
+		Companies:     companies,
+		Classifier:    classifier,
+		Clock:         clock,
+		GlobalBaseURL: globalBaseURL,
+		EUBaseURL:     euBaseURL,
 	})
 	if err != nil {
 		return sourceKit{}, fmt.Errorf("lever source: %w", err)
 	}
-	return sourceKit{Source: source}, nil
+	chain := app.NewExtractionChain(stack, classifier)
+	return sourceKit{
+		Source:  source,
+		Extract: chain.Extract,
+		Policy:  policy,
+	}, nil
 }
 
 func openWeWorkRemotely(client *etiquette.Client) (sourceKit, error) {

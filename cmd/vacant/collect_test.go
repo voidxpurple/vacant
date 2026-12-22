@@ -365,7 +365,7 @@ func TestApprovedSourcesHoldTheSourcesInOrderAndEnableEveryEntryWithAnExtractor(
 	if err := checkApprovedSourceStates(got, testSourceClient()); err != nil {
 		t.Fatalf("checkApprovedSourceStates: %v", err)
 	}
-	wantEnabled := "github:backend-br/vagas,github:DevOps-Brasil/Vagas,jobicy,himalayas,weworkremotely"
+	wantEnabled := "github:backend-br/vagas,github:DevOps-Brasil/Vagas,jobicy,himalayas,weworkremotely,lever"
 	if strings.Join(enabled, ",") != wantEnabled {
 		t.Fatalf("enabled = %v, want %s", enabled, wantEnabled)
 	}
@@ -451,14 +451,17 @@ func TestTheLeverEntryOpensTheSourceNamedLeverThatDeclaresItsJobsGoneByAbsenceTo
 			entry = candidate
 		}
 	}
-	if entry.Open == nil || entry.Enabled {
-		t.Fatalf("entry = %+v, want one with a function that opens it and its flag off", entry)
+	if entry.Open == nil || !entry.Enabled {
+		t.Fatalf("entry = %+v, want one with a function that opens it and enabled", entry)
 	}
 
 	kit, err := entry.Open(testSourceClient())
 
 	if err != nil || kit.Source == nil || kit.Source.Name() != "lever" {
 		t.Fatalf("kit = %+v, err = %v, want the source named lever", kit, err)
+	}
+	if kit.Extract == nil || reflect.ValueOf(kit.Policy).IsZero() {
+		t.Fatalf("kit = %+v, want extractor and language policy", kit)
 	}
 	declarer, ok := kit.Source.(app.GoneDeclarer)
 	if !ok || declarer.Gone() != (app.GoneDeclaration{Mode: app.GoneByAbsence, Action: app.GoneActionClose}) {
@@ -487,7 +490,12 @@ func TestOpenLeverFromFailsWithAnErrorNamingTheMalformedEntry(t *testing.T) {
 		0o600); err != nil {
 		t.Fatal(err)
 	}
-	kit, err := openLeverFrom(testSourceClient(), companiesPath, "../../specs/003-job-model/contracts/aliases.yaml")
+	kit, err := openLeverFrom(
+		testSourceClient(), "", "", companiesPath,
+		"../../specs/003-job-model/contracts/aliases.yaml",
+		"../../specs/003-job-model/contracts/language-policy.yaml",
+		systemClock{},
+	)
 	var cfgErr *lever.CompanyConfigError
 	if !errors.As(err, &cfgErr) || !strings.Contains(cfgErr.Entry, "broken-co") || !reflect.ValueOf(kit).IsZero() {
 		t.Fatalf("openLeverFrom = %+v, %v; want CompanyConfigError naming broken-co", kit, err)
@@ -1548,6 +1556,244 @@ func TestOpenWeWorkRemotelyFromRejectsMissingContractsAndInvalidConfig(t *testin
 		},
 		"empty baseURL": func() (sourceKit, error) {
 			return openWeWorkRemotelyFrom(testSourceClient(), "", classifierAliasesPath, languagePolicyPath)
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			kit, err := call()
+			if err == nil || !reflect.ValueOf(kit).IsZero() {
+				t.Fatalf("%s = (%+v, %v), want zero kit and error", name, kit, err)
+			}
+		})
+	}
+}
+
+func TestOpenLeverFromExtractsCandidatesAndUsesChainAndPolicy(t *testing.T) {
+	t.Chdir("../..")
+	companiesPath := filepath.Join(t.TempDir(), "lever-companies.yaml")
+	if err := os.WriteFile(companiesPath, []byte("companies:\n  - product: lever\n    site: example-co\n    instance: global\n    name: Example Co\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	postings := `[
+		{
+			"id": "lever-1",
+			"text": "Frontend Engineer (Go)",
+			"hostedUrl": "https://jobs.example/example-co/lever-1",
+			"applyUrl": "https://jobs.example/example-co/lever-1/apply",
+			"createdAt": 1797589800000,
+			"categories": {
+				"commitment": "Contractor",
+				"department": "Engineering",
+				"location": "Remote - Brazil",
+				"team": "Security",
+				"allLocations": ["Remote - Brazil"]
+			},
+			"workplaceType": "remote",
+			"country": "BR",
+			"descriptionPlain": "We are looking for a senior engineer to join our team and work with Go. Contract: CLT. Compensation: USD 80 per hour."
+		},
+		{
+			"id": "lever-2",
+			"text": "Mid Backend Engineer (Go)",
+			"hostedUrl": "https://jobs.example/example-co/lever-2",
+			"applyUrl": "https://jobs.example/example-co/lever-2/apply",
+			"createdAt": 1797503400000,
+			"categories": {
+				"commitment": "Full-time",
+				"department": "Engineering",
+				"location": "Lisbon",
+				"team": "Platform",
+				"allLocations": ["Lisbon"]
+			},
+			"workplaceType": "hybrid",
+			"country": "PT",
+			"descriptionPlain": "We are looking for you to join our company and team with experience. Contract: CLT.",
+			"salaryRange": {
+				"min": 4000,
+				"max": 5000,
+				"currency": "EUR",
+				"interval": "per-month-salary"
+			}
+		},
+		{
+			"id": "lever-3",
+			"text": "Senior DevOps Engineer (Go)",
+			"hostedUrl": "https://jobs.example/example-co/lever-3",
+			"applyUrl": "https://jobs.example/example-co/lever-3/apply",
+			"createdAt": 1797417000000,
+			"categories": {
+				"commitment": "Full-time",
+				"department": "Software Engineering",
+				"location": "Remote - Brazil",
+				"team": "Platform",
+				"allLocations": ["Remote - Brazil"]
+			},
+			"workplaceType": "remote",
+			"country": "BR",
+			"descriptionPlain": "We are looking for you to join our company and team with experience. Contract: PJ."
+		},
+		{
+			"id": "lever-4",
+			"text": "Senior Engineer (Go)",
+			"hostedUrl": "https://jobs.example/example-co/lever-4",
+			"applyUrl": "https://jobs.example/example-co/lever-4/apply",
+			"createdAt": 1797330600000,
+			"categories": {
+				"commitment": "Full-time",
+				"department": "Software Engineering",
+				"location": "Remote - Brazil",
+				"team": "Platform",
+				"allLocations": ["Remote - Brazil"]
+			},
+			"workplaceType": "remote",
+			"country": "BR",
+			"descriptionPlain": "We are looking for you to join our company and team with experience. Contract: PJ."
+		},
+		{
+			"id": "lever-5",
+			"text": "Backend Engineer (Python)",
+			"hostedUrl": "https://jobs.example/example-co/lever-5",
+			"applyUrl": "https://jobs.example/example-co/lever-5/apply",
+			"createdAt": 1797244200000,
+			"categories": {
+				"commitment": "Full-time",
+				"department": "Engineering",
+				"location": "Remote - Brazil",
+				"team": "Platform",
+				"allLocations": ["Remote - Brazil"]
+			},
+			"workplaceType": "remote",
+			"country": "BR",
+			"descriptionPlain": "We are looking for you to join our company and team with experience. Contract: CLT."
+		}
+	]`
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/robots.txt" {
+			http.NotFound(w, r)
+			return
+		}
+		if r.URL.Path != "/v0/postings/example-co" {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		if written, err := w.Write([]byte(postings)); err != nil || written != len(postings) {
+			t.Errorf("write body: %d of %d bytes: %v", written, len(postings), err)
+		}
+	}))
+	defer server.Close()
+
+	clock := &fixedClock{now: time.Date(2026, 12, 19, 12, 0, 0, 0, time.UTC)}
+	sleep := func(_ context.Context, d time.Duration) error {
+		clock.advance(d)
+		return nil
+	}
+	client := etiquette.NewClient(etiquette.DefaultClientConfig("1.2.3"), clock, etiquette.Sleep(sleep))
+	kit, err := openLeverFrom(client, server.URL, server.URL, companiesPath, classifierAliasesPath, languagePolicyPath, clock)
+	if err != nil {
+		t.Fatalf("openLeverFrom: %v", err)
+	}
+	raws, err := kit.Source.Fetch(context.Background())
+	if err != nil {
+		t.Fatalf("Fetch: %v", err)
+	}
+	if len(raws) != 5 {
+		t.Fatalf("fetched = %d, want 5", len(raws))
+	}
+
+	first, err := kit.Extract(raws[0])
+	if err != nil {
+		t.Fatalf("Extract first: %v", err)
+	}
+	if first.Title != "Frontend Engineer (Go)" || first.Company != "Example Co" ||
+		first.ContractType != domain.ContractContractor || first.Area != domain.AreaSecurity ||
+		first.Level != domain.LevelSenior || first.WorkModel != domain.WorkModelRemote ||
+		first.ApplyLink != "https://jobs.example/example-co/lever-1/apply" ||
+		first.Summary != raws[0].Body ||
+		first.Salary.Kind() != domain.SalaryFixed || first.Salary.Period() != domain.PeriodHour ||
+		first.Salary.Min().Currency().Code() != "USD" || first.Salary.Min().Amount() != 8000 {
+		t.Fatalf("first candidate = %+v", first)
+	}
+	if scope, ok := first.Location.Scope(); !ok || scope.Kind() != domain.ScopeCountries ||
+		len(scope.Countries()) != 1 || scope.Countries()[0].Code() != "BR" {
+		t.Fatalf("first location = %+v, want scope [BR]", first.Location)
+	}
+	if job, err := domain.NewJob(first.JobCandidate); err != nil || kit.Policy.Evaluate(job.Area(), job.StackLanguages(), first.Frameworks).Rejected() {
+		t.Fatalf("first job = %+v, err = %v", job, err)
+	}
+
+	second, err := kit.Extract(raws[1])
+	if err != nil {
+		t.Fatalf("Extract second: %v", err)
+	}
+	if second.ContractType != domain.ContractEmployee || second.Area != domain.AreaBackend ||
+		second.Level != domain.LevelMid || second.WorkModel != domain.WorkModelHybrid ||
+		second.Salary.Kind() != domain.SalaryRange || second.Salary.Period() != domain.PeriodMonth ||
+		second.Salary.Min().Currency().Code() != "EUR" ||
+		second.Salary.Min().Amount() != 400000 || second.Salary.Max().Amount() != 500000 {
+		t.Fatalf("second candidate = %+v", second)
+	}
+	if country, ok := second.Location.Country(); !ok || country.Code() != "PT" {
+		t.Fatalf("second location = %+v, want country PT", second.Location)
+	}
+	if job, err := domain.NewJob(second.JobCandidate); err != nil || job.Title() != second.Title {
+		t.Fatalf("second NewJob: job=%+v err=%v", job, err)
+	}
+
+	third, err := kit.Extract(raws[2])
+	if err != nil {
+		t.Fatalf("Extract third: %v", err)
+	}
+	if third.Area != domain.AreaDevops || third.ContractType != domain.ContractContractor {
+		t.Fatalf("third candidate = %+v, want devops (title beats fallback) and contractor", third)
+	}
+	if job, err := domain.NewJob(third.JobCandidate); err != nil || job.Title() != third.Title {
+		t.Fatalf("third NewJob: job=%+v err=%v", job, err)
+	}
+
+	fourth, err := kit.Extract(raws[3])
+	if err != nil {
+		t.Fatalf("Extract fourth: %v", err)
+	}
+	if fourth.Area != domain.AreaSoftwareEngineer || fourth.ContractType != domain.ContractContractor {
+		t.Fatalf("fourth candidate = %+v, want software-engineer (fallback used) and contractor", fourth)
+	}
+	if job, err := domain.NewJob(fourth.JobCandidate); err != nil || job.Title() != fourth.Title {
+		t.Fatalf("fourth NewJob: job=%+v err=%v", job, err)
+	}
+
+	fifth, err := kit.Extract(raws[4])
+	if err != nil {
+		t.Fatalf("Extract fifth: %v", err)
+	}
+	if fifth.Level != "" || fifth.Salary.Kind() != domain.SalaryNone || fifth.Area != domain.AreaBackend {
+		t.Fatalf("fifth candidate = %+v, want no level, no salary, and backend area", fifth)
+	}
+	if eval := kit.Policy.Evaluate(fifth.Area, fifth.StackLanguages, fifth.Frameworks); !eval.Rejected() || eval.Reason != domain.ReasonLanguageBanned {
+		t.Fatalf("fifth policy evaluation = %+v, want rejected with language-banned", eval)
+	}
+}
+
+func TestOpenLeverFromRejectsMissingContractsAndInvalidConfig(t *testing.T) {
+	t.Chdir("../..")
+	badFile := filepath.Join(t.TempDir(), "broken.yaml")
+	if err := os.WriteFile(badFile, []byte("not: [valid"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for name, call := range map[string]func() (sourceKit, error){
+		"missing companies": func() (sourceKit, error) {
+			return openLeverFrom(testSourceClient(), "", "", "no/such/companies.yaml", classifierAliasesPath, languagePolicyPath, systemClock{})
+		},
+		"missing aliases": func() (sourceKit, error) {
+			return openLeverFrom(testSourceClient(), "", "", leverCompaniesPath, "no/such/aliases.yaml", languagePolicyPath, systemClock{})
+		},
+		"broken aliases": func() (sourceKit, error) {
+			return openLeverFrom(testSourceClient(), "", "", leverCompaniesPath, badFile, languagePolicyPath, systemClock{})
+		},
+		"missing policy": func() (sourceKit, error) {
+			return openLeverFrom(testSourceClient(), "", "", leverCompaniesPath, classifierAliasesPath, "no/such/policy.yaml", systemClock{})
+		},
+		"nil clock": func() (sourceKit, error) {
+			return openLeverFrom(testSourceClient(), "", "", leverCompaniesPath, classifierAliasesPath, languagePolicyPath, nil)
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
