@@ -39,6 +39,8 @@ func testPostMessages() app.Messages {
 		messages[key] = key
 	}
 	messages[app.MessageLanguageWarning] = "warning: {languages}"
+	messages[app.MessageLocale] = "en"
+	messages[app.MessageDateFormat] = "01/02/2006"
 	return messages
 }
 

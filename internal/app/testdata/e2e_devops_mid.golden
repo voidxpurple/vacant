@@ -1,14 +1,21 @@
 title: [PT · BR] L-mid · T-devops · Go | Beta
 tags: T-devops, T-hybrid, T-contractor
 ---
+Role: Backend Developer
 Company: Beta
-Level: mid
-Area: devops
-Contract: contractor
-Work model: hybrid
-Salary: BRL 9000.00 / month
-Country and language: BR / pt
+
+Level: L-mid
+Area: T-devops
+Contract: T-contractor
+Work model: T-hybrid
+Salary: BRL 9000.00 / Month
+
+Location: Brazil
+Posting language: Portuguese
 Stack: Go
-Source and date: fake - https://jobs.example/devops - 2026-12-01
-Apply link: https://jobs.example/devops
+Published: 12/01/2026
+
 Summary: Keep the delivery pipeline healthy.
+
+Apply link: https://jobs.example/devops
+Source: fake - https://jobs.example/devops

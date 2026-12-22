@@ -7,6 +7,7 @@ require (
 	github.com/disgoorg/omit v1.0.0
 	github.com/disgoorg/snowflake/v2 v2.0.3
 	go.yaml.in/yaml/v4 v4.0.0
+	golang.org/x/text v0.45.0
 	modernc.org/sqlite v1.64.0
 )
 

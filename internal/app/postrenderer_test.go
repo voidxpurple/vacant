@@ -34,22 +34,30 @@ func englishMessages() app.Messages {
 
 func postMessages() app.Messages {
 	return app.Messages{
-		app.MessageCompany:         "Company",
-		app.MessageLevel:           "Level",
-		app.MessageArea:            "Area",
-		app.MessageContract:        "Contract",
-		app.MessageWorkModel:       "Work model",
-		app.MessageSalary:          "Salary",
-		app.MessageCountryLanguage: "Country and language",
-		app.MessageStack:           "Stack",
-		app.MessageSourceDate:      "Source and date",
-		app.MessageApplyLink:       "Apply link",
-		app.MessageSummary:         "Summary",
-		app.MessageLanguageWarning: "Warning: the job also names languages outside the community policy: {languages}",
-		app.MessageTitleWorldwide:  "Worldwide",
-		app.MessageSalaryNone:      "Not informed",
-		app.MessageTitleClosed:     "[Closed]",
-		app.MessageNoticeGone:      "This job is no longer available.",
+		app.MessageRole:                   "Role",
+		app.MessageCompany:                "Company",
+		app.MessageLevel:                  "Level",
+		app.MessageArea:                   "Area",
+		app.MessageContract:               "Contract",
+		app.MessageWorkModel:              "Work model",
+		app.MessageSalary:                 "Salary",
+		app.MessageLocation:               "Location",
+		app.MessageLanguage:               "Posting language",
+		app.MessageStack:                  "Stack",
+		app.MessagePublished:              "Published",
+		app.MessageApplyLink:              "Apply link",
+		app.MessageSource:                 "Source",
+		app.MessageSummary:                "Summary",
+		app.MessageLanguageWarning:        "Warning: the job also names languages outside the community policy: {languages}",
+		app.MessageTitleWorldwide:         "Worldwide",
+		app.MessageSalaryNone:             "Not informed",
+		app.MessageTitleClosed:            "[Closed]",
+		app.MessageNoticeGone:             "This job is no longer available.",
+		app.MessageDateFormat:             "01/02/2006",
+		app.MessageLocale:                 "en",
+		app.PeriodKey(domain.PeriodHour):  "Hour",
+		app.PeriodKey(domain.PeriodMonth): "Month",
+		app.PeriodKey(domain.PeriodYear):  "Year",
 	}
 }
 
@@ -58,7 +66,9 @@ func messagesWithLabelsOf(length int) app.Messages {
 	for _, key := range app.PostMessageKeys() {
 		switch key {
 		case app.MessageLanguageWarning, app.MessageTitleWorldwide, app.MessageSalaryNone,
-			app.MessageTitleClosed, app.MessageNoticeGone:
+			app.MessageTitleClosed, app.MessageNoticeGone,
+			app.MessageDateFormat, app.MessageLocale,
+			app.PeriodKey(domain.PeriodHour), app.PeriodKey(domain.PeriodMonth), app.PeriodKey(domain.PeriodYear):
 		default:
 			messages[key] = strings.Repeat("x", length)
 		}
@@ -407,8 +417,8 @@ func TestPostRendererWorldwideWordComesFromTheBundle(t *testing.T) {
 	if want := "[EN · Mundo] L-senior · T-backend · Java | Acme"; post.Title != want {
 		t.Fatalf("title = %q, want %q", post.Title, want)
 	}
-	if !strings.Contains(post.Body, "Country and language: Mundo / en\n") {
-		t.Fatalf("the body line does not use the bundle word:\n%s", post.Body)
+	if !strings.Contains(post.Body, "Location: Mundo\n") || !strings.Contains(post.Body, "Posting language: English\n") {
+		t.Fatalf("the body lines do not use the bundle word and language name:\n%s", post.Body)
 	}
 }
 
@@ -431,14 +441,15 @@ func TestPostRendererUsesBundleNamesForLevelAndAreaInTitle(t *testing.T) {
 	}
 }
 
-func TestPostRendererBodyShowsTheSameScopeAndLanguageTokens(t *testing.T) {
+func TestPostRendererBodyShowsTranslatedLocationAndLanguageLines(t *testing.T) {
 	renderer := rendererFor(t, englishMessages())
 	job := jobWith(t, func(c *domain.JobCandidate) {
 		c.Location = remoteIn(t, "BR", "AR", "PT", "CL", "PE")
 		c.Language = languageOf(t, "es")
 	})
 	post := render(t, renderer, job, domain.LanguageEvaluation{})
-	if !strings.Contains(post.Body, "Country and language: BR/AR/PT+2 / es\n") {
+	if !strings.Contains(post.Body, "Location: Brazil, Argentina, Portugal +2\n") ||
+		!strings.Contains(post.Body, "Posting language: Spanish\n") {
 		t.Fatalf("body = %s", post.Body)
 	}
 }
@@ -600,14 +611,14 @@ func TestPostRendererFormatsSalariesWithoutFloats(t *testing.T) {
 		period   domain.Period
 		wantLine string
 	}{
-		{"two digits range", "BRL", 900000, 1200000, domain.PeriodMonth, "Salary: BRL 9000.00 - 12000.00 / month\n"},
-		{"fixed", "USD", 5000, 5000, domain.PeriodHour, "Salary: USD 50.00 / hour\n"},
-		{"no minor digits", "JPY", 600000, 900000, domain.PeriodMonth, "Salary: JPY 600000 - 900000 / month\n"},
-		{"three digits", "KWD", 1500500, 1500500, domain.PeriodYear, "Salary: KWD 1500.500 / year\n"},
-		{"cents below one", "EUR", 5, 99, domain.PeriodHour, "Salary: EUR 0.05 - 0.99 / hour\n"},
-		{"zero", "USD", 0, 0, domain.PeriodMonth, "Salary: USD 0.00 / month\n"},
+		{"two digits range", "BRL", 900000, 1200000, domain.PeriodMonth, "Salary: BRL 9000.00 - 12000.00 / Month\n"},
+		{"fixed", "USD", 5000, 5000, domain.PeriodHour, "Salary: USD 50.00 / Hour\n"},
+		{"no minor digits", "JPY", 600000, 900000, domain.PeriodMonth, "Salary: JPY 600000 - 900000 / Month\n"},
+		{"three digits", "KWD", 1500500, 1500500, domain.PeriodYear, "Salary: KWD 1500.500 / Year\n"},
+		{"cents below one", "EUR", 5, 99, domain.PeriodHour, "Salary: EUR 0.05 - 0.99 / Hour\n"},
+		{"zero", "USD", 0, 0, domain.PeriodMonth, "Salary: USD 0.00 / Month\n"},
 		{"widest amount", "USD", 9223372036854775806, 9223372036854775807, domain.PeriodYear,
-			"Salary: USD 92233720368547758.06 - 92233720368547758.07 / year\n"},
+			"Salary: USD 92233720368547758.06 - 92233720368547758.07 / Year\n"},
 	}
 	renderer := rendererFor(t, englishMessages())
 	for _, tt := range tests {
@@ -681,48 +692,52 @@ func TestPostRendererFitsTheLargestJobWithTheLongestLabels(t *testing.T) {
 
 func TestPostRendererCutsOnlyTheSummaryFirst(t *testing.T) {
 	job, evaluation := maximumJob(t)
-	post := render(t, rendererFor(t, messagesWithLabelsOf(50)), job, evaluation)
+	post := render(t, rendererFor(t, messagesWithLabelsOf(28)), job, evaluation)
 	if got := units(post.Body); got > maxBodyUnits {
 		t.Fatalf("body has %d units", got)
 	}
-	lines := strings.Split(post.Body, "\n")
-	last := lines[len(lines)-1]
-	if !strings.HasPrefix(last, strings.Repeat("x", 50)+": M") || !strings.HasSuffix(last, "…") {
-		t.Fatalf("last line = %q, want a cut summary ending with an ellipsis", last)
+	var summaryLine string
+	for _, line := range strings.Split(post.Body, "\n") {
+		if strings.HasPrefix(line, strings.Repeat("x", 28)+": M") {
+			summaryLine = line
+		}
 	}
-	if len(last) >= len(strings.Repeat("x", 50)+": "+job.Summary()) {
+	if !strings.HasSuffix(summaryLine, "…") {
+		t.Fatalf("summary line = %q, want a cut summary ending with an ellipsis", summaryLine)
+	}
+	if len(summaryLine) >= len(strings.Repeat("x", 28)+": "+job.Summary()) {
 		t.Fatal("the summary was not shortened")
 	}
-	if !strings.Contains(post.Body, job.ApplyLink()) {
-		t.Fatal("the apply link is not whole")
+	if !strings.Contains(post.Body, job.ApplyLink()) || !strings.Contains(post.Body, job.SourceURL()) {
+		t.Fatal("the apply link or source link is not whole")
 	}
-	if !strings.Contains(post.Body, "Ruby") || strings.Contains(post.Body, "…\n") {
+	if !strings.Contains(post.Body, "Ruby") || strings.Count(post.Body, "…") != 1 {
 		t.Fatalf("something other than the summary was cut:\n%s", post.Body)
 	}
 }
 
 func TestPostRendererCutsTheStackWhenTheSummaryIsNotEnough(t *testing.T) {
 	job, evaluation := maximumJob(t)
-	post := render(t, rendererFor(t, messagesWithLabelsOf(85)), job, evaluation)
+	post := render(t, rendererFor(t, messagesWithLabelsOf(55)), job, evaluation)
 	if got := units(post.Body); got > maxBodyUnits {
 		t.Fatalf("body has %d units", got)
 	}
 	if strings.Contains(post.Body, "MMMM") {
 		t.Fatal("the summary is still in the body")
 	}
-	if !strings.Contains(post.Body, job.ApplyLink()) {
-		t.Fatal("the apply link is not whole")
+	if !strings.Contains(post.Body, job.ApplyLink()) || !strings.Contains(post.Body, job.SourceURL()) {
+		t.Fatal("the apply link or source link is not whole")
 	}
 	var stackLine string
 	for _, line := range strings.Split(post.Body, "\n") {
-		if strings.HasPrefix(line, strings.Repeat("x", 85)+": SQL") {
+		if strings.HasPrefix(line, strings.Repeat("x", 55)+": SQL") {
 			stackLine = line
 		}
 	}
 	if !strings.HasSuffix(stackLine, ", …") {
 		t.Fatalf("stack line = %q, want a list cut after a whole item", stackLine)
 	}
-	items := strings.Split(strings.TrimPrefix(stackLine, strings.Repeat("x", 85)+": "), ", ")
+	items := strings.Split(strings.TrimPrefix(stackLine, strings.Repeat("x", 55)+": "), ", ")
 	kept := items[:len(items)-1]
 	if !slices.Equal(kept, stackNames(domain.ProgrammingLanguages()[:len(kept)])) {
 		t.Fatalf("kept items = %v are not a prefix of the catalog", kept)
@@ -774,8 +789,8 @@ func TestNewPostRendererRequiresEveryMessage(t *testing.T) {
 
 func TestPostMessageKeysAreDistinctAndPrefixed(t *testing.T) {
 	keys := app.PostMessageKeys()
-	if len(keys) != 16 {
-		t.Fatalf("%d keys, want 16 (11 fields, the warning, the worldwide and the no-salary label, the marker and the notice)", len(keys))
+	if len(keys) != 24 {
+		t.Fatalf("%d keys, want 24", len(keys))
 	}
 	seen := map[string]bool{}
 	for _, key := range keys {
@@ -789,9 +804,9 @@ func TestPostMessageKeysAreDistinctAndPrefixed(t *testing.T) {
 func TestPostRendererKeepsItsOwnCopyOfTheMessages(t *testing.T) {
 	messages := englishMessages()
 	renderer := rendererFor(t, messages)
-	messages[app.MessageCompany] = "Changed"
+	messages[app.MessageRole] = "Changed"
 	job := jobWith(t, func(*domain.JobCandidate) {})
-	if body := render(t, renderer, job, domain.LanguageEvaluation{}).Body; !strings.HasPrefix(body, "Company: ") {
+	if body := render(t, renderer, job, domain.LanguageEvaluation{}).Body; !strings.HasPrefix(body, "Role: ") {
 		t.Fatalf("the renderer follows later changes of the map:\n%s", body)
 	}
 }
@@ -812,7 +827,7 @@ func TestPostRendererPutsTheRoleMentionsInOneLineBeforeTheFirstField(t *testing.
 		t.Fatalf("RenderMentioning: %v", err)
 	}
 
-	if !strings.HasPrefix(post.Body, mentionLine()+"Company:") {
+	if !strings.HasPrefix(post.Body, mentionLine()+"Role:") {
 		t.Fatalf("body = %q, want the mention line, then the first field", post.Body)
 	}
 	if !slices.Equal(post.RoleIDs, []string{areaRoleID, levelRoleID}) {
@@ -870,7 +885,7 @@ func TestPostRendererFitsTheLargestJobWithTwoRoleMentions(t *testing.T) {
 
 func TestPostRendererKeepsTheMentionLineWhenTheSummaryIsCut(t *testing.T) {
 	job, evaluation := maximumJob(t)
-	renderer := rendererFor(t, messagesWithLabelsOf(60))
+	renderer := rendererFor(t, messagesWithLabelsOf(40))
 
 	post, err := renderer.RenderMentioning(job, evaluation, []string{areaRoleID, levelRoleID})
 	if err != nil {
@@ -879,5 +894,46 @@ func TestPostRendererKeepsTheMentionLineWhenTheSummaryIsCut(t *testing.T) {
 
 	if units(post.Body) > maxBodyUnits || !strings.HasPrefix(post.Body, mentionLine()) {
 		t.Fatalf("body has %d units and starts %q", units(post.Body), post.Body[:60])
+	}
+}
+
+func TestPostRendererFormatsDatesByLocale(t *testing.T) {
+	job := jobWith(t, func(c *domain.JobCandidate) {
+		c.PublishedAt = time.Date(2026, 11, 24, 15, 0, 0, 0, time.UTC)
+	})
+
+	enPost := render(t, rendererFor(t, englishMessages()), job, domain.LanguageEvaluation{})
+	if !strings.Contains(enPost.Body, "Published: 11/24/2026\n") {
+		t.Fatalf("en body missing 11/24/2026:\n%s", enPost.Body)
+	}
+
+	ptMessages := englishMessages()
+	ptMessages[app.MessageDateFormat] = "02/01/2006"
+	ptMessages[app.MessageLocale] = "pt-BR"
+	ptPost := render(t, rendererFor(t, ptMessages), job, domain.LanguageEvaluation{})
+	if !strings.Contains(ptPost.Body, "Published: 24/11/2026\n") {
+		t.Fatalf("pt-BR body missing 24/11/2026:\n%s", ptPost.Body)
+	}
+}
+
+func TestPostRendererRendersRegionScopeInLocationLine(t *testing.T) {
+	scope, err := domain.RegionScope(domain.RegionLatam)
+	if err != nil {
+		t.Fatalf("RegionScope: %v", err)
+	}
+	job := jobWith(t, func(c *domain.JobCandidate) {
+		c.Location = domain.RemoteLocation(scope)
+	})
+	post := render(t, rendererFor(t, englishMessages()), job, domain.LanguageEvaluation{})
+	if !strings.Contains(post.Body, "Location: LATAM\n") {
+		t.Fatalf("body missing LATAM location:\n%s", post.Body)
+	}
+}
+
+func TestNewPostRendererRejectsInvalidLocale(t *testing.T) {
+	messages := englishMessages()
+	messages[app.MessageLocale] = "!!!"
+	if renderer, err := app.NewPostRenderer(messages); err == nil {
+		t.Fatalf("expected error for invalid post.locale, got %+v", renderer)
 	}
 }

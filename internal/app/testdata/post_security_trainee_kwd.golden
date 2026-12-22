@@ -1,14 +1,21 @@
 title: [AR · KW/BR] L-trainee · T-security · Rust, C, C++ | Wayne
 tags: T-security, T-remote, T-employee
 ---
+Role: Backend Developer
 Company: Wayne
-Level: trainee
-Area: security
-Contract: employee
-Work model: remote
-Salary: KWD 1500.500 / month
-Country and language: KW/BR / ar
+
+Level: L-trainee
+Area: T-security
+Contract: T-employee
+Work model: T-remote
+Salary: KWD 1500.500 / Month
+
+Location: Kuwait, Brazil
+Posting language: Arabic
 Stack: Rust, C, C++, Go
-Source and date: tabnews - https://jobs.example/jobs/55 - 2026-12-04
-Apply link: https://jobs.example/apply/55
+Published: 12/04/2026
+
 Summary: Harden the build pipeline.
+
+Apply link: https://jobs.example/apply/55
+Source: tabnews - https://jobs.example/jobs/55

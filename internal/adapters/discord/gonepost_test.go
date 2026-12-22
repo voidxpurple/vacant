@@ -108,22 +108,30 @@ type goneHarness struct {
 
 func goneMessages() app.Messages {
 	messages := app.Messages{
-		app.MessageCompany:         "Company",
-		app.MessageLevel:           "Level",
-		app.MessageArea:            "Area",
-		app.MessageContract:        "Contract",
-		app.MessageWorkModel:       "Work model",
-		app.MessageSalary:          "Salary",
-		app.MessageCountryLanguage: "Country and language",
-		app.MessageStack:           "Stack",
-		app.MessageSourceDate:      "Source and date",
-		app.MessageApplyLink:       "Apply link",
-		app.MessageSummary:         "Summary",
-		app.MessageLanguageWarning: "Warning: {languages}",
-		app.MessageTitleWorldwide:  "Worldwide",
-		app.MessageSalaryNone:      "Not informed",
-		app.MessageTitleClosed:     "[Closed]",
-		app.MessageNoticeGone:      "This job is no longer available.",
+		app.MessageRole:                   "Role",
+		app.MessageCompany:                "Company",
+		app.MessageLevel:                  "Level",
+		app.MessageArea:                   "Area",
+		app.MessageContract:               "Contract",
+		app.MessageWorkModel:              "Work model",
+		app.MessageSalary:                 "Salary",
+		app.MessageLocation:               "Location",
+		app.MessageLanguage:               "Posting language",
+		app.MessageStack:                  "Stack",
+		app.MessagePublished:              "Published",
+		app.MessageApplyLink:              "Apply link",
+		app.MessageSource:                 "Source",
+		app.MessageSummary:                "Summary",
+		app.MessageLanguageWarning:        "Warning: {languages}",
+		app.MessageTitleWorldwide:         "Worldwide",
+		app.MessageSalaryNone:             "Not informed",
+		app.MessageTitleClosed:            "[Closed]",
+		app.MessageNoticeGone:             "This job is no longer available.",
+		app.MessageDateFormat:             "01/02/2006",
+		app.MessageLocale:                 "en",
+		app.PeriodKey(domain.PeriodHour):  "Hour",
+		app.PeriodKey(domain.PeriodMonth): "Month",
+		app.PeriodKey(domain.PeriodYear):  "Year",
 	}
 	maps.Copy(messages, testkit.TagMessages())
 	for _, level := range domain.Levels() {
@@ -181,7 +189,7 @@ func TestGonePosterClosesAPostInTheOrderTitleBodyThenLock(t *testing.T) {
 	if !strings.HasSuffix(calls[1].path, "/channels/"+goneThreadID+"/messages/"+goneThreadID) {
 		t.Fatalf("second request = %v, want the edit of the starter message", calls[1])
 	}
-	if content, _ := calls[1].body["content"].(string); !strings.HasPrefix(content, "This job is no longer available.\nCompany: Acme") {
+	if content, _ := calls[1].body["content"].(string); !strings.HasPrefix(content, "This job is no longer available.\nRole: Backend engineer\nCompany: Acme") {
 		t.Fatalf("content = %q, want the notice first", content)
 	}
 	if calls[2].body["archived"] != true || calls[2].body["locked"] != true {

@@ -1,14 +1,22 @@
+post.field.role: Role
 post.field.company: Company
 post.field.level: Level
 post.field.area: Area
 post.field.contract: Contract
 post.field.work_model: Work model
 post.field.salary: Salary
-post.field.country_language: Country and language
+post.field.location: Location
+post.field.language: Posting language
 post.field.stack: Stack
-post.field.source_date: Source and date
+post.field.published: Published
 post.field.apply_link: Apply link
+post.field.source: Source
 post.field.summary: Summary
+post.date.format: "01/02/2006"
+post.locale: en
+post.period.hour: Hour
+post.period.month: Month
+post.period.year: Year
 post.warning.language: "Warning: the job also names languages outside the community policy: {languages}"
 post.title.worldwide: Worldwide
 post.salary.none: Not informed

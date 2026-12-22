@@ -236,8 +236,8 @@ func TestEveryLocaleRendersTheSalaryLineOfTheThreeKinds(t *testing.T) {
 		}
 		label := messages[app.MessageSalary] + ": "
 		wants := map[string]string{
-			"fixed": label + "USD 50.00 / hour",
-			"range": label + "USD 9000.00 - 12000.00 / month",
+			"fixed": label + "USD 50.00 / " + messages[app.PeriodKey(domain.PeriodHour)],
+			"range": label + "USD 9000.00 - 12000.00 / " + messages[app.PeriodKey(domain.PeriodMonth)],
 			"none":  label + messages[app.MessageSalaryNone],
 		}
 		for kind, want := range wants {
@@ -306,6 +306,91 @@ func TestEveryLocaleBuildsAndRendersSearchResults(t *testing.T) {
 			outOfRange, err := renderer.Render(app.SearchResult{Total: 11, Page: 3})
 			if err != nil || !strings.Contains(outOfRange, "3") || !strings.Contains(outOfRange, "2") {
 				t.Fatalf("outOfRange = (%q, %v), want page 3 and pages 2", outOfRange, err)
+			}
+		})
+	}
+}
+
+func TestEveryLocaleRendersTheNewPostBodyLayout(t *testing.T) {
+	fixed, err := domain.NewFixedSalary(moneyOf(t, 5000), domain.PeriodHour)
+	if err != nil {
+		t.Fatalf("NewFixedSalary: %v", err)
+	}
+	country, err := domain.NewCountry("BR")
+	if err != nil {
+		t.Fatalf("NewCountry: %v", err)
+	}
+	language, err := domain.NewContentLanguage("pt-BR")
+	if err != nil {
+		t.Fatalf("NewContentLanguage: %v", err)
+	}
+	job, err := domain.NewJob(domain.JobCandidate{
+		Title:          "Backend Engineer",
+		Company:        "Acme",
+		SourceName:     "fake",
+		SourceURL:      "https://jobs.example/1",
+		ApplyLink:      "https://jobs.example/1/apply",
+		Summary:        "Build APIs.",
+		ContractType:   domain.ContractEmployee,
+		WorkModel:      domain.WorkModelOnsite,
+		Area:           domain.AreaBackend,
+		Level:          domain.LevelSenior,
+		Salary:         fixed,
+		Location:       domain.CountryLocation(country),
+		Language:       language,
+		StackLanguages: []domain.ProgrammingLanguage{domain.LanguageGo},
+		PublishedAt:    time.Date(2026, 11, 24, 12, 0, 0, 0, time.UTC),
+	})
+	if err != nil {
+		t.Fatalf("NewJob: %v", err)
+	}
+
+	cases := []struct {
+		locale   string
+		location string
+		language string
+		date     string
+	}{
+		{locale: app.LocaleEnglish, location: "Brazil", language: "Portuguese", date: "11/24/2026"},
+		{locale: app.LocalePortuguese, location: "Brasil", language: "Portugu\u00eas", date: "24/11/2026"},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.locale, func(t *testing.T) {
+			messages, err := locale.Load(tc.locale)
+			if err != nil {
+				t.Fatalf("Load %s: %v", tc.locale, err)
+			}
+			renderer, err := app.NewPostRenderer(messages)
+			if err != nil {
+				t.Fatalf("NewPostRenderer %s: %v", tc.locale, err)
+			}
+			post, err := renderer.Render(job, domain.LanguageEvaluation{})
+			if err != nil {
+				t.Fatalf("Render: %v", err)
+			}
+			blocks := strings.Split(post.Body, "\n\n")
+			if len(blocks) != 5 {
+				t.Fatalf("got %d blocks, want 5:\n%s", len(blocks), post.Body)
+			}
+			wantBody := strings.Join([]string{
+				messages[app.MessageRole] + ": Backend Engineer\n" +
+					messages[app.MessageCompany] + ": Acme",
+				messages[app.MessageLevel] + ": " + messages[app.RoleKey(app.RoleKindLevel, string(domain.LevelSenior))] + "\n" +
+					messages[app.MessageArea] + ": " + messages[app.AreaTagKey(domain.AreaBackend)] + "\n" +
+					messages[app.MessageContract] + ": " + messages[app.ContractTagKey(domain.ContractEmployee)] + "\n" +
+					messages[app.MessageWorkModel] + ": " + messages[app.WorkModelTagKey(domain.WorkModelOnsite)] + "\n" +
+					messages[app.MessageSalary] + ": USD 50.00 / " + messages[app.PeriodKey(domain.PeriodHour)],
+				messages[app.MessageLocation] + ": " + tc.location + "\n" +
+					messages[app.MessageLanguage] + ": " + tc.language + "\n" +
+					messages[app.MessageStack] + ": Go\n" +
+					messages[app.MessagePublished] + ": " + tc.date,
+				messages[app.MessageSummary] + ": Build APIs.",
+				messages[app.MessageApplyLink] + ": https://jobs.example/1/apply\n" +
+					messages[app.MessageSource] + ": fake - https://jobs.example/1",
+			}, "\n\n")
+			if post.Body != wantBody {
+				t.Fatalf("body mismatch:\ngot:\n%s\n\nwant:\n%s", post.Body, wantBody)
 			}
 		})
 	}
