@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	disgodiscord "github.com/disgoorg/disgo/discord"
 	"github.com/disgoorg/disgo/rest"
 	"github.com/disgoorg/snowflake/v2"
 
@@ -263,6 +264,9 @@ func TestForumPublisherCreatesOneThreadWithTheAppliedTags(t *testing.T) {
 	}
 	if message["content"] != post.Body {
 		t.Fatalf("body = %v, want %q", message["content"], post.Body)
+	}
+	if flags, ok := message["flags"].(float64); !ok || disgodiscord.MessageFlags(flags) != disgodiscord.MessageFlagSuppressEmbeds {
+		t.Fatalf("flags = %v, want %d", message["flags"], disgodiscord.MessageFlagSuppressEmbeds)
 	}
 	want := []string{"11", "12", "13"}
 	if applied := appliedTags(t, created[0]); !slices.Equal(applied, want) {

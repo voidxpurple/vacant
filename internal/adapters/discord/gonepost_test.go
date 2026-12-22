@@ -12,6 +12,7 @@ import (
 	"testing"
 	"unicode/utf16"
 
+	disgodiscord "github.com/disgoorg/disgo/discord"
 	"github.com/disgoorg/disgo/rest"
 
 	"vacant/internal/adapters/discord"
@@ -191,6 +192,9 @@ func TestGonePosterClosesAPostInTheOrderTitleBodyThenLock(t *testing.T) {
 	}
 	if content, _ := calls[1].body["content"].(string); !strings.HasPrefix(content, "This job is no longer available.\nRole: Backend engineer\nCompany: Acme") {
 		t.Fatalf("content = %q, want the notice first", content)
+	}
+	if flags, ok := calls[1].body["flags"].(float64); !ok || disgodiscord.MessageFlags(flags) != disgodiscord.MessageFlagSuppressEmbeds {
+		t.Fatalf("flags = %v, want %d", calls[1].body["flags"], disgodiscord.MessageFlagSuppressEmbeds)
 	}
 	if calls[2].body["archived"] != true || calls[2].body["locked"] != true {
 		t.Fatalf("third request body = %v, want archived and locked", calls[2].body)
