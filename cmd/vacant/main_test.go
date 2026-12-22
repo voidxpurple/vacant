@@ -289,3 +289,43 @@ func TestRunPassesSearchRepositorySoBotRegistersJobsCommand(t *testing.T) {
 		t.Fatalf("roots = %v, want %q", roots, discord.SearchRoot)
 	}
 }
+
+func TestRunStartsHealthServerWithDiscordAndStorageProbes(t *testing.T) {
+	var out bytes.Buffer
+	var report app.HealthReport
+	checked := make(chan struct{})
+	rt := defaultCollectionRuntime()
+	rt.HealthAddr = "127.0.0.1:0"
+	rt.HTTPServe = func(ctx context.Context, _ string, health *app.Health, _ *slog.Logger) error {
+		report = health.Check(ctx)
+		close(checked)
+		<-ctx.Done()
+		return nil
+	}
+	serve := func(
+		ctx context.Context,
+		cfg config.Config,
+		store app.RecordStore,
+		bundles map[string]app.Messages,
+		emoji app.TagEmoji,
+		log *slog.Logger,
+		opts ...discord.BotOption,
+	) error {
+		<-checked
+		return (&serveCall{}).serve(ctx, cfg, store, bundles, emoji, log, opts...)
+	}
+
+	code := runWith(context.Background(), nil, lookupFrom(validEnv(t, nil)), &out, serve, rt)
+	if code != 0 {
+		t.Fatalf("code = %d, output = %q", code, out.String())
+	}
+	if report.OK() || len(report.Checks) != 2 {
+		t.Fatalf("report = %+v, want 2 checks with discord down before gateway ready", report)
+	}
+	if report.Checks[0].Name != "discord" || report.Checks[0].Up {
+		t.Errorf("check[0] = %+v, want discord down", report.Checks[0])
+	}
+	if report.Checks[1].Name != "storage" || !report.Checks[1].Up {
+		t.Errorf("check[1] = %+v, want storage up", report.Checks[1])
+	}
+}

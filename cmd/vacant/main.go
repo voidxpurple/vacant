@@ -2,16 +2,19 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
 	"math/rand/v2"
 	"os"
 	"os/signal"
+	"sync"
 	"syscall"
 
 	"vacant/internal/adapters/config"
 	"vacant/internal/adapters/discord"
+	"vacant/internal/adapters/httpserver"
 	"vacant/internal/adapters/locale"
 	"vacant/internal/adapters/logging"
 	"vacant/internal/adapters/scheduler"
@@ -79,21 +82,52 @@ func run(
 }
 
 type collectionRuntime struct {
-	Entries []sourceEntry
-	Clock   app.Clock
-	Sleep   scheduler.Sleep
-	Random  scheduler.Random
-	Starter func(context.Context, collectionDeps) error
+	Entries    []sourceEntry
+	Clock      app.Clock
+	Sleep      scheduler.Sleep
+	Random     scheduler.Random
+	Starter    func(context.Context, collectionDeps) error
+	HealthAddr string
+	HTTPServe  func(context.Context, string, *app.Health, *slog.Logger) error
 }
 
 func defaultCollectionRuntime() collectionRuntime {
 	return collectionRuntime{
-		Entries: approvedSources(),
-		Clock:   systemClock{},
-		Sleep:   scheduler.SleepContext,
-		Random:  rand.Float64,
-		Starter: startCollection,
+		Entries:    approvedSources(),
+		Clock:      systemClock{},
+		Sleep:      scheduler.SleepContext,
+		Random:     rand.Float64,
+		Starter:    startCollection,
+		HealthAddr: ":8080",
+		HTTPServe:  httpserver.Serve,
 	}
+}
+
+type deferredProbe struct {
+	name  string
+	mu    sync.RWMutex
+	probe app.Probe
+}
+
+func (p *deferredProbe) Name() string { return p.name }
+
+func (p *deferredProbe) Set(probe app.Probe) {
+	p.mu.Lock()
+	p.probe = probe
+	p.mu.Unlock()
+}
+
+func (p *deferredProbe) Check(ctx context.Context) error {
+	p.mu.RLock()
+	probe := p.probe
+	p.mu.RUnlock()
+	if probe == nil {
+		return errors.New("discord session is not initialized")
+	}
+	if err := probe.Check(ctx); err != nil {
+		return fmt.Errorf("check %s: %w", p.name, err)
+	}
+	return nil
 }
 
 func runWith(
@@ -171,9 +205,22 @@ func runWith(
 	})
 	defer stopBackups()
 
+	discordProbe := &deferredProbe{name: "discord"}
+	health := app.NewHealth(discordProbe, storage.NewProbe(db))
+	if runtime.HTTPServe != nil {
+		stopHTTP := scheduler.Background(ctx, func(ctx context.Context) error {
+			return runtime.HTTPServe(ctx, runtime.HealthAddr, health, log)
+		}, func(err error) {
+			log.ErrorContext(ctx, "health server stopped", "error", err)
+		})
+		defer stopHTTP()
+	}
+
 	log.InfoContext(ctx, "bot starting")
 	if err := serve(ctx, cfg, records, bundles, emoji, log, collect,
-		discord.WithSearchRepository(repository), discord.WithClock(systemClock{})); err != nil {
+		discord.WithSearchRepository(repository),
+		discord.WithClock(systemClock{}),
+		discord.WithProbe(discordProbe.Set)); err != nil {
 		log.ErrorContext(ctx, "bot failed", "error", err)
 		return 1
 	}

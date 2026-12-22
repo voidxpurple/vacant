@@ -1,0 +1,81 @@
+openapi: 3.1.0
+info:
+  title: Vacant Health API
+  version: 0.1.0
+  description: Health endpoint for Vacant.
+  contact:
+    name: Vacant Maintainers
+    url: https://github.com/voidxpurple/vacant
+    email: maintainers@example.test
+  license:
+    name: Apache-2.0
+    url: https://www.apache.org/licenses/LICENSE-2.0
+servers:
+  - url: http://localhost:8080
+    description: Local server
+tags:
+  - name: health
+    description: Service health
+paths:
+  /health:
+    get:
+      operationId: getHealth
+      summary: Health check
+      description: Reports liveness and readiness of the service and its dependencies.
+      tags:
+        - health
+      responses:
+        "200":
+          description: Service and all dependencies are ready.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthResponse"
+              example:
+                status: ok
+                checks:
+                  discord: ok
+                  storage: ok
+        "503":
+          description: One or more dependencies are unavailable.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthResponse"
+              example:
+                status: unavailable
+                checks:
+                  discord: ok
+                  storage: down
+components:
+  schemas:
+    HealthResponse:
+      type: object
+      description: Health status and dependency readiness checks.
+      required:
+        - status
+        - checks
+      example:
+        status: ok
+        checks:
+          discord: ok
+          storage: ok
+      properties:
+        status:
+          type: string
+          enum:
+            - ok
+            - unavailable
+          description: Overall service readiness status.
+          example: ok
+        checks:
+          type: object
+          description: Readiness status per dependency.
+          example:
+            discord: ok
+            storage: ok
+          additionalProperties:
+            type: string
+            enum:
+              - ok
+              - down
