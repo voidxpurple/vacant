@@ -47,16 +47,30 @@ cat >>"$STUB_DIR/stdin.log"
 printf '%s\n' "$url" >>"$STUB_DIR/urls.log"
 case $url in
   */commit)
-    printf '{}' >"$out"
+    if [[ -n ${STUB_COMMIT_BODY+x} ]]; then
+      printf '%s' "$STUB_COMMIT_BODY" >"$out"
+    else
+      printf '{}' >"$out"
+    fi
     printf '%s' "${STUB_COMMIT_CODE:-200}"
+    ;;
+  */restart)
+    if [[ -n ${STUB_RESTART_BODY+x} ]]; then
+      printf '%s' "$STUB_RESTART_BODY" >"$out"
+    else
+      printf '{}' >"$out"
+    fi
+    printf '%s' "${STUB_RESTART_CODE:-200}"
     ;;
   */status)
     polls=$(cat "$STUB_DIR/polls" 2>/dev/null || printf 0)
     printf '%s' $((polls + 1)) >"$STUB_DIR/polls"
     if ((polls < ${STUB_OFFLINE_POLLS:-0})); then
       printf '{"apps":{"container":"Offline"}}' >"$out"
+    elif [[ -n ${STUB_STATUS_BODY+x} ]]; then
+      printf '%s' "$STUB_STATUS_BODY" >"$out"
     else
-      printf '%s' "${STUB_STATUS_BODY:-{\"apps\":{\"container\":\"Online\"}}}" >"$out"
+      printf '{"apps":{"container":"Online"}}' >"$out"
     fi
     printf '%s' "${STUB_STATUS_CODE:-200}"
     ;;
@@ -388,6 +402,134 @@ deploy_prints_no_answer_and_no_body() {
   fi
 }
 
+deploy_prints_refusal_message_and_logs() {
+  if STUB_COMMIT_CODE=401 \
+    STUB_COMMIT_BODY='{"message":"plan limit","logs":"step 1\nstep 2","secret":"hide-me"}' \
+    DISCLOUD_TOKEN=test-api-token DISCLOUD_APP_ID=abc run_deploy; then
+    return 1
+  fi
+  grep -q 'HTTP 401' "$tmp/out.log"
+  grep -q 'plan limit' "$tmp/out.log"
+  grep -q 'step 1' "$tmp/out.log"
+  grep -q 'step 2' "$tmp/out.log"
+  if grep -q 'hide-me' "$tmp/out.log"; then
+    return 1
+  fi
+}
+
+deploy_prints_reason_for_restart_and_status() {
+  if STUB_RESTART_CODE=403 \
+    STUB_RESTART_BODY='{"message":"restart blocked","logs":"crash line"}' \
+    DISCLOUD_TOKEN=test-api-token DISCLOUD_APP_ID=abc run_deploy; then
+    return 1
+  fi
+  grep -q 'HTTP 403' "$tmp/out.log"
+  grep -q 'restart blocked' "$tmp/out.log"
+  grep -q 'crash line' "$tmp/out.log"
+
+  if STUB_STATUS_CODE=404 \
+    STUB_STATUS_BODY='{"message":"missing app","logs":"no container"}' \
+    DEPLOY_STATUS_TRIES=1 DISCLOUD_TOKEN=test-api-token DISCLOUD_APP_ID=abc \
+    run_deploy; then
+    return 1
+  fi
+  grep -q 'HTTP 404' "$tmp/out.log"
+  grep -q 'missing app' "$tmp/out.log"
+  grep -q 'no container' "$tmp/out.log"
+}
+
+deploy_redacts_token_in_reason() {
+  local tok='sekret/123&abc'
+  if STUB_COMMIT_CODE=401 \
+    STUB_COMMIT_BODY='{"message":"bad token sekret/123&abc here","logs":"auth=sekret/123&abc\ndone"}' \
+    DISCLOUD_TOKEN=$tok DISCLOUD_APP_ID=abc run_deploy; then
+    return 1
+  fi
+  if grep -qF "$tok" "$tmp/out.log"; then
+    return 1
+  fi
+  grep -q 'bad token \[REDACTED\] here' "$tmp/out.log"
+  grep -q 'auth=\[REDACTED\]' "$tmp/out.log"
+  grep -q 'done' "$tmp/out.log"
+}
+
+deploy_neutralizes_workflow_commands() {
+  if STUB_COMMIT_CODE=400 \
+    STUB_COMMIT_BODY='{"message":"::error::msg","logs":"::error::boom\n  ::warning::sneaky\nok"}' \
+    DISCLOUD_TOKEN=test-api-token DISCLOUD_APP_ID=abc run_deploy; then
+    return 1
+  fi
+  grep -q '::error::msg' "$tmp/out.log"
+  grep -q '::error::boom' "$tmp/out.log"
+  grep -q '::warning::sneaky' "$tmp/out.log"
+  if grep -Eq '^[[:space:]]*::' "$tmp/out.log"; then
+    return 1
+  fi
+}
+
+deploy_truncates_logs_by_lines_and_chars() {
+  local lines i
+  lines=''
+  for ((i = 1; i <= 70; i++)); do
+    lines+="line-${i}\n"
+  done
+  if STUB_COMMIT_CODE=500 \
+    STUB_COMMIT_BODY="{\"message\":\"fail\",\"logs\":\"$lines\"}" \
+    DISCLOUD_TOKEN=test-api-token DISCLOUD_APP_ID=abc run_deploy; then
+    return 1
+  fi
+  grep -q 'line-21$' "$tmp/out.log"
+  grep -q 'line-70$' "$tmp/out.log"
+  if grep -q 'line-20$' "$tmp/out.log"; then
+    return 1
+  fi
+
+  local pad long_logs printed_len
+  pad=$(printf '%*s' 4500 '' | tr ' ' 'x')
+  long_logs="HEAD_MARKER_${pad}_TAIL_MARKER"
+  if STUB_COMMIT_CODE=500 \
+    STUB_COMMIT_BODY="{\"logs\":\"$long_logs\"}" \
+    DISCLOUD_TOKEN=test-api-token DISCLOUD_APP_ID=abc run_deploy; then
+    return 1
+  fi
+  grep -q 'TAIL_MARKER' "$tmp/out.log"
+  if grep -q 'HEAD_MARKER' "$tmp/out.log"; then
+    return 1
+  fi
+  printed_len=$(sed -n 's/^deploy-discloud:   //p' "$tmp/out.log" | tr -d '\n' | wc -c)
+  ((printed_len <= 4000))
+}
+
+deploy_ignores_non_json_or_empty_body() {
+  if STUB_COMMIT_CODE=502 \
+    STUB_COMMIT_BODY='<html>502 Bad Gateway</html>' \
+    DISCLOUD_TOKEN=t DISCLOUD_APP_ID=abc run_deploy; then
+    return 1
+  fi
+  grep -q 'HTTP 502' "$tmp/out.log"
+  if grep -Eq '<html>|jq:|message:|logs:' "$tmp/out.log"; then
+    return 1
+  fi
+
+  if STUB_COMMIT_CODE=401 STUB_COMMIT_BODY='' \
+    DISCLOUD_TOKEN=t DISCLOUD_APP_ID=abc run_deploy; then
+    return 1
+  fi
+  grep -q 'HTTP 401' "$tmp/out.log"
+  if grep -Eq 'jq:|message:|logs:' "$tmp/out.log"; then
+    return 1
+  fi
+
+  if STUB_COMMIT_CODE=422 STUB_COMMIT_BODY='{"detail":"ignored"}' \
+    DISCLOUD_TOKEN=t DISCLOUD_APP_ID=abc run_deploy; then
+    return 1
+  fi
+  grep -q 'HTTP 422' "$tmp/out.log"
+  if grep -Eq 'ignored|jq:|message:|logs:' "$tmp/out.log"; then
+    return 1
+  fi
+}
+
 check 'zip holds the needed files only' package_lists_only_needed
 check 'zip carries the embedded files' package_carries_embedded_files
 check 'real package matches every go:embed pattern' \
@@ -436,6 +578,18 @@ check 'deploy prints the container value of each poll' \
   deploy_prints_each_container_value
 check 'deploy prints no answer and no response body' \
   deploy_prints_no_answer_and_no_body
+check 'deploy prints refusal message and logs without raw body' \
+  deploy_prints_refusal_message_and_logs
+check 'deploy prints refusal reason for restart and status' \
+  deploy_prints_reason_for_restart_and_status
+check 'deploy redacts token in refusal reason' \
+  deploy_redacts_token_in_reason
+check 'deploy neutralizes workflow commands in refusal reason' \
+  deploy_neutralizes_workflow_commands
+check 'deploy truncates logs to last 50 lines and 4000 characters' \
+  deploy_truncates_logs_by_lines_and_chars
+check 'deploy ignores non-JSON, empty or fieldless bodies' \
+  deploy_ignores_non_json_or_empty_body
 
 printf 'discloud: %d of %d checks failed\n' "$failures" "$total"
 ((failures == 0))

@@ -134,6 +134,13 @@ setting them is what turns the automatic deploy on, and the order matters:
    polls its status for about five minutes. It fails when the app does not
    run.
 
+If the deploy fails, open the `deploy` workflow run on GitHub Actions and
+read the log of the `Upload the zip and check the app` step. When Discloud
+refuses the upload, restart or status call, the script prints the HTTP status,
+the `message` field and the last lines of `logs`, with the token redacted. If
+the upload succeeded and the app stayed offline, read the app logs in the
+Discloud dashboard.
+
 A push to `main` goes live only after `ci` passes, but nothing else gates it
 (ADR-017). To turn the automatic deploy off, delete the secret or the
 variable; the job then skips with a notice.
