@@ -31,8 +31,8 @@ post.tag.area.software-engineer: Eng. de software
 post.tag.work_model.remote: Remoto
 post.tag.work_model.hybrid: Híbrido
 post.tag.work_model.onsite: Presencial
-post.tag.contract.employee: Empregado
-post.tag.contract.contractor: Contratado
+post.tag.contract.employee: CLT/Efetivo
+post.tag.contract.contractor: PJ/Freelancer
 post.tag.contract.internship: Estágio
 command.root.description: Administrar o Vacant
 command.refused: Só administradores podem usar este comando.
@@ -204,8 +204,8 @@ command.choice.jobs.search.level.specialist: Especialista
 command.choice.jobs.search.work_model.remote: Remoto
 command.choice.jobs.search.work_model.hybrid: Híbrido
 command.choice.jobs.search.work_model.onsite: Presencial
-command.choice.jobs.search.contract.employee: Empregado
-command.choice.jobs.search.contract.contractor: Contratado
+command.choice.jobs.search.contract.employee: CLT/Efetivo
+command.choice.jobs.search.contract.contractor: PJ/Freelancer
 command.choice.jobs.search.contract.internship: Estágio
 command.choice.jobs.search.period.hour: Hora
 command.choice.jobs.search.period.month: Mês
