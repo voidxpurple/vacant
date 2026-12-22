@@ -4,6 +4,8 @@
 # files the bot reads at run time, at the paths cmd/vacant/collect.go opens.
 # The database lives on the Discloud volume /home/discloud (S22).
 # Usage: scripts/package-discloud.sh [output.zip] (default: dist/vacant.zip)
+# The Dockerfile in the zip gets the git describe version as ARG VERSION;
+# PACKAGE_VERSION overrides it for self-tests.
 # PACKAGE_ROOT overrides the repository root for self-tests.
 set -u -o pipefail
 LC_ALL=C
@@ -33,20 +35,35 @@ for path in infra/Dockerfile discloud.config go.mod go.sum cmd internal \
   [[ -e $path ]] || fail "missing $path"
 done
 
+if [[ -n ${PACKAGE_VERSION+x} ]]; then
+  version=$PACKAGE_VERSION
+else
+  command -v git >/dev/null 2>&1 || fail 'git is not installed'
+  version=$(git describe --tags --always 2>/dev/null) ||
+    fail 'cannot read the version from git'
+fi
+[[ $version =~ ^[A-Za-z0-9._+-]+$ ]] ||
+  fail 'the version holds a character outside letters, digits and . - + _'
+
 stage=$(mktemp -d "${TMPDIR:-/tmp}/vacant-package.XXXXXX") ||
   fail 'cannot create a temporary directory'
 trap 'rm -rf "$stage"' EXIT HUP INT TERM
 
-awk '
+awk -v version="$version" '
   $0 == "ENV DATABASE_PATH=/data/vacant.db" {
     print "ENV DATABASE_PATH=/home/discloud/vacant.db"
     found = 1
     next
   }
+  $0 == "ARG VERSION=dev" {
+    print "ARG VERSION=" version
+    arg = 1
+    next
+  }
   { print }
-  END { exit found ? 0 : 1 }
+  END { exit (found && arg) ? 0 : 1 }
 ' infra/Dockerfile >"$stage/Dockerfile" ||
-  fail 'infra/Dockerfile has no DATABASE_PATH line to point at the volume'
+  fail 'infra/Dockerfile lacks the DATABASE_PATH line or the ARG VERSION=dev line'
 
 cp discloud.config go.mod go.sum "$stage/" || fail 'cannot copy files'
 for path in "${runtime_files[@]}"; do
