@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"fmt"
 	"time"
 
@@ -8,19 +9,23 @@ import (
 )
 
 type PreviewPost struct {
-	renderer PostRenderer
+	renderers RendererSource
 }
 
-func NewPreviewPost(renderer PostRenderer) *PreviewPost {
-	return &PreviewPost{renderer: renderer}
+func NewPreviewPost(renderers RendererSource) *PreviewPost {
+	return &PreviewPost{renderers: renderers}
 }
 
-func (p *PreviewPost) Run() (Post, error) {
+func (p *PreviewPost) Run(ctx context.Context) (Post, error) {
 	job, err := sampleJob()
 	if err != nil {
 		return Post{}, fmt.Errorf("build the sample job: %w", err)
 	}
-	post, err := p.renderer.Render(job, domain.LanguageEvaluation{})
+	renderer, err := p.renderers(ctx)
+	if err != nil {
+		return Post{}, fmt.Errorf("render the sample job: %w", err)
+	}
+	post, err := renderer.Render(job, domain.LanguageEvaluation{})
 	if err != nil {
 		return Post{}, fmt.Errorf("render the sample job: %w", err)
 	}

@@ -13,7 +13,7 @@ import (
 
 func previewCommand(t *testing.T) discord.Command {
 	t.Helper()
-	return discord.NewPreviewCommand(app.NewPreviewPost(rendererForPreview(t)))
+	return discord.NewPreviewCommand(app.NewPreviewPost(testkit.FixedRenderer(rendererForPreview(t))))
 }
 
 func rendererForPreview(t *testing.T) app.PostRenderer {

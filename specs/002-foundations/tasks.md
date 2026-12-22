@@ -90,11 +90,39 @@ numbers are filled in when the issues are created on GitHub.
 - #99
   Release workflow: binaries, checksums, SBOM
   Size S. Milestone M5. Blocked by: #27, #96, #396.
+- #119
+  Sync tasks, ADR index and spec 002 with ADR-017
+  Milestone M0. Blocked by: none.
+- #410
+  Runbook: deploy on Discloud, first-deploy checklist, and where the secrets
+  live
+  Size S. Milestone M5. Blocked by: #409.
+- #413
+  A healthcheck subcommand and a HEALTHCHECK in the Dockerfile
+  Size S. Milestone M5. Blocked by: #95, #97.
+- #416
+  Put the build version into the image and the Discloud package
+  Size S. Milestone M5. Blocked by: #396, #409.
+- #419
+  Discloud Free plan: the app creation is refused for high demand. How common
+  is it, is there a workaround, which plan
+  Size M. Milestone M5. Blocked by: none.
 - #101
   Final architecture review and the v0.1.0 tag
-  Size S. Milestone M5. Blocked by: #93, #95, #97,
-  #99, #100, #83, #395, #396, #397, #398,
-  #399, #400.
+  Size S. Milestone M5. Blocked by: #93, #95, #97, #99, #100, #83, #395, #396,
+  #397, #398, #399, #400, #406, #409, #410, #413, #416, #419.
 - #109
   Metrics endpoint
   Size S. Milestone M6. Blocked by: #101.
+- #432
+  Release: the runtime files archive carries every file the bot reads
+  Size S. Milestone M5. Blocked by: #99, #368.
+- #481
+  The deploy shows why Discloud refused it
+  Size S. Milestone M5. Blocked by: none.
+- #482
+  The bot waits and retries when Discord refuses it at startup
+  Size M. Milestone M5. Blocked by: none.
+- #487
+  The deploy checks that the bot connected to Discord
+  Size S. Milestone M5. Blocked by: #481, #482.

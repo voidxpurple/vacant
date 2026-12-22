@@ -32,14 +32,14 @@ func (e *MissingPermissionError) Unwrap() error { return ErrMissingPermission }
 var _ app.GonePoster = (*GonePoster)(nil)
 
 type GonePoster struct {
-	renderer app.PostRenderer
-	channels rest.Channels
-	retry    RetryPolicy
-	wait     Wait
+	renderers app.RendererSource
+	channels  rest.Channels
+	retry     RetryPolicy
+	wait      Wait
 }
 
 func NewGonePoster(
-	renderer app.PostRenderer,
+	renderers app.RendererSource,
 	channels rest.Channels,
 	retry RetryPolicy,
 	wait Wait,
@@ -54,7 +54,7 @@ func NewGonePoster(
 	case retry.Backoff <= 0:
 		return nil, fmt.Errorf("gone poster needs a positive backoff, got %s", retry.Backoff)
 	}
-	return &GonePoster{renderer: renderer, channels: channels, retry: retry, wait: wait}, nil
+	return &GonePoster{renderers: renderers, channels: channels, retry: retry, wait: wait}, nil
 }
 
 func (p *GonePoster) Apply(ctx context.Context, post app.GonePost) error {
@@ -67,7 +67,7 @@ func (p *GonePoster) Apply(ctx context.Context, post app.GonePost) error {
 	case app.GoneActionClose:
 		applied = p.closePost(ctx, post, threadID)
 	case app.GoneActionDelete:
-		applied = p.step(ctx, threadID, func() error {
+		applied = p.step(ctx, threadID, "delete", func() error {
 			if err := p.channels.DeleteChannel(threadID, rest.WithCtx(ctx)); err != nil {
 				return fmt.Errorf("delete thread %s: %w", threadID, err)
 			}
@@ -85,21 +85,28 @@ func (p *GonePoster) Apply(ctx context.Context, post app.GonePost) error {
 }
 
 func (p *GonePoster) closePost(ctx context.Context, post app.GonePost, threadID snowflake.ID) error {
-	closed, err := p.renderer.RenderClosed(post.Job, domain.LanguageEvaluation{})
+	renderer, err := p.renderers(ctx)
+	if err != nil {
+		return fmt.Errorf("render the closed post of %s: %w", post.Job.Fingerprint(), err)
+	}
+	closed, err := renderer.RenderClosed(post.Job, domain.LanguageEvaluation{})
 	if err != nil {
 		return fmt.Errorf("render the closed post of %s: %w", post.Job.Fingerprint(), err)
 	}
 	title, body, none, yes := closed.Title, closed.Body, noMentions(), true
 	closeAndLock := discord.GuildThreadUpdate{Archived: &yes, Locked: &yes}
-	steps := []func() error{
-		func() error {
+	steps := []struct {
+		name string
+		call func() error
+	}{
+		{name: "title", call: func() error {
 			updated, err := p.channels.UpdateChannel(threadID, discord.GuildThreadUpdate{Name: &title}, rest.WithCtx(ctx))
 			if err != nil {
 				return fmt.Errorf("edit the title of thread %s: %w", threadID, err)
 			}
 			return answeredFor(updated.ID(), threadID)
-		},
-		func() error {
+		}},
+		{name: "body", call: func() error {
 			flags := discord.MessageFlagSuppressEmbeds
 			update := discord.MessageUpdate{Content: &body, AllowedMentions: &none, Flags: &flags}
 			edited, err := p.channels.UpdateMessage(threadID, threadID, update, rest.WithCtx(ctx))
@@ -107,29 +114,33 @@ func (p *GonePoster) closePost(ctx context.Context, post app.GonePost, threadID 
 				return fmt.Errorf("edit the starter message of thread %s: %w", threadID, err)
 			}
 			return answeredFor(edited.ChannelID, threadID)
-		},
-		func() error {
+		}},
+		{name: "lock", call: func() error {
 			updated, err := p.channels.UpdateChannel(threadID, closeAndLock, rest.WithCtx(ctx))
 			if err != nil {
 				return fmt.Errorf("close and lock thread %s: %w", threadID, err)
 			}
 			return answeredFor(updated.ID(), threadID)
-		},
+		}},
 	}
-	for _, call := range steps {
-		if err := p.step(ctx, threadID, call); err != nil {
+	for _, step := range steps {
+		if err := p.step(ctx, threadID, step.name, step.call); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-func (p *GonePoster) step(ctx context.Context, threadID snowflake.ID, call func() error) error {
+func (p *GonePoster) step(ctx context.Context, threadID snowflake.ID, name string, call func() error) error {
 	err := retryOnRateLimit(ctx, p.retry, p.wait, call)
-	if err != nil && statusOf(err) == http.StatusForbidden {
-		return &MissingPermissionError{Permission: permissionManageThreads, ThreadID: threadID.String()}
+	if err == nil {
+		return nil
 	}
-	return err
+	failed := &app.GonePostError{Step: name, Status: statusOf(err), Code: codeOf(err), Err: err}
+	if failed.Status == http.StatusForbidden {
+		failed.Err = &MissingPermissionError{Permission: permissionManageThreads, ThreadID: threadID.String()}
+	}
+	return failed
 }
 
 func answeredFor(got, want snowflake.ID) error {
@@ -149,6 +160,14 @@ func statusOf(err error) int {
 		return 0
 	}
 	return restErr.Response.StatusCode
+}
+
+func codeOf(err error) int {
+	var restErr *rest.Error
+	if !errors.As(err, &restErr) {
+		return 0
+	}
+	return int(restErr.Code)
 }
 
 func noMentions() discord.AllowedMentions {

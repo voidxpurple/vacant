@@ -179,13 +179,12 @@ func NewBot(
 	if found {
 		locale, guildID = record.Locale, record.GuildID
 	}
-	messages, ok := bundles[locale]
-	if !ok {
+	if _, ok := bundles[locale]; !ok {
 		return nil, fmt.Errorf("no message bundle for the locale %q", locale)
 	}
-	renderer, err := app.NewPostRenderer(messages)
+	renderers, err := app.RecordedPostRenderer(store, bundles)
 	if err != nil {
-		return nil, fmt.Errorf("post renderer: %w", err)
+		return nil, fmt.Errorf("start the bot: %w", err)
 	}
 	client := NewREST(cfg.DiscordToken.Reveal(), settings.restOpts...)
 	startWait := settings.startWait
@@ -242,7 +241,7 @@ func NewBot(
 	}
 	registrar := &lateRegistrar{}
 	setup := NewSetupCommand(setupForum, registrar)
-	preview := RequireSetup(store, NewPreviewCommand(app.NewPreviewPost(renderer)))
+	preview := RequireSetup(store, NewPreviewCommand(app.NewPreviewPost(renderers)))
 	dmClient, err := NewDMClient(client, client)
 	if err != nil {
 		return nil, fmt.Errorf("DM client: %w", err)
@@ -278,7 +277,7 @@ func NewBot(
 	if err != nil {
 		return nil, fmt.Errorf("forum publisher: %w", err)
 	}
-	gonePoster, err := NewGonePoster(renderer, client,
+	gonePoster, err := NewGonePoster(renderers, client,
 		RetryPolicy{MaxAttempts: publishAttempts, Backoff: publishBackoff}, Sleep)
 	if err != nil {
 		return nil, fmt.Errorf("gone poster: %w", err)
@@ -345,7 +344,7 @@ func NewBot(
 		if err != nil {
 			return nil, fmt.Errorf("forum tags: %w", err)
 		}
-		ptBRTags, err := app.NewTagNames(messages)
+		ptBRTags, err := app.NewTagNames(bundles[locale])
 		if err != nil {
 			return nil, fmt.Errorf("tag names of locale %q: %w", locale, err)
 		}

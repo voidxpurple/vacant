@@ -16,7 +16,7 @@ type unrecordedThread struct {
 }
 
 type PublishJob struct {
-	renderer   PostRenderer
+	renderers  RendererSource
 	repository JobRepository
 	publisher  Publisher
 	notifier   DMNotifier
@@ -33,14 +33,14 @@ func WithDMNotifier(notifier DMNotifier) PublishOption {
 }
 
 func NewPublishJob(
-	renderer PostRenderer,
+	renderers RendererSource,
 	repository JobRepository,
 	publisher Publisher,
 	logger *slog.Logger,
 	opts ...PublishOption,
 ) *PublishJob {
 	p := &PublishJob{
-		renderer:   renderer,
+		renderers:  renderers,
 		repository: repository,
 		publisher:  publisher,
 		logger:     logger,
@@ -76,7 +76,11 @@ func (p *PublishJob) run(ctx context.Context, job domain.Job, evaluation domain.
 	if threadID, ok := p.unrecordedThread(fingerprint); ok {
 		return false, p.recordThread(ctx, fingerprint, job.SourceName(), threadID)
 	}
-	post, err := p.renderer.Render(job, evaluation)
+	renderer, err := p.renderers(ctx)
+	if err != nil {
+		return false, fmt.Errorf("render %s: %w", fingerprint, err)
+	}
+	post, err := renderer.Render(job, evaluation)
 	if err != nil {
 		return false, fmt.Errorf("render %s: %w", fingerprint, err)
 	}

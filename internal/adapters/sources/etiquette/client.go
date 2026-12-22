@@ -48,6 +48,7 @@ type Response struct {
 	Header      http.Header
 	Body        []byte
 	NotModified bool
+	Host        string
 }
 
 type validators struct {
@@ -63,9 +64,11 @@ type Client struct {
 	timeout      time.Duration
 	maxBodyBytes int64
 	maxRedirects int
+	clock        app.Clock
 
 	mu         sync.Mutex
 	validators map[string]validators
+	holds      map[string]time.Time
 }
 
 func NewClient(cfg ClientConfig, clock app.Clock, sleep Sleep) *Client {
@@ -81,6 +84,8 @@ func NewClient(cfg ClientConfig, clock app.Clock, sleep Sleep) *Client {
 		maxBodyBytes: cfg.MaxBodyBytes,
 		maxRedirects: cfg.MaxRedirects,
 		validators:   map[string]validators{},
+		clock:        clock,
+		holds:        map[string]time.Time{},
 	}
 }
 
@@ -174,15 +179,21 @@ func (c *Client) read(target string, resp *http.Response) (Response, error) {
 	if resp.StatusCode == http.StatusOK {
 		c.remember(target, resp.Header)
 	}
+	host := resp.Request.URL.Host
+	c.holdIfAsked(host, resp)
 	return Response{
 		StatusCode:  resp.StatusCode,
 		Header:      resp.Header,
 		Body:        body,
 		NotModified: resp.StatusCode == http.StatusNotModified,
+		Host:        host,
 	}, nil
 }
 
 func (c *Client) admit(ctx context.Context, target *url.URL) error {
+	if until, held := c.heldUntil(target.Host); held {
+		return fmt.Errorf("admit %s: %w: %s", target, ErrHostHeld, until.Format(time.RFC3339))
+	}
 	if err := c.robots.Check(ctx, target); err != nil {
 		return fmt.Errorf("admit %s: %w", target, err)
 	}

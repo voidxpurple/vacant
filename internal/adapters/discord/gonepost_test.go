@@ -35,6 +35,7 @@ type goneServer struct {
 	requests   []goneRequest
 	statusFor  map[string][]int
 	retryAfter string
+	code       int
 }
 
 func (g *goneServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -55,7 +56,7 @@ func (g *goneServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if status == http.StatusTooManyRequests && g.retryAfter != "" {
 			w.Header().Set("Retry-After", g.retryAfter)
 		}
-		g.reply(w, status, map[string]any{"message": "refused", "code": 0})
+		g.reply(w, status, map[string]any{"message": "refused", "code": g.code})
 		return
 	}
 	switch {
@@ -151,7 +152,7 @@ func newGoneHarness(t *testing.T, server *goneServer) *goneHarness {
 		t.Fatalf("NewPostRenderer: %v", err)
 	}
 	w := &waits{}
-	poster, err := discord.NewGonePoster(renderer, client, defaultRetry(), w.wait)
+	poster, err := discord.NewGonePoster(testkit.FixedRenderer(renderer), client, defaultRetry(), w.wait)
 	if err != nil {
 		t.Fatalf("NewGonePoster: %v", err)
 	}
@@ -326,6 +327,37 @@ func TestGonePosterLeavesAnotherDiscordErrorToTheCaller(t *testing.T) {
 	}
 }
 
+func TestGonePosterNamesTheStepStatusAndCodeOfAFailure(t *testing.T) {
+	cases := map[string]struct {
+		action app.GoneAction
+		status int
+		code   int
+	}{
+		"title":  {action: app.GoneActionClose, status: http.StatusInternalServerError, code: 0},
+		"body":   {action: app.GoneActionClose, status: http.StatusForbidden, code: 50013},
+		"lock":   {action: app.GoneActionClose, status: http.StatusBadRequest, code: 50035},
+		"delete": {action: app.GoneActionDelete, status: http.StatusForbidden, code: 50001},
+	}
+	for step, c := range cases {
+		t.Run(step, func(t *testing.T) {
+			h := newGoneHarness(t, &goneServer{statusFor: map[string][]int{step: {c.status}}, code: c.code})
+			post := goneClose(t)
+			post.Action = c.action
+
+			err := h.poster.Apply(t.Context(), post)
+
+			var failed *app.GonePostError
+			if !errors.As(err, &failed) {
+				t.Fatalf("Apply = %v, want a GonePostError", err)
+			}
+			if failed.Step != step || failed.Status != c.status || failed.Code != c.code {
+				t.Fatalf("failure = step %q status %d code %d, want %q %d %d",
+					failed.Step, failed.Status, failed.Code, step, c.status, c.code)
+			}
+		})
+	}
+}
+
 func TestGonePosterRefusesAnActionItDoesNotKnow(t *testing.T) {
 	h := newGoneHarness(t, &goneServer{})
 	post := goneClose(t)
@@ -344,20 +376,21 @@ func TestNewGonePosterNeedsItsParts(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewPostRenderer: %v", err)
 	}
+	renderers := testkit.FixedRenderer(renderer)
 	client := clientFor("http://127.0.0.1:1")
 	w := &waits{}
 	cases := map[string]func() (*discord.GonePoster, error){
 		"channels": func() (*discord.GonePoster, error) {
-			return discord.NewGonePoster(renderer, nil, defaultRetry(), w.wait)
+			return discord.NewGonePoster(renderers, nil, defaultRetry(), w.wait)
 		},
 		"wait": func() (*discord.GonePoster, error) {
-			return discord.NewGonePoster(renderer, client, defaultRetry(), nil)
+			return discord.NewGonePoster(renderers, client, defaultRetry(), nil)
 		},
 		"attempts": func() (*discord.GonePoster, error) {
-			return discord.NewGonePoster(renderer, client, discord.RetryPolicy{Backoff: 1}, w.wait)
+			return discord.NewGonePoster(renderers, client, discord.RetryPolicy{Backoff: 1}, w.wait)
 		},
 		"backoff": func() (*discord.GonePoster, error) {
-			return discord.NewGonePoster(renderer, client, discord.RetryPolicy{MaxAttempts: 1}, w.wait)
+			return discord.NewGonePoster(renderers, client, discord.RetryPolicy{MaxAttempts: 1}, w.wait)
 		},
 	}
 	for name, build := range cases {

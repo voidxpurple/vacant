@@ -25,6 +25,12 @@ import (
 	"vacant/internal/domain"
 )
 
+func fixedRenderer(renderer app.PostRenderer) app.RendererSource {
+	return func(context.Context) (app.PostRenderer, error) {
+		return renderer, nil
+	}
+}
+
 type dmFlowServer struct {
 	t          *testing.T
 	mu         sync.Mutex
@@ -448,7 +454,7 @@ func TestFailedPublicationQueuesAndSendsNothing(t *testing.T) {
 	}
 	notified := 0
 	notifier := dmNotifyFunc(func() { notified++ })
-	publish := app.NewPublishJob(renderer, repo, failingPublishPort{err: errBoom},
+	publish := app.NewPublishJob(fixedRenderer(renderer), repo, failingPublishPort{err: errBoom},
 		slog.New(slog.NewTextHandler(io.Discard, nil)), app.WithDMNotifier(notifier))
 
 	job, err := domain.NewJob(sampleGoneCandidate(t, "fake").JobCandidate)
@@ -504,7 +510,7 @@ func TestRepublishingAlreadyPublishedJobQueuesNoSecondDM(t *testing.T) {
 		t.Fatalf("NewPostRenderer: %v", err)
 	}
 	notified := 0
-	publish := app.NewPublishJob(renderer, repo, noPublisher{},
+	publish := app.NewPublishJob(fixedRenderer(renderer), repo, noPublisher{},
 		slog.New(slog.NewTextHandler(io.Discard, nil)),
 		app.WithDMNotifier(dmNotifyFunc(func() { notified++ })))
 

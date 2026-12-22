@@ -2,10 +2,9 @@
 
 Runbook to create the Discord application, the bot, the forum channel that
 Vacant needs, to configure it and to start it on a test
-server (R-016 in `specs/002-foundations/spec.md`; R-008, R-015, R-018 and
-R-040 in `specs/004-publish-jobs/spec.md`), and what the bot needs to manage
-and mention the notification roles (R-037, section 8). It does not cover
-hosting (ADR-017).
+server (R-016 in `specs/002-foundations/spec.md`; R-008, R-015, R-018,
+R-037, R-040, R-041 and R-042 in `specs/004-publish-jobs/spec.md`). It does
+not cover hosting (ADR-017).
 
 Panel and menu names are checked against the official documentation. Each
 name that could not be checked is marked "not verified" and listed in the
@@ -76,20 +75,22 @@ Select only these bot permissions ([permissions][perms]):
   forum to create or rename the 20 tags (R-008,
   [create guild channel][createchan], [modify channel][modchan]).
 - **Manage Threads.** The bot edits, closes, locks and deletes the posts of
-  jobs that are gone (R-040). Discord requires it to set a post archived or
-  locked and to delete a post, and only holders of it can unarchive a locked
-  post, so without it the bot cannot edit a post it has already locked
-  ([modify channel][modchan], [delete or close channel][delchan]). A job
-  that is not gone never has its post touched.
-- **Manage Roles.** Creating, editing and deleting a role all require it
-  (R-037, [Create Guild Role][roles]). See section 8 for the role position
-  that goes with it.
-- **Mention Everyone.** A post mentions the role of its area and the role
-  of its level, and the roles are not mentionable, so the bot needs this
-  permission for the mention to notify the members (R-037, section 8).
+  jobs that are gone (R-040), and pins its guide post (R-042). Discord
+  requires it to set a post archived or locked and to delete a post, and
+  only holders of it can unarchive a locked post, so without it the bot
+  cannot edit a post it has already locked ([modify channel][modchan],
+  [delete or close channel][delchan]). A job that is not gone never has its
+  post touched.
+- **Read Message History.** Optional. With it, the bot notices that the
+  text of its guide post was deleted and writes a new guide (R-042). Setup
+  does not require it, and nothing fails without it.
 
-Do not select Administrator, Manage Server or Manage Messages. The bot
-needs none of them.
+View Channel, Send Messages and Manage Channels are also what the bot needs
+in the server to create the log channel (R-041, step 4).
+
+Do not select Administrator, Manage Server, Manage Messages, Manage Roles or
+Mention Everyone. The bot needs none of them. The one exception for Manage
+Roles is in section 8.
 
 Open the generated URL, choose the server and confirm. Manage Channels is a
 permission that Discord guards with two-factor authentication when the
@@ -99,8 +100,9 @@ on.
 When `/vacant setup` creates the forum (step 4), keep all permissions above
 on the bot in the server so Discord allows the channel overwrites (R-008).
 If you create the forum by hand and pass it to `forum`, you may instead
-grant the six forum permissions and Mention Everyone only in that channel,
-while keeping Manage Roles in the server.
+grant the six forum permissions (and Read Message History) only in that
+channel, while keeping View Channel, Send Messages and Manage Channels in
+the server for the log channel.
 
 ## 4. Set up the forum channel and the language
 
@@ -115,11 +117,11 @@ answers that the bot is not set up yet.
    recorded yet, the bot creates a Forum channel named `vacant-jobs` in
    `en` (`vagas-vacant` in `pt-BR`). It sets overwrites so `@everyone` can
    view the channel without creating posts or replying in threads, and the
-   bot role gets the seven permissions of step 3 that apply to a channel
-   (all except Manage Roles). Creating the forum requires the Community
-   feature on the server ([guild features][features]) and Manage Channels
-   (plus the other six overwrites) in the server; if Community is off,
-   Discord refuses and setup changes nothing.
+   bot role gets the six permissions of step 3 that setup requires (all but
+   Read Message History). Creating the forum requires the Community feature
+   on the server ([guild features][features]) and those six permissions in
+   the server; if Community is off, Discord refuses and setup changes
+   nothing.
 2. `locale` (`idioma` in `pt-BR`): `English` (`en`) or
    `Brazilian Portuguese` (`pt-BR`). When omitted, setup keeps the recorded
    locale, or uses `en` on the first run.
@@ -132,13 +134,24 @@ existing emojis, saves one record (server, forum and locale), and registers
 the commands for that server in the chosen locale. Running setup again keeps
 exactly 20 tags.
 
+Setup also creates two more things:
+
+- The log channel, a text channel named `vacant-log` (`log-vacant` in
+  `pt-BR`) that only administrators and the bot see. The bot records there
+  why each job was published or rejected (R-041). Without View Channel,
+  Send Messages or Manage Channels in the server, setup still succeeds and
+  its reply says that the log channel was not created. A recorded channel
+  that exists is kept, with no rename.
+- The guide post, pinned in the forum, that explains to members how Vacant
+  works (R-042).
+
 If you prefer to create the forum by hand first:
 
 1. Create a channel of type Forum, for example `jobs`.
-2. In its permissions, give the bot role the seven permissions of step 3
-   that apply to a channel (all but Manage Roles), and let `@everyone` view
-   the forum with Send Messages and Send Messages in Threads off, so only
-   the bot publishes jobs.
+2. In its permissions, give the bot role the permissions of step 3 (Read
+   Message History is optional), and let `@everyone` view the forum with
+   Send Messages and Send Messages in Threads off, so only the bot publishes
+   jobs.
 3. Leave the tag list empty and leave Require Tag off. A post carries at
    most 4 tags (R-008), and the level lives in the title.
 4. Pass that channel to `/vacant setup` with the `forum` option.
@@ -146,10 +159,10 @@ If you prefer to create the forum by hand first:
 To change the server language later, run `/vacant setup` with `locale` set
 to `Brazilian Portuguese` (`pt-BR`), or `/vacant configurar` with `idioma`
 set to `English` (`en`) when the bot is already in `pt-BR`. That renames
-the 20 forum tags (keeping their ids, emojis and applied posts), renames
-any recorded notification roles, and registers the commands in the new
-locale while deleting the old-locale commands (R-008, R-018). Posts
-already published keep their text.
+the 20 forum tags (keeping their ids, emojis and applied posts), rewrites
+the guide post, and registers the commands in the new locale while deleting
+the old-locale commands (R-008, R-018, R-042). Posts already published keep
+their text.
 
 The limits that shape the forum (20 tags per forum, 5 per post) are recorded
 in ADR-005, with their sources.
@@ -170,12 +183,12 @@ Command names follow the language of the server (`en` before the first
 setup or when `en` is recorded, `pt-BR` when `pt-BR` is recorded, R-018);
 only the root `vacant` keeps its name in every locale:
 
-- Administrative commands (`en`): `/vacant setup`, `/vacant preview`,
-  `/vacant roles setup`, `/vacant roles delete`.
-- Administrative commands (`pt-BR`): `/vacant configurar`, `/vacant previa`,
-  `/vacant cargos configurar`, `/vacant cargos apagar`.
-- Member command (any member can run): `/notify add` and `/notify remove`
-  (`en`), or `/notificar adicionar` and `/notificar remover` (`pt-BR`).
+- Administrative commands (`en`): `/vacant setup`, `/vacant preview`.
+- Administrative commands (`pt-BR`): `/vacant configurar`, `/vacant previa`.
+- Member commands (any member can run), `en`: `/notify set`, `/notify show`,
+  `/notify clear` and `/jobs search`.
+- Member commands (`pt-BR`): `/notificar definir`, `/notificar ver`,
+  `/notificar limpar` and `/vagas buscar`.
 
 ## 6. Configure and start the bot
 
@@ -299,9 +312,8 @@ started as in section 6.
   `"msg":"removed variables are set and not used"` at `WARN` without its
   value.
 - [ ] Before the first `/vacant setup`, running `/vacant preview` (or
-  `/vacant roles setup` or `/notify add`) replies `The bot is not set up
-  yet. An administrator must run the setup command first.` and changes
-  nothing.
+  `/notify set`) replies `The bot is not set up yet. An administrator must
+  run the setup command first.` and changes nothing.
 - [ ] After the bot starts, an administrator runs `/vacant setup` with no
   `forum` option in a Community server. The bot creates `vacant-jobs` where
   `@everyone` can view it and cannot create posts or reply in threads, and
@@ -325,78 +337,38 @@ started as in section 6.
 - [ ] `/vacant preview` shows a sample post in `en` and publishes nothing.
 - [ ] An administrator runs `/vacant setup` with `locale` set to
   `Brazilian Portuguese` (`pt-BR`). The 20 forum tags are renamed to
-  `pt-BR` and keep their emojis, any recorded notification roles are
-  renamed to `pt-BR`, and the server commands become `/vacant configurar`,
-  `/vacant previa`, `/vacant cargos configurar`, `/vacant cargos apagar`,
-  `/notificar adicionar` and `/notificar remover` while `/notify` is gone.
-  `/vacant previa` shows a sample post in Portuguese, and running
-  `/vacant configurar` with `idioma` set to `English` (`en`) restores the
-  `en` tags, roles and commands.
-- [ ] With the role of the bot above where the new roles go,
-  `/vacant roles setup` replies `Roles ready: 20 created, 0 renamed, 0
-  dropped from the record, 20 in place.`; a second run creates and renames
-  nothing. The 20 roles have no permission, are not shown apart and are not
-  mentionable.
-- [ ] With the role of the bot below a recorded role, `/vacant roles setup`
-  names that role with `These roles are not below the highest role of the
-  bot` and changes nothing.
-- [ ] A role with the name of a notification role that the bot did not
-  create is never changed or deleted by `/vacant roles setup` or
-  `/vacant roles delete`.
-- [ ] `/vacant roles delete` deletes the 20 recorded roles and no other
-  role. After a role is deleted by hand, `/vacant roles setup` creates it
-  again.
+  `pt-BR` and keep their emojis, the guide post is rewritten, and the server
+  commands become `/vacant configurar`, `/vacant previa`,
+  `/notificar definir`, `/notificar ver`, `/notificar limpar` and
+  `/vagas buscar` while `/notify` and `/jobs` are gone. `/vacant previa`
+  shows a sample post in Portuguese, and running `/vacant configurar` with
+  `idioma` set to `English` (`en`) restores the `en` tags, guide and
+  commands.
+- [ ] After `/vacant setup`, the text channel `vacant-log` exists, and a
+  member without the Administrator permission does not see it.
+- [ ] After `/vacant setup`, the forum holds one pinned post titled
+  `How Vacant works`; a second setup does not add another.
+- [ ] A member runs `/notify set`, picks an area in the menu and receives
+  one confirmation direct message. `/notify show` lists the filter, and
+  `/notify clear` deletes it.
 
-## 8. Notification roles
+## 8. Job alerts by direct message
 
-R-037 gives the guild up to 20 notification roles: one for each of the 14
-areas and one for each of the 6 levels. The bot creates, renames and deletes
-them, and only them: it never touches a role it did not create and record,
-even one with the same name. Two commands, for administrators only:
+Members get job alerts by direct message, not by role mention (R-037). Each
+member saves their own filters with `/notify set` (`pt-BR`:
+`/notificar definir`). The bot needs no server permission for this, and no
+privileged intent. A member who has direct messages from server members
+turned off in the privacy settings of the server receives nothing; the reply
+to the first save says so.
 
-- `/vacant roles setup` creates each missing role, records it and sets the
-  name of each recorded role to its name in the recorded locale. It is
-  idempotent. A recorded role that Discord no longer has is dropped from
-  the record and created again. `pt-BR`: `/vacant cargos configurar`.
-- `/vacant roles delete` deletes every recorded role and empties the
-  record. `pt-BR`: `/vacant cargos apagar`.
+### Roles left by an earlier version
 
-Run `/vacant setup` first: both commands answer that the bot is not set up
-before that.
-
-The roles are created with no permission, not shown apart in the member
-list and not mentionable, so they grant nothing and members cannot ping
-them.
-
-### What the bot needs
-
-- **Manage Roles** in the server. Discord requires it to create, edit and
-  delete a role ([Create Guild Role][roles]).
-- **Mention Everyone** in the forum. The roles are not mentionable, and a
-  role that is not mentionable notifies its members only when the bot has
-  this permission (R-037, [allowed mentions][mentions]). The bot cannot
-  ping `@everyone` or `@here` with it, because it never allows them.
-- **A role above the 20 roles.** A bot can edit and give only roles below
-  its own highest role ([permission hierarchy][hierarchy]), and Manage
-  Roles does not change that. In Server Settings, Roles, drag the role of
-  the bot above the notification roles and below the roles of the
-  administrators. An administrator places it: the bot never moves a role.
-  Because the 20 roles are created by the bot, create them first and then
-  move the role of the bot if the command names roles that are too high.
-
-### What the commands answer
-
-- A missing permission: `/vacant roles setup` names Manage Roles or Mention
-  Everyone like `/vacant setup` does and changes nothing.
-- A recorded role not below the highest role of the bot: the reply names
-  each such role and changes nothing. Move the role of the bot up and run
-  the command again.
-- The limit of 250 roles in a server: Discord refuses the new role with the
-  error 30005 ([error codes][codes]). The reply says so, the roles already
-  created stay recorded, and a second run goes on after roles are deleted
-  by hand.
-- A role deleted by hand: `/vacant roles delete` skips it and drops its
-  record, and `/vacant roles setup` creates it again.
+Earlier versions created notification roles. When the database still records
+some, the bot deletes them at start, and only them. This needs Manage Roles
+in the server ([delete guild role][delrole]) and a role of the bot above
+those roles ([permission hierarchy][hierarchy]). A deletion that fails is
+logged and tried again at the next start. Once the roles are gone, remove
+Manage Roles from the bot. A new server has no such roles.
 
 ## Names checked against the documentation
 
@@ -417,18 +389,13 @@ Verified:
 - The privileged intent Message Content (gateway page).
 
 Verified on 2026-12-19: the permission hierarchy rules for a bot (edit and
-give only roles below its highest role), the error codes 30005 and 10011
-(permissions and status codes pages), and Server Settings, Enable Community
-(Discord support).
+give only roles below its highest role) and Server Settings, Enable
+Community (Discord support).
 
 Not verified:
 
-- That Manage Roles is the permission that Create, Modify and Delete Guild
-  Role require, and the rule that a role that is not mentionable notifies
-  its members when the bot has Mention Everyone: the guild and message pages
-  were read only in summary. The spec (R-037) states both.
-- Where Discord places a role the bot creates: no page read says. Section 8
-  does not depend on it, because the command checks the position.
+- That Manage Roles is the permission that Delete Guild Role requires
+  (section 8): the guild page was read only in summary.
 - The OAuth2 page and its URL Generator, used in step 3: the documentation
   read describes the Installation page instead. Use whichever builds an
   invite link with the same scopes and permissions.
@@ -439,11 +406,9 @@ Not verified:
   switches in step 2: the documentation names the intents, not the labels.
 - The labels of the permissions in the invite screen (View Channel, Send
   Messages, Send Messages in Threads, Embed Links, Manage Channels, Manage
-  Threads, Manage Roles, Mention Everyone): the documentation gives the
-  constants, such as `VIEW_CHANNEL` and `MANAGE_THREADS`, not the labels of
-  the screen.
-- The Create button of step 1, the Reset Token confirmation, and Roles under
-  Server Settings (section 8).
+  Threads, Read Message History): the documentation gives the constants,
+  such as `VIEW_CHANNEL` and `MANAGE_THREADS`, not the labels of the screen.
+- The Create button of step 1 and the Reset Token confirmation.
 
 ## Sources
 
@@ -462,7 +427,7 @@ checked later.
   <https://docs.discord.com/developers/quick-start/getting-started>
 - Application resource (`GET /applications/@me`):
   <https://docs.discord.com/developers/resources/application#get-current-application>
-- Guild resource (create channel, create role, features):
+- Guild resource (create channel, delete role, features):
   <https://docs.discord.com/developers/resources/guild>
 
 [portal]: https://discord.com/developers/applications
@@ -475,7 +440,5 @@ checked later.
 [modchan]: https://docs.discord.com/developers/resources/channel#modify-channel
 [delchan]: https://docs.discord.com/developers/resources/channel
 [features]: https://docs.discord.com/developers/resources/guild#guild-object-guild-features
-[roles]: https://docs.discord.com/developers/resources/guild#create-guild-role
+[delrole]: https://docs.discord.com/developers/resources/guild#delete-guild-role
 [hierarchy]: https://docs.discord.com/developers/topics/permissions#permission-hierarchy
-[mentions]: https://docs.discord.com/developers/resources/message#allowed-mentions-object
-[codes]: https://docs.discord.com/developers/topics/opcodes-and-status-codes#json-json-error-codes

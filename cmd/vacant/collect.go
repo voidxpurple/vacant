@@ -47,7 +47,8 @@ func approvedSources() []sourceEntry {
 	return []sourceEntry{
 		{Name: "github:backend-br/vagas", Enabled: true, Open: openBackendBR},
 		{Name: "github:DevOps-Brasil/Vagas", Enabled: true, Open: openDevOpsBrasil},
-		{Name: "jobicy", Enabled: true, Open: openJobicy},
+		// why: a closed job that left the 7-day feed is never checked (review v0.1.0, finding 3)
+		{Name: "jobicy", Enabled: false, Open: openJobicy},
 		{Name: "himalayas", Enabled: true, Open: openHimalayas},
 		{Name: "weworkremotely", Enabled: true, Open: openWeWorkRemotely},
 		{Name: "lever", Enabled: true, Open: openLever},
@@ -318,19 +319,18 @@ func startCollection(ctx context.Context, deps collectionDeps) error {
 		deps.Log.InfoContext(ctx, "collection is off: /vacant setup is needed")
 		return nil
 	}
-	messages, ok := deps.Bundles[record.Locale]
-	if !ok {
+	if _, ok := deps.Bundles[record.Locale]; !ok {
 		return fmt.Errorf("no message bundle for the locale %q", record.Locale)
 	}
-	renderer, err := app.NewPostRenderer(messages)
+	renderers, err := app.RecordedPostRenderer(deps.Setup, deps.Bundles)
 	if err != nil {
-		return fmt.Errorf("post renderer: %w", err)
+		return fmt.Errorf("start the collection: %w", err)
 	}
 	var publishOpts []app.PublishOption
 	if deps.DMNotifier != nil {
 		publishOpts = append(publishOpts, app.WithDMNotifier(deps.DMNotifier))
 	}
-	publish := app.NewPublishJob(renderer, deps.Repository, deps.Publisher, deps.Log, publishOpts...)
+	publish := app.NewPublishJob(renderers, deps.Repository, deps.Publisher, deps.Log, publishOpts...)
 
 	gone, err := newGoneJobs(deps)
 	if err != nil {
@@ -389,6 +389,9 @@ func logRun(ctx context.Context, log *slog.Logger, name string, report app.Colle
 		}
 		if source.PublishErr != nil {
 			log.ErrorContext(ctx, "publish failed", "source", source.Source, "error", source.PublishErr)
+		}
+		if source.GoneErr != nil {
+			log.WarnContext(ctx, "gone jobs failed", "source", source.Source, "error", source.GoneErr)
 		}
 		log.InfoContext(ctx, "source collected",
 			"source", source.Source, "fetched", source.Fetched, "published", source.Published,

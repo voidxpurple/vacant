@@ -28,9 +28,8 @@ ADR, the change is a proposal; no spec or ADR is edited here.
   `A ->> B`. A set of columns is written between braces.
 - Something that no spec or ADR states is marked **ASSUMED** and has an
   identifier `AS-n`. Section 8 lists them all.
-- A table or column marked **exists** is in migration 0001 or 0002. One marked
-  **planned** is not built yet; its rule says which spec asks for it. The
-  names of planned columns are proposals for the migration issue.
+- A table or column marked **exists** is built by a migration of
+  `internal/adapters/storage/migrations/`.
 - The 0001 table `job` is called "job now". The table after decisions A
   and B is called "job next".
 
@@ -45,7 +44,7 @@ ADR, the change is a proposal; no spec or ADR is edited here.
 | `job_framework`  | exists  | one framework detected on a job (005 R-010)|
 | `rejection`      | exists  | one rejected posting and its reason        |
 | `setup`                       | exists  | the record of `/vacant setup`        |
-| `role`                        | planned | one notification role the bot created|
+| `role`                        | exists  | one notification role still recorded |
 | `member_filter`               | exists  | one member's notification preferences|
 | `member_filter_stack`         | exists  | one stack language of a member filter|
 | `member_filter_area`          | exists  | one area of a member filter          |
@@ -99,18 +98,18 @@ injected clock (ADR-006, "How it is used"). A Discord id is `TEXT`, as in
 |                    |         |      | null when it gives none              |
 | `state`            | TEXT    | no   | 003 R-009: `pending`, `published`    |
 | `thread_id`        | TEXT    | yes  | 003 R-009: set by `RecordThread`     |
-| `missed_runs`      | INTEGER | no   | planned. 005 R-039: consecutive      |
-|                    |         |      | successful collections that did not  |
-|                    |         |      | list the job; starts at 0            |
-| `gone_at`          | INTEGER | yes  | planned. 005 R-039, 003 R-009: the   |
-|                    |         |      | time the job became gone             |
-| `action_state`     | TEXT    | yes  | planned. 004 R-040, 003 R-009:       |
+| `missed_runs`      | INTEGER | no   | exists, migration 0004. 005 R-039:   |
+|                    |         |      | consecutive successful collections   |
+|                    |         |      | that did not list the job; from 0    |
+| `gone_at`          | INTEGER | yes  | exists, migration 0004. 005 R-039,   |
+|                    |         |      | 003 R-009: when the job became gone  |
+| `action_state`     | TEXT    | yes  | exists, migration 0004. 004 R-040:   |
 |                    |         |      | `pending`, `done`, `given-up`; null  |
 |                    |         |      | unless gone and with a post (F7)     |
-| `action_attempts`  | INTEGER | no   | planned. 004 R-040: the failed       |
-|                    |         |      | attempts, at most 5; starts at 0     |
-| `action_steps`     | INTEGER | no   | planned. 004 R-040: the finished     |
-|                    |         |      | steps, 0 to 3; starts at 0           |
+| `action_attempts`  | INTEGER | no   | exists, migration 0004. 004 R-040:   |
+|                    |         |      | failed attempts, at most 5; from 0   |
+| `action_steps`     | INTEGER | no   | exists, migration 0004. 004 R-040:   |
+|                    |         |      | finished steps, 0 to 3; from 0       |
 
 "Units" are UTF-16 code units, counted after trimming (003 R-001).
 
@@ -124,8 +123,8 @@ Two answers of the maintainer (2026-12-16) shape the gone group:
 
 - 004 R-040 says that a step of the action that already finished is not
   repeated (AS-1). The maintainer decided that a column holds the number
-  of finished steps, 0 to 3. The name `action_steps` (INTEGER, not null,
-  starts at 0) is a proposal for the migration issue.
+  of finished steps, 0 to 3. Migration 0004 adds the column `action_steps`.
+  No code writes it yet.
 - 004 R-040 says "the number of attempts", and also that the action is
   `given-up` after it "has failed 5 times in all" (AS-2). The maintainer
   decided that `action_attempts` counts failed attempts.
@@ -191,7 +190,11 @@ The key of `rejection` is `{source_name, source_url, reason}` (migration
 004 R-008 ("One guild") says the bot keeps one record of setup: the table
 holds at most one row. ADR-006 says the same ("at most one row").
 
-### 2.7 Table role (planned)
+### 2.7 Table role (exists, migration 0003)
+
+004 R-037 moved notifications to direct messages. The bot adds no row to
+this table now: at start it deletes each recorded role and its row. The
+attributes are those of the roles of earlier versions.
 
 | Attribute | Type | Null | Rule that gives it                         |
 | --------- | ---- | ---- | ------------------------------------------ |
@@ -318,11 +321,11 @@ erDiagram
         int published_at
         text state
         text thread_id "null, unique"
-        int missed_runs "planned"
-        int gone_at "null, planned"
-        text action_state "null, planned"
-        int action_attempts "planned"
-        int action_steps "planned"
+        int missed_runs
+        int gone_at "null"
+        text action_state "null"
+        int action_attempts
+        int action_steps
     }
     STACK_LANGUAGE {
         text fingerprint PK, FK
@@ -524,9 +527,8 @@ is a choice of the maintainer.
 
 Candidate keys:
 
-- `{kind, value}`: 004 R-037, "a value with no recorded role has no role
-  for the bot", and `/vacant roles setup` is idempotent, so a value has at
-  most one recorded role (AS-5).
+- `{kind, value}`: the roles of earlier versions were created idempotently,
+  so a value has at most one recorded role (AS-5).
 - `{role_id}`: a Discord role id is unique in a guild (Discord, not a
   project rule). It also keeps one role from standing for two values.
 
@@ -612,7 +614,8 @@ only in DKNF: the rule of the scope `countries` (decision A) concerns
 `remote_country` alone. "Mf" is `member_filter` and "mf child" covers its
 six child tables. "Job now" is `job` of migration 0001. "Job next"
 is `job` as migration 0002 leaves it (decision A done, decision B kept as
-recommended), and with the planned gone columns. Its failures are the
+recommended), and with the gone columns of migration 0004. Its failures are
+the
 accepted exceptions of 4.4. The columns "stack", "remote" and
 "rejection" are the tables as migration 0002 builds them; "rejection"
 changed with it (key, DKNF and 6NF are re-checked in 4.3).
@@ -635,21 +638,22 @@ changed with it (key, DKNF and 6NF are re-checked in 4.3).
 - 4NF: no. A functional dependency is also a multivalued one, so F4 is a
   non-trivial multivalued dependency with a left side that is not a key.
 - ETNF and 5NF: no. Both include BCNF, and `job` is not in BCNF.
-- DKNF: no. Four constraints of 0001 relate several columns and are
+- DKNF: no. Three constraints of 0001 relate several columns and are
   neither a domain nor a key constraint: the salary shape, the location
-  shape, `state` with `thread_id`, and (planned) the gone group.
+  shape, and `state` with `thread_id`. Migration 0004 adds a fourth, the
+  gone group.
 - 6NF: no. The table has far more than a key and one attribute.
 
 **Job next (migration 0002).** The lists left the table, so 1NF holds.
 The rest is as for "job now" for `salary_kind` and `state`, which stay
-(B1), and for the gone group, which is still planned. `remote_scope` is no
+(B1), and for the gone group of migration 0004. `remote_scope` is no
 longer a function of the columns of `job`: with the countries in
 `remote_country`, the same row (country null, region null) can be
 `worldwide` or `countries`, so F5 no longer holds and the scope becomes an
 attribute of its own, tied to the child rows by a constraint across tables
 (decision A, kept in the code, 5.2). So the failures of 3NF, EKNF, BCNF and
-4NF come from F4 and F6 (and, when they land, F7 and F8, members of the
-same family). DKNF still fails: the CHECKs of the salary shape, the
+4NF come from F4 and F6 (and from F7 and F8, members of the same
+family). DKNF still fails: the CHECKs of the salary shape, the
 location shape, `state` with `thread_id` and the work model with the
 location relate several columns. The catalog, length, ASCII and positive
 figure CHECKs of 0002 are domain constraints and do not change that.
@@ -759,7 +763,7 @@ What each accepted exception costs, and what keeps it safe:
   of each is B.
 - **F7, F8 (the gone group).** Cost: the same, and one more rule:
   `action_state` is set only for a gone job that has a post (F7).
-  Constraint: CHECKs written in the migration issue; tests first (ER-004).
+  Constraint: the CHECK of migration 0004 keeps F7; F8 is kept by the code.
 - **DKNF of `job` and `role`.** Cost: the constraints are written by hand
   in CHECKs, and each one is a line to keep in step with the catalogs
   (section 5). Constraint: the CHECKs, and the parity test between the Go
@@ -784,8 +788,8 @@ Done by migration 0001 or 0002 (the tables as 0002 leaves them):
   R-009), the primary key of each child table (`{fingerprint, language}`,
   `{fingerprint, country}` and `{fingerprint, framework}`) and the primary key
   of `rejection`, `{source_name, source_url, reason}`, which stores a
-  repeated rejection once (005 R-010). The keys of `role` and `setup` are
-  planned.
+  repeated rejection once (005 R-010). The keys of `setup` (3.4) and `role`
+  (3.5) come from migration 0003.
 - `NOT NULL` of every required column of 003 R-001.
 - `salary_kind`, `salary_period`, `remote_scope` and `state` are in their
   lists.
@@ -822,10 +826,10 @@ Done by migration 0001 or 0002 (the tables as 0002 leaves them):
   `{user_id, fingerprint}` in `pending_dm`, and `ON DELETE CASCADE` from
   `member_filter` and `job`.
 
-Approved for a later migration issue, not built yet: `action_state` set if
-and only if `gone_at` and `thread_id` are set (F7), `action_attempts`
-between 0 and 5, `action_steps` between 0 and 3, `missed_runs` at least 0,
-`locale` in `pt-BR` and `en`, and one row in `setup`.
+Done by migration 0004 (005 R-039, 004 R-040): `action_state` in its list
+and set if and only if `gone_at` and `thread_id` are set (F7),
+`action_attempts` between 0 and 5, `action_steps` between 0 and 3, and
+`missed_runs` at least 0.
 
 ### 5.2 Enforced only by the code
 
@@ -852,8 +856,7 @@ between 0 and 5, `action_steps` between 0 and 3, `missed_runs` at least 0,
   The repository checks it in the transaction that saves the job and its
   child rows, with a test per scope. Until the repository does, a job with
   the scope `countries` and no `remote_country` row is accepted.
-- That a `role` row names a role of the recorded guild, and that
-  `/vacant roles setup` runs only after a setup (004 R-008, R-037).
+- That a `role` row names a role of the recorded guild (004 R-008, R-037).
 - The time: the clock is a port, and no SQL reads it (ADR-006).
 
 ### 5.3 The length bounds

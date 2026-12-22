@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"fmt"
 	"time"
 
 	"vacant/internal/domain"
@@ -107,6 +108,19 @@ type GonePost struct {
 	ThreadID string
 	Action   GoneAction
 }
+
+type GonePostError struct {
+	Step   string
+	Status int
+	Code   int
+	Err    error
+}
+
+func (e *GonePostError) Error() string {
+	return fmt.Sprintf("step %s: %v", e.Step, e.Err)
+}
+
+func (e *GonePostError) Unwrap() error { return e.Err }
 
 type GoneRepository interface {
 	IsGone(ctx context.Context, fingerprint domain.Fingerprint) (bool, error)

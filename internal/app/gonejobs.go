@@ -165,7 +165,7 @@ func (g *GoneJobs) act(ctx context.Context, declaration GoneDeclaration, source 
 			if attempts >= maxGoneActionAttempts {
 				state = GoneActionGivenUp
 			}
-			g.logFailure(ctx, fingerprint, source, gone.ThreadID, state)
+			g.logFailure(ctx, fingerprint, source, gone.ThreadID, state, applyErr)
 			failures = append(failures, fmt.Errorf("act on the post of %s: %w", fingerprint, applyErr))
 		}
 		if err := g.repository.RecordGoneAction(ctx, fingerprint, state, attempts); err != nil {
@@ -176,12 +176,19 @@ func (g *GoneJobs) act(ctx context.Context, declaration GoneDeclaration, source 
 }
 
 func (g *GoneJobs) logFailure(
-	ctx context.Context, fingerprint domain.Fingerprint, source, threadID string, state GoneActionState,
+	ctx context.Context,
+	fingerprint domain.Fingerprint,
+	source, threadID string,
+	state GoneActionState,
+	cause error,
 ) {
 	level := slog.LevelWarn
 	if state == GoneActionGivenUp {
 		level = slog.LevelError
 	}
+	failed := &GonePostError{Step: "unknown"}
+	errors.As(cause, &failed)
 	g.logger.Log(ctx, level, "the action on the post of a gone job failed",
-		"fingerprint", fingerprint, "source", source, "thread_id", threadID, "state", string(state))
+		"fingerprint", fingerprint, "source", source, "thread_id", threadID, "state", string(state),
+		"step", failed.Step, "status", failed.Status, "code", failed.Code)
 }

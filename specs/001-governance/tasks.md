@@ -212,3 +212,16 @@ numbers are filled in when the issues are created on GitHub.
 - #100
   Onboarding dry-run: a newcomer follows CONTRIBUTING
   Size S. Milestone M5. Blocked by: #98.
+- #406
+  Agents report a protected change in the session only, not in the pull
+  request
+  Size XS. Milestone M5. Blocked by: #167.
+- #409
+  Deploy to Discloud after a merge into main: package the zip and upload it
+  Size M. Milestone M5. Blocked by: #96, #27.
+- #460
+  The pre-push hook refuses a push with uncommitted files
+  Size S. Milestone M5. Blocked by: none.
+- #502
+  A failed test step names the failing tests
+  Size S. Milestone M5. Blocked by: none.

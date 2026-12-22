@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"maps"
@@ -113,6 +114,34 @@ func NewPostRenderer(messages Messages) (PostRenderer, error) {
 		tags:      tags,
 		regions:   display.Regions(localeTag),
 		languages: display.Languages(localeTag),
+	}, nil
+}
+
+type RendererSource func(ctx context.Context) (PostRenderer, error)
+
+func RecordedPostRenderer(setup SetupReader, bundles map[string]Messages) (RendererSource, error) {
+	renderers := make(map[string]PostRenderer, len(bundles))
+	for locale, messages := range bundles {
+		renderer, err := NewPostRenderer(messages)
+		if err != nil {
+			return nil, fmt.Errorf("post renderer for the locale %q: %w", locale, err)
+		}
+		renderers[locale] = renderer
+	}
+	return func(ctx context.Context) (PostRenderer, error) {
+		record, found, err := setup.ReadSetup(ctx)
+		if err != nil {
+			return PostRenderer{}, fmt.Errorf("read the setup record: %w", err)
+		}
+		locale := LocaleEnglish
+		if found {
+			locale = record.Locale
+		}
+		renderer, ok := renderers[locale]
+		if !ok {
+			return PostRenderer{}, fmt.Errorf("%w: no bundle for the locale %q", ErrMissingMessage, locale)
+		}
+		return renderer, nil
 	}, nil
 }
 
@@ -347,9 +376,9 @@ func (r PostRenderer) locationText(location domain.Location) string {
 
 func fits(body string) bool { return units(body) <= maxPostBodyUnits }
 
-func (r PostRenderer) renderBody(job domain.Job, evaluation domain.LanguageEvaluation, mentions string) (string, error) {
+func (r PostRenderer) renderBody(job domain.Job, evaluation domain.LanguageEvaluation, notice string) (string, error) {
 	assemble := func(stack, summaryLine string) string {
-		return mentions + r.assemble(job, evaluation, stack, summaryLine)
+		return notice + r.assemble(job, evaluation, stack, summaryLine)
 	}
 	stack := languageNames(job.StackLanguages())
 	stackValue := strings.Join(stack, ", ")

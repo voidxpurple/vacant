@@ -92,6 +92,9 @@ func (s *Source) Fetch(ctx context.Context) ([]app.RawJob, error) {
 	var jobs []app.RawJob
 	for page := 1; page <= maxPages; page++ {
 		resp, err := s.client.Get(ctx, s.issuesURL(page, since))
+		if errors.Is(err, etiquette.ErrHostHeld) {
+			return nil, fmt.Errorf("fetch %s: %w: %w", s.name, ErrRateLimited, err)
+		}
 		if err != nil {
 			return nil, fmt.Errorf("fetch %s: %w", s.name, err)
 		}
@@ -102,7 +105,11 @@ func (s *Source) Fetch(ctx context.Context) ([]app.RawJob, error) {
 			break
 		}
 		if resp.StatusCode != http.StatusOK {
-			return nil, fmt.Errorf("fetch %s: %w", s.name, statusError(resp))
+			failure := statusError(resp)
+			if errors.Is(failure, ErrRateLimited) {
+				s.holdUntilStated(resp)
+			}
+			return nil, fmt.Errorf("fetch %s: %w", s.name, failure)
 		}
 		batch, count, err := s.parse(resp.Body)
 		if err != nil {
@@ -135,6 +142,19 @@ func (s *Source) markGoodRun(at time.Time) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.since = at
+}
+
+func (s *Source) holdUntilStated(resp etiquette.Response) {
+	if until, ok := etiquette.RetryAfter(resp.Header.Get("Retry-After"), s.clock.Now()); ok {
+		s.client.Hold(resp.Host, until)
+		return
+	}
+	if resp.Header.Get("X-RateLimit-Remaining") != "0" {
+		return
+	}
+	if reset, err := strconv.ParseInt(resp.Header.Get("X-RateLimit-Reset"), 10, 64); err == nil {
+		s.client.Hold(resp.Host, time.Unix(reset, 0))
+	}
 }
 
 func statusError(resp etiquette.Response) error {

@@ -121,7 +121,7 @@ func newHarness(t *testing.T, candidates map[string]app.Candidate, sources ...ap
 func publishJobFor(t *testing.T, repository app.JobRepository, publisher app.Publisher) *app.PublishJob {
 	t.Helper()
 	return app.NewPublishJob(
-		rendererFor(t, englishMessages()), repository, publisher,
+		testkit.FixedRenderer(rendererFor(t, englishMessages())), repository, publisher,
 		slog.New(slog.NewTextHandler(io.Discard, nil)),
 	)
 }
