@@ -53,8 +53,9 @@ These types complete the sketch:
   URL, contract type, work model, area, level, salary (R-003), location and
   posting language (R-004), stack languages (R-006) and a published date.
   The salary is always present as a value of kind `fixed`, `range` or `none`,
-  so a job exists without a salary figure. It may also have an apply link and
-  a short summary.
+  so a job exists without a salary figure. It may also have an apply link, a
+  short summary and an expiry date, the date that the source gives for the end
+  of the posting (R-039 of `specs/005-collect-jobs/spec.md`).
 - **Bounds:** Length is counted in UTF-16 code units, after trimming. Title
   at most 150, company 100, source name 40, source URL 300, apply link 400,
   short summary 300. A longer value is never cut: the job is rejected. The
@@ -66,7 +67,15 @@ These types complete the sketch:
 - **Links:** The source URL and the apply link are stored in ASCII, with
   every non-ASCII character percent-encoded. The stored apply link has no
   tracking parameters, the same ones the fingerprint ignores (R-009), and
-  keeps every other parameter. The bound applies to the stored form.
+  keeps every other parameter. The one exception is a source whose terms ask
+  for the apply link as it is: its adapter declares that in code, through the
+  `JobSource` port, and the link keeps every parameter. The fingerprint still
+  ignores tracking parameters. The bound applies to the stored form.
+- **Acceptance of the links:** Given a source that asks for its apply link as
+  it is and a link with `utm_source=api`, then the stored job and the post
+  hold the link with that parameter. Given two links that differ only in
+  tracking parameters, then the fingerprint is the same. Given a source that
+  does not ask, then the tracking parameters are removed.
 - **Acceptance:** Given a candidate missing any of the required fields, then
   it is rejected with a reason code naming the field, and it is never
   published. Given a value one unit over its bound, then it is rejected with

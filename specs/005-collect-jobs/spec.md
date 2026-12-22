@@ -232,6 +232,14 @@ pending, posts it and records the thread id, which makes it published.
   does not count and does not reset the count. A collection that lists the
   job resets the count to zero. A source declares this way only when one
   successful collection lists every job that is open at the source.
+- **Gone by expiry date:** this applies besides the declared way, to a source
+  that declares one. When the source gives an expiry date for a job, the bot
+  stores it, and a later listing with another date replaces it. A listing
+  with no date keeps the stored one. In a run whose fetch succeeded, a stored
+  job whose expiry date is not after the time of the injected clock is gone,
+  whether or not the source lists it, with the post action that the source
+  declares. A `pending` job whose expiry date has passed is not a candidate.
+  A job with no expiry date is not affected.
 - **After the job is gone:** the job stays in storage, marked gone with the
   time from the injected clock. It is never published again, whatever the
   source lists later: a source that lists a gone job as open again changes
@@ -259,6 +267,13 @@ pending, posts it and records the thread id, which makes it published.
     and no post is created.
   - Given a restart after a job became gone, then it is still gone with the
     same time.
+  - Given a stored job whose expiry date has passed and that the source no
+    longer lists, when a run fetches the source, then the job is gone, with
+    the post action that the source declares.
+  - Given a stored job with an expiry date and a later listing with a later
+    date, when the first date passes, then the job is not gone.
+  - Given a job with no expiry date, then nothing changes.
+  - Given a failed fetch after the expiry date, then the job is not gone.
 
 ### R-035 — Scheduler
 
