@@ -150,9 +150,7 @@ If your task needs one of them:
 
 1. Write the change in your working tree. Do **not** commit it.
 2. Finish the rest of the issue and open the pull request.
-3. Put the exact diff and the reason in the pull request or the issue. An
-   agent shows them only in the session with you.
-4. A maintainer commits it, signed, and credits you.
+3. A maintainer commits it, signed, and credits you.
 
 The `guard` step fails any unsigned commit that touches these files. The
 `post-commit` hook runs it right after each commit, so a mistake shows up
