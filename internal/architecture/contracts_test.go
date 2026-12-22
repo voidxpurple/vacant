@@ -533,6 +533,22 @@ func TestMessageBundlesCoverTheSearchCommandMessages(t *testing.T) {
 	}
 }
 
+func TestMessageBundlesCoverDMJobAlert(t *testing.T) {
+	for _, locale := range []string{"pt-BR", "en"} {
+		bundle := loadBundle(t, locale)
+		text, ok := bundle["dm.job_alert"]
+		if !ok {
+			t.Errorf("%s lacks %q (R-037)", locale, "dm.job_alert")
+			continue
+		}
+		for _, token := range []string{"{title}", "{link}"} {
+			if !strings.Contains(text, token) {
+				t.Errorf("%s: dm.job_alert lacks %s", locale, token)
+			}
+		}
+	}
+}
+
 const maxTagNameUnits = 20
 
 func tagNameProblems(locale string, bundle map[string]string) []string {

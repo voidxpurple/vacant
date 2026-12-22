@@ -221,3 +221,4 @@ command.choice.jobs.search.period.year: Year
 command.jobs.invalid_option: "The value of the {option} option is not valid."
 command.jobs.missing_option: "Set the {option} option when filtering by minimum salary."
 command.jobs.cooldown: "Wait {seconds}s before searching again."
+dm.job_alert: "New job matching your filters: **{title}**\n{link}"

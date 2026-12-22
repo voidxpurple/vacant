@@ -45,6 +45,7 @@ func TestEveryConfiguredLocaleLoadsABundleThatBuildsTheRendererAndTheTags(t *tes
 				"command.name.vacant.roles", "command.description.vacant.roles",
 				"command.name.vacant.roles.setup", "command.description.vacant.roles.setup",
 				"command.name.vacant.roles.delete", "command.description.vacant.roles.delete",
+				"dm.job_alert",
 			} {
 				if messages[key] == "" {
 					t.Errorf("bundle lacks %s", key)
