@@ -1,12 +1,14 @@
 #!/usr/bin/env bash
 # Upload the zip to Discloud with the documented API and check that the app
-# runs (ADR-017, R-021). The token comes from DISCLOUD_TOKEN and the app id
-# from DISCLOUD_APP_ID; with either missing the script skips with a notice.
+# runs and connects to Discord (ADR-017, R-021, R-043). The token comes from
+# DISCLOUD_TOKEN and the app id from DISCLOUD_APP_ID; with either missing the
+# script skips with a notice.
 # The token goes to curl on stdin, so no command line and no log shows it.
 # Usage: scripts/deploy-discloud.sh <zip>
-# After the restart it polls the status 30 times, 10 seconds apart (about 5
-# minutes). DISCLOUD_API_URL, DEPLOY_RETRY_SLEEP, DEPLOY_STATUS_SLEEP and
-# DEPLOY_STATUS_TRIES override the defaults for self-tests.
+# After the restart it polls the status and app logs 30 times, 10 seconds
+# apart (about 5 minutes). DISCLOUD_API_URL, DEPLOY_RETRY_SLEEP,
+# DEPLOY_STATUS_SLEEP and DEPLOY_STATUS_TRIES override the defaults for
+# self-tests.
 set -u -o pipefail
 LC_ALL=C
 export LC_ALL
@@ -107,6 +109,40 @@ call() {
   done
 }
 
+app_log_state() {
+  local filter state
+  filter='
+    def as_text:
+      if type == "string" then . else "" end;
+    [
+      .apps
+      | if type == "array" then .[] else . end
+      | select(type == "object")
+      | .terminal
+      | select(type == "object")
+      | ((.big | as_text) as $b | (.small | as_text) as $s |
+          if $b != "" then $b else $s end)
+    ]
+    | join("\n")
+    | gsub("\r\n?"; "\n")
+    | split("\n")
+    | ([to_entries[] | select(.value | contains("bot starting")) | .key] | max) as $start
+    | if $start == null then "no-start"
+      else
+        .[$start + 1:]
+        | if any(contains("discord commands registered")) then "connected"
+          elif any(contains("discord start step failed, waiting to try again")) then "waiting"
+          else "starting"
+          end
+      end
+  '
+  state=$(jq -r "$filter" "$body" 2>/dev/null) || state=unknown
+  case $state in
+    connected | waiting | starting | no-start) printf '%s\n' "$state" ;;
+    *) printf 'unknown\n' ;;
+  esac
+}
+
 call PUT "/app/$app_id/commit" 300 -F "file=@$zip_file" ||
   fail 'the upload failed'
 printf 'deploy-discloud: upload accepted\n'
@@ -114,6 +150,8 @@ printf 'deploy-discloud: upload accepted\n'
 call PUT "/app/$app_id/restart" 60 || fail 'the restart failed'
 
 tries=0
+app_online=0
+waiting_seen=0
 while ((tries < status_tries)); do
   tries=$((tries + 1))
   if call GET "/app/$app_id/status" 30; then
@@ -125,8 +163,27 @@ while ((tries < status_tries)); do
     if jq -e '[.apps | if type == "array" then .[] else . end
       | .container // "" | ascii_downcase]
       | any(. == "online" or . == "running")' "$body" >/dev/null 2>&1; then
-      printf 'deploy-discloud: the app runs\n'
-      exit 0
+      app_online=1
+      if call GET "/app/$app_id/logs" 30; then
+        log_state=$(app_log_state)
+        printf 'deploy-discloud: logs %d/%d: %s\n' \
+          "$tries" "$status_tries" "$log_state"
+        case $log_state in
+          connected)
+            printf 'deploy-discloud: the app runs and the bot connected\n'
+            exit 0
+            ;;
+          waiting)
+            waiting_seen=1
+            ;;
+          starting | no-start)
+            waiting_seen=0
+            ;;
+        esac
+      else
+        printf 'deploy-discloud: logs %d/%d: no answer\n' \
+          "$tries" "$status_tries"
+      fi
     fi
   else
     printf 'deploy-discloud: status %d/%d: no answer\n' \
@@ -134,4 +191,10 @@ while ((tries < status_tries)); do
   fi
   sleep "$status_sleep"
 done
-fail 'the app does not run after the upload'
+if ((app_online == 0)); then
+  fail 'the app does not run after the upload'
+fi
+if ((waiting_seen)); then
+  fail 'the bot did not connect within the poll limit; the bot keeps trying and another deploy does not help'
+fi
+fail 'the bot did not connect within the poll limit'
