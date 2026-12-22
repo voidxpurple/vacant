@@ -168,6 +168,7 @@ func TestFetchReturnsTheThreeJobsOfTheFixtureWithTheFieldsOfTheADR(t *testing.T)
 		Body:           jobs[0].Body,
 		PublishedAt:    time.Date(2026, time.December, 18, 10, 30, 0, 0, time.UTC),
 		Location:       "Brazil, Argentina",
+		WorkModel:      "remote",
 		Level:          "Senior, Manager",
 		Type:           "Full Time",
 		ApplyLink:      "https://jobs.example/apply/backend-engineer?utm_source=api",
@@ -179,6 +180,11 @@ func TestFetchReturnsTheThreeJobsOfTheFixtureWithTheFieldsOfTheADR(t *testing.T)
 	}
 	if !reflect.DeepEqual(jobs[0], want) {
 		t.Fatalf("first job = %+v, want %+v", jobs[0], want)
+	}
+	for i, job := range jobs {
+		if job.WorkModel != "remote" {
+			t.Errorf("job %d work model = %q, want remote", i, job.WorkModel)
+		}
 	}
 }
 

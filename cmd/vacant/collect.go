@@ -48,7 +48,7 @@ func approvedSources() []sourceEntry {
 		{Name: "github:backend-br/vagas", Enabled: true, Open: openBackendBR},
 		{Name: "github:DevOps-Brasil/Vagas", Enabled: true, Open: openDevOpsBrasil},
 		{Name: "jobicy", Enabled: true, Open: openJobicy},
-		{Name: "himalayas", Open: openHimalayas},
+		{Name: "himalayas", Enabled: true, Open: openHimalayas},
 		{Name: "weworkremotely", Open: openWeWorkRemotely},
 		{Name: "lever", Open: openLever},
 	}
@@ -204,12 +204,42 @@ func openWeWorkRemotely(client *etiquette.Client) (sourceKit, error) {
 	return sourceKit{Source: source}, nil
 }
 
-func openHimalayas(client *etiquette.Client) (sourceKit, error) {
-	source, err := himalayas.NewSource(client, himalayas.Config{BaseURL: himalayasBaseURL, Clock: systemClock{}})
+func openChainSource(
+	name string,
+	aliasesPath string,
+	policyPath string,
+	buildSource func() (app.JobSource, error),
+) (sourceKit, error) {
+	stack, classifier, policy, err := loadExtractorKit(name, aliasesPath, policyPath)
 	if err != nil {
-		return sourceKit{}, fmt.Errorf("himalayas source: %w", err)
+		return sourceKit{}, err
 	}
-	return sourceKit{Source: source}, nil
+	source, err := buildSource()
+	if err != nil {
+		return sourceKit{}, fmt.Errorf("%s source: %w", name, err)
+	}
+	chain := app.NewExtractionChain(stack, classifier)
+	return sourceKit{
+		Source:  source,
+		Extract: chain.Extract,
+		Policy:  policy,
+	}, nil
+}
+
+func openHimalayas(client *etiquette.Client) (sourceKit, error) {
+	return openHimalayasFrom(client, himalayasBaseURL, classifierAliasesPath, languagePolicyPath, systemClock{})
+}
+
+func openHimalayasFrom(
+	client *etiquette.Client,
+	baseURL string,
+	aliasesPath string,
+	policyPath string,
+	clock app.Clock,
+) (sourceKit, error) {
+	return openChainSource("himalayas", aliasesPath, policyPath, func() (app.JobSource, error) {
+		return himalayas.NewSource(client, himalayas.Config{BaseURL: baseURL, Clock: clock})
+	})
 }
 
 func openJobicy(client *etiquette.Client) (sourceKit, error) {
@@ -223,20 +253,9 @@ func openJobicyFrom(
 	policyPath string,
 	clock app.Clock,
 ) (sourceKit, error) {
-	stack, classifier, policy, err := loadExtractorKit("jobicy", aliasesPath, policyPath)
-	if err != nil {
-		return sourceKit{}, err
-	}
-	source, err := jobicy.NewSource(client, jobicy.Config{BaseURL: baseURL, Clock: clock})
-	if err != nil {
-		return sourceKit{}, fmt.Errorf("jobicy source: %w", err)
-	}
-	chain := app.NewExtractionChain(stack, classifier)
-	return sourceKit{
-		Source:  source,
-		Extract: chain.Extract,
-		Policy:  policy,
-	}, nil
+	return openChainSource("jobicy", aliasesPath, policyPath, func() (app.JobSource, error) {
+		return jobicy.NewSource(client, jobicy.Config{BaseURL: baseURL, Clock: clock})
+	})
 }
 
 type systemClock struct{}
