@@ -57,8 +57,9 @@ same line as the label:
   releases, and the adapter keeps the use of it behind `app.Probe`. The
   `gateway` package compiles in six more modules: `disgoorg/json/v2`,
   `disgoorg/omit`, `disgoorg/snowflake/v2`, `gorilla/websocket`,
-  `klauspost/compress` and `sasha-s/go-csync`. They are indirect and are
-  covered by `govulncheck` and the SBOM. `gorilla/websocket` and
+  `klauspost/compress` and `sasha-s/go-csync`. All but `snowflake`, `omit`
+  and `gorilla/websocket`, which have their own entries, are indirect. All
+  are covered by `govulncheck` and the SBOM. `gorilla/websocket` and
   `klauspost/compress` are pinned above the versions disgo asks for, because
   those versions carry known advisories (GO-2026-6278, GO-2026-6865); the
   pin moves up with `golang.org/x/net`. Watch its releases and advisories,
@@ -76,6 +77,19 @@ same line as the label:
 - **Maintenance cost:** the module was already compiled into the bot as an
   indirect requirement of disgo, so this entry adds no new code to the
   binary. It is small, it moves with disgo, and it is covered by
+  `govulncheck` and the SBOM.
+
+### github.com/gorilla/websocket
+
+- **What it solves:** the WebSocket library under the disgo gateway
+  (BSD-2-Clause). `internal/adapters/discord` gives the gateway its own
+  `Dialer`, so a refused start reports the status and `Retry-After` of the
+  handshake, which disgo otherwise retries on its own and never returns.
+- **Why not the standard library:** the standard library has no WebSocket
+  client, and `gateway.WithDialer` takes the `Dialer` type of this module.
+- **Maintenance cost:** the module was already compiled into the bot as an
+  indirect requirement of disgo, so this entry adds no new code to the
+  binary. It stays pinned as described under disgo and is covered by
   `govulncheck` and the SBOM.
 
 ### github.com/disgoorg/omit

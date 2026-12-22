@@ -88,7 +88,7 @@ func (d *discordRecorder) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusInternalServerError)
 		d.check(json.NewEncoder(w).Encode(map[string]any{"message": "boom", "code": 0}))
 	case d.failing["put"] && r.Method == http.MethodPut:
-		w.WriteHeader(http.StatusInternalServerError)
+		w.WriteHeader(http.StatusForbidden)
 		d.check(json.NewEncoder(w).Encode(map[string]any{"message": "boom", "code": 0}))
 	case d.failing["edit"] && r.Method == http.MethodPatch:
 		w.WriteHeader(http.StatusInternalServerError)

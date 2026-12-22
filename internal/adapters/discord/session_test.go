@@ -102,13 +102,13 @@ func TestSessionGivesTheGatewayTheTokenAndAnEventHandler(t *testing.T) {
 
 func TestSessionPassesTheContextToOpen(t *testing.T) {
 	h := newHarness(t, &fakeGateway{})
-	ctx, cancel := context.WithCancel(t.Context())
-	defer cancel()
+	type key struct{}
+	ctx := context.WithValue(t.Context(), key{}, "caller")
 	if err := h.session.Connect(ctx); err != nil {
 		t.Fatalf("Connect: %v", err)
 	}
-	if h.fake.openedCtx != ctx {
-		t.Fatal("Open did not receive the context of Connect")
+	if h.fake.openedCtx.Value(key{}) != "caller" {
+		t.Fatal("Open did not receive a context of the Connect caller")
 	}
 }
 
