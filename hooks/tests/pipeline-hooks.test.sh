@@ -1,5 +1,5 @@
 #!/bin/sh
-# inputs: hooks/pre-commit hooks/pre-push config/commit-scopes.txt
+# inputs: hooks/pre-commit hooks/pre-push .devsecops/steps/guard.sh config/commit-scopes.txt
 # Self-tests for hooks/pre-commit and hooks/pre-push.
 # Every hook is exercised with one passing and one failing fixture graph;
 # the fixture graph uses the real engine, so a failing step yields the
@@ -61,7 +61,7 @@ assert_contains() {
 # sets the executable bit git requires; no agent command changes a mode
 # inside this repository's hooks/ directory.
 work=$tmp/work
-mkdir -p "$work/hooks" "$work/.devsecops" "$work/config" "$tmp/gitconfig" ||
+mkdir -p "$work/hooks" "$work/.devsecops/steps" "$work/config" "$tmp/gitconfig" ||
   exit 1
 git init -q "$work" || exit 1
 for name in commit-msg pre-commit pre-push; do
@@ -71,6 +71,8 @@ for name in commit-msg pre-commit pre-push; do
   fi
   install -m 755 "$root/hooks/$name" "$work/hooks/$name" || exit 1
 done
+install -m 755 "$root/.devsecops/steps/guard.sh" \
+  "$work/.devsecops/steps/guard.sh" || exit 1
 for name in logging.sh engine.sh; do
   install -m 644 "$root/.devsecops/$name" "$work/.devsecops/$name" || exit 1
 done
@@ -197,6 +199,7 @@ head_after=$(git -C "$work" rev-parse HEAD) || exit 1
 check 'blocked commit did not change HEAD' "$head_after" "$head_before"
 assert_contains 'failing pre-commit reported FAIL' \
   "$(cat "$tmp/commit-fail.log")" '[FAIL] Fixture fail: exit 1'
+git -C "$work" checkout -q HEAD -- file.txt || exit 1
 
 git init -q --bare "$tmp/remote.git" || exit 1
 git -C "$work" remote add origin "$tmp/remote.git" || exit 1
