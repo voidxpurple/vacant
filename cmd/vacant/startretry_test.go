@@ -15,13 +15,13 @@ import (
 	"vacant/internal/adapters/discord"
 	"vacant/internal/adapters/httpserver"
 	"vacant/internal/app"
-	"vacant/internal/testkit"
 )
 
 func TestRunAnswers503NamingDiscordWhileTheStartWaitsAndStopsCleanly(t *testing.T) {
-	limited := testkit.NewServer(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	limited := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusTooManyRequests)
 	}))
+	defer limited.Close()
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	var out bytes.Buffer
