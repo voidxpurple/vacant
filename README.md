@@ -1,60 +1,54 @@
 # Vacant
 
-Vacant is a Discord bot for the Void community. It collects job postings from
-public sources, keeps the ones that match the community policy, publishes each
-one as a post in a forum channel with one fixed template, and lets members
-search them and get matches by direct message.
+Vacant is a Discord bot that finds job postings from public sources and shares
+the relevant ones with the Void community. Less tab hopping, less noise: the
+next opportunity shows up where the community already hangs out.
 
-The repository is governed by specs and enforced by machine: a behavior change
-starts in a spec under `specs/`, tests come before code, git hooks and CI run
-the same pipeline, and the files that define the rules change only in commits
-signed by a maintainer. See [Governance](#governance).
+Changes are spec-driven and checked by machine. See [Governance](#governance).
 
 ## What it does
 
-- Collects jobs on a schedule from the `backend-br/vagas` and
-  `DevOps-Brasil/Vagas` repositories on GitHub, Jobicy, Himalayas and We Work
-  Remotely, obeying robots.txt and rate limits. A Lever source exists and is
-  switched off.
-- Rejects incomplete jobs, remote jobs that are not open to Brazil and jobs
-  whose programming languages the community policy bans. A salary is optional.
-- Publishes each new job once, and marks the post of a job that is gone.
-- Answers `/jobs search` with filters such as area, level, country and salary.
-- Sends direct messages for the filters a member saves with `/notify`.
-- Speaks English (`en`) or Brazilian Portuguese (`pt-BR`).
-
-A maintainer turns a source on or off with its `Enabled` flag in
-`approvedSources` in `cmd/vacant/collect.go`
-([ADR-007](docs/adr/0007-source-policy.md), section 8).
+- Collects jobs on a schedule from public sources, such as the
+  `backend-br/vagas` and `DevOps-Brasil/Vagas` repositories on GitHub,
+  respecting their rules.
+- Filters out what does not fit the community policy, such as incomplete jobs
+  and remote jobs that are not open to Brazil.
+- Publishes each job once in a forum, in English or Portuguese.
+- Cleans up by closing or deleting job posts that are no longer open.
+- Helps members search jobs with `/jobs search` and get alerts with `/notify`.
 
 ## Quick start
 
-You need Git, Bash, `make`, Go 1.27.5 (the version in `go.mod`) and the token
-of a Discord application. The
-[Discord setup runbook](docs/runbooks/discord-setup.md) shows how to create the
-application and invite the bot to a server.
+### Requirements
+
+- Go (required version in [`go.mod`](go.mod))
+- Make
+- A Discord application token
+  (see the [Discord setup runbook](docs/runbooks/discord-setup.md) for help)
+- Docker with Compose (optional, to run in a container)
+
+### Run the bot
 
 1. Clone the repository and start the bot:
 
    ```sh
-   git clone https://github.com/voidxpurple/vacant.git
-   cd vacant
+   git clone https://github.com/voidxpurple/vacant.git && cd vacant
    make run
    ```
 
    `make run` asks for `DISCORD_TOKEN` without echo when it is not set in your
    environment. `Ctrl+C` stops the bot.
 
-2. In your server, an administrator runs `/vacant setup`. It chooses the forum
-   channel and the language.
+2. Run `/vacant setup` as a server administrator to set up the forum channel
+   and the bot language.
 
 3. Restart the bot. Collection starts when the bot starts and finds the setup.
 
-To run the bot in a container instead, install Docker with Compose and use
-`make docker-run`. It builds the image and runs the bot in the foreground.
-`make docker-logs` follows the logs and `make docker-down` stops the container
-and keeps the data volume. Set `COMPOSE` to use another engine, for example
-`make docker-run COMPOSE=podman-compose`.
+> To run the bot in a container instead, use `make docker-run`. It builds the
+> image and starts the bot in the foreground. `make docker-logs` follows the
+> logs and `make docker-down` stops the container and keeps the data volume.
+> Set `COMPOSE` to use another engine, for example
+> `make docker-run COMPOSE=podman-compose`.
 
 ## Architecture
 
@@ -138,7 +132,7 @@ members of the Void community. Pick an issue from the Ready column of the
 
 ## Development setup
 
-These steps require Go 1.27.5, Git 2.9 or later, Bash and `make`. The tool
+These steps require Go, Git 2.9 or later, Bash and `make`. The tool
 installer also needs `curl`, `awk`, `tar`, `unzip` and `sha256sum`. It builds
 `govulncheck` with Go and downloads the other pinned tools for Linux on x86_64.
 
@@ -165,6 +159,10 @@ installer also needs `curl`, `awk`, `tar`, `unzip` and `sha256sum`. It builds
    ```sh
    .devsecops/runner.sh pre-push
    ```
+
+A maintainer turns a job source on or off with its `Enabled` flag in
+`approvedSources` in `cmd/vacant/collect.go`
+([ADR-007](docs/adr/0007-source-policy.md), section 8).
 
 ## Security
 
