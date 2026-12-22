@@ -37,7 +37,11 @@ pending, posts it and records the thread id, which makes it published.
   source link and the reason code. When a rejection with the same three
   values is already stored, it is updated, so its time becomes the time of
   the new rejection, and no new row is added. A posting rejected later for
-  another reason is a new row.
+  another reason is a new row. Only a new row gives an entry in the log
+  channel (R-041 of `specs/004-publish-jobs/spec.md`).
+- **Acceptance of the log entry:** Given a rejection stored as a new row,
+  then it gives one log entry. Given the same rejection in a later run,
+  then it gives none.
 - **Acceptance:** Given three fake sources where one fails, then the other two
   are processed and the failure is logged and counted.
 - **Acceptance of the rejections:** Given a posting rejected in two runs for

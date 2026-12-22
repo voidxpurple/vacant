@@ -214,8 +214,9 @@ template and a small, stable set of tags. Milestone: M2.
     locale, it uses `en`.
   Setup checks the permissions first, then the tags (the rules above), and
   only then creates the forum, writes the tags and records the choice. A
-  check that fails changes nothing and records nothing. When setup ends
-  well, the bot records the guild id, the forum id and the locale, and
+  check that fails changes nothing and records nothing. Setup also creates
+  the log channel of R-041, whose failure does not fail setup. When setup
+  ends well, the bot records the guild id, the forum id and the locale, and
   then registers the commands for that guild in the recorded locale
   ("Registration" of R-018). When that registration fails, setup answers
   with the text of `command.setup.commands_failed`, which names the
@@ -624,6 +625,183 @@ template and a small, stable set of tags. Milestone: M2.
   - Given an action that failed 5 times, then its state is `given-up`, the
     sixth run makes no request, and the job is still gone.
 
+### R-041 — Log channel of job results
+
+- **Requirement:** The bot records in one Discord channel why each job was
+  published or rejected. Only administrators see the channel, and nothing
+  sent there notifies anyone. The log is an aid: no failure of it stops or
+  delays collection or publication.
+- **The channel:** a text channel, `GUILD_TEXT` (0)
+  ([Discord, Channel Types](https://docs.discord.com/developers/resources/channel#channel-object-channel-types)),
+  that `/vacant setup` (R-008) creates in the recorded guild, named by the
+  bundle key `log.channel.name` of the chosen locale. Setup takes no option
+  for it. The bot creates it with two permission overwrites
+  ([Discord, Overwrite Object](https://docs.discord.com/developers/resources/channel#overwrite-object)):
+  - the everyone role: View Channel denied, which also denies every other
+    permission in the channel
+    ([Discord, Permission Overwrites](https://docs.discord.com/developers/topics/permissions#permission-overwrites));
+  - the role of the bot (R-008): View Channel and Send Messages allowed
+    ([Discord, Create Message](https://docs.discord.com/developers/resources/message#create-message)).
+- **Who sees it:** the administrators of the guild and its owner, because
+  Administrator bypasses the overwrites of a channel
+  ([Discord, Bitwise Permission Flags](https://docs.discord.com/developers/topics/permissions#permissions-bitwise-permission-flags)),
+  and the bot. The bot sets the overwrites only when it creates the
+  channel; it never changes what an administrator changes later.
+- **Permission to create it:** creating the channel needs Manage Channels in
+  the guild, and an overwrite can allow or deny only permissions the bot
+  has there
+  ([Discord, Create Guild Channel](https://docs.discord.com/developers/resources/guild#create-guild-channel)),
+  so the bot needs View Channel, Send Messages and Manage Channels in the
+  guild.
+- **When setup creates it:** after the checks and the forum work of R-008,
+  when no log channel is recorded, or when Discord answers that the recorded
+  one does not exist (JSON error code `10003`,
+  [Discord, JSON Error Codes](https://docs.discord.com/developers/topics/opcodes-and-status-codes#json-json-error-codes)).
+  A recorded channel that exists is kept, with no rename, also on a change
+  of locale. The channel id is kept with the record of setup.
+- **When setup cannot create it:** setup still ends well and records the
+  forum and the locale. Its answer adds the text of
+  `command.setup.log_missing`, which names the missing permissions, or of
+  `command.setup.log_refused`, which names the Discord error. The first
+  applies to a bot that passes the permission check of R-008 on the forum,
+  which stops setup when Manage Channels is missing there, but lacks one of
+  the three permissions above in the guild. The second also covers a
+  recorded channel that the bot cannot read for another reason; that record
+  is kept.
+- **A server already configured:** its record has no log channel. The bot
+  creates none at start: it collects and publishes as before and logs
+  nothing until an administrator runs `/vacant setup` again. Setup with no
+  option is enough, and no restart is needed. The stored jobs, rejections,
+  forum and posts stay as they are. Jobs published and rejections stored
+  before the channel existed are never logged.
+- **Which results are logged:**
+  - *Published:* one entry when the post of a job is created, in the run
+    that creates it, also when recording the thread id fails. A later retry
+    of the recording (R-010 of `specs/005-collect-jobs/spec.md`) gives no
+    entry.
+  - *Rejected:* one entry when the rejection is stored as a new row. A
+    rejection already stored with the same source name, source link and
+    reason code only updates its time and gives no entry, so a rejection
+    that repeats in later runs is logged once.
+  - A duplicate, a gone job, a job that stays `pending` over the cap, a
+    failed publish and a failed source give no entry.
+- **Fields of an entry:** always these twelve, in this order, one per line,
+  each with a label from the bundle:
+  1. Job link: the source URL.
+  2. Apply link.
+  3. Result: published or rejected.
+  4. Reason: the stable reason code, the same in every locale. A published
+     job shows `language-warning` when it carries that warning (R-005), and
+     `accepted` otherwise.
+  5. Company.
+  6. Level.
+  7. Area.
+  8. Contract.
+  9. Work model.
+  10. Salary: the salary line of R-007.
+  11. Country: the scope of the title prefix of R-007.
+  12. Posting language.
+- **Values:** level, area, contract, work model, salary period, country
+  words and posting language are shown as in a post (R-007), in the
+  recorded locale. A value the bot does not know, including a salary of
+  kind `none` and a job with no apply link, shows the text of the bundle key
+  `log.unknown`. A link is shown as unknown when it is not an `http` or
+  `https` URL or is longer than its bound in R-001; it is never cut. A
+  company over its bound is cut to it, ending with `…`. The company is shown
+  as one line of plain text, with its Markdown marks escaped. An entry holds
+  no other text of the posting and no data of a member.
+- **Silence:** every message of the log sets `allowed_mentions` to
+  `{"parse": []}`, so nothing is mentioned
+  ([Discord, Allowed Mentions Object](https://docs.discord.com/developers/resources/message#allowed-mentions-object)),
+  and the flags `SUPPRESS_EMBEDS` (`1 << 2`), so no link has a preview, and
+  `SUPPRESS_NOTIFICATIONS` (`1 << 12`), so there is no push or desktop
+  notification
+  ([Discord, Message Flags](https://docs.discord.com/developers/resources/message#message-object-message-flags)).
+  Discord may still show a badge on the channel to those who see it.
+- **Grouping:** the entries of one run of one source are sent when the run
+  ends, in the order of their results. Each message holds as many whole
+  entries as fit in the 2000 characters of its content
+  ([Discord, Create Message](https://docs.discord.com/developers/resources/message#create-message)),
+  counted as UTF-16 code units, separated by a blank line. No entry is
+  split, and no embed is used. A run with no entry sends nothing.
+- **Rate limits:** the messages are sent apart from the run, one at a time,
+  in order, so collection and publication never wait for them. The bot
+  follows the rate limit headers of each answer and, on
+  `429 Too Many Requests`, waits `retry_after` and sends the same message
+  again; it assumes no fixed number for the route. The messages count
+  toward the global limit of 50 requests per second, and `401`, `403` and
+  `429` answers count toward the limit of 10,000 invalid requests in 10
+  minutes
+  ([Discord, Rate Limits](https://docs.discord.com/developers/topics/rate-limits)).
+- **Failure:** with no recorded channel, the entries are discarded. When
+  Discord answers `403` or `404`, the bot drops that message and the rest of
+  the same run, so a lost channel or permission is not hammered. On another
+  error that is not `429`, it drops that message only. Each drop is logged
+  at level warn with the Discord status and error code, no token and no
+  text of an entry. Waiting messages are kept in memory only: a restart
+  loses them. A lost entry is not sent again.
+- **Acceptance:**
+  - Given no record of a log channel and a bot with the three permissions,
+    when `/vacant setup` ends well, then one `GUILD_TEXT` channel is created
+    and its id is recorded, with an overwrite that denies View Channel to
+    the everyone role and one that allows View Channel and Send Messages to
+    the role of the bot.
+  - Given that channel, when a member without Administrator looks for it,
+    then Discord does not show it; an administrator sees it.
+  - Given a recorded log channel that exists, when setup runs again, even
+    with another locale, then no channel is created or renamed. Given one
+    that Discord no longer has, then setup creates a new one and records it.
+  - Given an existing forum where the bot has the permissions that R-008
+    checks, Manage Channels among them, and no Manage Channels in the guild,
+    when setup runs, then the forum and the locale are recorded, the answer
+    adds `command.setup.log_missing` naming that permission and no channel
+    is created. Given Discord refuses the channel, then the answer names the
+    error and the record holds the forum and the locale.
+  - Given a configured server with stored jobs and rejections, when the bot
+    starts with this rule, then it creates no channel, sends no log message,
+    changes no post and publishes as before; after `/vacant setup`, only
+    results from then on are logged.
+  - Given a published job, then one entry has the twelve fields with the
+    result published and the reason `accepted`, or `language-warning`.
+  - Given a rejected posting with no level and no apply link, then its entry
+    has the result rejected and its reason code, and shows level and apply
+    link as unknown.
+  - Given the same rejection in two runs, then one entry is sent. Given
+    another reason for the same posting, then a second entry is sent.
+  - Given a company named `@everyone **x**`, then nobody is mentioned and
+    the name shows as written. Given any log message, then it sets
+    `allowed_mentions` to `{"parse": []}` and the two flags.
+  - Given a run with more entries than one message holds, then the messages
+    hold whole entries in order, each at most 2000 UTF-16 code units, and
+    none is left out.
+  - Given `429` with `retry_after`, then the same message is sent after that
+    time, and the next run of a source does not wait for it.
+  - Given no log channel, or a channel that answers `403` or `404`, or a
+    write that fails, when a run happens, then collection and publication go
+    on and give the same jobs, posts and counts as with a working log.
+  - Given an administrator who changed the overwrites of the log channel,
+    when setup runs again or an entry is sent, then the bot leaves them as
+    they are.
+  - Given a recorded log channel that the bot cannot read for a reason other
+    than `10003`, when setup runs, then the answer is that of
+    `command.setup.log_refused`, no channel is created and the record of the
+    channel stays.
+  - Given a post that is created and a thread id that fails to be recorded,
+    then one entry is sent, and the later retry of the recording sends none.
+  - Given a duplicate, a gone job, a job left `pending` over the cap, a
+    failed publish or a failed source, then no entry is sent for it, and a
+    run with no entry sends no message.
+  - Given a record in `pt-BR`, then the labels, result words and catalog
+    values of an entry are in `pt-BR` and the reason code is unchanged.
+  - Given a `mailto` apply link or one over its bound, then the apply link is
+    shown as unknown. Given a company over its bound, then it is cut to the
+    bound and ends with `…`.
+  - Given a send that fails with an error that is not `403`, `404` or `429`,
+    then only that message is dropped, the next one is sent and the log line
+    holds no token and no text of an entry.
+  - Given messages waiting to be sent, when the bot restarts, then they are
+    not sent and their results are not logged again.
+
 ### R-015 — Command permissions
 
 - **Requirement:** Administrative commands (`/vacant ...`) are limited to the
@@ -835,6 +1013,16 @@ template and a small, stable set of tags. Milestone: M2.
 - Pending maintainer approval: one guild per bot; no collection before
   the first setup; the rename of tags on a change of locale; the forum
   the bot creates is closed to posts by everyone but the bot.
+- Decided by the maintainer: a Discord channel records why each job was
+  published or rejected; only administrators see it; it notifies nobody,
+  with no mention, notification or link preview; each entry has the job
+  link, the apply link, the result and its reason, company, level, area,
+  contract, work model, salary, country and posting language, with unknown
+  values shown as unknown; a rejection that repeats in later runs is logged
+  once; `/vacant setup` creates the log channel and a configured server runs
+  it again; setup ends well when the channel cannot be created; the entries
+  of one run of a source share messages; waiting and failed entries are not
+  stored or sent again (R-041).
 
 ## 4. Decisions as ADRs
 
@@ -858,6 +1046,8 @@ template and a small, stable set of tags. Milestone: M2.
   level display names used by post titles and bodies after roles go,
   with the names and the descriptions of every command, subcommand and
   option, and the name of every choice, keyed by its value; they enter the
-  bundles with the code that uses them.
+  bundles with the code that uses them. R-041 adds `log.channel.name`,
+  `log.unknown`, `command.setup.log_missing`, `command.setup.log_refused`
+  and the labels and result words of an entry under `log.`.
 - `contracts/tag-emoji.yaml`: the emoji of each forum tag, by bundle key, as
   an ASCII code point (R-008). It does not depend on the locale.
