@@ -33,6 +33,7 @@ const token = "super-secret-token-value"
 
 func validEnv(t *testing.T, extra map[string]string) map[string]string {
 	t.Helper()
+	t.Chdir("../..")
 	env := map[string]string{
 		"DISCORD_TOKEN": token,
 		"DATABASE_PATH": filepath.Join(t.TempDir(), "vacant.db"),
@@ -287,6 +288,25 @@ func TestRunPassesSearchRepositorySoBotRegistersJobsCommand(t *testing.T) {
 	}
 	if !slices.Contains(roots, discord.SearchRoot) {
 		t.Fatalf("roots = %v, want %q", roots, discord.SearchRoot)
+	}
+	if !slices.Contains(roots, discord.NotifyRoot) {
+		t.Fatalf("roots = %v, want %q", roots, discord.NotifyRoot)
+	}
+}
+
+func TestRunStopsWhenLanguagePolicyCannotBeLoaded(t *testing.T) {
+	t.Chdir(t.TempDir())
+	fake := &serveCall{}
+	var out bytes.Buffer
+	env := map[string]string{
+		"DISCORD_TOKEN": token,
+		"DATABASE_PATH": filepath.Join(t.TempDir(), "vacant.db"),
+	}
+
+	code := run(context.Background(), nil, lookupFrom(env), &out, fake.serve)
+
+	if code == 0 || fake.calls != 0 || !strings.Contains(out.String(), "cannot load the language policy") {
+		t.Fatalf("code = %d, calls = %d, output = %q; want policy load failure", code, fake.calls, out.String())
 	}
 }
 

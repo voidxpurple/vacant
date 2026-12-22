@@ -130,5 +130,18 @@ func RequireSetup(reader app.SetupReader, command Command) Command {
 		}
 		return inner(ctx, call)
 	}
+	if command.ComponentHandler != nil {
+		innerComp := command.ComponentHandler
+		command.ComponentHandler = func(ctx context.Context, call ComponentCall) (Reply, error) {
+			record, found, err := reader.ReadSetup(ctx)
+			if err != nil {
+				return Reply{}, fmt.Errorf("read the setup record: %w", err)
+			}
+			if !found || record == (app.SetupRecord{}) {
+				return Reply{Key: MessageSetupNeeded}, nil
+			}
+			return innerComp(ctx, call)
+		}
+	}
 	return command
 }

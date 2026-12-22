@@ -549,6 +549,43 @@ func TestMessageBundlesCoverDMJobAlert(t *testing.T) {
 	}
 }
 
+func TestMessageBundlesCoverNotifyCommandMessages(t *testing.T) {
+	required := []string{
+		"command.notify.menu.stacks",
+		"command.notify.menu.areas",
+		"command.notify.menu.levels",
+		"command.notify.menu.work_models",
+		"command.notify.menu.contract_types",
+		"command.notify.set_prompt",
+		"command.notify.saved",
+		"command.notify.dm_blocked",
+		"command.notify.confirm_dm",
+		"command.notify.empty",
+		"command.notify.cleared",
+		"command.notify.show",
+		"command.notify.any",
+		"command.notify.yes",
+		"command.notify.no",
+	}
+	showTokens := []string{
+		"{stacks}", "{areas}", "{levels}", "{work_models}", "{contract_types}", "{include_no_stack}",
+	}
+	for _, locale := range []string{"pt-BR", "en"} {
+		bundle := loadBundle(t, locale)
+		for _, key := range required {
+			if strings.TrimSpace(bundle[key]) == "" {
+				t.Errorf("%s lacks %q (R-037, R-018)", locale, key)
+			}
+		}
+		show := bundle["command.notify.show"]
+		for _, token := range showTokens {
+			if !strings.Contains(show, token) {
+				t.Errorf("%s: command.notify.show lacks %s", locale, token)
+			}
+		}
+	}
+}
+
 const maxTagNameUnits = 20
 
 func tagNameProblems(locale string, bundle map[string]string) []string {

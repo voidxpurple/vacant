@@ -114,6 +114,17 @@ func cloneRule(r LanguageRule) LanguageRule {
 	return out
 }
 
+func (p LanguagePolicy) AllowedLanguages() []ProgrammingLanguage {
+	all := ProgrammingLanguages()
+	allowed := make([]ProgrammingLanguage, 0, len(all))
+	for _, l := range all {
+		if !slices.Contains(p.banned, l) {
+			allowed = append(allowed, l)
+		}
+	}
+	return allowed
+}
+
 func (p LanguagePolicy) Evaluate(
 	area Area, languages []ProgrammingLanguage, frameworks []Framework,
 ) LanguageEvaluation {

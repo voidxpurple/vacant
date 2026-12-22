@@ -522,6 +522,59 @@ func TestRepublishingAlreadyPublishedJobQueuesNoSecondDM(t *testing.T) {
 	}
 }
 
+func TestNotifyClearDeletesFiltersAndPendingDMsInSQLite(t *testing.T) {
+	clock := &fixedClock{now: time.Date(2026, 12, 22, 12, 0, 0, 0, time.UTC)}
+	dbPath := seedDatabase(t, clock)
+	seedMemberFilters(t, dbPath, clock)
+
+	db, err := storage.Open(t.Context(), storage.DSN(dbPath))
+	if err != nil {
+		t.Fatalf("storage.Open: %v", err)
+	}
+	defer func() {
+		if err := db.Close(); err != nil {
+			t.Errorf("db.Close: %v", err)
+		}
+	}()
+	repo := storage.NewJobRepository(db, clock)
+	filters := storage.NewMemberFilterRepository(db, clock)
+	job, err := domain.NewJob(sampleGoneCandidate(t, "fake").JobCandidate)
+	if err != nil {
+		t.Fatalf("NewJob: %v", err)
+	}
+	if err := repo.SaveJob(t.Context(), job); err != nil {
+		t.Fatalf("SaveJob: %v", err)
+	}
+	if err := repo.RecordThread(t.Context(), job.Fingerprint(), "7001"); err != nil {
+		t.Fatalf("RecordThread: %v", err)
+	}
+
+	pending, err := filters.PendingDMs(t.Context())
+	if err != nil || len(pending) != 1 {
+		t.Fatalf("pending before clear = %+v, %v; want 1", pending, err)
+	}
+
+	notify, err := app.NewNotify(filters, noDMSender{}, messagesFor(t), domain.LanguagePolicy{}, nil)
+	if err != nil {
+		t.Fatalf("NewNotify: %v", err)
+	}
+	if err := notify.Clear(t.Context(), "1001"); err != nil {
+		t.Fatalf("Clear: %v", err)
+	}
+
+	if cleared, found, err := filters.ReadFilter(t.Context(), "1001"); err != nil || found || !cleared.IsEmpty() {
+		t.Fatalf("ReadFilter after clear = (%+v, %v, %v)", cleared, found, err)
+	}
+	pending, err = filters.PendingDMs(t.Context())
+	if err != nil || len(pending) != 0 {
+		t.Fatalf("pending after clear = %+v, %v; want 0", pending, err)
+	}
+}
+
+type noDMSender struct{}
+
+func (noDMSender) SendDM(context.Context, string, string) error { return nil }
+
 type dmNotifyFunc func()
 
 func (f dmNotifyFunc) NotifyPendingDMs() { f() }

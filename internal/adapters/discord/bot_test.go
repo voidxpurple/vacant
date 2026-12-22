@@ -66,6 +66,7 @@ type botHarness struct {
 	handler  gateway.EventHandlerFunc
 	logs     *strings.Builder
 	repo     *testkit.FakeRepository
+	filters  *testkit.FakeMemberFilterStore
 	clock    *testkit.FakeClock
 
 	serverURL string
@@ -140,6 +141,7 @@ func newBotHarnessWith(t *testing.T, openErr error, store app.RecordStore) *botH
 	t.Helper()
 	order := &orderLog{}
 	repo := testkit.NewFakeRepository()
+	filters := testkit.NewFakeMemberFilterStore()
 	clock := testkit.NewFakeClock(time.Date(2026, 12, 20, 12, 0, 0, 0, time.UTC))
 	h := &botHarness{
 		recorder: &discordRecorder{t: t},
@@ -147,6 +149,7 @@ func newBotHarnessWith(t *testing.T, openErr error, store app.RecordStore) *botH
 		gateway:  &orderedGateway{order: order, openErr: openErr},
 		logs:     &strings.Builder{},
 		repo:     repo,
+		filters:  filters,
 		clock:    clock,
 
 		started: make(chan struct{}),
@@ -158,7 +161,8 @@ func newBotHarnessWith(t *testing.T, openErr error, store app.RecordStore) *botH
 		return h.gateway
 	}
 	bot, err := discord.NewBot(t.Context(), botConfig(), store, bundles(t), testkit.TagEmoji(t), slog.New(slog.NewTextHandler(h.logs, nil)),
-		discord.WithRESTURL(srv.URL), discord.WithGateway(create), discord.WithSearchRepository(repo), discord.WithClock(clock))
+		discord.WithRESTURL(srv.URL), discord.WithGateway(create), discord.WithSearchRepository(repo),
+		discord.WithMemberFilterStore(filters), discord.WithLanguagePolicy(testNotifyPolicy(t)), discord.WithClock(clock))
 	if err != nil {
 		t.Fatalf("NewBot: %v", err)
 	}
@@ -220,8 +224,8 @@ func TestStartRegistersTheCommandsAfterTheSessionConnects(t *testing.T) {
 		t.Fatalf("third option = %v, want the group roles with setup and delete", options[2])
 	}
 	notifyOptions, _ := notify["options"].([]any)
-	if len(notifyOptions) != 2 {
-		t.Fatalf("notify options = %v, want add and remove", notify["options"])
+	if len(notifyOptions) != 3 {
+		t.Fatalf("notify options = %v, want set, show and clear", notify["options"])
 	}
 	jobsOptions, _ := jobs["options"].([]any)
 	if len(jobsOptions) != 1 || jobsOptions[0].(map[string]any)["name"] != "search" {
@@ -948,5 +952,77 @@ func TestBotStartDeliversPendingDMsAndStopsOnClose(t *testing.T) {
 		}
 	case <-time.After(2 * time.Second):
 		t.Fatal("timed out waiting for DM delivery on bot.Start")
+	}
+}
+
+func TestBotRoutesNotifySlashAndComponentEventsAndSendsConfirmDM(t *testing.T) {
+	dmSrv := &dmServer{t: t}
+	rec := &discordRecorder{t: t}
+	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/users/@me/channels" || strings.HasSuffix(r.URL.Path, "/messages") {
+			dmSrv.ServeHTTP(w, r)
+			return
+		}
+		rec.ServeHTTP(w, r)
+	})
+	srv := testkit.NewServer(t, handler)
+	gw := &orderedGateway{order: &orderLog{}}
+	var captured gateway.EventHandlerFunc
+	create := func(_ string, h gateway.EventHandlerFunc, _ ...gateway.ConfigOpt) gateway.Gateway {
+		captured = h
+		return gw
+	}
+	filters := testkit.NewFakeMemberFilterStore()
+	logs := &strings.Builder{}
+	bot, err := discord.NewBot(
+		t.Context(),
+		botConfig(),
+		setupStore(t, app.LocalePortuguese),
+		bundles(t),
+		testkit.TagEmoji(t),
+		slog.New(slog.NewTextHandler(logs, nil)),
+		discord.WithRESTURL(srv.URL),
+		discord.WithGateway(create),
+		discord.WithMemberFilterStore(filters),
+		discord.WithLanguagePolicy(testNotifyPolicy(t)),
+	)
+	if err != nil {
+		t.Fatalf("NewBot: %v", err)
+	}
+	if err := bot.Start(t.Context()); err != nil {
+		t.Fatalf("Start: %v", err)
+	}
+
+	setPayload := fmt.Sprintf(`{
+	  "id": "%d", "application_id": "%d", "type": 2, "token": "%s",
+	  "version": 1, "guild_id": "1", "channel_id": "2", "locale": "en-US",
+	  "member": {"user": {"id": "42", "username": "dan", "discriminator": "0"}, "roles": [], "permissions": "0"},
+	  "data": {"id": "600", "name": "notificar", "type": 1, "options": [{"type": 1, "name": "definir", "options": []}]}
+	}`, interactionID, applicationID, interactionTok)
+	var setEvent gateway.EventInteractionCreate
+	if err := json.Unmarshal([]byte(setPayload), &setEvent); err != nil {
+		t.Fatalf("decode set event: %v", err)
+	}
+	captured(gw, gateway.EventTypeInteractionCreate, 1, setEvent)
+
+	compPayload := fmt.Sprintf(`{
+	  "id": "%d", "application_id": "%d", "type": 3, "token": "%s",
+	  "version": 1, "guild_id": "1", "channel_id": "2", "locale": "en-US",
+	  "member": {"user": {"id": "42", "username": "dan", "discriminator": "0"}, "roles": [], "permissions": "0"},
+	  "data": {"component_type": 3, "custom_id": "notify:set:areas", "values": ["backend"]}
+	}`, interactionID, applicationID, interactionTok)
+	var compEvent gateway.EventInteractionCreate
+	if err := json.Unmarshal([]byte(compPayload), &compEvent); err != nil {
+		t.Fatalf("decode component event: %v", err)
+	}
+	captured(gw, gateway.EventTypeInteractionCreate, 2, compEvent)
+	bot.Close(t.Context())
+
+	if len(dmSrv.messages()) != 1 {
+		t.Fatalf("confirm DMs = %d, want 1", len(dmSrv.messages()))
+	}
+	gotFilter, found, err := filters.ReadFilter(t.Context(), "42")
+	if err != nil || !found || !slices.Equal(gotFilter.Areas, []domain.Area{domain.AreaBackend}) {
+		t.Fatalf("stored filter = (%+v, %v, %v)", gotFilter, found, err)
 	}
 }

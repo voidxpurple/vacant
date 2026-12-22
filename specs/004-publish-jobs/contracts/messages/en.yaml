@@ -105,61 +105,30 @@ role.level.senior: Senior
 role.level.specialist: Specialist
 command.preview.done: "Preview of a sample job. Nothing was stored or published.\n\n**{title}**\nTags: {tags}\n\n{body}"
 command.name.notify: notify
-command.description.notify: Manage your notification roles
-command.name.notify.add: add
-command.description.notify.add: Get notification roles
-command.name.notify.remove: remove
-command.description.notify.remove: Remove notification roles
-command.name.notify.add.area: area
-command.description.notify.add.area: The area to follow
-command.name.notify.add.level: level
-command.description.notify.add.level: The level to follow
-command.name.notify.remove.area: area
-command.description.notify.remove.area: The area to stop following
-command.name.notify.remove.level: level
-command.description.notify.remove.level: The level to stop following
-command.choice.notify.add.area.backend: Backend
-command.choice.notify.add.area.frontend: Frontend
-command.choice.notify.add.area.fullstack: Fullstack
-command.choice.notify.add.area.gamedev: Game dev
-command.choice.notify.add.area.mobile: Mobile
-command.choice.notify.add.area.devops: DevOps
-command.choice.notify.add.area.cloud: Cloud
-command.choice.notify.add.area.infra-sre: Infra / SRE
-command.choice.notify.add.area.security: Security
-command.choice.notify.add.area.qa: QA
-command.choice.notify.add.area.low-level: Low-level
-command.choice.notify.add.area.crypto-web3: Crypto / Web3
-command.choice.notify.add.area.architect: Architect
-command.choice.notify.add.area.software-engineer: Software engineer
-command.choice.notify.add.level.intern: Intern
-command.choice.notify.add.level.trainee: Trainee
-command.choice.notify.add.level.junior: Junior
-command.choice.notify.add.level.mid: Mid
-command.choice.notify.add.level.senior: Senior
-command.choice.notify.add.level.specialist: Specialist
-command.choice.notify.remove.area.backend: Backend
-command.choice.notify.remove.area.frontend: Frontend
-command.choice.notify.remove.area.fullstack: Fullstack
-command.choice.notify.remove.area.gamedev: Game dev
-command.choice.notify.remove.area.mobile: Mobile
-command.choice.notify.remove.area.devops: DevOps
-command.choice.notify.remove.area.cloud: Cloud
-command.choice.notify.remove.area.infra-sre: Infra / SRE
-command.choice.notify.remove.area.security: Security
-command.choice.notify.remove.area.qa: QA
-command.choice.notify.remove.area.low-level: Low-level
-command.choice.notify.remove.area.crypto-web3: Crypto / Web3
-command.choice.notify.remove.area.architect: Architect
-command.choice.notify.remove.area.software-engineer: Software engineer
-command.choice.notify.remove.level.intern: Intern
-command.choice.notify.remove.level.trainee: Trainee
-command.choice.notify.remove.level.junior: Junior
-command.choice.notify.remove.level.mid: Mid
-command.choice.notify.remove.level.senior: Senior
-command.choice.notify.remove.level.specialist: Specialist
-command.notify.done: Your notification roles were updated.
-command.notify.missing: That role is not set up yet. Ask an administrator to run /vacant roles setup.
+command.description.notify: Manage your job notification filters
+command.name.notify.set: set
+command.description.notify.set: Set your job notification filters
+command.name.notify.set.include_no_stack: include_no_stack
+command.description.notify.set.include_no_stack: Include jobs without a detected stack when filtering by stack
+command.name.notify.show: show
+command.description.notify.show: Show your saved notification filters
+command.name.notify.clear: clear
+command.description.notify.clear: Clear your saved notification filters
+command.notify.menu.stacks: Select stacks (leave empty for any)
+command.notify.menu.areas: Select areas (leave empty for any)
+command.notify.menu.levels: Select levels (leave empty for any)
+command.notify.menu.work_models: Select work models (leave empty for any)
+command.notify.menu.contract_types: Select contract types (leave empty for any)
+command.notify.set_prompt: Choose your notification filters below. Empty filters match any value. Keep direct messages from server members enabled in your server privacy settings.
+command.notify.saved: Filters saved. Keep direct messages from server members enabled in your server privacy settings so job alerts can reach you.
+command.notify.dm_blocked: Filters saved, but the bot could not send you a direct message (error 50007). Enable direct messages from server members in your server privacy settings.
+command.notify.confirm_dm: Your job notification filters are active. You will receive a direct message here when a new matching job is published.
+command.notify.empty: You have no notification filters saved. Use /notify set to configure them.
+command.notify.cleared: Your notification filters and pending deliveries were cleared.
+command.notify.show: "Your saved notification filters:\n- **Stacks:** {stacks}\n- **Areas:** {areas}\n- **Levels:** {levels}\n- **Work models:** {work_models}\n- **Contract types:** {contract_types}\n- **Include jobs without stack:** {include_no_stack}"
+command.notify.any: Any
+command.notify.yes: "Yes"
+command.notify.no: "No"
 search.page: "Page {page} of {pages} · total: {total}"
 search.none: No jobs match this search.
 search.page_out_of_range: There is no page {page}. The last page is {pages}.

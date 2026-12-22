@@ -697,8 +697,8 @@ func TestCallFromEventAcceptsLocalizedRootsAndIntOptions(t *testing.T) {
 		sub  string
 	}{
 		{"vacant", "setup"},
-		{"notify", "add"},
-		{"notificar", "adicionar"},
+		{"notify", "set"},
+		{"notificar", "definir"},
 		{"jobs", "search"},
 		{"vagas", "buscar"},
 	} {
@@ -714,21 +714,70 @@ func TestCallFromEventAcceptsLocalizedRootsAndIntOptions(t *testing.T) {
 	}
 }
 
+func TestCallFromEventReadsBoolOptions(t *testing.T) {
+	payload := fmt.Sprintf(`{
+	  "id": "%d", "application_id": "%d", "type": 2, "token": "%s",
+	  "version": 1, "guild_id": "1", "channel_id": "2", "locale": "en-US",
+	  "member": {"user": {"id": "42", "username": "dan", "discriminator": "0"}, "roles": [], "permissions": "0"},
+	  "data": {"id": "600", "name": "notificar", "type": 1,
+	           "options": [{"type": 1, "name": "definir", "options": [{"type": 5, "name": "incluir_sem_stack", "value": false}]}]}
+	}`, interactionID, applicationID, interactionTok)
+	var event gateway.EventInteractionCreate
+	if err := json.Unmarshal([]byte(payload), &event); err != nil {
+		t.Fatalf("decode event: %v", err)
+	}
+
+	call, ok := discord.CallFromEvent(event)
+
+	if !ok || call.Root != "notificar" || call.Subcommand != "definir" || call.Options["incluir_sem_stack"] != "false" {
+		t.Fatalf("CallFromEvent = %+v, %v", call, ok)
+	}
+}
+
+func TestComponentFromEventReadsStringSelectMenu(t *testing.T) {
+	payload := fmt.Sprintf(`{
+	  "id": "%d", "application_id": "%d", "type": 3, "token": "%s",
+	  "version": 1, "guild_id": "1", "channel_id": "2", "locale": "en-US",
+	  "member": {"user": {"id": "42", "username": "dan", "discriminator": "0"}, "roles": [], "permissions": "0"},
+	  "data": {"component_type": 3, "custom_id": "notify:set:areas", "values": ["backend", "devops"]}
+	}`, interactionID, applicationID, interactionTok)
+	var event gateway.EventInteractionCreate
+	if err := json.Unmarshal([]byte(payload), &event); err != nil {
+		t.Fatalf("decode event: %v", err)
+	}
+
+	call, ok := discord.ComponentFromEvent(event)
+
+	if !ok || call.CustomID != "notify:set:areas" || call.UserID != "42" || call.GuildID != "1" ||
+		!slices.Equal(call.Values, []string{"backend", "devops"}) {
+		t.Fatalf("ComponentFromEvent = %+v, %v", call, ok)
+	}
+
+	if other, ok := discord.ComponentFromEvent(gateway.EventReady{}); ok {
+		t.Fatalf("ComponentFromEvent(ready) = %+v, want false", other)
+	}
+}
+
 func TestCommandsMatchLocalizedRootNames(t *testing.T) {
 	recorder := &discordRecorder{t: t}
 	srv := testkit.NewServer(t, recorder)
 	allBundles := bundles(t)
-	store := notifyStore(t)
-	addNotifyRole(t, store, app.RoleKindArea, "backend", "r-backend")
-	commands, err := discord.NewCommands(applicationID, app.LocalePortuguese, allBundles, clientFor(srv.URL), clientFor(srv.URL),
-		discord.NewNotifyCommands(app.NewNotify(store, &fakeMemberRoles{}))...)
+	store := testkit.NewFakeMemberFilterStore()
+	notify, err := app.NewNotify(store, &fakeNotifySender{}, allBundles, testNotifyPolicy(t), nil)
+	if err != nil {
+		t.Fatalf("NewNotify: %v", err)
+	}
+	notifyCmds, err := discord.NewNotifyCommands(notify, allBundles)
+	if err != nil {
+		t.Fatalf("NewNotifyCommands: %v", err)
+	}
+	commands, err := discord.NewCommands(applicationID, app.LocalePortuguese, allBundles, clientFor(srv.URL), clientFor(srv.URL), notifyCmds...)
 	if err != nil {
 		t.Fatalf("NewCommands: %v", err)
 	}
 
 	payload := strings.Replace(interactionPayload, `"name": "vacant"`, `"name": "notificar"`, 1)
-	payload = strings.Replace(payload, `"name": "setup"`, `"name": "adicionar"`, 1)
-	payload = strings.Replace(payload, `"options": []`, `"options": [{"type": 3, "name": "area", "value": "backend"}]`, 1)
+	payload = strings.Replace(payload, `"name": "setup"`, `"name": "limpar"`, 1)
 	var event gateway.EventInteractionCreate
 	if err := json.Unmarshal([]byte(payload), &event); err != nil {
 		t.Fatalf("decode event: %v", err)
@@ -740,7 +789,65 @@ func TestCommandsMatchLocalizedRootNames(t *testing.T) {
 	if err := commands.Handle(t.Context(), call); err != nil {
 		t.Fatalf("Handle: %v", err)
 	}
-	if got := recorder.replyText(t); got != allBundles[app.LocalePortuguese][discord.MessageNotifyDone] {
-		t.Fatalf("reply = %q, want %q", got, allBundles[app.LocalePortuguese][discord.MessageNotifyDone])
+	if got := recorder.replyText(t); got != allBundles[app.LocalePortuguese][discord.MessageNotifyCleared] {
+		t.Fatalf("reply = %q, want %q", got, allBundles[app.LocalePortuguese][discord.MessageNotifyCleared])
+	}
+}
+
+func TestHandleComponentRepliesUnknownAndHandlesErrors(t *testing.T) {
+	recorder := &discordRecorder{t: t}
+	srv := testkit.NewServer(t, recorder)
+	allBundles := bundles(t)
+	boom := errors.New("boom")
+	commands, err := discord.NewCommands(applicationID, app.LocaleEnglish, allBundles, clientFor(srv.URL), clientFor(srv.URL),
+		discord.Command{
+			Name:            "setup",
+			ComponentPrefix: "test:",
+			Handler: func(context.Context, discord.Call) (discord.Reply, error) {
+				return discord.Reply{Key: discord.MessageSetupDone}, nil
+			},
+			ComponentHandler: func(context.Context, discord.ComponentCall) (discord.Reply, error) {
+				return discord.Reply{}, boom
+			},
+		},
+	)
+	if err != nil {
+		t.Fatalf("NewCommands: %v", err)
+	}
+
+	if err := commands.HandleComponent(t.Context(), discord.ComponentCall{
+		InteractionID: interactionID, Token: interactionTok, CustomID: "other:id",
+	}); err != nil {
+		t.Fatalf("HandleComponent unknown: %v", err)
+	}
+	if got := recorder.replyText(t); got != allBundles[app.LocaleEnglish][discord.MessageUnknown] {
+		t.Fatalf("unknown reply = %q", got)
+	}
+
+	err = commands.HandleComponent(t.Context(), discord.ComponentCall{
+		InteractionID: interactionID, Token: interactionTok, CustomID: "test:x",
+	})
+	if !errors.Is(err, boom) {
+		t.Fatalf("HandleComponent err = %v, want boom", err)
+	}
+	if got := recorder.edited()[0]["content"]; got != allBundles[app.LocaleEnglish][discord.MessageFailed] {
+		t.Fatalf("failed reply = %q", got)
+	}
+}
+
+func TestNewCommandsRejectsInvalidComponentConfig(t *testing.T) {
+	client := clientFor("http://127.0.0.1:1")
+	handler := func(context.Context, discord.Call) (discord.Reply, error) { return discord.Reply{}, nil }
+	compHandler := func(context.Context, discord.ComponentCall) (discord.Reply, error) { return discord.Reply{}, nil }
+	if cmds, err := discord.NewCommands(applicationID, app.LocaleEnglish, englishOnly(commandMessages()), client, client,
+		discord.Command{Name: "setup", Handler: handler, ComponentPrefix: "p:"},
+	); err == nil || cmds != nil {
+		t.Fatalf("expected error when ComponentHandler is missing, got %v", cmds)
+	}
+	if cmds, err := discord.NewCommands(applicationID, app.LocaleEnglish, englishOnly(commandMessages()), client, client,
+		discord.Command{Name: "setup", Handler: handler, ComponentPrefix: "p:", ComponentHandler: compHandler},
+		discord.Command{Name: "preview", Handler: handler, ComponentPrefix: "p:", ComponentHandler: compHandler},
+	); err == nil || cmds != nil {
+		t.Fatalf("expected error for duplicate ComponentPrefix, got %v", cmds)
 	}
 }
