@@ -366,6 +366,14 @@ mapfile -t protected_entries < <(
   sed -n '/^protected=(/,/^)/p' "$step" | sed '1d;$d' | tr -d "' " )
 check 'the protected array was read' \
   "$([[ ${#protected_entries[@]} -gt 0 ]] && printf yes || printf no)" yes
+
+listed=$(env -u PROJECT_ROOT bash "$step" --list-protected 2>"$tmp/list.err")
+check 'list-protected exits 0 without PROJECT_ROOT' "$?" '0'
+expected_list=$(printf '%s\n' "${protected_entries[@]}")
+check 'list-protected prints the protected array' "$listed" "$expected_list"
+
+bash "$step" --list-protected extra >"$tmp/list-extra.out" 2>"$tmp/list-extra.err"
+check_failure 'list-protected rejects extra arguments' "$?"
 index=0
 for entry in "${protected_entries[@]}"; do
   # A pathspec entry is exercised at the root and nested, never as a name.
