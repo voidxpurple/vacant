@@ -74,6 +74,22 @@ case $url in
     fi
     printf '%s' "${STUB_STATUS_CODE:-200}"
     ;;
+  */logs)
+    log_polls=$(cat "$STUB_DIR/log_polls" 2>/dev/null || printf 0)
+    printf '%s' $((log_polls + 1)) >"$STUB_DIR/log_polls"
+    if ((log_polls < ${STUB_UNCONNECTED_LOG_POLLS:-0})); then
+      if [[ -n ${STUB_UNCONNECTED_LOGS_BODY+x} ]]; then
+        printf '%s' "$STUB_UNCONNECTED_LOGS_BODY" >"$out"
+      else
+        printf '%s' '{"apps":{"terminal":{"big":"bot starting\n"}}}' >"$out"
+      fi
+    elif [[ -n ${STUB_LOGS_BODY+x} ]]; then
+      printf '%s' "$STUB_LOGS_BODY" >"$out"
+    else
+      printf '%s' '{"apps":{"terminal":{"big":"bot starting\ndiscord commands registered\n"}}}' >"$out"
+    fi
+    printf '%s' "${STUB_LOGS_CODE:-200}"
+    ;;
   *)
     printf '{}' >"$out"
     printf '200'
@@ -91,6 +107,7 @@ reset_stub() {
   : >"$tmp/urls.log"
   : >"$tmp/sleeps.log"
   printf 0 >"$tmp/polls"
+  printf 0 >"$tmp/log_polls"
 }
 
 run_deploy() {
@@ -530,6 +547,102 @@ deploy_ignores_non_json_or_empty_body() {
   fi
 }
 
+deploy_passes_when_commands_registered_after_last_start() {
+  STUB_LOGS_BODY='{"apps":{"terminal":{"big":"{\"msg\":\"bot starting\"}\n{\"msg\":\"discord commands registered\"}\n"}}}' \
+    DISCLOUD_TOKEN=t DISCLOUD_APP_ID=abc run_deploy
+  grep -q '/app/abc/logs$' "$tmp/urls.log"
+
+  STUB_LOGS_BODY='{"apps":[{"terminal":{"big":null,"small":"bot starting\ndiscord commands registered\n"}}]}' \
+    DISCLOUD_TOKEN=t DISCLOUD_APP_ID=abc run_deploy
+
+  STUB_LOGS_BODY='{"apps":{"terminal":{"big":"bot starting\ndiscord start step failed, waiting to try again\ndiscord commands registered\n"}}}' \
+    DISCLOUD_TOKEN=t DISCLOUD_APP_ID=abc run_deploy
+
+  STUB_UNCONNECTED_LOG_POLLS=2 DEPLOY_STATUS_TRIES=4 \
+    DISCLOUD_TOKEN=t DISCLOUD_APP_ID=abc run_deploy
+  [[ $(grep -c '/logs$' "$tmp/urls.log") -eq 3 ]]
+}
+
+deploy_fails_when_not_connected_within_poll_limit() {
+  if STUB_LOGS_BODY='{"apps":{"terminal":{"big":"bot starting\n"}}}' \
+    DEPLOY_STATUS_TRIES=2 DISCLOUD_TOKEN=t DISCLOUD_APP_ID=abc run_deploy; then
+    return 1
+  fi
+  [[ $(grep -c '/logs$' "$tmp/urls.log") -eq 2 ]]
+  grep -qi 'did not connect' "$tmp/out.log"
+  if grep -qiE 'keeps trying|another deploy' "$tmp/out.log"; then
+    return 1
+  fi
+
+  if STUB_LOGS_BODY='{"apps":{"terminal":{"big":"no start line\n"}}}' \
+    DEPLOY_STATUS_TRIES=1 DISCLOUD_TOKEN=t DISCLOUD_APP_ID=abc run_deploy; then
+    return 1
+  fi
+  grep -qi 'did not connect' "$tmp/out.log"
+}
+
+deploy_fails_with_retry_guidance_when_waiting_in_last_start() {
+  if STUB_LOGS_BODY='{"apps":{"terminal":{"big":"{\"msg\":\"bot starting\"}\n{\"msg\":\"discord start step failed, waiting to try again\"}\n"}}}' \
+    DEPLOY_STATUS_TRIES=2 DISCLOUD_TOKEN=t DISCLOUD_APP_ID=abc run_deploy; then
+    return 1
+  fi
+  grep -qi 'did not connect' "$tmp/out.log"
+  grep -qi 'keeps trying' "$tmp/out.log"
+  grep -qi 'another deploy does not help' "$tmp/out.log"
+
+  if STUB_LOGS_BODY='{"apps":{"terminal":{"big":"bot starting\ndiscord start step failed, waiting to try again\nbot starting\n"}}}' \
+    DEPLOY_STATUS_TRIES=1 DISCLOUD_TOKEN=t DISCLOUD_APP_ID=abc run_deploy; then
+    return 1
+  fi
+  grep -qi 'did not connect' "$tmp/out.log"
+  if grep -qiE 'keeps trying|another deploy' "$tmp/out.log"; then
+    return 1
+  fi
+}
+
+deploy_ignores_commands_registered_from_older_start() {
+  if STUB_LOGS_BODY='{"apps":{"terminal":{"big":"bot starting\ndiscord commands registered\nbot starting\n"}}}' \
+    DEPLOY_STATUS_TRIES=2 DISCLOUD_TOKEN=t DISCLOUD_APP_ID=abc run_deploy; then
+    return 1
+  fi
+  grep -qi 'did not connect' "$tmp/out.log"
+
+  if STUB_LOGS_BODY='{"apps":{"terminal":{"big":"discord commands registered\n"}}}' \
+    DEPLOY_STATUS_TRIES=1 DISCLOUD_TOKEN=t DISCLOUD_APP_ID=abc run_deploy; then
+    return 1
+  fi
+  grep -qi 'did not connect' "$tmp/out.log"
+}
+
+deploy_does_not_print_raw_app_logs_or_token() {
+  local tok='sekret/123&abc'
+  STUB_LOGS_BODY="{\"apps\":{\"terminal\":{\"big\":\"bot starting\n::error::raw-cmd\nsecret-log-line ${tok}\ndiscord commands registered\n\"}}}" \
+    DISCLOUD_TOKEN=$tok DISCLOUD_APP_ID=abc run_deploy
+  if grep -qF "$tok" "$tmp/out.log"; then
+    return 1
+  fi
+  if grep -qE 'secret-log-line|raw-cmd' "$tmp/out.log"; then
+    return 1
+  fi
+
+  if STUB_LOGS_CODE=404 \
+    STUB_LOGS_BODY="{\"message\":\"no logs for ${tok}\",\"logs\":\"::error::${tok}\\nline\",\"secret\":\"hide-me\"}" \
+    DEPLOY_STATUS_TRIES=1 DISCLOUD_TOKEN=$tok DISCLOUD_APP_ID=abc run_deploy; then
+    return 1
+  fi
+  grep -q 'HTTP 404' "$tmp/out.log"
+  grep -q 'no logs for \[REDACTED\]' "$tmp/out.log"
+  if grep -qF "$tok" "$tmp/out.log"; then
+    return 1
+  fi
+  if grep -q 'hide-me' "$tmp/out.log"; then
+    return 1
+  fi
+  if grep -Eq '^[[:space:]]*::' "$tmp/out.log"; then
+    return 1
+  fi
+}
+
 check 'zip holds the needed files only' package_lists_only_needed
 check 'zip carries the embedded files' package_carries_embedded_files
 check 'real package matches every go:embed pattern' \
@@ -590,6 +703,16 @@ check 'deploy truncates logs to last 50 lines and 4000 characters' \
   deploy_truncates_logs_by_lines_and_chars
 check 'deploy ignores non-JSON, empty or fieldless bodies' \
   deploy_ignores_non_json_or_empty_body
+check 'deploy passes when discord commands registered after last bot starting' \
+  deploy_passes_when_commands_registered_after_last_start
+check 'deploy fails when bot does not connect within poll limit' \
+  deploy_fails_when_not_connected_within_poll_limit
+check 'deploy fails with retry guidance when waiting in last start' \
+  deploy_fails_with_retry_guidance_when_waiting_in_last_start
+check 'deploy ignores commands registered from older start' \
+  deploy_ignores_commands_registered_from_older_start
+check 'deploy does not print raw app logs or token' \
+  deploy_does_not_print_raw_app_logs_or_token
 
 printf 'discloud: %d of %d checks failed\n' "$failures" "$total"
 ((failures == 0))
