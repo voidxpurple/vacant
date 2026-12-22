@@ -105,6 +105,10 @@ func (r *MemberFilterRepository) ReplaceContractTypes(ctx context.Context, userI
 	return replaceDimension(ctx, r.db, userID, "member_filter_contract_type", "contract_type", contractTypes, domain.ContractTypes())
 }
 
+func (r *MemberFilterRepository) ReplaceLocations(ctx context.Context, userID string, locations []app.NotifyLocation) error {
+	return replaceDimension(ctx, r.db, userID, "member_filter_location", "location", locations, app.NotifyLocationsCatalog())
+}
+
 func (r *MemberFilterRepository) DeleteFilter(ctx context.Context, userID string) error {
 	if err := app.ValidateUserID(userID); err != nil {
 		return fmt.Errorf("delete member filter: %w", err)
@@ -291,6 +295,11 @@ func loadMemberFilter(ctx context.Context, q querier, userID string, includeNoSt
 	if filter.ContractTypes, err = loadDimension(ctx, q,
 		"SELECT contract_type FROM member_filter_contract_type WHERE user_id = ? ORDER BY contract_type",
 		userID, domain.ParseContractType); err != nil {
+		return app.MemberFilter{}, err
+	}
+	if filter.Locations, err = loadDimension(ctx, q,
+		"SELECT location FROM member_filter_location WHERE user_id = ? ORDER BY location",
+		userID, app.ParseNotifyLocation); err != nil {
 		return app.MemberFilter{}, err
 	}
 	return filter, nil

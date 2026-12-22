@@ -30,13 +30,16 @@ const (
 	NotifySetLevelsID        = NotifySetComponentPrefix + string(app.NotifyLevels)
 	NotifySetWorkModelsID    = NotifySetComponentPrefix + string(app.NotifyWorkModels)
 	NotifySetContractTypesID = NotifySetComponentPrefix + string(app.NotifyContractTypes)
+	NotifySetLocationsID     = NotifySetComponentPrefix + string(app.NotifyLocations)
 
 	MessageNotifyMenuStacks        = "command.notify.menu.stacks"
 	MessageNotifyMenuAreas         = "command.notify.menu.areas"
 	MessageNotifyMenuLevels        = "command.notify.menu.levels"
 	MessageNotifyMenuWorkModels    = "command.notify.menu.work_models"
 	MessageNotifyMenuContractTypes = "command.notify.menu.contract_types"
+	MessageNotifyMenuLocations     = "command.notify.menu.locations"
 	MessageNotifySetPrompt         = "command.notify.set_prompt"
+	MessageNotifyLocationsPrompt   = "command.notify.locations_prompt"
 	MessageNotifySaved             = "command.notify.saved"
 	MessageNotifyDMBlocked         = "command.notify.dm_blocked"
 	MessageNotifyConfirmDM         = app.MessageNotifyConfirmDM
@@ -46,6 +49,8 @@ const (
 	MessageNotifyAny               = "command.notify.any"
 	MessageNotifyYes               = "command.notify.yes"
 	MessageNotifyNo                = "command.notify.no"
+	MessageNotifyLocationBrazil    = "command.notify.location.brazil"
+	MessageNotifyLocationIntl      = "command.notify.location.international"
 )
 
 func NewNotifyCommands(notify *app.Notify, bundles map[string]app.Messages) ([]Command, error) {
@@ -93,7 +98,9 @@ func validateNotifyBundles(bundles map[string]app.Messages) (map[string]app.Mess
 		MessageNotifyMenuLevels,
 		MessageNotifyMenuWorkModels,
 		MessageNotifyMenuContractTypes,
+		MessageNotifyMenuLocations,
 		MessageNotifySetPrompt,
+		MessageNotifyLocationsPrompt,
 		MessageNotifySaved,
 		MessageNotifyDMBlocked,
 		MessageNotifyConfirmDM,
@@ -103,6 +110,8 @@ func validateNotifyBundles(bundles map[string]app.Messages) (map[string]app.Mess
 		MessageNotifyAny,
 		MessageNotifyYes,
 		MessageNotifyNo,
+		MessageNotifyLocationBrazil,
+		MessageNotifyLocationIntl,
 	}
 	for _, area := range domain.Areas() {
 		required = append(required, app.AreaTagKey(area))
@@ -117,7 +126,7 @@ func validateNotifyBundles(bundles map[string]app.Messages) (map[string]app.Mess
 		required = append(required, app.ContractTagKey(ct))
 	}
 	showTokens := []string{
-		"{stacks}", "{areas}", "{levels}", "{work_models}", "{contract_types}", "{include_no_stack}",
+		"{stacks}", "{areas}", "{levels}", "{work_models}", "{contract_types}", "{locations}", "{include_no_stack}",
 	}
 	cloned := make(map[string]app.Messages, len(bundles))
 	for locale, messages := range bundles {
@@ -165,7 +174,12 @@ func handleNotifySet(notify *app.Notify, bundles map[string]app.Messages) Handle
 		if err != nil {
 			return Reply{}, fmt.Errorf("notify set: %w", err)
 		}
-		return notifySetReply(notify, messages, result), nil
+		reply := notifySetReply(notify, messages, result)
+		reply.Followups = []Reply{{
+			Key:        MessageNotifyLocationsPrompt,
+			Components: buildNotifyLocationMenus(result.Filter, messages),
+		}}
+		return reply, nil
 	}
 }
 
@@ -179,6 +193,9 @@ func handleNotifyComponent(notify *app.Notify, bundles map[string]app.Messages) 
 		result, err := notify.SetDimension(ctx, call.UserID, dimension, call.Values, call.Locale)
 		if err != nil {
 			return Reply{}, fmt.Errorf("notify component %s: %w", call.CustomID, err)
+		}
+		if dimension == app.NotifyLocations {
+			return notifyLocationsReply(messages, result), nil
 		}
 		return notifySetReply(notify, messages, result), nil
 	}
@@ -213,17 +230,49 @@ func handleNotifyClear(notify *app.Notify) Handler {
 	}
 }
 
-func notifySetReply(notify *app.Notify, messages app.Messages, result app.NotifySetResult) Reply {
-	key := MessageNotifySetPrompt
-	if result.Saved {
-		key = MessageNotifySaved
-		if result.DMBlocked {
-			key = MessageNotifyDMBlocked
-		}
+func notifyReplyKey(result app.NotifySetResult) string {
+	if !result.Saved {
+		return MessageNotifySetPrompt
 	}
+	if result.DMBlocked {
+		return MessageNotifyDMBlocked
+	}
+	return MessageNotifySaved
+}
+
+func notifySetReply(notify *app.Notify, messages app.Messages, result app.NotifySetResult) Reply {
 	return Reply{
-		Key:        key,
+		Key:        notifyReplyKey(result),
 		Components: buildNotifySelectMenus(notify.AllowedStacks(), result.Filter, messages),
+	}
+}
+
+func notifyLocationsReply(messages app.Messages, result app.NotifySetResult) Reply {
+	return Reply{
+		Key:        notifyReplyKey(result),
+		Components: buildNotifyLocationMenus(result.Filter, messages),
+	}
+}
+
+func buildNotifyLocationMenus(filter app.MemberFilter, messages app.Messages) []discord.LayoutComponent {
+	menu := buildMenu(
+		NotifySetLocationsID,
+		messages[MessageNotifyMenuLocations],
+		app.NotifyLocationsCatalog(),
+		filter.Locations,
+		func(l app.NotifyLocation) string { return notifyLocationLabel(l, messages) },
+	)
+	return []discord.LayoutComponent{discord.NewActionRow(menu)}
+}
+
+func notifyLocationLabel(location app.NotifyLocation, messages app.Messages) string {
+	switch location {
+	case app.NotifyLocationBrazil:
+		return messages[MessageNotifyLocationBrazil]
+	case app.NotifyLocationInternational:
+		return messages[MessageNotifyLocationIntl]
+	default:
+		return string(location)
 	}
 }
 
@@ -313,6 +362,9 @@ func formatNotifyFilterValues(filter app.MemberFilter, messages app.Messages) ma
 		}),
 		"contract_types": formatDimensionList(filter.ContractTypes, messages[MessageNotifyAny], func(c domain.ContractType) string {
 			return messages[app.ContractTagKey(c)]
+		}),
+		"locations": formatDimensionList(filter.Locations, messages[MessageNotifyAny], func(l app.NotifyLocation) string {
+			return notifyLocationLabel(l, messages)
 		}),
 		"include_no_stack": includeText,
 	}

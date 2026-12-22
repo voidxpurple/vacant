@@ -342,19 +342,27 @@ template and a small, stable set of tags. Milestone: M2.
 
 - **Requirement:** Members receive job notifications by direct message
   instead of guild role mentions. Each member sets personal filters across
-  five dimensions: `stacks` (stack languages), `areas` (the 14 areas of
+  six dimensions: `stacks` (stack languages), `areas` (the 14 areas of
   `catalogs.yaml`), `levels` (the 6 levels), `work models` (the 3 work
-  models) and `contract types` (the 3 contract types). The `stacks`
-  options are the language catalog of `specs/003-job-model/spec.md`
-  (`contracts/aliases.yaml`) without the languages banned everywhere by
+  models), `contract types` (the 3 contract types) and `locations`
+  (`brazil` and `international`). The `stacks` options are the language
+  catalog of `specs/003-job-model/spec.md` (`contracts/aliases.yaml`)
+  without the languages banned everywhere by
   `specs/003-job-model/contracts/language-policy.yaml` (13 languages).
+- **Job location class:** A job is `brazil` when it is `onsite` or
+  `hybrid` with country `BR`, or `remote` with a scope that is the
+  country list with only `BR`. Every other job is `international`:
+  `onsite` or `hybrid` abroad, and `remote` with scope `worldwide`, a
+  region, or a country list with any country besides `BR`. The class is
+  derived from the location already stored, with no new job field and no
+  reading of the posting text.
 - **Matching rule:**
   - Inside one filter, any saved value matches (logical OR, for example
     `Java` or `Go`).
   - Between filters, all non-empty filters must match (logical AND, for
     example `(Java or Go) and backend`).
   - An empty filter accepts any value in that dimension.
-  - A member who has saved nothing (all five filters empty, or no stored
+  - A member who has saved nothing (all six filters empty, or no stored
     record) receives nothing.
   - **Jobs with no stack:** A job with no detected stack reaches members
     who filter by `stacks` only if they keep the `include_no_stack` option
@@ -438,23 +446,33 @@ template and a small, stable set of tags. Milestone: M2.
   - `/notify set` (`pt-BR`: `/notificar definir`): takes an optional
     boolean option `include_no_stack` (when omitted, the stored value
     stays, defaulting to `true` on first save) and replies ephemerally
-    with five multi-select String Select menus (`type: 3`), one per filter
-    (`stacks`, `areas`, `levels`, `work_models`, `contract_types`). Each
-    menu opens with the member's stored values selected and accepts zero
-    selections (`min_values: 0`), so a filter can be cleared. Each menu
-    selection replaces only that filter, and clearing a menu empties it.
+    with two messages because a Discord message holds at most five action
+    rows
+    ([Discord, Components Reference](https://docs.discord.com/developers/components/reference)):
+    the first message holds five multi-select String Select menus
+    (`type: 3`) for `stacks`, `areas`, `levels`, `work_models` and
+    `contract_types`, and a second ephemeral follow-up message holds the
+    `locations` multi-select String Select menu (`brazil` and
+    `international`). Each menu opens with the member's stored values
+    selected and accepts zero selections (`min_values: 0`), so a filter
+    can be cleared. Each menu selection replaces only that filter, and
+    clearing a menu empties it.
   - `/notify show` (`pt-BR`: `/notificar ver`): displays the member's
-    currently stored filters, or `command.notify.empty` when none exist.
+    currently stored filters (including `locations`), or
+    `command.notify.empty` when none exist.
   - `/notify clear` (`pt-BR`: `/notificar limpar`): deletes the member's
-    stored filters and pending DM deliveries, and replies with
-    `command.notify.cleared`.
+    stored filters (all six dimensions) and pending DM deliveries, and
+    replies with `command.notify.cleared`.
 - **Storage and privacy:** The stored data is the Discord user id, the
   member's filters (`stacks`, `areas`, `levels`, `work_models`,
-  `contract_types`, `include_no_stack`) and the pending DM deliveries in
-  the storage of R-013 / ADR-006. No other personal data (such as username
-  or display name) is stored, and **no log carries the Discord user id**.
-  Deleting filters via `/notify clear` removes the member's filter record
-  and pending deliveries from storage.
+  `contract_types`, `locations`, `include_no_stack`) and the pending DM
+  deliveries in the storage of R-013 / ADR-006. No other personal data
+  (such as username or display name) is stored, and **no log carries the
+  Discord user id**. Deleting filters via `/notify clear` removes the
+  member's filter record and pending deliveries from storage. Members with
+  saved filters before the addition of `locations` keep their stored
+  filters and pending deliveries with `locations` empty, so what they
+  receive does not change.
 - **Transition from notification roles:** Because the bot runs in
   production on every merge to `main`, the switch from roles to DM filters
   follows an order that leaves no period without notifications and no
@@ -487,15 +505,34 @@ template and a small, stable set of tags. Milestone: M2.
   - Given a member with no saved filters (all empty or cleared), when any
     job is published, then the member receives no DM.
   - Given `/notify set`, then the `stacks` String Select menu holds the 13
-    languages from `contracts/aliases.yaml` without `PHP` and `Ruby`, and
-    the other four menus hold the catalog values of `areas`, `levels`,
-    `work_models` and `contract_types`.
-  - Given a member who opens `/notify set`, then each menu shows the
-    member's stored values selected and accepts zero selections; when the
+    languages from `contracts/aliases.yaml` without `PHP` and `Ruby`, the
+    other four menus of the first message hold the catalog values of
+    `areas`, `levels`, `work_models` and `contract_types`, and the
+    second ephemeral follow-up message holds the `locations` menu with
+    `brazil` and `international`.
+  - Given a member who opens `/notify set`, then all six menus show the
+    member's stored values selected and accept zero selections; when the
     member submits the `areas` String Select menu, then only `areas` is
-    replaced and the other four filters keep their values; when the member
-    clears a menu, then that filter becomes empty; when `include_no_stack`
-    is omitted, then the stored `include_no_stack` value stays unchanged.
+    replaced and the other five filters keep their values; when the
+    member clears a menu, then that filter becomes empty; when
+    `include_no_stack` is omitted, then the stored `include_no_stack`
+    value stays unchanged.
+  - Given a member with `locations: [brazil]`, then an onsite, hybrid or
+    remote job classed as `brazil` notifies them and an `international`
+    one does not. Given `locations: [international]`, then the opposite
+    holds. Given both values or none, then `locations` does not restrict
+    the match.
+  - Given an onsite or hybrid job in `BR`, an onsite or hybrid job outside
+    `BR`, a remote job with only `BR`, a remote job with `BR` and another
+    country, a remote job for a region, and a remote job worldwide, then
+    each gets the expected `brazil` or `international` class.
+  - Given `locations: [international]` and `work_models: [onsite]`, then
+    only onsite jobs abroad match.
+  - Given only `locations` saved, then the member counts as having
+    filters and receives matching jobs.
+  - Given an existing database with saved filters and pending deliveries,
+    then the migration keeps every stored filter and pending delivery,
+    with `locations` empty.
   - Given a member saving filters for the first time via `/notify set`,
     then the bot stores only the Discord user id, the filters and any
     queued deliveries, sends one confirmation DM, and no log contains the
@@ -1001,7 +1038,8 @@ template and a small, stable set of tags. Milestone: M2.
   2. The title of a post: posting language and scope, level, area, stack
      languages and company (R-007).
   3. The tags: area, work model and contract type (R-008).
-  4. The notification filters: the five filters, how they match, that the
+  4. The notification filters: the six filters (including `locations` and
+     what `brazil` and `international` mean), how they match, that the
      alert is a direct message, that nothing is sent until a filter is
      saved, and how to see and delete what is stored (R-037).
   5. The commands of members: `/notify set`, `/notify show`,
@@ -1139,16 +1177,20 @@ template and a small, stable set of tags. Milestone: M2.
   `/vacant setup` and kept in storage, and the environment holds only the
   token (R-008, R-016 of `specs/002-foundations/spec.md`); notification
   roles are replaced by personal notification filters sent by direct
-  message, with filters for stacks, areas, levels, work models and contract
-  types, OR inside a filter, AND between filters, empty filters matching
-  anything, no saved filter receiving nothing, `include_no_stack` on by
-  default, one DM per matching job with the forum post link, member
-  view/delete, `/notify` subcommands (`set`, `show`, `clear` in `en`;
-  `definir`, `ver`, `limpar` in `pt-BR`) with five multi-select String
-  Select menus and optional `include_no_stack`, confirmation DM on first
-  save, durable DM queue in storage, only Discord user id, filters and
-  pending deliveries stored, no user id in logs, and removal of role
-  mentions, `/vacant roles` and recorded roles (R-037).
+  message, with filters for stacks, areas, levels, work models, contract
+  types and locations (`brazil` and `international`, derived from the
+  stored job location), OR inside a filter, AND between filters, empty
+  filters matching anything, no saved filter receiving nothing,
+  `include_no_stack` on by default, one DM per matching job with the
+  forum post link, member view/delete, `/notify` subcommands (`set`,
+  `show`, `clear` in `en`; `definir`, `ver`, `limpar` in `pt-BR`) with
+  six multi-select String Select menus across two ephemeral messages (five
+  in the initial reply and `locations` in a follow-up message due to the
+  five-action-row limit) and optional `include_no_stack`, confirmation DM
+  on first save, durable DM queue in storage, only Discord user id,
+  filters and pending deliveries stored, no user id in logs, removal of
+  role mentions, `/vacant roles` and recorded roles, and existing members
+  keeping saved filters with `locations` empty (R-037).
 - Pending maintainer approval: one guild per bot; no collection before
   the first setup; the rename of tags on a change of locale; the forum
   the bot creates is closed to posts by everyone but the bot.
@@ -1185,9 +1227,11 @@ template and a small, stable set of tags. Milestone: M2.
   `command.setup.forum_refused`, `command.setup.commands_failed`,
   `command.notify.saved`, `command.notify.cleared`,
   `command.notify.empty`, `command.notify.show`,
-  `command.notify.dm_blocked`, `command.notify.confirm_dm` and
-  `dm.job_alert`, while `role.level.<value>` stays in the bundles as the
-  level display names used by post titles and bodies after roles go,
+  `command.notify.dm_blocked`, `command.notify.confirm_dm`,
+  `command.notify.menu.locations`, `command.notify.locations_prompt`,
+  `command.notify.location.brazil`, `command.notify.location.international`
+  and `dm.job_alert`, while `role.level.<value>` stays in the bundles as
+  the level display names used by post titles and bodies after roles go,
   with the names and the descriptions of every command, subcommand and
   option, and the name of every choice, keyed by its value; they enter the
   bundles with the code that uses them. R-041 adds `log.channel.name`,

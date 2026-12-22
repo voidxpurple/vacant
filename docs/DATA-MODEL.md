@@ -52,6 +52,7 @@ ADR, the change is a proposal; no spec or ADR is edited here.
 | `member_filter_level`         | exists  | one level of a member filter         |
 | `member_filter_work_model`    | exists  | one work model of a member filter    |
 | `member_filter_contract_type` | exists  | one contract type of a member filter |
+| `member_filter_location`      | exists  | one location of a member filter      |
 | `pending_dm`                  | exists  | one queued DM delivery for a job     |
 
 A `source` table and a `company` table are not proposed (decision F).
@@ -212,9 +213,9 @@ is a function of `kind`, `value` and the locale of `setup`.
 No other personal data (such as username or display name) is stored (004
 R-037).
 
-### 2.9 Child tables of member_filter (exists, migration 0007)
+### 2.9 Child tables of member_filter (exists, migrations 0007 and 0011)
 
-Each of the five filter dimensions of 004 R-037 is a separate child table
+Each of the six filter dimensions of 004 R-037 is a separate child table
 referencing `member_filter (user_id)` with `ON DELETE CASCADE` and
 `ON UPDATE CASCADE`:
 
@@ -230,6 +231,8 @@ referencing `member_filter (user_id)` with `ON DELETE CASCADE` and
 |                               | `work_model`    | TEXT | no   | 003 R-002   |
 | `member_filter_contract_type` | `user_id`       | TEXT | no   | FK          |
 |                               | `contract_type` | TEXT | no   | 003 R-002   |
+| `member_filter_location`      | `user_id`       | TEXT | no   | FK          |
+|                               | `location`      | TEXT | no   | 004 R-037   |
 
 ### 2.10 Table pending_dm (exists, migration 0007)
 
@@ -536,13 +539,14 @@ dependency.
 Candidate key of `member_filter`: `{user_id}`, with the single functional
 dependency `user_id -> include_no_stack`. No multivalued dependency.
 
-Candidate key of each of the five child tables: all of its columns
+Candidate key of each of the six child tables: all of its columns
 (`{user_id, language}`, `{user_id, area}`, `{user_id, level}`,
-`{user_id, work_model}`, `{user_id, contract_type}`). Each filter dimension
-is a set without duplicates, so there are no dependencies beyond the key and
-only trivial multivalued dependencies. Splitting the five dimensions into five
-tables avoids the 4NF violation of storing independent multivalued attributes
-together (decision A).
+`{user_id, work_model}`, `{user_id, contract_type}`,
+`{user_id, location}`). Each filter dimension is a set without duplicates,
+so there are no dependencies beyond the key and only trivial multivalued
+dependencies. Splitting the six dimensions into six tables avoids the 4NF
+violation of storing independent multivalued attributes together
+(decision A).
 
 ### 3.7 Table pending_dm
 
@@ -606,7 +610,7 @@ not in BCNF is not in that form either.
 "Stack" is `stack_language` and "remote" is `remote_country`. They differ
 only in DKNF: the rule of the scope `countries` (decision A) concerns
 `remote_country` alone. "Mf" is `member_filter` and "mf child" covers its
-five child tables. "Job now" is `job` of migration 0001. "Job next"
+six child tables. "Job now" is `job` of migration 0001. "Job next"
 is `job` as migration 0002 leaves it (decision A done, decision B kept as
 recommended), and with the planned gone columns. Its failures are the
 accepted exceptions of 4.4. The columns "stack", "remote" and
@@ -698,7 +702,7 @@ figure CHECKs of 0002 are domain constraints and do not change that.
   levels for `level`), so the check is a constraint across two columns.
 - 6NF: yes. A key and one attribute (`role_id`).
 
-**Member filter (`member_filter` and its five child tables).**
+**Member filter (`member_filter` and its six child tables).**
 
 - 1NF, 2NF: yes. Atomic values, single-column key `{user_id}` on
   `member_filter` and composite keys on the child tables.
@@ -708,8 +712,8 @@ figure CHECKs of 0002 are domain constraints and do not change that.
   the keys.
 - DKNF: yes. Every constraint is a key constraint, a single-column domain
   CHECK (`user_id <> ''`, `include_no_stack IN (0, 1)`, `language <> ''`,
-  catalog CHECKs on `area`, `level`, `work_model`, `contract_type`), or a
-  foreign key to `member_filter`.
+  catalog CHECKs on `area`, `level`, `work_model`, `contract_type`,
+  `location`), or a foreign key to `member_filter`.
 - 6NF: yes. `member_filter` has a key and one attribute (`include_no_stack`),
   and each child table is all key.
 
@@ -811,11 +815,12 @@ Done by migration 0001 or 0002 (the tables as 0002 leaves them):
   non-empty `guild_id` and `forum_id`, `locale` in `('pt-BR', 'en')`, unique
   null or non-empty `log_channel_id` and `guide_thread_id`, null or non-empty
   `guide_text_hash`, and `setup_one_row` enforcing at most one row.
-- `member_filter`, its five child tables and `pending_dm` (migration 0007,
-  004 R-037): non-empty `user_id`, `include_no_stack` in `(0, 1)`, catalog
-  CHECKs on `area`, `level`, `work_model` and `contract_type`, non-empty
-  `language`, unique `{user_id, fingerprint}` in `pending_dm`, and
-  `ON DELETE CASCADE` from `member_filter` and `job`.
+- `member_filter`, its six child tables and `pending_dm` (migrations 0007
+  and 0011, 004 R-037): non-empty `user_id`, `include_no_stack` in
+  `(0, 1)`, catalog CHECKs on `area`, `level`, `work_model`,
+  `contract_type` and `location`, non-empty `language`, unique
+  `{user_id, fingerprint}` in `pending_dm`, and `ON DELETE CASCADE` from
+  `member_filter` and `job`.
 
 Approved for a later migration issue, not built yet: `action_state` set if
 and only if `gone_at` and `thread_id` are set (F7), `action_attempts`
@@ -1322,3 +1327,9 @@ Note, 2026-12-22: migration 0009 adds `guide_thread_id` (nullable, unique,
 non-empty when set) and `guide_text_hash` (nullable, non-empty when set) to
 `setup` so an existing server keeps its setup row and gets the pinned guide
 post at the first start.
+
+Note, 2026-12-22: migration 0011 adds `member_filter_location` (same 6NF
+child-table pattern as the other five filter dimensions, CHECK
+`location IN ('brazil', 'international')`, FK to `member_filter` with
+`ON DELETE CASCADE` and `ON UPDATE CASCADE`), preserving all existing
+stored member filters and pending DM deliveries with `locations` empty.

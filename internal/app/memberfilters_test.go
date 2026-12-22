@@ -143,6 +143,136 @@ func TestMemberFilterMatchesSpecCases(t *testing.T) {
 			t.Fatal("expected non-matching level to fail")
 		}
 	})
+	t.Run("locations filter matches brazil and international across all location shapes", func(t *testing.T) {
+		buildWithLocation := func(workModel domain.WorkModel, location domain.Location) domain.Job {
+			t.Helper()
+			lang, err := domain.NewContentLanguage("en")
+			if err != nil {
+				t.Fatalf("NewContentLanguage: %v", err)
+			}
+			job, err := domain.NewJob(domain.JobCandidate{
+				Title:        "Software Engineer",
+				Company:      "Acme",
+				SourceName:   "fixture",
+				SourceURL:    "https://jobs.example/loc",
+				ContractType: domain.ContractEmployee,
+				WorkModel:    workModel,
+				Area:         domain.AreaBackend,
+				Level:        domain.LevelMid,
+				Location:     location,
+				Language:     lang,
+				PublishedAt:  time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC),
+			})
+			if err != nil {
+				t.Fatalf("NewJob: %v", err)
+			}
+			return job
+		}
+		country := func(code string) domain.Country {
+			t.Helper()
+			c, err := domain.NewCountry(code)
+			if err != nil {
+				t.Fatalf("NewCountry(%q): %v", code, err)
+			}
+			return c
+		}
+		countriesScope := func(codes ...string) domain.RemoteScope {
+			t.Helper()
+			cs := make([]domain.Country, len(codes))
+			for i, code := range codes {
+				cs[i] = country(code)
+			}
+			s, err := domain.CountriesScope(cs...)
+			if err != nil {
+				t.Fatalf("CountriesScope: %v", err)
+			}
+			return s
+		}
+		latamScope, err := domain.RegionScope(domain.RegionLatam)
+		if err != nil {
+			t.Fatalf("RegionScope: %v", err)
+		}
+
+		onsiteBR := buildWithLocation(domain.WorkModelOnsite, domain.CountryLocation(country("BR")))
+		hybridBR := buildWithLocation(domain.WorkModelHybrid, domain.CountryLocation(country("BR")))
+		remoteOnlyBR := buildWithLocation(domain.WorkModelRemote, domain.RemoteLocation(countriesScope("BR")))
+		onsiteDE := buildWithLocation(domain.WorkModelOnsite, domain.CountryLocation(country("DE")))
+		hybridPT := buildWithLocation(domain.WorkModelHybrid, domain.CountryLocation(country("PT")))
+		remoteBRAndPT := buildWithLocation(domain.WorkModelRemote, domain.RemoteLocation(countriesScope("BR", "PT")))
+		remoteLATAM := buildWithLocation(domain.WorkModelRemote, domain.RemoteLocation(latamScope))
+		remoteWorldwide := buildWithLocation(domain.WorkModelRemote, domain.RemoteLocation(domain.WorldwideScope()))
+
+		brazilCases := []struct {
+			name string
+			job  domain.Job
+			want app.NotifyLocation
+		}{
+			{"onsite BR", onsiteBR, app.NotifyLocationBrazil},
+			{"hybrid BR", hybridBR, app.NotifyLocationBrazil},
+			{"remote countries only BR", remoteOnlyBR, app.NotifyLocationBrazil},
+			{"onsite DE", onsiteDE, app.NotifyLocationInternational},
+			{"hybrid PT", hybridPT, app.NotifyLocationInternational},
+			{"remote countries BR and PT", remoteBRAndPT, app.NotifyLocationInternational},
+			{"remote region LATAM", remoteLATAM, app.NotifyLocationInternational},
+			{"remote worldwide", remoteWorldwide, app.NotifyLocationInternational},
+		}
+		for _, tc := range brazilCases {
+			if got := app.JobNotifyLocation(tc.job); got != tc.want {
+				t.Fatalf("JobNotifyLocation(%s) = %q, want %q", tc.name, got, tc.want)
+			}
+		}
+
+		onlyBrazil := app.MemberFilter{
+			UserID:         "member-br",
+			Locations:      []app.NotifyLocation{app.NotifyLocationBrazil},
+			IncludeNoStack: true,
+		}
+		if onlyBrazil.IsEmpty() {
+			t.Fatal("filter with only locations saved must not be empty")
+		}
+		for _, tc := range brazilCases {
+			wantMatch := tc.want == app.NotifyLocationBrazil
+			if got := onlyBrazil.Matches(tc.job); got != wantMatch {
+				t.Fatalf("onlyBrazil.Matches(%s) = %v, want %v", tc.name, got, wantMatch)
+			}
+		}
+
+		onlyIntl := app.MemberFilter{
+			UserID:         "member-intl",
+			Locations:      []app.NotifyLocation{app.NotifyLocationInternational},
+			IncludeNoStack: true,
+		}
+		for _, tc := range brazilCases {
+			wantMatch := tc.want == app.NotifyLocationInternational
+			if got := onlyIntl.Matches(tc.job); got != wantMatch {
+				t.Fatalf("onlyIntl.Matches(%s) = %v, want %v", tc.name, got, wantMatch)
+			}
+		}
+
+		bothLocations := app.MemberFilter{
+			UserID:         "member-both",
+			Locations:      []app.NotifyLocation{app.NotifyLocationBrazil, app.NotifyLocationInternational},
+			IncludeNoStack: true,
+		}
+		for _, tc := range brazilCases {
+			if !bothLocations.Matches(tc.job) {
+				t.Fatalf("bothLocations.Matches(%s) = false, want true", tc.name)
+			}
+		}
+
+		onsiteIntl := app.MemberFilter{
+			UserID:         "member-onsite-intl",
+			WorkModels:     []domain.WorkModel{domain.WorkModelOnsite},
+			Locations:      []app.NotifyLocation{app.NotifyLocationInternational},
+			IncludeNoStack: true,
+		}
+		if !onsiteIntl.Matches(onsiteDE) {
+			t.Fatal("expected onsite DE to match locations=[international] and work_models=[onsite]")
+		}
+		if onsiteIntl.Matches(onsiteBR) || onsiteIntl.Matches(hybridPT) || onsiteIntl.Matches(remoteWorldwide) {
+			t.Fatal("expected only onsite jobs abroad to match")
+		}
+	})
 }
 
 func TestMatchingMembersReturnsOnlyMatchingUsers(t *testing.T) {

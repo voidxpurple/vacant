@@ -29,6 +29,9 @@ func TestFakeMemberFilterStorePersistsAndClearsFilters(t *testing.T) {
 	if err := store.ReplaceContractTypes(ctx, "u1", []domain.ContractType{domain.ContractEmployee}); err != nil {
 		t.Fatalf("ReplaceContractTypes: %v", err)
 	}
+	if err := store.ReplaceLocations(ctx, "u1", []app.NotifyLocation{app.NotifyLocationBrazil}); err != nil {
+		t.Fatalf("ReplaceLocations: %v", err)
+	}
 
 	got, found, err := store.ReadFilter(ctx, "u1")
 	if err != nil || !found || !got.IncludeNoStack {
@@ -36,6 +39,9 @@ func TestFakeMemberFilterStorePersistsAndClearsFilters(t *testing.T) {
 	}
 	if !slices.Equal(got.Stacks, []domain.ProgrammingLanguage{domain.LanguageJava, domain.LanguageGo}) {
 		t.Fatalf("Stacks = %v", got.Stacks)
+	}
+	if !slices.Equal(got.Locations, []app.NotifyLocation{app.NotifyLocationBrazil}) {
+		t.Fatalf("Locations = %v", got.Locations)
 	}
 
 	if err := store.SetIncludeNoStack(ctx, "u1", false); err != nil {
@@ -70,6 +76,9 @@ func TestFakeMemberFilterStorePersistsAndClearsFilters(t *testing.T) {
 	}
 	if err := store.ReplaceAreas(ctx, "u1", nil); !errors.Is(err, boom) {
 		t.Fatalf("ReplaceAreas fail err = %v", err)
+	}
+	if err := store.ReplaceLocations(ctx, "u1", nil); !errors.Is(err, boom) {
+		t.Fatalf("ReplaceLocations fail err = %v", err)
 	}
 	if err := store.DeleteFilter(ctx, "u1"); !errors.Is(err, boom) {
 		t.Fatalf("DeleteFilter fail err = %v", err)

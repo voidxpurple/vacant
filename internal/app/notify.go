@@ -22,6 +22,7 @@ const (
 	NotifyLevels        NotifyDimension = "levels"
 	NotifyWorkModels    NotifyDimension = "work_models"
 	NotifyContractTypes NotifyDimension = "contract_types"
+	NotifyLocations     NotifyDimension = "locations"
 )
 
 type NotifySetResult struct {
@@ -156,7 +157,7 @@ func (n *Notify) SetDimension(
 
 func (n *Notify) validateEmptyDimension(dimension NotifyDimension) error {
 	switch dimension {
-	case NotifyStacks, NotifyAreas, NotifyLevels, NotifyWorkModels, NotifyContractTypes:
+	case NotifyStacks, NotifyAreas, NotifyLevels, NotifyWorkModels, NotifyContractTypes, NotifyLocations:
 		return nil
 	default:
 		return fmt.Errorf("%w: unknown dimension %q", ErrInvalidMemberFilter, dimension)
@@ -209,6 +210,14 @@ func (n *Notify) replaceDimension(
 		}
 		if err := n.store.ReplaceContractTypes(ctx, userID, contractTypes); err != nil {
 			return fmt.Errorf("replace contract types: %w", err)
+		}
+	case NotifyLocations:
+		locations, err := parseDimensionValues(values, ParseNotifyLocation)
+		if err != nil {
+			return err
+		}
+		if err := n.store.ReplaceLocations(ctx, userID, locations); err != nil {
+			return fmt.Errorf("replace locations: %w", err)
 		}
 	default:
 		return fmt.Errorf("%w: unknown dimension %q", ErrInvalidMemberFilter, dimension)

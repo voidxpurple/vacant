@@ -12,6 +12,44 @@ import (
 
 const PendingDMRetention = 24 * time.Hour
 
+type NotifyLocation string
+
+const (
+	NotifyLocationBrazil        NotifyLocation = "brazil"
+	NotifyLocationInternational NotifyLocation = "international"
+)
+
+func NotifyLocationsCatalog() []NotifyLocation {
+	return []NotifyLocation{NotifyLocationBrazil, NotifyLocationInternational}
+}
+
+func ParseNotifyLocation(raw string) (NotifyLocation, error) {
+	switch NotifyLocation(raw) {
+	case NotifyLocationBrazil:
+		return NotifyLocationBrazil, nil
+	case NotifyLocationInternational:
+		return NotifyLocationInternational, nil
+	default:
+		return "", fmt.Errorf("%w: unknown location %q", ErrInvalidMemberFilter, raw)
+	}
+}
+
+func JobNotifyLocation(job domain.Job) NotifyLocation {
+	if country, ok := job.Location().Country(); ok {
+		if country.Code() == "BR" {
+			return NotifyLocationBrazil
+		}
+		return NotifyLocationInternational
+	}
+	if scope, ok := job.Location().Scope(); ok && scope.Kind() == domain.ScopeCountries {
+		countries := scope.Countries()
+		if len(countries) == 1 && countries[0].Code() == "BR" {
+			return NotifyLocationBrazil
+		}
+	}
+	return NotifyLocationInternational
+}
+
 var (
 	ErrInvalidMemberFilter = errors.New("invalid member filter")
 	ErrDMsNotQueued        = errors.New("DMs not queued")
@@ -24,6 +62,7 @@ type MemberFilter struct {
 	Levels         []domain.Level
 	WorkModels     []domain.WorkModel
 	ContractTypes  []domain.ContractType
+	Locations      []NotifyLocation
 	IncludeNoStack bool
 }
 
@@ -32,7 +71,8 @@ func (f MemberFilter) IsEmpty() bool {
 		len(f.Areas) == 0 &&
 		len(f.Levels) == 0 &&
 		len(f.WorkModels) == 0 &&
-		len(f.ContractTypes) == 0
+		len(f.ContractTypes) == 0 &&
+		len(f.Locations) == 0
 }
 
 func (f MemberFilter) Matches(job domain.Job) bool {
@@ -52,6 +92,9 @@ func (f MemberFilter) Matches(job domain.Job) bool {
 		return false
 	}
 	if len(f.ContractTypes) > 0 && !slices.Contains(f.ContractTypes, job.ContractType()) {
+		return false
+	}
+	if len(f.Locations) > 0 && !slices.Contains(f.Locations, JobNotifyLocation(job)) {
 		return false
 	}
 	return true
@@ -103,6 +146,7 @@ type MemberFilterStore interface {
 	ReplaceLevels(ctx context.Context, userID string, levels []domain.Level) error
 	ReplaceWorkModels(ctx context.Context, userID string, workModels []domain.WorkModel) error
 	ReplaceContractTypes(ctx context.Context, userID string, contractTypes []domain.ContractType) error
+	ReplaceLocations(ctx context.Context, userID string, locations []NotifyLocation) error
 	DeleteFilter(ctx context.Context, userID string) error
 }
 

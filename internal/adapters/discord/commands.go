@@ -55,6 +55,7 @@ type Reply struct {
 	Text       string
 	Components []discord.LayoutComponent
 	Extra      []Reply
+	Followups  []Reply
 }
 
 type Handler func(ctx context.Context, call Call) (Reply, error)
@@ -535,7 +536,14 @@ func (c *Commands) Handle(ctx context.Context, call Call) error {
 	if err != nil {
 		return c.failed(ctx, call.InteractionID, call.Token, messages, fmt.Errorf("command %s: %w", name, err))
 	}
-	return c.replace(ctx, call.InteractionID, call.Token, text, reply.Components)
+	followups, err := renderFollowups(messages, reply.Followups)
+	if err != nil {
+		return c.failed(ctx, call.InteractionID, call.Token, messages, fmt.Errorf("command %s: %w", name, err))
+	}
+	if err := c.replace(ctx, call.InteractionID, call.Token, text, reply.Components); err != nil {
+		return err
+	}
+	return c.sendFollowups(ctx, call.InteractionID, call.Token, followups)
 }
 
 func (c *Commands) HandleComponent(ctx context.Context, call ComponentCall) error {
@@ -559,6 +567,49 @@ func (c *Commands) HandleComponent(ctx context.Context, call ComponentCall) erro
 		return c.failed(ctx, call.InteractionID, call.Token, messages, fmt.Errorf("component %s: %w", call.CustomID, err))
 	}
 	return c.replace(ctx, call.InteractionID, call.Token, text, reply.Components)
+}
+
+type renderedFollowup struct {
+	text       string
+	components []discord.LayoutComponent
+}
+
+func renderFollowups(messages app.Messages, replies []Reply) ([]renderedFollowup, error) {
+	if len(replies) == 0 {
+		return nil, nil
+	}
+	out := make([]renderedFollowup, len(replies))
+	for i, reply := range replies {
+		text, err := renderReplyText(messages, reply)
+		if err != nil {
+			return nil, err
+		}
+		out[i] = renderedFollowup{text: text, components: reply.Components}
+	}
+	return out, nil
+}
+
+func (c *Commands) sendFollowups(
+	ctx context.Context,
+	id snowflake.ID,
+	token string,
+	followups []renderedFollowup,
+) error {
+	for _, followup := range followups {
+		msg := discord.MessageCreate{
+			Content:    followup.text,
+			Components: followup.components,
+			Flags:      discord.MessageFlagEphemeral,
+		}
+		created, err := c.responder.CreateFollowupMessage(c.applicationID, token, msg, rest.WithCtx(ctx))
+		if err != nil {
+			return fmt.Errorf("send followup to interaction %s: %w", id, err)
+		}
+		if created == nil {
+			return fmt.Errorf("send followup to interaction %s: discord returned no message", id)
+		}
+	}
+	return nil
 }
 
 func renderReplyText(messages app.Messages, reply Reply) (string, error) {
