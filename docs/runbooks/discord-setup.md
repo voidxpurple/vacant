@@ -225,8 +225,13 @@ standard output for the first problem and exits with status 1:
 - `DATABASE_PATH` cannot be opened or written:
   `"msg":"cannot open the database"` with `"variable":"DATABASE_PATH"` and an
   `error` field.
-- `GET /applications/@me` fails at start: `"msg":"bot failed"` with an
-  `error` field naming `GET /applications/@me failed` and never the token.
+- `GET /applications/@me` fails at start with an invalid token or another
+  4xx: `"msg":"bot failed"` with an `error` field naming
+  `GET /applications/@me failed` and never the token.
+
+A 429, a 5xx or a network error at start does not stop the bot. It logs
+`"msg":"discord start step failed, waiting to try again"` with the `step` and
+the `wait`, stays up, and tries again. `GET /health` answers 503 meanwhile.
 
 ### Run the bot locally
 
