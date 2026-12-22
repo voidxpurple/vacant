@@ -36,8 +36,8 @@ specs/
   coverage, AST rules, supply chain, community files, repository settings.
   Requirements R-019 to R-026, R-028 to R-033 and R-036. Milestone M0.
 - `002-foundations`: hexagonal layout, configuration, health check, tested
-  dependency table, release. Requirements R-016, R-017, R-027 and R-034.
-  Milestones M1 and M5.
+  dependency table, release. Requirements R-016, R-017, R-027, R-034 and
+  R-043. Milestones M1 and M5.
 - `003-job-model`: what a job is, salary, country and language, language
   policy, deduplication. Requirements R-001 to R-006 and R-009. Milestone M1,
   and the extractors of M3.
