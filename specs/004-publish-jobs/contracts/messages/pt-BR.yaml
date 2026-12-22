@@ -1,14 +1,22 @@
+post.field.role: Cargo
 post.field.company: Empresa
 post.field.level: Nível
 post.field.area: Área
 post.field.contract: Contrato
 post.field.work_model: Modelo de trabalho
 post.field.salary: Salário
-post.field.country_language: País e idioma
+post.field.location: Localização
+post.field.language: Idioma da vaga
 post.field.stack: Stack
-post.field.source_date: Fonte e data
+post.field.published: Publicada em
 post.field.apply_link: Link para se candidatar
+post.field.source: Fonte
 post.field.summary: Resumo
+post.date.format: "02/01/2006"
+post.locale: pt-BR
+post.period.hour: Hora
+post.period.month: Mês
+post.period.year: Ano
 post.warning.language: "Atenção: a vaga também cita linguagens fora da política da comunidade: {languages}"
 post.title.worldwide: Mundo
 post.salary.none: Não informado
