@@ -96,11 +96,9 @@ jobs:
           flags=()
           [[ $TAG == *-* ]] && flags+=(--prerelease)
           notes="Run the binary from a directory that holds the runtime files:"
-          notes+=" extract vacant-runtime-files.tar.gz there to get"
-          notes+=" config/lever-companies.yaml and"
-          notes+=" specs/003-job-model/contracts/aliases.yaml, which the Lever"
-          notes+=" source reads from the working directory. Check every file"
-          notes+=" with sha256sum -c checksums.txt."
+          notes+=" extract vacant-runtime-files.tar.gz there. The bot reads"
+          notes+=" the files it holds from the working directory. Check every"
+          notes+=" file with sha256sum -c checksums.txt."
           gh release create "$TAG" --verify-tag --title "$TAG" \
             --notes "$notes" --generate-notes "${flags[@]}" \
             dist/vacant_linux_amd64 dist/vacant_linux_arm64 \

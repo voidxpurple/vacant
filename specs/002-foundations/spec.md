@@ -119,8 +119,17 @@ release. Milestones: M1 and M5.
 - **Requirement:** `GET /health` is declared in `contracts/openapi.yaml`, backed
   by a use case and a probe port, and reports liveness and readiness (Discord
   session and storage). It is permanent, not an example.
+- **Subcommand:** `vacant healthcheck` makes one `GET /health` to the
+  loopback address at the port of the HTTP server, with a timeout of 3
+  seconds, prints one line and exits 0 on a 200 and 1 on anything else (a
+  503, a refused connection or no answer in time). It reads no setting, needs
+  no `DISCORD_TOKEN` and opens no database. The image runs it as its
+  `HEALTHCHECK` in exec form, because the distroless base has no shell and no
+  `curl`.
 - **Acceptance:** Given both probes up, then the answer is 200. Given one
-  down, then 503 naming the dependency.
+  down, then 503 naming the dependency. Given a 200, then `vacant
+  healthcheck` exits 0; given a 503, a refused connection or no answer in
+  time, then it exits 1.
 
 ### R-027 — Architecture as tests
 

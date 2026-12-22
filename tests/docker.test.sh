@@ -157,6 +157,15 @@ docs_show_both_ways_to_run() {
   grep -q 'down -v' "$root/docs/runbooks/discord-setup.md"
 }
 
+image_health_check_is_in_exec_form() {
+  grep -q '^HEALTHCHECK --interval=[0-9]*s --timeout=[0-9]*s --start-period=[0-9]*s' \
+    "$root/infra/Dockerfile"
+  grep -q '^  CMD \["/usr/local/bin/vacant", "healthcheck"\]$' \
+    "$root/infra/Dockerfile"
+}
+
+check 'image health check runs the subcommand in exec form' \
+  image_health_check_is_in_exec_form
 check 'targets print the compose commands' targets_print_compose_commands
 check 'COMPOSE can be overridden' compose_command_can_be_overridden
 check 'docker-down keeps the data volume' down_keeps_the_volume
