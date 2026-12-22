@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"vacant/internal/adapters/config"
+	"vacant/internal/adapters/scheduler"
 	"vacant/internal/adapters/sources/etiquette"
 	"vacant/internal/adapters/sources/lever"
 	"vacant/internal/app"
@@ -49,11 +50,15 @@ type leverReportDeps struct {
 }
 
 func productionLeverReportDeps() leverReportDeps {
+	return newLeverReportDeps(systemClock{}, scheduler.Sleep(etiquette.SleepContext))
+}
+
+func newLeverReportDeps(clock app.Clock, sleep scheduler.Sleep) leverReportDeps {
 	return leverReportDeps{
 		CompaniesPath: leverCompaniesPath,
 		AliasesPath:   classifierAliasesPath,
-		Client:        etiquette.NewClient(etiquette.DefaultClientConfig(""), systemClock{}, etiquette.SleepContext),
-		Clock:         systemClock{},
+		Client:        newSourceClient(clock, sleep),
+		Clock:         clock,
 	}
 }
 
