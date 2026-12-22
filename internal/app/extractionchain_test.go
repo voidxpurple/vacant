@@ -482,6 +482,59 @@ func TestChainGivesAHybridJobItsCountry(t *testing.T) {
 	}
 }
 
+func TestChainUsesStructuredCountryForOnsiteAndHybridWhenLocationTextNamesNoCountry(t *testing.T) {
+	for name, tc := range map[string]struct {
+		workModel string
+		location  string
+		country   string
+		wantCode  string
+		wantErr   domain.RejectionReason
+	}{
+		"hybrid city with country code": {
+			workModel: "hybrid",
+			location:  "Sao Paulo",
+			country:   "BR",
+			wantCode:  "BR",
+		},
+		"onsite empty location with country code": {
+			workModel: "onsite",
+			location:  "",
+			country:   "DE",
+			wantCode:  "DE",
+		},
+		"hybrid text country keeps priority": {
+			workModel: "hybrid",
+			location:  "Lisbon, Portugal",
+			country:   "BR",
+			wantCode:  "PT",
+		},
+		"onsite city without country code": {
+			workModel: "onsite",
+			location:  "Sao Paulo",
+			country:   "",
+			wantErr:   domain.ReasonCountryMissing,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			raw := chainRaw()
+			raw.Body = englishBody
+			raw.WorkModel = tc.workModel
+			raw.Location = tc.location
+			raw.Country = tc.country
+
+			if tc.wantErr != "" {
+				mustReject(t, raw, tc.wantErr)
+				return
+			}
+			job := mustAccept(t, raw).job
+			country, ok := job.Location().Country()
+			if !ok || country.Code() != tc.wantCode {
+				t.Fatalf("location = %+v, want country %s", job.Location(), tc.wantCode)
+			}
+		})
+	}
+}
+
 func TestChainDoesNotRejectAJobForItsPostingLanguage(t *testing.T) {
 	cases := map[string]struct {
 		body string
@@ -646,5 +699,41 @@ func TestChainClassifiesMixedStructuredLevelAndKeepsCandidateApplyLinkUnchanged(
 	}
 	if candidate.ApplyLink != raw.ApplyLink {
 		t.Errorf("apply link = %q, want %q unchanged", candidate.ApplyLink, raw.ApplyLink)
+	}
+}
+
+func TestChainMapsJoinedDepartmentAndTeamCategoryWithSpecificAndFallbackRules(t *testing.T) {
+	for name, tc := range map[string]struct {
+		title    string
+		category string
+		wantArea domain.Area
+	}{
+		"specific team beats title": {
+			title:    "Senior Frontend Developer",
+			category: "Engineering, Security",
+			wantArea: domain.AreaSecurity,
+		},
+		"fallback department yields to title": {
+			title:    "Senior Backend Developer",
+			category: "software engineer, Platform",
+			wantArea: domain.AreaBackend,
+		},
+		"fallback department used without specific text": {
+			title:    "Senior Developer",
+			category: "software engineer, Platform",
+			wantArea: domain.AreaSoftwareEngineer,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			raw := chainRaw()
+			raw.Title = tc.title
+			raw.Category = tc.category
+
+			job := mustAccept(t, raw).job
+
+			if job.Area() != tc.wantArea {
+				t.Fatalf("area = %s, want %s", job.Area(), tc.wantArea)
+			}
+		})
 	}
 }
