@@ -68,11 +68,18 @@ func WithLogChannelSetup(logChannels LogChannelSetup) SetupOption {
 	}
 }
 
+func WithGuidePost(guide *GuidePost) SetupOption {
+	return func(s *SetupForum) {
+		s.guide = guide
+	}
+}
+
 type SetupForum struct {
 	store       SetupStore
 	opener      ForumOpener
 	creator     ForumCreator
 	logChannels LogChannelSetup
+	guide       *GuidePost
 	bundles     map[string]Messages
 	names       map[string]TagNames
 	emoji       TagEmoji
@@ -155,12 +162,19 @@ func (s *SetupForum) Run(ctx context.Context, request SetupRequest) (SetupReport
 	}
 	if found {
 		record.LogChannelID = recorded.LogChannelID
+		if recorded.ForumID == record.ForumID {
+			record.GuideThreadID = recorded.GuideThreadID
+			record.GuideTextHash = recorded.GuideTextHash
+		}
 	}
 	var logMissing []string
 	var logRefused string
 	record.LogChannelID, logMissing, logRefused = s.ensureLogChannel(ctx, record)
 	if err := s.store.WriteSetup(ctx, record); err != nil {
 		return SetupReport{}, fmt.Errorf("record the setup: %w", err)
+	}
+	if s.guide != nil {
+		s.guide.Ensure(ctx)
 	}
 	return SetupReport{
 		Tags:       tags,
