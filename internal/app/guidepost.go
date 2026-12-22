@@ -195,7 +195,14 @@ func (g *GuidePost) syncExistingGuide(
 		}
 	}
 	if needPin {
-		g.pinThread(ctx, record, thread.ID, title, body, wantHash)
+		err := g.forum.PinThread(ctx, thread.ID)
+		if isGuideError(err, GuideErrorUnknownThread) {
+			g.createAndPin(ctx, record, title, body, wantHash)
+			return
+		}
+		if err != nil {
+			g.warnPin(ctx, err)
+		}
 	}
 }
 
@@ -232,22 +239,12 @@ func (g *GuidePost) createAndPin(ctx context.Context, record SetupRecord, title,
 		g.warnError(ctx, "cannot record guide post", err)
 		return
 	}
-	g.pinThread(ctx, record, threadID, title, body, wantHash)
+	if err := g.forum.PinThread(ctx, threadID); err != nil {
+		g.warnPin(ctx, err)
+	}
 }
 
-func (g *GuidePost) pinThread(
-	ctx context.Context,
-	record SetupRecord,
-	threadID, title, body, wantHash string,
-) {
-	err := g.forum.PinThread(ctx, threadID)
-	if err == nil {
-		return
-	}
-	if isGuideError(err, GuideErrorUnknownThread) && threadID == record.GuideThreadID {
-		g.createAndPin(ctx, record, title, body, wantHash)
-		return
-	}
+func (g *GuidePost) warnPin(ctx context.Context, err error) {
 	if isGuideError(err, GuideErrorPinLimit) {
 		g.warnError(ctx, "cannot pin guide post: another post is pinned", err)
 		return

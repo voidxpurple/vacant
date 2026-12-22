@@ -373,3 +373,61 @@ func TestGuidePostLogsWarnOnCreateFailureSuchAs40067AndRetriesLater(t *testing.T
 		t.Fatalf("record after retry = %+v, want guide-1", record)
 	}
 }
+
+func countCreateCalls(calls []string) int {
+	n := 0
+	for _, call := range calls {
+		if strings.HasPrefix(call, "create:") {
+			n++
+		}
+	}
+	return n
+}
+
+func TestGuidePostPin10003CreatesAtMostOneGuide(t *testing.T) {
+	unknownThread := &app.GuideDiscordError{Kind: app.GuideErrorUnknownThread, Status: 404, Code: 10003}
+
+	t.Run("setup with no guide", func(t *testing.T) {
+		h := newGuideHarness(t, guideBundles("Guide", "Body", "Guia", "Corpo"))
+		h.forum.FailPinWith(unknownThread)
+		seedSetup(t, h.store, app.LocaleEnglish, "", "")
+
+		h.guide.Ensure(t.Context())
+
+		if got := countCreateCalls(h.forum.Calls()); got != 1 {
+			t.Fatalf("create calls = %d (all: %v), want 1", got, h.forum.Calls())
+		}
+		record := mustReadSetup(t, h.store)
+		if record.GuideThreadID != "guide-1" {
+			t.Fatalf("record = %+v, want guide-1", record)
+		}
+		if !strings.Contains(h.logs.String(), "level=WARN") || !strings.Contains(h.logs.String(), "10003") {
+			t.Fatalf("logs = %q, want WARN naming 10003", h.logs.String())
+		}
+	})
+
+	t.Run("setup with a recorded guide", func(t *testing.T) {
+		h := newGuideHarness(t, guideBundles("Guide", "Body", "Guia", "Corpo"))
+		h.forum.Seed("guide-1", testkit.FakeGuidePost{
+			ForumID: forumOne,
+			Title:   "Guide",
+			Body:    "Body",
+			Pinned:  false,
+		})
+		h.forum.FailPinWith(unknownThread)
+		seedSetup(t, h.store, app.LocaleEnglish, "guide-1", app.GuideTextHash("Guide", "Body"))
+
+		h.guide.Ensure(t.Context())
+
+		if got := countCreateCalls(h.forum.Calls()); got != 1 {
+			t.Fatalf("create calls = %d (all: %v), want 1", got, h.forum.Calls())
+		}
+		record := mustReadSetup(t, h.store)
+		if record.GuideThreadID != "guide-2" {
+			t.Fatalf("record = %+v, want guide-2", record)
+		}
+		if !strings.Contains(h.logs.String(), "level=WARN") || !strings.Contains(h.logs.String(), "10003") {
+			t.Fatalf("logs = %q, want WARN naming 10003", h.logs.String())
+		}
+	})
+}
