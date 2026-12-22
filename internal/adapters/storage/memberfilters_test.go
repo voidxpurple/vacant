@@ -2,6 +2,7 @@ package storage_test
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"path/filepath"
 	"testing"
@@ -93,5 +94,88 @@ func TestMemberFilterRepositoryEdgeCases(t *testing.T) {
 	}
 	if err := repo.RemovePendingDM(ctx, "m1", "nonexistent"); err != nil {
 		t.Fatalf("RemovePendingDM(nonexistent): %v", err)
+	}
+}
+
+func TestRecordThreadCommitsThreadWhenDMQueuingFails(t *testing.T) {
+	ctx := context.Background()
+	clock := testkit.NewFakeClock(time.Date(2026, 12, 2, 8, 0, 0, 0, time.UTC))
+	path := filepath.Join(t.TempDir(), "vacant.db")
+	db := openFile(t, path)
+	jobs := storage.NewJobRepository(db, clock)
+	filters := storage.NewMemberFilterRepository(db, clock)
+
+	if err := filters.ReplaceAreas(ctx, "member-1", []domain.Area{domain.AreaBackend}); err != nil {
+		t.Fatalf("ReplaceAreas: %v", err)
+	}
+	job := testkit.ContractJob(t, "Backend Engineer", "https://jobs.example/savepoint")
+	if err := jobs.SaveJob(ctx, job); err != nil {
+		t.Fatalf("SaveJob: %v", err)
+	}
+	execSQL(t, db, `CREATE TRIGGER fail_pending_dm BEFORE INSERT ON pending_dm
+		BEGIN
+			SELECT RAISE(ABORT, 'queue boom');
+		END`)
+
+	err := jobs.RecordThread(ctx, job.Fingerprint(), "thread-sp")
+	if !errors.Is(err, app.ErrDMsNotQueued) {
+		t.Fatalf("RecordThread = %v, want ErrDMsNotQueued", err)
+	}
+
+	published, err := jobs.IsPublished(ctx, job.Fingerprint())
+	if err != nil || !published {
+		t.Fatalf("IsPublished = (%v, %v), want (true, nil)", published, err)
+	}
+	pending, err := filters.PendingDMs(ctx)
+	if err != nil || len(pending) != 0 {
+		t.Fatalf("PendingDMs = (%+v, %v), want empty", pending, err)
+	}
+}
+
+func TestUnknownStoredFilterValueIsSkippedWithoutFailingOthers(t *testing.T) {
+	ctx := context.Background()
+	clock := testkit.NewFakeClock(time.Date(2026, 12, 2, 8, 0, 0, 0, time.UTC))
+	db := openFile(t, filepath.Join(t.TempDir(), "vacant.db"))
+	jobs := storage.NewJobRepository(db, clock)
+	filters := storage.NewMemberFilterRepository(db, clock)
+
+	if err := filters.ReplaceAreas(ctx, "member-good", []domain.Area{domain.AreaBackend}); err != nil {
+		t.Fatalf("ReplaceAreas: %v", err)
+	}
+	execSQL(t, db, "INSERT INTO member_filter (user_id, include_no_stack) VALUES ('member-bad', 1)")
+	execSQL(t, db, "INSERT INTO member_filter_stack (user_id, language) VALUES ('member-bad', 'COBOL')")
+
+	listed, err := filters.ListFilters(ctx)
+	if err != nil {
+		t.Fatalf("ListFilters: %v", err)
+	}
+	if len(listed) != 1 || listed[0].UserID != "member-good" {
+		t.Fatalf("ListFilters = %+v, want only member-good", listed)
+	}
+
+	job := testkit.ContractJob(t, "Backend Engineer", "https://jobs.example/unknown-filter")
+	if err := jobs.SaveJob(ctx, job); err != nil {
+		t.Fatalf("SaveJob: %v", err)
+	}
+	if err := jobs.RecordThread(ctx, job.Fingerprint(), "thread-ok"); err != nil {
+		t.Fatalf("RecordThread: %v", err)
+	}
+	pending, err := filters.PendingDMs(ctx)
+	if err != nil {
+		t.Fatalf("PendingDMs: %v", err)
+	}
+	if len(pending) != 1 || pending[0].UserID != "member-good" {
+		t.Fatalf("PendingDMs = %+v, want only member-good", pending)
+	}
+}
+
+func execSQL(tb testing.TB, db *sql.DB, query string) {
+	tb.Helper()
+	result, err := db.ExecContext(context.Background(), query)
+	if err != nil {
+		tb.Fatalf("exec %q: %v", query, err)
+	}
+	if n, err := result.RowsAffected(); err != nil || n < 0 {
+		tb.Fatalf("rows affected %q: (%d, %v)", query, n, err)
 	}
 }

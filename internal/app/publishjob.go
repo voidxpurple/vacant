@@ -143,6 +143,14 @@ func (p *PublishJob) recordThread(
 	ctx context.Context, fingerprint domain.Fingerprint, source, threadID string,
 ) error {
 	if err := p.repository.RecordThread(ctx, fingerprint, threadID); err != nil {
+		if errors.Is(err, ErrDMsNotQueued) {
+			p.clearUnrecorded(fingerprint)
+			if p.logger != nil {
+				p.logger.ErrorContext(ctx, "post published and thread recorded, but DMs were not queued",
+					"fingerprint", fingerprint, "thread_id", threadID, "error", err)
+			}
+			return nil
+		}
 		p.mu.Lock()
 		p.unrecorded[fingerprint] = unrecordedThread{source: source, threadID: threadID}
 		p.mu.Unlock()

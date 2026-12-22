@@ -251,6 +251,9 @@ func listFiltersTx(ctx context.Context, q querier) ([]app.MemberFilter, error) {
 	for _, m := range members {
 		filter, err := loadMemberFilter(ctx, q, m.userID, m.includeNoStack)
 		if err != nil {
+			if errors.Is(err, domain.ErrUnknownCatalogValue) {
+				continue
+			}
 			return nil, err
 		}
 		out = append(out, filter)

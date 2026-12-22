@@ -12,7 +12,10 @@ import (
 
 const PendingDMRetention = 24 * time.Hour
 
-var ErrInvalidMemberFilter = errors.New("invalid member filter")
+var (
+	ErrInvalidMemberFilter = errors.New("invalid member filter")
+	ErrDMsNotQueued        = errors.New("DMs not queued")
+)
 
 type MemberFilter struct {
 	UserID         string

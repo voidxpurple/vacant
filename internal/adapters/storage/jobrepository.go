@@ -252,12 +252,30 @@ func (r *JobRepository) RecordThread(ctx context.Context, fingerprint domain.Fin
 		return errors.Join(fmt.Errorf("record thread: %w", err), rollback(tx))
 	}
 	if !row.threadID.Valid {
-		if err := queueMatchingDMs(ctx, tx, row, r.clock.Now().Unix()); err != nil {
-			return errors.Join(err, rollback(tx))
+		if queueErr := queueWithSavepoint(ctx, tx, row, r.clock.Now().Unix()); queueErr != nil {
+			if commitErr := tx.Commit(); commitErr != nil {
+				return errors.Join(queueErr, fmt.Errorf("record thread: commit: %w", commitErr))
+			}
+			return queueErr
 		}
 	}
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("record thread: commit: %w", err)
+	}
+	return nil
+}
+
+func queueWithSavepoint(ctx context.Context, tx *sql.Tx, row storedJob, now int64) error {
+	if err := execOnly(tx.ExecContext(ctx, "SAVEPOINT queue_dms")); err != nil {
+		return fmt.Errorf("%w: savepoint: %w", app.ErrDMsNotQueued, err)
+	}
+	if err := queueMatchingDMs(ctx, tx, row, now); err != nil {
+		rbErr := execOnly(tx.ExecContext(ctx, "ROLLBACK TO SAVEPOINT queue_dms"))
+		relErr := execOnly(tx.ExecContext(ctx, "RELEASE SAVEPOINT queue_dms"))
+		return errors.Join(fmt.Errorf("%w: %w", app.ErrDMsNotQueued, err), rbErr, relErr)
+	}
+	if err := execOnly(tx.ExecContext(ctx, "RELEASE SAVEPOINT queue_dms")); err != nil {
+		return fmt.Errorf("%w: release savepoint: %w", app.ErrDMsNotQueued, err)
 	}
 	return nil
 }
