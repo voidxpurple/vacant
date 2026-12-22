@@ -44,8 +44,15 @@ ADR, the change is a proposal; no spec or ADR is edited here.
 | `remote_country` | exists  | one country of a remote scope (A)          |
 | `job_framework`  | exists  | one framework detected on a job (005 R-010)|
 | `rejection`      | exists  | one rejected posting and its reason        |
-| `setup`          | planned | the record of `/vacant setup`              |
-| `role`           | planned | one notification role the bot created      |
+| `setup`                       | planned | the record of `/vacant setup`        |
+| `role`                        | planned | one notification role the bot created|
+| `member_filter`               | exists  | one member's notification preferences|
+| `member_filter_stack`         | exists  | one stack language of a member filter|
+| `member_filter_area`          | exists  | one area of a member filter          |
+| `member_filter_level`         | exists  | one level of a member filter         |
+| `member_filter_work_model`    | exists  | one work model of a member filter    |
+| `member_filter_contract_type` | exists  | one contract type of a member filter |
+| `pending_dm`                  | exists  | one queued DM delivery for a job     |
 
 A `source` table and a `company` table are not proposed (decision F).
 
@@ -189,7 +196,48 @@ The name of a role is not stored: 004 R-037 sets it from the bundle keys
 `role.area.<value>` and `role.level.<value>` in the recorded locale, so it
 is a function of `kind`, `value` and the locale of `setup`.
 
-### 2.8 What the search needs
+### 2.8 Table member_filter (exists, migration 0007)
+
+| Attribute          | Type    | Null | Rule that gives it                    |
+| ------------------ | ------- | ---- | ------------------------------------- |
+| `user_id`          | TEXT    | no   | 004 R-037: Discord user id of member  |
+| `include_no_stack` | INTEGER | no   | 004 R-037: `1` (default) or `0`       |
+
+No other personal data (such as username or display name) is stored (004
+R-037).
+
+### 2.9 Child tables of member_filter (exists, migration 0007)
+
+Each of the five filter dimensions of 004 R-037 is a separate child table
+referencing `member_filter (user_id)` with `ON DELETE CASCADE` and
+`ON UPDATE CASCADE`:
+
+| Table                         | Attribute       | Type | Null | Rule        |
+| ----------------------------- | --------------- | ---- | ---- | ----------- |
+| `member_filter_stack`         | `user_id`       | TEXT | no   | FK          |
+|                               | `language`      | TEXT | no   | 004 R-037   |
+| `member_filter_area`          | `user_id`       | TEXT | no   | FK          |
+|                               | `area`          | TEXT | no   | 003 R-002   |
+| `member_filter_level`         | `user_id`       | TEXT | no   | FK          |
+|                               | `level`         | TEXT | no   | 003 R-002   |
+| `member_filter_work_model`    | `user_id`       | TEXT | no   | FK          |
+|                               | `work_model`    | TEXT | no   | 003 R-002   |
+| `member_filter_contract_type` | `user_id`       | TEXT | no   | FK          |
+|                               | `contract_type` | TEXT | no   | 003 R-002   |
+
+### 2.10 Table pending_dm (exists, migration 0007)
+
+| Attribute     | Type    | Null | Rule that gives it                    |
+| ------------- | ------- | ---- | ------------------------------------- |
+| `user_id`     | TEXT    | no   | FK to `member_filter (user_id)`       |
+| `fingerprint` | TEXT    | no   | FK to `job (fingerprint)`             |
+| `created_at`  | INTEGER | no   | 004 R-037: queue time (24h expiry)    |
+
+Both foreign keys use `ON DELETE CASCADE` and `ON UPDATE CASCADE`, so
+deleting a member's filters via `/notify clear` removes their pending
+deliveries too (004 R-037).
+
+### 2.11 What the search needs
 
 006 R-014 filters on nine fields, leaves out gone jobs and sorts by three
 keys. Every one is answered by the tables above; no table is added for it.
@@ -223,13 +271,20 @@ filters of the search, and migration 0005 adds partial indexes on `job`
 for `state = 'published' AND gone_at IS NULL` covering publication time,
 area, level, work model, contract type, salary, country and remote scope.
 
-### 2.9 Diagram of the logical model
+### 2.12 Diagram of the logical model
 
 ```mermaid
 erDiagram
     JOB ||--o{ STACK_LANGUAGE : lists
     JOB ||--o{ REMOTE_COUNTRY : "open to"
     JOB ||--o{ JOB_FRAMEWORK : names
+    JOB ||--o{ PENDING_DM : queues
+    MEMBER_FILTER ||--o{ MEMBER_FILTER_STACK : filters
+    MEMBER_FILTER ||--o{ MEMBER_FILTER_AREA : filters
+    MEMBER_FILTER ||--o{ MEMBER_FILTER_LEVEL : filters
+    MEMBER_FILTER ||--o{ MEMBER_FILTER_WORK_MODEL : filters
+    MEMBER_FILTER ||--o{ MEMBER_FILTER_CONTRACT_TYPE : filters
+    MEMBER_FILTER ||--o{ PENDING_DM : receives
     JOB {
         text fingerprint PK
         text title
@@ -287,6 +342,35 @@ erDiagram
         text kind PK
         text value PK
         text role_id "unique"
+    }
+    MEMBER_FILTER {
+        text user_id PK
+        int include_no_stack
+    }
+    MEMBER_FILTER_STACK {
+        text user_id PK, FK
+        text language PK
+    }
+    MEMBER_FILTER_AREA {
+        text user_id PK, FK
+        text area PK
+    }
+    MEMBER_FILTER_LEVEL {
+        text user_id PK, FK
+        text level PK
+    }
+    MEMBER_FILTER_WORK_MODEL {
+        text user_id PK, FK
+        text work_model PK
+    }
+    MEMBER_FILTER_CONTRACT_TYPE {
+        text user_id PK, FK
+        text contract_type PK
+    }
+    PENDING_DM {
+        text user_id PK, FK
+        text fingerprint PK, FK
+        int created_at
     }
 ```
 
@@ -433,7 +517,27 @@ Functional dependencies: `{kind, value} -> role_id` and
 `role_id -> {kind, value}`, both only from the two keys. No multivalued
 dependency.
 
-### 3.6 Join dependencies
+### 3.6 Table member_filter and its child tables
+
+Candidate key of `member_filter`: `{user_id}`, with the single functional
+dependency `user_id -> include_no_stack`. No multivalued dependency.
+
+Candidate key of each of the five child tables: all of its columns
+(`{user_id, language}`, `{user_id, area}`, `{user_id, level}`,
+`{user_id, work_model}`, `{user_id, contract_type}`). Each filter dimension
+is a set without duplicates, so there are no dependencies beyond the key and
+only trivial multivalued dependencies. Splitting the five dimensions into five
+tables avoids the 4NF violation of storing independent multivalued attributes
+together (decision A).
+
+### 3.7 Table pending_dm
+
+Candidate key: `{user_id, fingerprint}`, enforcing "one entry per member
+and job" (004 R-037). Functional dependency:
+`{user_id, fingerprint} -> created_at`, from the key alone. No multivalued
+dependency.
+
+### 3.8 Join dependencies
 
 No join dependency is stated or assumed beyond those that the keys imply,
 in any table. The only decomposition the rules suggest, the salary group
@@ -472,22 +576,23 @@ not in BCNF is not in that form either.
 
 ### 4.2 Result
 
-| Form | job now | job next | stack | remote | rejection | setup | role |
-| ---- | ------- | -------- | ----- | ------ | --------- | ----- | ---- |
-| 1NF  | no      | yes      | yes   | yes    | yes       | yes   | yes  |
-| 2NF  | yes     | yes      | yes   | yes    | yes       | yes   | yes  |
-| 3NF  | no      | no       | yes   | yes    | yes       | yes   | yes  |
-| EKNF | no      | no       | yes   | yes    | yes       | yes   | yes  |
-| BCNF | no      | no       | yes   | yes    | yes       | yes   | yes  |
-| 4NF  | no      | no       | yes   | yes    | yes       | yes   | yes  |
-| ETNF | no      | no       | yes   | yes    | yes       | yes   | yes  |
-| 5NF  | no      | no       | yes   | yes    | yes       | yes   | yes  |
-| DKNF | no      | no       | yes   | no     | yes       | yes   | no   |
-| 6NF  | no      | no       | yes   | yes    | yes       | no    | yes  |
+| Form | job now | job next | stack | remote | rejection | setup | role | mf  | mf child | pending_dm |
+| ---- | ------- | -------- | ----- | ------ | --------- | ----- | ---- | --- | -------- | ---------- |
+| 1NF  | no      | yes      | yes   | yes    | yes       | yes   | yes  | yes | yes      | yes        |
+| 2NF  | yes     | yes      | yes   | yes    | yes       | yes   | yes  | yes | yes      | yes        |
+| 3NF  | no      | no       | yes   | yes    | yes       | yes   | yes  | yes | yes      | yes        |
+| EKNF | no      | no       | yes   | yes    | yes       | yes   | yes  | yes | yes      | yes        |
+| BCNF | no      | no       | yes   | yes    | yes       | yes   | yes  | yes | yes      | yes        |
+| 4NF  | no      | no       | yes   | yes    | yes       | yes   | yes  | yes | yes      | yes        |
+| ETNF | no      | no       | yes   | yes    | yes       | yes   | yes  | yes | yes      | yes        |
+| 5NF  | no      | no       | yes   | yes    | yes       | yes   | yes  | yes | yes      | yes        |
+| DKNF | no      | no       | yes   | no     | yes       | yes   | no   | yes | yes      | yes        |
+| 6NF  | no      | no       | yes   | yes    | yes       | no    | yes  | yes | yes      | yes        |
 
 "Stack" is `stack_language` and "remote" is `remote_country`. They differ
 only in DKNF: the rule of the scope `countries` (decision A) concerns
-`remote_country` alone. "Job now" is `job` of migration 0001. "Job next"
+`remote_country` alone. "Mf" is `member_filter` and "mf child" covers its
+five child tables. "Job now" is `job` of migration 0001. "Job next"
 is `job` as migration 0002 leaves it (decision A done, decision B kept as
 recommended), and with the planned gone columns. Its failures are the
 accepted exceptions of 4.4. The columns "stack", "remote" and
@@ -576,6 +681,29 @@ figure CHECKs of 0002 are domain constraints and do not change that.
   levels for `level`), so the check is a constraint across two columns.
 - 6NF: yes. A key and one attribute (`role_id`).
 
+**Member filter (`member_filter` and its five child tables).**
+
+- 1NF, 2NF: yes. Atomic values, single-column key `{user_id}` on
+  `member_filter` and composite keys on the child tables.
+- 3NF, EKNF, BCNF: yes. Every non-trivial dependency starts at the key.
+- 4NF, ETNF, 5NF (PJNF): yes. Only trivial multivalued dependencies; each
+  dimension has its own child table, and no join dependency exists beyond
+  the keys.
+- DKNF: yes. Every constraint is a key constraint, a single-column domain
+  CHECK (`user_id <> ''`, `include_no_stack IN (0, 1)`, `language <> ''`,
+  catalog CHECKs on `area`, `level`, `work_model`, `contract_type`), or a
+  foreign key to `member_filter`.
+- 6NF: yes. `member_filter` has a key and one attribute (`include_no_stack`),
+  and each child table is all key.
+
+**Pending DM (`pending_dm`).**
+
+- 1NF to 5NF (PJNF), ETNF: yes. One key `{user_id, fingerprint}` determines
+  `created_at`, with no other functional, multivalued, or join dependency.
+- DKNF: yes. The constraints are the key, the foreign keys to
+  `member_filter` and `job`, and the domain types.
+- 6NF: yes. The table is a key and one attribute, `created_at`.
+
 ### 4.4 Violations: the change or the accepted exception
 
 | Violation              | Change that removes it | Or accepted, because  |
@@ -662,6 +790,11 @@ Done by migration 0001 or 0002 (the tables as 0002 leaves them):
 - A value of a child row is not empty.
 - `job_framework.framework` is in the catalog `('Nest.js')` (migration
   0006, 003 R-005, R-006).
+- `member_filter`, its five child tables and `pending_dm` (migration 0007,
+  004 R-037): non-empty `user_id`, `include_no_stack` in `(0, 1)`, catalog
+  CHECKs on `area`, `level`, `work_model` and `contract_type`, non-empty
+  `language`, unique `{user_id, fingerprint}` in `pending_dm`, and
+  `ON DELETE CASCADE` from `member_filter` and `job`.
 
 Approved for a later migration issue, not built yet: `action_state` set if
 and only if `gone_at` and `thread_id` are set (F7), `action_attempts`

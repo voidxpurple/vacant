@@ -3,6 +3,7 @@ package app_test
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"log/slog"
 	"slices"
 	"strings"
@@ -240,6 +241,22 @@ func TestPublishJobRetriesUnrecordedThreadWithoutPublishingAgain(t *testing.T) {
 	}
 	if got := h.repository.Threads()[job.Fingerprint()]; got != "thread-1" {
 		t.Fatalf("thread = %q, want thread-1", got)
+	}
+}
+
+func TestPublishJobTreatsThreadAsRecordedWhenDMsNotQueued(t *testing.T) {
+	h := newPublishHarness(t)
+	job, evaluation := acceptedJob(t, domain.LanguageGo)
+	h.repository.FailRecordThreadWith(fmt.Errorf("%w: %w", app.ErrDMsNotQueued, errBoom))
+
+	if err := h.useCase.Run(t.Context(), job, evaluation); err != nil {
+		t.Fatalf("Run = %v, want nil when only DM queuing failed", err)
+	}
+	if h.useCase.HasUnrecordedThread(job.Fingerprint()) {
+		t.Fatal("expected thread not to be marked unrecorded")
+	}
+	if !strings.Contains(h.logs.String(), app.ErrDMsNotQueued.Error()) {
+		t.Fatalf("log = %q, want %q", h.logs.String(), app.ErrDMsNotQueued.Error())
 	}
 }
 

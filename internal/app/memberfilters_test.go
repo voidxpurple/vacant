@@ -1,0 +1,161 @@
+package app_test
+
+import (
+	"slices"
+	"testing"
+	"time"
+
+	"vacant/internal/app"
+	"vacant/internal/domain"
+)
+
+func buildTestJob(
+	tb testing.TB,
+	area domain.Area,
+	level domain.Level,
+	workModel domain.WorkModel,
+	contract domain.ContractType,
+	stacks []domain.ProgrammingLanguage,
+) domain.Job {
+	tb.Helper()
+	country, err := domain.NewCountry("BR")
+	if err != nil {
+		tb.Fatalf("NewCountry: %v", err)
+	}
+	var location domain.Location
+	if workModel == domain.WorkModelRemote {
+		scope, err := domain.CountriesScope(country)
+		if err != nil {
+			tb.Fatalf("CountriesScope: %v", err)
+		}
+		location = domain.RemoteLocation(scope)
+	} else {
+		location = domain.CountryLocation(country)
+	}
+	lang, err := domain.NewContentLanguage("en")
+	if err != nil {
+		tb.Fatalf("NewContentLanguage: %v", err)
+	}
+	job, err := domain.NewJob(domain.JobCandidate{
+		Title:          "Software Engineer",
+		Company:        "Acme",
+		SourceName:     "fixture",
+		SourceURL:      "https://jobs.example/1",
+		ContractType:   contract,
+		WorkModel:      workModel,
+		Area:           area,
+		Level:          level,
+		Salary:         domain.Salary{},
+		Location:       location,
+		Language:       lang,
+		StackLanguages: stacks,
+		PublishedAt:    time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC),
+	})
+	if err != nil {
+		tb.Fatalf("NewJob: %v", err)
+	}
+	return job
+}
+
+func TestMemberFilterMatchesSpecCases(t *testing.T) {
+	backendGoSQL := buildTestJob(t, domain.AreaBackend, domain.LevelMid, domain.WorkModelRemote, domain.ContractEmployee, []domain.ProgrammingLanguage{domain.LanguageGo, domain.LanguageSQL})
+	backendNoStack := buildTestJob(t, domain.AreaBackend, domain.LevelSenior, domain.WorkModelRemote, domain.ContractEmployee, nil)
+	frontendGo := buildTestJob(t, domain.AreaFrontend, domain.LevelMid, domain.WorkModelRemote, domain.ContractEmployee, []domain.ProgrammingLanguage{domain.LanguageGo})
+	backendRust := buildTestJob(t, domain.AreaBackend, domain.LevelMid, domain.WorkModelRemote, domain.ContractEmployee, []domain.ProgrammingLanguage{domain.LanguageRust})
+
+	t.Run("stacks Java or Go and area backend with include_no_stack true", func(t *testing.T) {
+		f := app.MemberFilter{
+			UserID:         "member-1",
+			Stacks:         []domain.ProgrammingLanguage{domain.LanguageJava, domain.LanguageGo},
+			Areas:          []domain.Area{domain.AreaBackend},
+			IncludeNoStack: true,
+		}
+		if !f.Matches(backendGoSQL) {
+			t.Fatal("expected backendGoSQL to match")
+		}
+		if !f.Matches(backendNoStack) {
+			t.Fatal("expected backendNoStack to match when include_no_stack is true")
+		}
+		if f.Matches(frontendGo) {
+			t.Fatal("expected frontendGo not to match")
+		}
+		if f.Matches(backendRust) {
+			t.Fatal("expected backendRust not to match")
+		}
+	})
+
+	t.Run("stacks Java with include_no_stack false rejects job with no stack", func(t *testing.T) {
+		f := app.MemberFilter{
+			UserID:         "member-2",
+			Stacks:         []domain.ProgrammingLanguage{domain.LanguageJava},
+			IncludeNoStack: false,
+		}
+		if f.Matches(backendNoStack) {
+			t.Fatal("expected backendNoStack not to match when include_no_stack is false")
+		}
+	})
+
+	t.Run("empty filters receive nothing", func(t *testing.T) {
+		f := app.MemberFilter{
+			UserID:         "member-3",
+			IncludeNoStack: true,
+		}
+		if f.Matches(backendGoSQL) || f.Matches(backendNoStack) {
+			t.Fatal("expected empty filter not to match any job")
+		}
+	})
+
+	t.Run("empty stacks filter matches job regardless of stack when other filter matches", func(t *testing.T) {
+		f := app.MemberFilter{
+			UserID:         "member-4",
+			Areas:          []domain.Area{domain.AreaBackend},
+			IncludeNoStack: false,
+		}
+		if !f.Matches(backendNoStack) {
+			t.Fatal("expected empty stacks filter to match job with no stack even when include_no_stack is false")
+		}
+		if !f.Matches(backendRust) {
+			t.Fatal("expected empty stacks filter to match job with Rust")
+		}
+	})
+
+	t.Run("levels work models and contract types use OR inside and AND between dimensions", func(t *testing.T) {
+		f := app.MemberFilter{
+			UserID:         "member-5",
+			Levels:         []domain.Level{domain.LevelMid, domain.LevelSenior},
+			WorkModels:     []domain.WorkModel{domain.WorkModelRemote, domain.WorkModelHybrid},
+			ContractTypes:  []domain.ContractType{domain.ContractEmployee},
+			IncludeNoStack: true,
+		}
+		if !f.Matches(backendGoSQL) {
+			t.Fatal("expected matching level, work model and contract type to pass")
+		}
+		contractorJob := buildTestJob(t, domain.AreaBackend, domain.LevelMid, domain.WorkModelRemote, domain.ContractContractor, nil)
+		if f.Matches(contractorJob) {
+			t.Fatal("expected non-matching contract type to fail")
+		}
+		onsiteJob := buildTestJob(t, domain.AreaBackend, domain.LevelMid, domain.WorkModelOnsite, domain.ContractEmployee, nil)
+		if f.Matches(onsiteJob) {
+			t.Fatal("expected non-matching work model to fail")
+		}
+		juniorJob := buildTestJob(t, domain.AreaBackend, domain.LevelJunior, domain.WorkModelRemote, domain.ContractEmployee, nil)
+		if f.Matches(juniorJob) {
+			t.Fatal("expected non-matching level to fail")
+		}
+	})
+}
+
+func TestMatchingMembersReturnsOnlyMatchingUsers(t *testing.T) {
+	job := buildTestJob(t, domain.AreaBackend, domain.LevelMid, domain.WorkModelRemote, domain.ContractEmployee, []domain.ProgrammingLanguage{domain.LanguageGo})
+	filters := []app.MemberFilter{
+		{UserID: "user-b", Areas: []domain.Area{domain.AreaBackend}, IncludeNoStack: true},
+		{UserID: "user-a", Stacks: []domain.ProgrammingLanguage{domain.LanguageGo}, IncludeNoStack: true},
+		{UserID: "user-c", Areas: []domain.Area{domain.AreaFrontend}, IncludeNoStack: true},
+		{UserID: "user-d", IncludeNoStack: true},
+	}
+	got := app.MatchingMembers(job, filters)
+	want := []string{"user-a", "user-b"}
+	if !slices.Equal(got, want) {
+		t.Fatalf("MatchingMembers = %v, want %v", got, want)
+	}
+}
