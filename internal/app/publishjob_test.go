@@ -340,3 +340,49 @@ func TestPublishJobDoesNotPublishWhenTheRolesCannotBeRead(t *testing.T) {
 		t.Fatal("a job was saved or published although the roles could not be read")
 	}
 }
+
+type fakeDMNotifier struct {
+	calls int
+}
+
+func (n *fakeDMNotifier) NotifyPendingDMs() {
+	n.calls++
+}
+
+func TestPublishJobNotifiesPendingDMsAfterRecordingThread(t *testing.T) {
+	h := newPublishHarness(t)
+	notifier := &fakeDMNotifier{}
+	useCase := app.NewPublishJob(h.renderer, h.roles, h.repository, h.publisher,
+		slog.New(slog.NewTextHandler(h.logs, nil)), app.WithDMNotifier(notifier))
+	job, evaluation := acceptedJob(t, domain.LanguageGo)
+
+	if err := useCase.Run(t.Context(), job, evaluation); err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	if notifier.calls != 1 {
+		t.Fatalf("NotifyPendingDMs calls = %d, want 1", notifier.calls)
+	}
+
+	if err := useCase.Run(t.Context(), job, evaluation); err != nil {
+		t.Fatalf("second Run: %v", err)
+	}
+	if notifier.calls != 1 {
+		t.Fatalf("NotifyPendingDMs calls = %d, want 1 when already published", notifier.calls)
+	}
+}
+
+func TestPublishJobDoesNotNotifyPendingDMsWhenPublicationFails(t *testing.T) {
+	h := newPublishHarness(t)
+	notifier := &fakeDMNotifier{}
+	useCase := app.NewPublishJob(h.renderer, h.roles, h.repository, h.publisher,
+		slog.New(slog.NewTextHandler(h.logs, nil)), app.WithDMNotifier(notifier))
+	h.publisher.FailWith(errBoom)
+	job, evaluation := acceptedJob(t, domain.LanguageGo)
+
+	if err := useCase.Run(t.Context(), job, evaluation); !errors.Is(err, errBoom) {
+		t.Fatalf("Run = %v, want errBoom", err)
+	}
+	if notifier.calls != 0 {
+		t.Fatalf("NotifyPendingDMs calls = %d, want 0 when publication failed", notifier.calls)
+	}
+}
