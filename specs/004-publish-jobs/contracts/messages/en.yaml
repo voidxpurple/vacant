@@ -18,6 +18,7 @@ post.period.hour: Hour
 post.period.month: Month
 post.period.year: Year
 post.warning.language: "Warning: the job also names languages outside the community policy: {languages}"
+post.warning.abroad: "Outside Brazil: confirm that the company sponsors a visa or relocation before you apply."
 post.title.worldwide: Worldwide
 post.salary.none: Not informed
 post.title.closed: "[Closed]"
