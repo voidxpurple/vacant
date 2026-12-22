@@ -181,6 +181,7 @@ func TestFetchReturnsTheThreeJobsOfTheFixtureWithTheFieldsOfTheADR(t *testing.T)
 		Body:           first.Body,
 		PublishedAt:    time.Date(2026, time.December, 18, 10, 30, 0, 0, time.UTC),
 		Location:       "Anywhere",
+		WorkModel:      "remote",
 		Level:          "Senior",
 		Type:           "Full-Time",
 		Category:       "Software Engineering",
@@ -188,7 +189,7 @@ func TestFetchReturnsTheThreeJobsOfTheFixtureWithTheFieldsOfTheADR(t *testing.T)
 		SalaryMin:      "60000",
 		SalaryMax:      "90000",
 		SalaryCurrency: "USD",
-		SalaryPeriod:   "yearly",
+		SalaryPeriod:   "year",
 	}
 	if !reflect.DeepEqual(first, want) {
 		t.Fatalf("first job = %+v, want %+v", first, want)
@@ -218,19 +219,42 @@ func TestFetchJoinsTheListsOfTypeAndCategory(t *testing.T) {
 	}
 }
 
-func TestFetchCarriesTheSalaryAsTheAPIGivesIt(t *testing.T) {
+func TestFetchMapsKnownSalaryPeriodsAndClearsUnknown(t *testing.T) {
 	r := newRig(t, serveFixtureWithStatuses(t, nil))
 
 	jobs := r.fetch(t)
 
 	second := jobs[1]
-	if second.SalaryMin != "25" || second.SalaryMax != "40" || second.SalaryCurrency != "" || second.SalaryPeriod != "weekly" {
-		t.Errorf("second salary = %q-%q %q %q, want 25-40, no currency, weekly",
+	if second.SalaryMin != "25" || second.SalaryMax != "40" || second.SalaryCurrency != "" || second.SalaryPeriod != "" {
+		t.Errorf("second salary = %q-%q %q %q, want 25-40, no currency, empty period",
 			second.SalaryMin, second.SalaryMax, second.SalaryCurrency, second.SalaryPeriod)
 	}
 	third := jobs[2]
 	if third.SalaryMin != "" || third.SalaryMax != "" || third.SalaryCurrency != "" || third.SalaryPeriod != "" {
 		t.Errorf("third salary = %+v, want every salary field empty", third)
+	}
+
+	cases := map[string]string{
+		"yearly":  "year",
+		"monthly": "month",
+		"hourly":  "hour",
+		"weekly":  "",
+	}
+	for apiPeriod, want := range cases {
+		t.Run(apiPeriod, func(t *testing.T) {
+			feed := fmt.Sprintf(`{"jobs":[{"id":1,"url":"https://jobs.example/1","jobTitle":"Go Dev","pubDate":"2026-12-18T10:00:00+00:00","salaryMin":10,"salaryMax":20,"salaryCurrency":"USD","salaryPeriod":%q}]}`, apiPeriod)
+			r := newRig(t, func(w http.ResponseWriter, req *http.Request, _ int) {
+				if req.URL.Path == "/api/jobs/status" {
+					writeText(t, w, []byte(`{"jobs":[]}`))
+					return
+				}
+				writeText(t, w, []byte(feed))
+			})
+			got := r.fetch(t)[0]
+			if got.WorkModel != "remote" || got.SalaryPeriod != want {
+				t.Fatalf("job = %+v, want WorkModel=remote and SalaryPeriod=%q", got, want)
+			}
+		})
 	}
 }
 

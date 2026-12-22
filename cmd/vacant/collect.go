@@ -47,7 +47,7 @@ func approvedSources() []sourceEntry {
 	return []sourceEntry{
 		{Name: "github:backend-br/vagas", Enabled: true, Open: openBackendBR},
 		{Name: "github:DevOps-Brasil/Vagas", Enabled: true, Open: openDevOpsBrasil},
-		{Name: "jobicy", Open: openJobicy},
+		{Name: "jobicy", Enabled: true, Open: openJobicy},
 		{Name: "himalayas", Open: openHimalayas},
 		{Name: "weworkremotely", Open: openWeWorkRemotely},
 		{Name: "lever", Open: openLever},
@@ -104,6 +104,35 @@ func openDevOpsBrasilFrom(
 	)
 }
 
+func loadExtractorKit(
+	name string,
+	aliasesPath string,
+	policyPath string,
+) (*app.StackDetector, *app.Classifier, domain.LanguagePolicy, error) {
+	ctx := context.Background()
+	stackAliases, err := config.LoadStackAliases(ctx, aliasesPath)
+	if err != nil {
+		return nil, nil, domain.LanguagePolicy{}, fmt.Errorf("%s stack aliases: %w", name, err)
+	}
+	stack, err := app.NewStackDetector(stackAliases)
+	if err != nil {
+		return nil, nil, domain.LanguagePolicy{}, fmt.Errorf("%s stack detector: %w", name, err)
+	}
+	classifierAliases, err := config.LoadClassifierAliases(ctx, aliasesPath)
+	if err != nil {
+		return nil, nil, domain.LanguagePolicy{}, fmt.Errorf("%s classifier aliases: %w", name, err)
+	}
+	classifier, err := app.NewClassifier(classifierAliases)
+	if err != nil {
+		return nil, nil, domain.LanguagePolicy{}, fmt.Errorf("%s classifier: %w", name, err)
+	}
+	policy, err := config.LoadLanguagePolicy(ctx, policyPath)
+	if err != nil {
+		return nil, nil, domain.LanguagePolicy{}, fmt.Errorf("%s language policy: %w", name, err)
+	}
+	return stack, classifier, policy, nil
+}
+
 func openGitHubFrom(
 	client *etiquette.Client,
 	baseURL string,
@@ -114,26 +143,9 @@ func openGitHubFrom(
 	clock app.Clock,
 	buildExtractor func(*app.StackDetector, *app.Classifier) (app.Extractor, error),
 ) (sourceKit, error) {
-	ctx := context.Background()
-	stackAliases, err := config.LoadStackAliases(ctx, aliasesPath)
+	stack, classifier, policy, err := loadExtractorKit(owner+"/"+repo, aliasesPath, policyPath)
 	if err != nil {
-		return sourceKit{}, fmt.Errorf("%s/%s stack aliases: %w", owner, repo, err)
-	}
-	stack, err := app.NewStackDetector(stackAliases)
-	if err != nil {
-		return sourceKit{}, fmt.Errorf("%s/%s stack detector: %w", owner, repo, err)
-	}
-	classifierAliases, err := config.LoadClassifierAliases(ctx, aliasesPath)
-	if err != nil {
-		return sourceKit{}, fmt.Errorf("%s/%s classifier aliases: %w", owner, repo, err)
-	}
-	classifier, err := app.NewClassifier(classifierAliases)
-	if err != nil {
-		return sourceKit{}, fmt.Errorf("%s/%s classifier: %w", owner, repo, err)
-	}
-	policy, err := config.LoadLanguagePolicy(ctx, policyPath)
-	if err != nil {
-		return sourceKit{}, fmt.Errorf("%s/%s language policy: %w", owner, repo, err)
+		return sourceKit{}, err
 	}
 	source, err := github.NewSource(client, github.Config{
 		BaseURL: baseURL,
@@ -201,11 +213,30 @@ func openHimalayas(client *etiquette.Client) (sourceKit, error) {
 }
 
 func openJobicy(client *etiquette.Client) (sourceKit, error) {
-	source, err := jobicy.NewSource(client, jobicy.Config{BaseURL: jobicyBaseURL, Clock: systemClock{}})
+	return openJobicyFrom(client, jobicyBaseURL, classifierAliasesPath, languagePolicyPath, systemClock{})
+}
+
+func openJobicyFrom(
+	client *etiquette.Client,
+	baseURL string,
+	aliasesPath string,
+	policyPath string,
+	clock app.Clock,
+) (sourceKit, error) {
+	stack, classifier, policy, err := loadExtractorKit("jobicy", aliasesPath, policyPath)
+	if err != nil {
+		return sourceKit{}, err
+	}
+	source, err := jobicy.NewSource(client, jobicy.Config{BaseURL: baseURL, Clock: clock})
 	if err != nil {
 		return sourceKit{}, fmt.Errorf("jobicy source: %w", err)
 	}
-	return sourceKit{Source: source}, nil
+	chain := app.NewExtractionChain(stack, classifier)
+	return sourceKit{
+		Source:  source,
+		Extract: chain.Extract,
+		Policy:  policy,
+	}, nil
 }
 
 type systemClock struct{}

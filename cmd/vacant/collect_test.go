@@ -362,7 +362,7 @@ func TestApprovedSourcesHoldTheSourcesInOrderAndEnableEveryEntryWithAnExtractor(
 	if err := checkApprovedSourceStates(got, testSourceClient()); err != nil {
 		t.Fatalf("checkApprovedSourceStates: %v", err)
 	}
-	wantEnabled := "github:backend-br/vagas,github:DevOps-Brasil/Vagas"
+	wantEnabled := "github:backend-br/vagas,github:DevOps-Brasil/Vagas,jobicy"
 	if strings.Join(enabled, ",") != wantEnabled {
 		t.Fatalf("enabled = %v, want %s", enabled, wantEnabled)
 	}
@@ -492,20 +492,24 @@ func TestOpenLeverFromFailsWithAnErrorNamingTheMalformedEntry(t *testing.T) {
 }
 
 func TestTheJobicyEntryOpensTheSourceNamedJobicyThatDeclaresItsJobsGoneByStatus(t *testing.T) {
+	t.Chdir("../..")
 	var entry sourceEntry
 	for _, candidate := range approvedSources() {
 		if candidate.Name == "jobicy" {
 			entry = candidate
 		}
 	}
-	if entry.Open == nil {
-		t.Fatal("the jobicy entry has no function that opens it")
+	if entry.Open == nil || !entry.Enabled {
+		t.Fatalf("entry = %+v, want one with a function that opens it and enabled", entry)
 	}
 
 	kit, err := entry.Open(testSourceClient())
 
 	if err != nil || kit.Source == nil || kit.Source.Name() != "jobicy" {
 		t.Fatalf("kit = %+v, err = %v, want the source named jobicy", kit, err)
+	}
+	if kit.Extract == nil || reflect.ValueOf(kit.Policy).IsZero() {
+		t.Fatalf("kit = %+v, want extractor and language policy", kit)
 	}
 	declarer, ok := kit.Source.(app.GoneDeclarer)
 	if !ok || declarer.Gone() != (app.GoneDeclaration{Mode: app.GoneByStatus, Action: app.GoneActionClose}) {
@@ -1088,5 +1092,125 @@ func TestOpenDevOpsBrasilFromRejectsMissingContractsAndInvalidConfig(t *testing.
 				t.Fatalf("%s = (%+v, %v), want zero kit and error", name, kit, err)
 			}
 		})
+	}
+}
+
+func TestOpenJobicyFromExtractsAndPublishesWithSourceCredit(t *testing.T) {
+	t.Chdir("../..")
+	feed := `{
+		"jobs": [
+			{
+				"id": 910001,
+				"url": "https://jobs.example/listing/senior-backend",
+				"jobTitle": "Backend Engineer (Go)",
+				"companyName": "Example Corp",
+				"jobIndustry": ["Software Engineering"],
+				"jobType": ["Contractor"],
+				"jobGeo": "LATAM",
+				"jobLevel": "Senior",
+				"jobExcerpt": "We are looking for a Go engineer to join our backend team and build services.",
+				"pubDate": "2026-12-18T10:30:00+00:00",
+				"salaryMin": 60000,
+				"salaryMax": 90000,
+				"salaryCurrency": "USD",
+				"salaryPeriod": "yearly"
+			},
+			{
+				"id": 910002,
+				"url": "https://jobs.example/listing/platform-weekly",
+				"jobTitle": "Platform Engineer (Go)",
+				"companyName": "Example Two",
+				"jobIndustry": ["DevOps & Infrastructure"],
+				"jobType": ["B2B"],
+				"jobGeo": "Anywhere",
+				"jobLevel": "Mid",
+				"jobExcerpt": "We are looking for a Go engineer to join our platform team and build tools.",
+				"pubDate": "2026-12-18T09:00:00+00:00",
+				"salaryMin": 1000,
+				"salaryMax": 1500,
+				"salaryCurrency": "USD",
+				"salaryPeriod": "weekly"
+			},
+			{
+				"id": 910003,
+				"url": "https://jobs.example/listing/no-salary",
+				"jobTitle": "Junior Security Engineer",
+				"companyName": "Example Three",
+				"jobIndustry": ["Software Engineering"],
+				"jobType": ["PJ"],
+				"jobGeo": "LATAM",
+				"jobLevel": "Junior",
+				"jobExcerpt": "We are looking for an engineer to join our team and work with security.",
+				"pubDate": "2026-12-18T08:00:00+00:00"
+			}
+		]
+	}`
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body := feed
+		if r.URL.Path == "/api/jobs/status" {
+			body = `{"jobs":[]}`
+		}
+		if written, err := w.Write([]byte(body)); err != nil || written != len(body) {
+			t.Errorf("write body: %d of %d bytes: %v", written, len(body), err)
+		}
+	}))
+	defer server.Close()
+
+	clock := &fixedClock{now: time.Date(2026, 12, 19, 12, 0, 0, 0, time.UTC)}
+	sleep := func(_ context.Context, d time.Duration) error {
+		clock.advance(d)
+		return nil
+	}
+	client := etiquette.NewClient(etiquette.DefaultClientConfig("1.2.3"), clock, etiquette.Sleep(sleep))
+	kit, err := openJobicyFrom(client, server.URL, classifierAliasesPath, languagePolicyPath, clock)
+	if err != nil {
+		t.Fatalf("openJobicyFrom: %v", err)
+	}
+	raws, err := kit.Source.Fetch(context.Background())
+	if err != nil {
+		t.Fatalf("Fetch: %v", err)
+	}
+	if len(raws) != 3 {
+		t.Fatalf("fetched = %d, want 3", len(raws))
+	}
+
+	first, err := kit.Extract(raws[0])
+	if err != nil {
+		t.Fatalf("Extract first: %v", err)
+	}
+	if first.Title != "Backend Engineer (Go)" || first.Company != "Example Corp" ||
+		first.Level != domain.LevelSenior || first.ContractType != domain.ContractContractor ||
+		first.Area != domain.AreaBackend || first.WorkModel != domain.WorkModelRemote ||
+		first.ApplyLink != "https://jobs.example/listing/senior-backend" ||
+		first.Salary.Period() != domain.PeriodYear || first.Salary.Min().Currency().Code() != "USD" {
+		t.Fatalf("first candidate = %+v", first)
+	}
+	if scope, ok := first.Location.Scope(); !ok || scope.Kind() != domain.ScopeRegion || scope.Region() != domain.RegionLatam {
+		t.Fatalf("first location = %+v, want LATAM region scope", first.Location)
+	}
+	if len(first.StackLanguages) != 1 || first.StackLanguages[0] != domain.LanguageGo {
+		t.Fatalf("first stack = %v, want [Go]", first.StackLanguages)
+	}
+
+	second, err := kit.Extract(raws[1])
+	if err != nil {
+		t.Fatalf("Extract second: %v", err)
+	}
+	if second.Salary.Kind() != domain.SalaryNone {
+		t.Fatalf("second salary = %+v, want none for unknown period", second.Salary)
+	}
+	if scope, ok := second.Location.Scope(); !ok || scope.Kind() != domain.ScopeWorldwide {
+		t.Fatalf("second location = %+v, want worldwide scope", second.Location)
+	}
+
+	third, err := kit.Extract(raws[2])
+	if err != nil {
+		t.Fatalf("Extract third: %v", err)
+	}
+	if third.Salary.Kind() != domain.SalaryNone {
+		t.Fatalf("third salary = %+v, want none when absent", third.Salary)
+	}
+	if job, err := domain.NewJob(third.JobCandidate); err != nil || job.Title() != third.Title {
+		t.Fatalf("third NewJob: job=%+v err=%v", job, err)
 	}
 }
