@@ -18,6 +18,7 @@ post.period.hour: Hora
 post.period.month: Mês
 post.period.year: Ano
 post.warning.language: "Atenção: a vaga também cita linguagens fora da política da comunidade: {languages}"
+post.warning.abroad: "Fora do Brasil: confirme se a empresa patrocina visto ou mudança antes de se candidatar."
 post.title.worldwide: Mundo
 post.salary.none: Não informado
 post.title.closed: "[Encerrada]"

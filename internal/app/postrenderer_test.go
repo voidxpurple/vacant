@@ -19,6 +19,7 @@ import (
 const (
 	maxTitleUnits = 100
 	maxBodyUnits  = 2000
+	abroadWarning = "Outside Brazil: confirm that the company sponsors a visa or relocation before you apply."
 )
 
 func units(s string) int { return len(utf16.Encode([]rune(s))) }
@@ -49,6 +50,7 @@ func postMessages() app.Messages {
 		app.MessageSource:                 "Source",
 		app.MessageSummary:                "Summary",
 		app.MessageLanguageWarning:        "Warning: the job also names languages outside the community policy: {languages}",
+		app.MessageAbroadWarning:          abroadWarning,
 		app.MessageTitleWorldwide:         "Worldwide",
 		app.MessageSalaryNone:             "Not informed",
 		app.MessageTitleClosed:            "[Closed]",
@@ -65,7 +67,7 @@ func messagesWithLabelsOf(length int) app.Messages {
 	messages := englishMessages()
 	for _, key := range app.PostMessageKeys() {
 		switch key {
-		case app.MessageLanguageWarning, app.MessageTitleWorldwide, app.MessageSalaryNone,
+		case app.MessageLanguageWarning, app.MessageAbroadWarning, app.MessageTitleWorldwide, app.MessageSalaryNone,
 			app.MessageTitleClosed, app.MessageNoticeGone,
 			app.MessageDateFormat, app.MessageLocale,
 			app.PeriodKey(domain.PeriodHour), app.PeriodKey(domain.PeriodMonth), app.PeriodKey(domain.PeriodYear):
@@ -801,8 +803,8 @@ func TestNewPostRendererRequiresEveryMessage(t *testing.T) {
 
 func TestPostMessageKeysAreDistinctAndPrefixed(t *testing.T) {
 	keys := app.PostMessageKeys()
-	if len(keys) != 24 {
-		t.Fatalf("%d keys, want 24", len(keys))
+	if len(keys) != 25 {
+		t.Fatalf("%d keys, want 25", len(keys))
 	}
 	seen := map[string]bool{}
 	for _, key := range keys {
@@ -870,4 +872,123 @@ func TestNewPostRendererRejectsInvalidLocale(t *testing.T) {
 	if renderer, err := app.NewPostRenderer(messages); err == nil {
 		t.Fatalf("expected error for invalid post.locale, got %+v", renderer)
 	}
+}
+
+func TestPostRendererShowsAbroadWarningOnlyForOnsiteAndHybridOutsideBrazil(t *testing.T) {
+	renderer := rendererFor(t, englishMessages())
+	cases := []struct {
+		name      string
+		workModel domain.WorkModel
+		location  domain.Location
+		want      bool
+	}{
+		{"onsite outside Brazil", domain.WorkModelOnsite, countryLocation(t, "DE"), true},
+		{"hybrid outside Brazil", domain.WorkModelHybrid, countryLocation(t, "JP"), true},
+		{"onsite in Brazil", domain.WorkModelOnsite, countryLocation(t, "BR"), false},
+		{"hybrid in Brazil", domain.WorkModelHybrid, countryLocation(t, "BR"), false},
+		{"remote worldwide", domain.WorkModelRemote, domain.RemoteLocation(domain.WorldwideScope()), false},
+		{"remote region", domain.WorkModelRemote, latamLocation(t), false},
+		{"remote countries", domain.WorkModelRemote, remoteIn(t, "KW", "BR"), false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			job := jobWith(t, func(c *domain.JobCandidate) {
+				c.WorkModel = tc.workModel
+				c.Location = tc.location
+			})
+			body := render(t, renderer, job, domain.LanguageEvaluation{}).Body
+			lines := strings.Split(body, "\n")
+			locAt := slices.IndexFunc(lines, func(l string) bool { return strings.HasPrefix(l, "Location:") })
+			if locAt < 0 || locAt+1 >= len(lines) {
+				t.Fatalf("no location line in %v", lines)
+			}
+			if tc.want {
+				if lines[locAt+1] != abroadWarning {
+					t.Fatalf("line after location = %q, want %q", lines[locAt+1], abroadWarning)
+				}
+				return
+			}
+			if slices.Contains(lines, abroadWarning) {
+				t.Fatalf("unexpected abroad warning in body:\n%s", body)
+			}
+		})
+	}
+}
+
+func TestPostRendererShowsBothAbroadAndLanguageWarningsInPlace(t *testing.T) {
+	renderer := rendererFor(t, englishMessages())
+	job := jobWith(t, func(c *domain.JobCandidate) {
+		c.WorkModel = domain.WorkModelOnsite
+		c.Location = countryLocation(t, "DE")
+		c.StackLanguages = []domain.ProgrammingLanguage{domain.LanguageJava, domain.LanguagePHP}
+	})
+	evaluation := domain.LanguageEvaluation{
+		Reason: domain.ReasonLanguageWarning,
+		Banned: []domain.ProgrammingLanguage{domain.LanguagePHP},
+	}
+	lines := strings.Split(render(t, renderer, job, evaluation).Body, "\n")
+	locAt := slices.IndexFunc(lines, func(l string) bool { return strings.HasPrefix(l, "Location:") })
+	stackAt := slices.IndexFunc(lines, func(l string) bool { return strings.HasPrefix(l, "Stack:") })
+	if locAt < 0 || locAt+1 >= len(lines) || stackAt < 0 || stackAt+1 >= len(lines) {
+		t.Fatalf("missing location or stack line in %v", lines)
+	}
+	if lines[locAt+1] != abroadWarning {
+		t.Fatalf("line after location = %q, want %q", lines[locAt+1], abroadWarning)
+	}
+	wantLang := "Warning: the job also names languages outside the community policy: PHP"
+	if lines[stackAt+1] != wantLang {
+		t.Fatalf("line after stack = %q, want %q", lines[stackAt+1], wantLang)
+	}
+}
+
+func TestPostRendererKeepsAbroadWarningWholeAtBodyLimit(t *testing.T) {
+	job, evaluation := maximumJob(t)
+	deJob := jobWith(t, func(c *domain.JobCandidate) {
+		c.Title = job.Title()
+		c.Company = job.Company()
+		c.SourceName = job.SourceName()
+		c.SourceURL = job.SourceURL()
+		c.ApplyLink = job.ApplyLink()
+		c.Summary = job.Summary()
+		c.Level, c.Area = job.Level(), job.Area()
+		c.ContractType, c.WorkModel = job.ContractType(), domain.WorkModelHybrid
+		c.Location = countryLocation(t, "DE")
+		c.Salary = job.Salary()
+		c.StackLanguages = job.StackLanguages()
+	})
+
+	t.Run("summary cut keeps five blocks and abroad warning whole", func(t *testing.T) {
+		post := render(t, rendererFor(t, messagesWithLabelsOf(28)), deJob, evaluation)
+		if got := units(post.Body); got > maxBodyUnits {
+			t.Fatalf("body has %d units, want at most %d", got, maxBodyUnits)
+		}
+		if blocks := strings.Split(post.Body, "\n\n"); len(blocks) != 5 {
+			t.Fatalf("got %d blocks, want 5:\n%s", len(blocks), post.Body)
+		}
+		if !slices.Contains(strings.Split(post.Body, "\n"), abroadWarning) {
+			t.Fatalf("abroad warning was cut or omitted:\n%s", post.Body)
+		}
+		if !strings.Contains(post.Body, "Ruby") {
+			t.Fatalf("stack was cut before summary:\n%s", post.Body)
+		}
+	})
+
+	t.Run("stack cut keeps abroad warning whole", func(t *testing.T) {
+		post := render(t, rendererFor(t, messagesWithLabelsOf(48)), deJob, evaluation)
+		if got := units(post.Body); got > maxBodyUnits {
+			t.Fatalf("body has %d units, want at most %d", got, maxBodyUnits)
+		}
+		if strings.Contains(post.Body, "MMMM") {
+			t.Fatal("the summary is still in the body")
+		}
+		if !strings.Contains(post.Body, ", …") {
+			t.Fatalf("stack was not truncated:\n%s", post.Body)
+		}
+		if !slices.Contains(strings.Split(post.Body, "\n"), abroadWarning) {
+			t.Fatalf("abroad warning was cut or omitted:\n%s", post.Body)
+		}
+		if !strings.Contains(post.Body, deJob.ApplyLink()) || !strings.Contains(post.Body, deJob.SourceURL()) {
+			t.Fatal("apply link or source link is not whole")
+		}
+	})
 }

@@ -32,6 +32,7 @@ const (
 	MessageSource          = "post.field.source"
 	MessageSummary         = "post.field.summary"
 	MessageLanguageWarning = "post.warning.language"
+	MessageAbroadWarning   = "post.warning.abroad"
 	MessageTitleWorldwide  = "post.title.worldwide"
 	MessageSalaryNone      = "post.salary.none"
 	MessageTitleClosed     = "post.title.closed"
@@ -78,7 +79,7 @@ func PostMessageKeys() []string {
 		MessageRole, MessageCompany, MessageLevel, MessageArea, MessageContract,
 		MessageWorkModel, MessageSalary, MessageLocation, MessageLanguage, MessageStack,
 		MessagePublished, MessageApplyLink, MessageSource, MessageSummary,
-		MessageLanguageWarning, MessageTitleWorldwide, MessageSalaryNone,
+		MessageLanguageWarning, MessageAbroadWarning, MessageTitleWorldwide, MessageSalaryNone,
 		MessageTitleClosed, MessageNoticeGone, MessageDateFormat, MessageLocale,
 	}
 	for _, period := range domain.Periods() {
@@ -248,8 +249,11 @@ func (r PostRenderer) assemble(job domain.Job, evaluation domain.LanguageEvaluat
 
 	block3Lines := []string{
 		r.line(MessageLocation, r.locationText(job.Location())),
-		r.line(MessageLanguage, r.languageName(job.Language().Primary())),
 	}
+	if needsAbroadWarning(job) {
+		block3Lines = append(block3Lines, r.messages[MessageAbroadWarning])
+	}
+	block3Lines = append(block3Lines, r.line(MessageLanguage, r.languageName(job.Language().Primary())))
 	if stack != "" {
 		block3Lines = append(block3Lines, r.line(MessageStack, stack))
 	}
@@ -303,6 +307,14 @@ func languageDisplayName(languages display.Namer, primary string) string {
 
 func (r PostRenderer) languageName(primary string) string {
 	return languageDisplayName(r.languages, primary)
+}
+
+func needsAbroadWarning(job domain.Job) bool {
+	if job.WorkModel() != domain.WorkModelOnsite && job.WorkModel() != domain.WorkModelHybrid {
+		return false
+	}
+	country, ok := job.Location().Country()
+	return ok && country.Code() != "BR"
 }
 
 func (r PostRenderer) locationText(location domain.Location) string {

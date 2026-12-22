@@ -123,6 +123,7 @@ func goneMessages() app.Messages {
 		app.MessageSource:                 "Source",
 		app.MessageSummary:                "Summary",
 		app.MessageLanguageWarning:        "Warning: {languages}",
+		app.MessageAbroadWarning:          "Outside Brazil: confirm visa or relocation.",
 		app.MessageTitleWorldwide:         "Worldwide",
 		app.MessageSalaryNone:             "Not informed",
 		app.MessageTitleClosed:            "[Closed]",
