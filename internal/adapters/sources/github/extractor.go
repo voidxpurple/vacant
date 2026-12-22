@@ -6,7 +6,6 @@ import (
 	"regexp"
 	"strings"
 	"unicode"
-	"unicode/utf16"
 
 	"vacant/internal/app"
 	"vacant/internal/domain"
@@ -29,8 +28,6 @@ var (
 	uncheckedTaskPattern     = regexp.MustCompile(`^\s*[-*]\s+\[\s\]\s*`)
 	checkedTaskPattern       = regexp.MustCompile(`^\s*[-*]\s+\[[xX]\]\s*`)
 )
-
-const summaryEllipsis = "\u2026"
 
 type sectionKey string
 
@@ -715,30 +712,6 @@ func firstSectionText(sections map[sectionKey]string, keys ...sectionKey) string
 		}
 	}
 	return ""
-}
-
-func shortenSummary(body string) string {
-	text := collapseSpaces(body)
-	if utf16Length(text) <= domain.MaxSummaryLength {
-		return text
-	}
-	room := domain.MaxSummaryLength - utf16Length(summaryEllipsis)
-	kept := ""
-	for _, word := range strings.Fields(text) {
-		next := word
-		if kept != "" {
-			next = kept + " " + word
-		}
-		if utf16Length(next) > room {
-			break
-		}
-		kept = next
-	}
-	return kept + summaryEllipsis
-}
-
-func utf16Length(s string) int {
-	return len(utf16.Encode([]rune(s)))
 }
 
 func detectPostingLanguage(role string, sections map[sectionKey]string, keys ...sectionKey) domain.ContentLanguage {

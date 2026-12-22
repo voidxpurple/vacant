@@ -41,7 +41,7 @@ func (e *BackendBRExtractor) Extract(raw app.RawJob) (app.Candidate, error) {
 
 	area := e.resolveArea(parsed.role, raw.Labels, labels, stack, sections[sectionDescription])
 
-	summary := shortenSummary(firstSectionText(sections, sectionDescription, sectionRequirements, sectionCompanyDesc))
+	summary := app.ShortenSummary(firstSectionText(sections, sectionDescription, sectionRequirements, sectionCompanyDesc))
 	location := resolveBrazilianOrRemoteLocation(sections[sectionLocation], workModel)
 	salary := parsePortugueseSalary(sections[sectionSalary])
 	applyLink := extractApplyLink(sections[sectionApply])

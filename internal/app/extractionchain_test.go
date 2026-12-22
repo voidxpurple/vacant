@@ -319,6 +319,56 @@ func TestChainCountsTheSummaryBoundInUTF16Units(t *testing.T) {
 	}
 }
 
+func TestChainKeepsSummaryLineBreaksAndListItems(t *testing.T) {
+	raw := chainRaw()
+	raw.Body = englishBody + " Work model: remote.\n\nRequirements:\n- Build APIs\n- Write tests\n1. Review code"
+
+	summary := mustAccept(t, raw).job.Summary()
+
+	want := englishBody + " Work model: remote.\n\nRequirements:\n- Build APIs\n- Write tests\n1. Review code"
+	if summary != want {
+		t.Fatalf("summary = %q, want %q", summary, want)
+	}
+}
+
+func TestChainStripsMarkdownNoiseFromSummary(t *testing.T) {
+	raw := chainRaw()
+	raw.Body = "## About the role\n\n" + englishBody + "\n\n> Work model: **remote** with *flexible* hours and ~~legacy~~ `Go` at [Acme](http://127.0.0.1:8080/acme).\n\n---\n\n- [x] Distributed systems\n* Cloud services"
+
+	summary := mustAccept(t, raw).job.Summary()
+
+	want := "About the role\n\n" + englishBody + "\n\nWork model: remote with flexible hours and legacy Go at Acme.\n\n- Distributed systems\n- Cloud services"
+	if summary != want {
+		t.Fatalf("summary = %q, want %q", summary, want)
+	}
+}
+
+func TestChainShortensMultilineSummaryCountingLineBreaks(t *testing.T) {
+	raw := chainRaw()
+	raw.Body = englishBody + " Work model: remote.\n\n" +
+		"- " + strings.Repeat("backend ", 11) + "backend\n" +
+		"- " + strings.Repeat("platform ", 11) + "platform"
+
+	summary := mustAccept(t, raw).job.Summary()
+
+	if utf16Units(summary) > domain.MaxSummaryLength {
+		t.Fatalf("summary has %d units, want at most %d", utf16Units(summary), domain.MaxSummaryLength)
+	}
+	if !strings.Contains(summary, "\n\n- backend ") {
+		t.Fatalf("summary %q lost its paragraph and list line breaks", summary)
+	}
+	cut, found := strings.CutSuffix(summary, "…")
+	if !found {
+		t.Fatalf("summary %q does not end with the ellipsis", summary)
+	}
+	if strings.HasSuffix(cut, " ") || strings.HasSuffix(cut, "\n") {
+		t.Fatalf("summary %q ends with trailing whitespace before ellipsis", summary)
+	}
+	if !strings.HasPrefix(raw.Body, cut) {
+		t.Fatalf("summary %q is not a whole-word prefix of %q", summary, raw.Body)
+	}
+}
+
 func TestChainNeverCutsACompanyTitleOrLink(t *testing.T) {
 	cases := map[string]struct {
 		mutate func(*app.RawJob)
