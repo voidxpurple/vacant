@@ -9,9 +9,11 @@
 #   Each takes the keys of its catalog in contracts/catalogs.yaml. A text
 #   names a field only when it names exactly one value of it: "Backend and
 #   Frontend" leaves the area unknown, and a job with an unknown required
-#   field is rejected later, never guessed. Keep every text in ASCII, with
-#   no accents: the classifier folds the accents of the posting first, so
-#   "estagio" also matches the accented spelling.
+#   field is rejected later, never guessed. Exception: for areas in a job
+#   title, when more than one specific area is named, the first one
+#   mentioned wins. Keep every text in ASCII, with no accents: the
+#   classifier folds the accents of the posting first, so "estagio" also
+#   matches the accented spelling.
 #   fallback: true marks a generic value that yields to a specific one of
 #   the same field. "Backend Software Engineer" is backend because
 #   software-engineer is a fallback; "Software Engineer" alone is
