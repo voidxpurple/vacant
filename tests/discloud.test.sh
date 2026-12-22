@@ -118,6 +118,16 @@ git -C "$tmp/root" init -q
 git -C "$tmp/root" add cmd internal go.mod go.sum infra discloud.config \
   config specs
 
+commit_root() {
+  git -C "$tmp/root" -c user.name=fixture -c user.email=fixture@example.com \
+    -c commit.gpgsign=false commit -q --allow-empty -m "$1"
+}
+commit_root 'first'
+
+package_version() {
+  unzip -p "$tmp/version.zip" Dockerfile | sed -n 's/^ARG VERSION=//p'
+}
+
 package_carries_embedded_files() {
   PACKAGE_ROOT=$tmp/root "$package" "$tmp/app.zip" >/dev/null
   list=$(unzip -Z1 "$tmp/app.zip")
@@ -216,6 +226,76 @@ package_fails_without_database_line() {
   cp -R "$tmp/root/." "$tmp/bad/"
   printf 'FROM scratch\n' >"$tmp/bad/infra/Dockerfile"
   if PACKAGE_ROOT=$tmp/bad "$package" "$tmp/bad.zip" >/dev/null 2>&1; then
+    return 1
+  fi
+}
+
+dockerfile_passes_the_version_to_the_build() {
+  grep -qx 'ARG VERSION=dev' "$root/infra/Dockerfile"
+  grep -q '^RUN .*go build .*-X main\.version=\${VERSION}' \
+    "$root/infra/Dockerfile"
+}
+
+dockerfile_keeps_the_download_layer_before_the_version() {
+  local arg download
+  arg=$(grep -n '^ARG VERSION=' "$root/infra/Dockerfile" | cut -d: -f1)
+  download=$(grep -n '^RUN go mod download' "$root/infra/Dockerfile" |
+    cut -d: -f1)
+  ((download < arg))
+}
+
+package_uses_the_short_commit_without_a_tag() {
+  local short
+  short=$(git -C "$tmp/root" rev-parse --short HEAD)
+  PACKAGE_ROOT=$tmp/root "$package" "$tmp/version.zip" >/dev/null
+  [[ $(package_version) == "$short" ]]
+}
+
+package_uses_the_tag() {
+  git -C "$tmp/root" tag v1.2.3
+  PACKAGE_ROOT=$tmp/root "$package" "$tmp/version.zip" >/dev/null
+  [[ $(package_version) == v1.2.3 ]]
+}
+
+package_keeps_user_and_database_with_a_version() {
+  unzip -p "$tmp/version.zip" Dockerfile | grep -qx 'USER 1000:1000'
+  unzip -p "$tmp/version.zip" Dockerfile |
+    grep -qx 'ENV DATABASE_PATH=/home/discloud/vacant.db'
+  [[ $(unzip -p "$tmp/version.zip" Dockerfile | grep -c '^ARG VERSION=') -eq 1 ]]
+}
+
+package_rejects_an_unsafe_version() {
+  local bad
+  for bad in 'a b' 'a"b' "a'b" $'a\nb' 'a;b' '' 'a$b'; do
+    rm -f "$tmp/unsafe.zip"
+    if PACKAGE_VERSION=$bad PACKAGE_ROOT=$tmp/root "$package" \
+      "$tmp/unsafe.zip" >/dev/null 2>&1; then
+      return 1
+    fi
+    [[ ! -e $tmp/unsafe.zip ]]
+  done
+}
+
+package_accepts_the_allowed_characters() {
+  PACKAGE_VERSION='1.2.3-rc.1+build_5' PACKAGE_ROOT=$tmp/root "$package" \
+    "$tmp/version.zip" >/dev/null
+  [[ $(package_version) == '1.2.3-rc.1+build_5' ]]
+}
+
+package_fails_without_git_history() {
+  mkdir -p "$tmp/nogit"
+  cp -R "$tmp/root/." "$tmp/nogit/"
+  rm -rf "$tmp/nogit/.git"
+  if PACKAGE_ROOT=$tmp/nogit "$package" "$tmp/nogit.zip" >/dev/null 2>&1; then
+    return 1
+  fi
+}
+
+package_fails_without_a_dockerfile_arg() {
+  mkdir -p "$tmp/noarg"
+  cp -R "$tmp/root/." "$tmp/noarg/"
+  grep -v '^ARG VERSION=' "$root/infra/Dockerfile" >"$tmp/noarg/infra/Dockerfile"
+  if PACKAGE_ROOT=$tmp/noarg "$package" "$tmp/noarg.zip" >/dev/null 2>&1; then
     return 1
   fi
 }
@@ -323,6 +403,22 @@ check 'packaging fails when a run-time file is missing' \
 check 'zip points the database at the volume' package_points_database_at_volume
 check 'packaging fails without the database line' \
   package_fails_without_database_line
+check 'Dockerfile passes the version to the go build' \
+  dockerfile_passes_the_version_to_the_build
+check 'Dockerfile keeps the module download before the version' \
+  dockerfile_keeps_the_download_layer_before_the_version
+check 'zip version is the short commit without a tag' \
+  package_uses_the_short_commit_without_a_tag
+check 'zip version is the tag' package_uses_the_tag
+check 'zip keeps the user and the database path with a version' \
+  package_keeps_user_and_database_with_a_version
+check 'packaging rejects an unsafe version and writes no zip' \
+  package_rejects_an_unsafe_version
+check 'packaging accepts letters, digits and . - + _' \
+  package_accepts_the_allowed_characters
+check 'packaging fails without git' package_fails_without_git_history
+check 'packaging fails without the ARG line' \
+  package_fails_without_a_dockerfile_arg
 check 'discloud.config holds no secret' config_has_no_secret
 check 'deploy skips without a token' deploy_skips_without_token
 check 'deploy skips without an app id' deploy_skips_without_app_id

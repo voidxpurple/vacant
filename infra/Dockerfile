@@ -7,7 +7,8 @@ COPY internal ./internal
 COPY config/lever-companies.yaml /src/config/lever-companies.yaml
 COPY specs/003-job-model/contracts/aliases.yaml /src/specs/003-job-model/contracts/aliases.yaml
 COPY specs/003-job-model/contracts/language-policy.yaml /src/specs/003-job-model/contracts/language-policy.yaml
-RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/vacant ./cmd/vacant
+ARG VERSION=dev
+RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w -X main.version=${VERSION}" -o /out/vacant ./cmd/vacant
 # why: no shell in the final image, so runtime directories are prepared here for UID 1000 (Discloud S22)
 RUN install -d -o 1000 -g 1000 -m 0755 /out/data /out/home/discloud /out/app
 # why: collect.go opens these paths from the working directory; 0444 keeps them readable by UID 1000
