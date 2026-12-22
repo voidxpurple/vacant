@@ -254,7 +254,7 @@ func (r *JobRepository) RecordThread(ctx context.Context, fingerprint domain.Fin
 	if !row.threadID.Valid {
 		if queueErr := queueWithSavepoint(ctx, tx, row, r.clock.Now().Unix()); queueErr != nil {
 			if commitErr := tx.Commit(); commitErr != nil {
-				return errors.Join(queueErr, fmt.Errorf("record thread: commit: %w", commitErr))
+				return fmt.Errorf("record thread: commit (%s): %w", queueErr.Error(), commitErr)
 			}
 			return queueErr
 		}

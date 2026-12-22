@@ -132,6 +132,39 @@ func TestRecordThreadCommitsThreadWhenDMQueuingFails(t *testing.T) {
 	}
 }
 
+func TestRecordThreadDoesNotWrapErrDMsNotQueuedWhenCommitFails(t *testing.T) {
+	ctx := context.Background()
+	clock := testkit.NewFakeClock(time.Date(2026, 12, 2, 8, 0, 0, 0, time.UTC))
+	db := openFile(t, filepath.Join(t.TempDir(), "vacant.db"))
+	jobs := storage.NewJobRepository(db, clock)
+	filters := storage.NewMemberFilterRepository(db, clock)
+
+	if err := filters.ReplaceAreas(ctx, "member-1", []domain.Area{domain.AreaBackend}); err != nil {
+		t.Fatalf("ReplaceAreas: %v", err)
+	}
+	job := testkit.ContractJob(t, "Backend Engineer", "https://jobs.example/rollback")
+	if err := jobs.SaveJob(ctx, job); err != nil {
+		t.Fatalf("SaveJob: %v", err)
+	}
+	execSQL(t, db, `CREATE TRIGGER rollback_pending_dm BEFORE INSERT ON pending_dm
+		BEGIN
+			SELECT RAISE(ROLLBACK, 'tx boom');
+		END`)
+
+	err := jobs.RecordThread(ctx, job.Fingerprint(), "thread-rb")
+	if err == nil {
+		t.Fatal("RecordThread = nil, want error")
+	}
+	if errors.Is(err, app.ErrDMsNotQueued) {
+		t.Fatalf("RecordThread = %v, must not wrap ErrDMsNotQueued when commit fails", err)
+	}
+
+	published, err := jobs.IsPublished(ctx, job.Fingerprint())
+	if err != nil || published {
+		t.Fatalf("IsPublished = (%v, %v), want (false, nil)", published, err)
+	}
+}
+
 func TestUnknownStoredFilterValueIsSkippedWithoutFailingOthers(t *testing.T) {
 	ctx := context.Background()
 	clock := testkit.NewFakeClock(time.Date(2026, 12, 2, 8, 0, 0, 0, time.UTC))
