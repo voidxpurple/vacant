@@ -1,6 +1,7 @@
 package app
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -12,8 +13,9 @@ import (
 )
 
 const (
-	maxJobAge  = 30 * 24 * time.Hour
-	staleLabel = "Stale"
+	maxJobAge           = 30 * 24 * time.Hour
+	maxPublishPerSource = 15
+	staleLabel          = "Stale"
 )
 
 type Extractor func(raw RawJob) (Candidate, error)
@@ -192,6 +194,7 @@ func (c *CollectJobs) collect(
 	}
 	pendingQueued, pendingFailures := c.collectPending(ctx, report.Source, seen, observed.closed, &report)
 	queued = append(queued, pendingQueued...)
+	queued = capQueued(queued, maxPublishPerSource)
 	failures = append(failures, pendingFailures...)
 	report.Err = errors.Join(failures...)
 	return report, queued, observed
@@ -278,7 +281,42 @@ func (c *CollectJobs) collectPending(
 			evaluation: evaluation,
 		})
 	}
+	slices.SortFunc(queued, compareByRecency)
 	return queued, failures
+}
+
+func compareByRecency(a, b queuedJob) int {
+	if aTime, bTime := a.job.PublishedAt(), b.job.PublishedAt(); !aTime.Equal(bTime) {
+		if aTime.After(bTime) {
+			return -1
+		}
+		return 1
+	}
+	return cmp.Compare(a.job.Fingerprint(), b.job.Fingerprint())
+}
+
+func capQueued(queued []queuedJob, limit int) []queuedJob {
+	if len(queued) <= limit {
+		return queued
+	}
+	indices := make([]int, len(queued))
+	for i := range indices {
+		indices[i] = i
+	}
+	slices.SortFunc(indices, func(a, b int) int {
+		return compareByRecency(queued[a], queued[b])
+	})
+	chosen := make([]bool, len(queued))
+	for _, idx := range indices[:limit] {
+		chosen[idx] = true
+	}
+	result := make([]queuedJob, 0, limit)
+	for i, item := range queued {
+		if chosen[i] {
+			result = append(result, item)
+		}
+	}
+	return result
 }
 
 func (c *CollectJobs) evaluatePending(job domain.Job, frameworks []domain.Framework) domain.LanguageEvaluation {

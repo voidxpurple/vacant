@@ -992,3 +992,373 @@ func TestCollectJobsRejectsPendingJobReturnedLaterWithStaleLabel(t *testing.T) {
 		t.Fatalf("second = %+v, published = %d; want nothing published", second, len(h.publisher.Published()))
 	}
 }
+
+func makeSalary(t *testing.T, kind domain.SalaryKind) domain.Salary {
+	t.Helper()
+	if kind == domain.SalaryNone {
+		return domain.Salary{}
+	}
+	usd, err := domain.NewCurrency("USD")
+	if err != nil {
+		t.Fatalf("NewCurrency: %v", err)
+	}
+	low, err := domain.NewMoney(1000, usd)
+	if err != nil {
+		t.Fatalf("NewMoney: %v", err)
+	}
+	if kind == domain.SalaryFixed {
+		salary, err := domain.NewFixedSalary(low, domain.PeriodMonth)
+		if err != nil {
+			t.Fatalf("NewFixedSalary: %v", err)
+		}
+		return salary
+	}
+	high, err := domain.NewMoney(2000, usd)
+	if err != nil {
+		t.Fatalf("NewMoney: %v", err)
+	}
+	salary, err := domain.NewSalary(low, high, domain.PeriodMonth)
+	if err != nil {
+		t.Fatalf("NewSalary: %v", err)
+	}
+	return salary
+}
+
+func hasPublishedURL(h harness, url string) bool {
+	for _, pub := range h.publisher.Published() {
+		if strings.Contains(pub.Post.Body, url) {
+			return true
+		}
+	}
+	return false
+}
+
+func TestCollectJobsCapsFortyNewJobsToFifteenNewestAndPublishesRestLater(t *testing.T) {
+	baseDate := time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
+	candidates := map[string]app.Candidate{}
+	var raws []app.RawJob
+	for i := range 40 {
+		url := fmt.Sprintf("https://jobs.example/job-%02d", i)
+		candidate := candidateFor(t, url, domain.LanguageGo)
+		candidate.SourceName = "a"
+		candidate.PublishedAt = baseDate.Add(time.Duration(i) * time.Hour)
+		candidates[url] = candidate
+		raw := rawAt(url)
+		raw.SourceName = "a"
+		raws = append(raws, raw)
+	}
+	source := testkit.NewFakeSource("a", raws, nil)
+	h := newHarness(t, candidates, source)
+
+	first := run(t, h).Sources[0]
+	if first.Published != 15 {
+		t.Fatalf("first.Published = %d, want 15", first.Published)
+	}
+	for i := 25; i < 40; i++ {
+		url := fmt.Sprintf("https://jobs.example/job-%02d", i)
+		if !hasPublishedURL(h, url) {
+			t.Fatalf("expected newest job %s to be published in first run", url)
+		}
+	}
+	pendingAfterFirst, err := h.repository.PendingJobs(t.Context(), "a")
+	if err != nil {
+		t.Fatalf("PendingJobs: %v", err)
+	}
+	if len(pendingAfterFirst) != 25 {
+		t.Fatalf("pending after first = %d, want 25", len(pendingAfterFirst))
+	}
+
+	source.SetJobs(nil)
+	second := run(t, h).Sources[0]
+	if second.Published != 15 {
+		t.Fatalf("second.Published = %d, want 15", second.Published)
+	}
+	for i := 10; i < 25; i++ {
+		url := fmt.Sprintf("https://jobs.example/job-%02d", i)
+		if !hasPublishedURL(h, url) {
+			t.Fatalf("expected job %s to be published in second run", url)
+		}
+	}
+
+	third := run(t, h).Sources[0]
+	if third.Published != 10 {
+		t.Fatalf("third.Published = %d, want 10", third.Published)
+	}
+	if len(h.publisher.Published()) != 40 {
+		t.Fatalf("total published = %d, want 40", len(h.publisher.Published()))
+	}
+	pendingAfterThird, err := h.repository.PendingJobs(t.Context(), "a")
+	if err != nil {
+		t.Fatalf("PendingJobs: %v", err)
+	}
+	if len(pendingAfterThird) != 0 {
+		t.Fatalf("pending after third = %d, want 0", len(pendingAfterThird))
+	}
+}
+
+func TestCollectJobsChoosesNewerArrivingJobsBeforeOlderPendingOnes(t *testing.T) {
+	baseDate := time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
+	candidates := map[string]app.Candidate{}
+	var raws []app.RawJob
+	for i := 10; i < 20; i++ {
+		url := fmt.Sprintf("https://jobs.example/new-%02d", i)
+		candidate := candidateFor(t, url, domain.LanguageGo)
+		candidate.SourceName = "a"
+		candidate.PublishedAt = baseDate.Add(time.Duration(i) * time.Hour)
+		candidates[url] = candidate
+		raw := rawAt(url)
+		raw.SourceName = "a"
+		raws = append(raws, raw)
+	}
+	source := testkit.NewFakeSource("a", raws, nil)
+	h := newHarness(t, candidates, source)
+
+	for i := range 10 {
+		url := fmt.Sprintf("https://jobs.example/old-%02d", i)
+		candidate := candidateFor(t, url, domain.LanguageGo)
+		candidate.SourceName = "a"
+		candidate.PublishedAt = baseDate.Add(time.Duration(i) * time.Hour)
+		job, err := domain.NewJob(candidate.JobCandidate)
+		if err != nil {
+			t.Fatalf("NewJob: %v", err)
+		}
+		if err := h.repository.SavePending(t.Context(), job, nil); err != nil {
+			t.Fatalf("SavePending: %v", err)
+		}
+	}
+
+	report := run(t, h).Sources[0]
+	if report.Published != 15 {
+		t.Fatalf("report.Published = %d, want 15", report.Published)
+	}
+	for i := 10; i < 20; i++ {
+		url := fmt.Sprintf("https://jobs.example/new-%02d", i)
+		if !hasPublishedURL(h, url) {
+			t.Fatalf("expected arriving job %s to be published", url)
+		}
+	}
+	for i := 5; i < 10; i++ {
+		url := fmt.Sprintf("https://jobs.example/old-%02d", i)
+		if !hasPublishedURL(h, url) {
+			t.Fatalf("expected newer pending job %s to be published", url)
+		}
+	}
+	for i := range 5 {
+		url := fmt.Sprintf("https://jobs.example/old-%02d", i)
+		if hasPublishedURL(h, url) {
+			t.Fatalf("expected older pending job %s to remain pending", url)
+		}
+	}
+}
+
+func TestCollectJobsBreaksPublishedAtTiesByLowerFingerprint(t *testing.T) {
+	publishedAt := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
+	candidates := map[string]app.Candidate{}
+	var raws []app.RawJob
+	var highestFP domain.Fingerprint
+	var highestURL string
+	for i := range 16 {
+		url := fmt.Sprintf("https://jobs.example/tie-%02d", i)
+		candidate := candidateFor(t, url, domain.LanguageGo)
+		candidate.SourceName = "a"
+		candidate.PublishedAt = publishedAt
+		job, err := domain.NewJob(candidate.JobCandidate)
+		if err != nil {
+			t.Fatalf("NewJob: %v", err)
+		}
+		if job.Fingerprint() > highestFP {
+			highestFP = job.Fingerprint()
+			highestURL = url
+		}
+		candidates[url] = candidate
+		raw := rawAt(url)
+		raw.SourceName = "a"
+		raws = append(raws, raw)
+	}
+	source := testkit.NewFakeSource("a", raws, nil)
+	h := newHarness(t, candidates, source)
+
+	report := run(t, h).Sources[0]
+	if report.Published != 15 {
+		t.Fatalf("report.Published = %d, want 15", report.Published)
+	}
+	if hasPublishedURL(h, highestURL) {
+		t.Fatalf("expected highest fingerprint job %s to stay pending", highestURL)
+	}
+}
+
+func TestCollectJobsOrdersChosenFifteenBySalaryKindAndNotPublishedDate(t *testing.T) {
+	baseDate := time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
+	candidates := map[string]app.Candidate{}
+	var raws []app.RawJob
+	var wantFixed, wantRange, wantNone []string
+
+	for i := range 20 {
+		url := fmt.Sprintf("https://jobs.example/sal-%02d", i)
+		var kind domain.SalaryKind
+		switch i % 3 {
+		case 0:
+			kind = domain.SalaryNone
+		case 1:
+			kind = domain.SalaryRange
+		case 2:
+			kind = domain.SalaryFixed
+		}
+		candidate := withSalary(candidateFor(t, url, domain.LanguageGo), makeSalary(t, kind))
+		candidate.SourceName = "a"
+		candidate.PublishedAt = baseDate.Add(time.Duration(i) * time.Hour)
+		candidates[url] = candidate
+		raw := rawAt(url)
+		raw.SourceName = "a"
+		raws = append(raws, raw)
+		if i >= 5 {
+			switch kind {
+			case domain.SalaryFixed:
+				wantFixed = append(wantFixed, url)
+			case domain.SalaryRange:
+				wantRange = append(wantRange, url)
+			case domain.SalaryNone:
+				wantNone = append(wantNone, url)
+			}
+		}
+	}
+	source := testkit.NewFakeSource("a", raws, nil)
+	h := newHarness(t, candidates, source)
+
+	report := run(t, h).Sources[0]
+	if report.Published != 15 {
+		t.Fatalf("report.Published = %d, want 15", report.Published)
+	}
+	var want []string
+	want = append(want, wantFixed...)
+	want = append(want, wantRange...)
+	want = append(want, wantNone...)
+	if got := publishedOrder(h, want...); !slices.Equal(got, want) {
+		t.Fatalf("published order = %v, want %v", got, want)
+	}
+}
+
+func TestCollectJobsCapsPerSourceIndependently(t *testing.T) {
+	baseDate := time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
+	candidates := map[string]app.Candidate{}
+	var rawsA, rawsB []app.RawJob
+	for i := range 20 {
+		urlA := fmt.Sprintf("https://jobs.example/a-%02d", i)
+		candA := candidateFor(t, urlA, domain.LanguageGo)
+		candA.SourceName = "a"
+		candA.PublishedAt = baseDate.Add(time.Duration(i) * time.Hour)
+		candidates[urlA] = candA
+		rawA := rawAt(urlA)
+		rawA.SourceName = "a"
+		rawsA = append(rawsA, rawA)
+
+		urlB := fmt.Sprintf("https://jobs.example/b-%02d", i)
+		candB := candidateFor(t, urlB, domain.LanguageGo)
+		candB.SourceName = "b"
+		candB.PublishedAt = baseDate.Add(time.Duration(i) * time.Hour)
+		candidates[urlB] = candB
+		rawB := rawAt(urlB)
+		rawB.SourceName = "b"
+		rawsB = append(rawsB, rawB)
+	}
+	h := newHarness(t, candidates,
+		testkit.NewFakeSource("a", rawsA, nil),
+		testkit.NewFakeSource("b", rawsB, nil),
+	)
+
+	report := run(t, h)
+	if report.Sources[0].Published != 15 || report.Sources[1].Published != 15 {
+		t.Fatalf("published per source = (%d, %d), want (15, 15)",
+			report.Sources[0].Published, report.Sources[1].Published)
+	}
+	if len(h.publisher.Published()) != 30 {
+		t.Fatalf("total published = %d, want 30", len(h.publisher.Published()))
+	}
+}
+
+func TestCollectJobsDropsTooOldBeforeApplyingCap(t *testing.T) {
+	baseDate := time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
+	candidates := map[string]app.Candidate{}
+	var raws []app.RawJob
+	for i := range 17 {
+		url := fmt.Sprintf("https://jobs.example/fresh-%02d", i)
+		candidate := candidateFor(t, url, domain.LanguageGo)
+		candidate.SourceName = "a"
+		candidate.PublishedAt = baseDate.Add(time.Duration(i) * time.Hour)
+		candidates[url] = candidate
+		raw := rawAt(url)
+		raw.SourceName = "a"
+		raws = append(raws, raw)
+	}
+	source := testkit.NewFakeSource("a", raws, nil)
+	h := newHarness(t, candidates, source)
+
+	for i := range 3 {
+		url := fmt.Sprintf("https://jobs.example/too-old-%02d", i)
+		candidate := candidateFor(t, url, domain.LanguageGo)
+		candidate.SourceName = "a"
+		candidate.PublishedAt = h.clock.Now().Add(-31 * 24 * time.Hour)
+		job, err := domain.NewJob(candidate.JobCandidate)
+		if err != nil {
+			t.Fatalf("NewJob: %v", err)
+		}
+		if err := h.repository.SavePending(t.Context(), job, nil); err != nil {
+			t.Fatalf("SavePending: %v", err)
+		}
+	}
+
+	report := run(t, h).Sources[0]
+	if report.Rejected != 3 || report.Published != 15 {
+		t.Fatalf("report = %+v, want 3 rejected and 15 published", report)
+	}
+	pending, err := h.repository.PendingJobs(t.Context(), "a")
+	if err != nil {
+		t.Fatalf("PendingJobs: %v", err)
+	}
+	if len(pending) != 2 {
+		t.Fatalf("pending = %d, want 2", len(pending))
+	}
+}
+
+func TestCollectJobsDoesNotCountUnrecordedThreadRetryAgainstCap(t *testing.T) {
+	baseDate := time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
+	candidates := map[string]app.Candidate{}
+	retryURL := "https://jobs.example/retry"
+	retryCand := candidateFor(t, retryURL, domain.LanguageGo)
+	retryCand.SourceName = "a"
+	retryCand.PublishedAt = baseDate
+	candidates[retryURL] = retryCand
+	retryRaw := rawAt(retryURL)
+	retryRaw.SourceName = "a"
+
+	source := testkit.NewFakeSource("a", []app.RawJob{retryRaw}, nil)
+	h := newHarness(t, candidates, source)
+	h.repository.FailRecordThreadWith(errBoom)
+
+	first := run(t, h).Sources[0]
+	if first.PublishFailed != 1 {
+		t.Fatalf("first.PublishFailed = %d, want 1", first.PublishFailed)
+	}
+
+	h.repository.FailRecordThreadWith(nil)
+	var raws []app.RawJob
+	for i := range 15 {
+		url := fmt.Sprintf("https://jobs.example/new-%02d", i)
+		candidate := candidateFor(t, url, domain.LanguageGo)
+		candidate.SourceName = "a"
+		candidate.PublishedAt = baseDate.Add(time.Duration(i+1) * time.Hour)
+		candidates[url] = candidate
+		raw := rawAt(url)
+		raw.SourceName = "a"
+		raws = append(raws, raw)
+	}
+	source.SetJobs(raws)
+
+	second := run(t, h).Sources[0]
+	if second.Published != 16 {
+		t.Fatalf("second.Published = %d, want 16 (1 retry + 15 new)", second.Published)
+	}
+	if len(h.publisher.Published()) != 16 {
+		t.Fatalf("total posts created = %d, want 16 (1 from first run + 15 from second)", len(h.publisher.Published()))
+	}
+}
