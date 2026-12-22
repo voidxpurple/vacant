@@ -495,6 +495,20 @@ func TestDevOpsBrasilExtractorCoversAreaCurrencyAndFallbackBranches(t *testing.T
 			labels: []string{"Pleno", "CLT", "Remoto"},
 			want:   domain.AreaDevops,
 		},
+		{
+			name:   "first area in title beats later area and security labels or description",
+			title:  "[Remoto] DevOps / Cloud Infrastructure Engineer na Empresa Iota",
+			body:   "### Empresa\n\nEmpresa Iota\n\n### Localiza\u00e7\u00e3o\n\nBrasil\n\n### Descri\u00e7\u00e3o da Vaga\n\nAtuar com security e compliance em nossa equipe.",
+			labels: []string{"Pleno", "CLT", "Remoto", "Security"},
+			want:   domain.AreaDevops,
+		},
+		{
+			name:   "first area in title wins regardless of catalog order",
+			title:  "[Remoto] SRE / DevOps Engineer na Empresa Iota",
+			body:   "### Empresa\n\nEmpresa Iota\n\n### Localiza\u00e7\u00e3o\n\nBrasil\n\n### Descri\u00e7\u00e3o da Vaga\n\nAtuar em nossa equipe de plataforma.",
+			labels: []string{"Pleno", "CLT", "Remoto"},
+			want:   domain.AreaInfraSRE,
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			job := extractDevOpsJob(t, extractor, devOpsBrasilRaw(tc.title, tc.body, tc.labels...))

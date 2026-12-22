@@ -199,3 +199,32 @@ func TestNewClassifierRejectsInvalidAliases(t *testing.T) {
 		})
 	}
 }
+
+func TestClassifierTitleAreaTakesTheFirstMentionedArea(t *testing.T) {
+	aliases := testClassifierAliases()
+	aliases.Areas[domain.AreaInfraSRE] = app.AliasSet{Names: []string{"sre", "infrastructure engineer"}}
+	classifier, err := app.NewClassifier(aliases)
+	if err != nil {
+		t.Fatalf("NewClassifier: %v", err)
+	}
+
+	cases := []struct {
+		text string
+		want domain.Area
+	}{
+		{"DevOps / Cloud Infrastructure Engineer", domain.AreaDevops},
+		{"Infrastructure Engineer / DevOps", domain.AreaInfraSRE},
+		{"Frontend and Backend", domain.AreaFrontend},
+		{"Software Engineer, Frontend", domain.AreaFrontend},
+		{"Backend Software Engineer", domain.AreaBackend},
+		{"Software Engineer", domain.AreaSoftwareEngineer},
+		{"Developer wanted", ""},
+	}
+	for _, c := range cases {
+		t.Run(c.text, func(t *testing.T) {
+			if got := classifier.ClassifyTitleArea(c.text); got != c.want {
+				t.Fatalf("ClassifyTitleArea(%q) = %q, want %q", c.text, got, c.want)
+			}
+		})
+	}
+}

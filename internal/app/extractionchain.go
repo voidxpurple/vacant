@@ -69,7 +69,7 @@ func (c *ExtractionChain) classify(raw RawJob, text string) Classification {
 	return Classification{
 		Area: c.pickArea(
 			c.classifier.Classify(raw.Category).Area,
-			fromTitle.Area,
+			c.classifier.ClassifyTitleArea(raw.Title),
 			fromText.Area,
 		),
 		Level:        firstSet(c.classifier.Classify(raw.Level).Level, firstSet(fromTitle.Level, fromText.Level)),

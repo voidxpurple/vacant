@@ -390,6 +390,8 @@ func TestBackendBRExtractorDerivesAreaFromRoleAndStackLabels(t *testing.T) {
 		{"title role overrides generic", "[Remoto] Engenheiro(a) de Software Back-end na Empresa Zeta", []string{"Pleno", "CLT", "Remoto", "Java"}, domain.AreaBackend},
 		{"software engineer kept alone", "[Remoto] Engenheiro de Software na Empresa Zeta", []string{"Pleno", "CLT", "Remoto", "Java"}, domain.AreaSoftwareEngineer},
 		{"dash separates company", "[Presencial] Desenvolvedor(a) Back-end - Empresa Zeta", []string{"Junior", "CLT", "Presencial", "Java"}, domain.AreaBackend},
+		{"first area in title beats later area and security label", "[Remoto] DevOps / Cloud Infrastructure Engineer na Empresa Zeta", []string{"Pleno", "CLT", "Remoto", "Security"}, domain.AreaDevops},
+		{"title area wins over conflicting label", "[Remoto] Desenvolvedor Frontend na Empresa Zeta", []string{"Pleno", "CLT", "Remoto", "Backend"}, domain.AreaFrontend},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

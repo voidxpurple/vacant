@@ -3,6 +3,7 @@ package app
 import (
 	"errors"
 	"strings"
+	"unicode/utf8"
 
 	"vacant/internal/domain"
 )
@@ -61,6 +62,12 @@ func (c *Classifier) Classify(text string) Classification {
 	}
 }
 
+func (c *Classifier) ClassifyTitleArea(title string) domain.Area {
+	normalized := collapseSpaces(title)
+	lowered := foldAccents(strings.ToLower(normalized))
+	return firstArea(normalized, lowered, c.areas, domain.Areas())
+}
+
 func (c *Classifier) isFallbackArea(area domain.Area) bool {
 	return area != "" && c.areas[area].fallback
 }
@@ -87,4 +94,49 @@ func soleValue[K comparable](normalized, lowered string, entries map[K]aliasEntr
 		return unknown
 	}
 	return matched[0]
+}
+
+func firstArea(normalized, lowered string, entries map[domain.Area]aliasEntry, catalog []domain.Area) domain.Area {
+	var bestSpecific, bestFallback domain.Area
+	var bestSpecificPos, bestFallbackPos int
+	for _, value := range catalog {
+		entry := entries[value]
+		pos, ok := earliestMention(normalized, lowered, entry.aliases)
+		if !ok {
+			continue
+		}
+		if entry.fallback {
+			if bestFallback == "" || pos < bestFallbackPos {
+				bestFallback = value
+				bestFallbackPos = pos
+			}
+			continue
+		}
+		if bestSpecific == "" || pos < bestSpecificPos {
+			bestSpecific = value
+			bestSpecificPos = pos
+		}
+	}
+	if bestSpecific != "" {
+		return bestSpecific
+	}
+	return bestFallback
+}
+
+func earliestMention(normalized, lowered string, aliases []stackAlias) (int, bool) {
+	earliest := 0
+	found := false
+	for _, alias := range aliases {
+		haystack := haystackFor(alias, normalized, lowered)
+		spans := findMentions(haystack, alias)
+		if len(spans) == 0 {
+			continue
+		}
+		pos := utf8.RuneCountInString(haystack[:spans[0][0]])
+		if !found || pos < earliest {
+			earliest = pos
+			found = true
+		}
+	}
+	return earliest, found
 }
