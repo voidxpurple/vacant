@@ -376,9 +376,9 @@ func (r PostRenderer) locationText(location domain.Location) string {
 
 func fits(body string) bool { return units(body) <= maxPostBodyUnits }
 
-func (r PostRenderer) renderBody(job domain.Job, evaluation domain.LanguageEvaluation, mentions string) (string, error) {
+func (r PostRenderer) renderBody(job domain.Job, evaluation domain.LanguageEvaluation, notice string) (string, error) {
 	assemble := func(stack, summaryLine string) string {
-		return mentions + r.assemble(job, evaluation, stack, summaryLine)
+		return notice + r.assemble(job, evaluation, stack, summaryLine)
 	}
 	stack := languageNames(job.StackLanguages())
 	stackValue := strings.Join(stack, ", ")
