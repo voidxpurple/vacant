@@ -31,6 +31,7 @@ const (
 	ReasonApplyLinkInvalid     RejectionReason = "apply-link-invalid"
 	ReasonSummaryTooLong       RejectionReason = "summary-too-long"
 	ReasonTooOld               RejectionReason = "too-old"
+	ReasonStale                RejectionReason = "stale"
 )
 
 func RejectionReasons() []RejectionReason {
@@ -66,6 +67,7 @@ func RejectionReasons() []RejectionReason {
 		ReasonLanguageBanned,
 		ReasonLanguageWarning,
 		ReasonTooOld,
+		ReasonStale,
 	}
 }
 
