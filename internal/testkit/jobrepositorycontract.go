@@ -161,6 +161,7 @@ func RunJobRepositoryContract(t *testing.T, open func(tb testing.TB) RepositoryH
 	})
 
 	runGoneContract(t, open)
+	runPendingJobsContract(t, open)
 	runSearchContract(t, open)
 }
 
@@ -425,4 +426,105 @@ func assertPublished(tb testing.TB, repo app.JobRepository, fp domain.Fingerprin
 	if got != want {
 		tb.Fatalf("IsPublished = %v, want %v", got, want)
 	}
+}
+
+func runPendingJobsContract(t *testing.T, open func(tb testing.TB) RepositoryHarness) {
+	t.Helper()
+	ctx := context.Background()
+
+	savePendingAt := func(
+		tb testing.TB, h RepositoryHarness, source, title, url string, at time.Time, frameworks ...domain.Framework,
+	) domain.Job {
+		tb.Helper()
+		base := ContractJobFrom(tb, source, title, url)
+		job, err := domain.NewJob(domain.JobCandidate{
+			Title:          base.Title(),
+			Company:        base.Company(),
+			SourceName:     base.SourceName(),
+			SourceURL:      base.SourceURL(),
+			ContractType:   base.ContractType(),
+			WorkModel:      base.WorkModel(),
+			Area:           base.Area(),
+			Level:          base.Level(),
+			Salary:         base.Salary(),
+			Location:       base.Location(),
+			Language:       base.Language(),
+			StackLanguages: base.StackLanguages(),
+			PublishedAt:    at,
+		})
+		if err != nil {
+			tb.Fatalf("NewJob: %v", err)
+		}
+		mustNil(tb, "SavePending", h.Repository.SavePending(ctx, job, frameworks))
+		return job
+	}
+
+	t.Run("pending jobs of a source are listed in newest then lowest fingerprint order", func(t *testing.T) {
+		h := open(t)
+		t1 := time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
+		t2 := time.Date(2026, 12, 2, 12, 0, 0, 0, time.UTC)
+		older := savePendingAt(t, h, "fixture", "Older", "https://jobs.example/old", t1)
+		tieA := savePendingAt(t, h, "fixture", "Tie A", "https://jobs.example/tie-a", t2)
+		tieB := savePendingAt(t, h, "fixture", "Tie B", "https://jobs.example/tie-b", t2)
+		savePendingAt(t, h, "other", "Other", "https://jobs.example/other", t2)
+
+		firstTie, secondTie := tieA, tieB
+		if secondTie.Fingerprint() < firstTie.Fingerprint() {
+			firstTie, secondTie = tieB, tieA
+		}
+		want := []domain.Fingerprint{firstTie.Fingerprint(), secondTie.Fingerprint(), older.Fingerprint()}
+
+		assertOrder := func(repo app.JobRepository) {
+			got, err := repo.PendingJobs(ctx, "fixture")
+			mustNil(t, "PendingJobs", err)
+			if len(got) != len(want) {
+				t.Fatalf("pending = %d, want %d", len(got), len(want))
+			}
+			for i, w := range want {
+				if got[i].Job.Fingerprint() != w {
+					t.Fatalf("pending[%d] = %s, want %s", i, got[i].Job.Fingerprint(), w)
+				}
+			}
+		}
+		assertOrder(h.Repository)
+		assertOrder(h.Reopen(t))
+	})
+
+	t.Run("published, gone and rejected pending jobs are not listed", func(t *testing.T) {
+		h := open(t)
+		at := time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
+		openJob := savePendingAt(t, h, "fixture", "Open", "https://jobs.example/open", at)
+		published := savePendingAt(t, h, "fixture", "Published", "https://jobs.example/pub", at)
+		gone := savePendingAt(t, h, "fixture", "Gone", "https://jobs.example/gone", at)
+		stale := savePendingAt(t, h, "fixture", "Stale", "https://jobs.example/stale", at)
+		tooOld := savePendingAt(t, h, "fixture", "Too Old", "https://jobs.example/old", at)
+
+		mustNil(t, "RecordThread", h.Repository.RecordThread(ctx, published.Fingerprint(), "thread-1"))
+		mustNil(t, "MarkGone", h.Repository.MarkGone(ctx, gone.Fingerprint(), h.Clock.Now()))
+		mustNil(t, "SaveRejection stale", h.Repository.SaveRejection(ctx,
+			app.RawJob{SourceName: "fixture", SourceURL: stale.SourceURL()}, "stale"))
+		mustNil(t, "SaveRejection too-old", h.Repository.SaveRejection(ctx,
+			app.RawJob{SourceName: "fixture", SourceURL: tooOld.SourceURL()}, domain.ReasonTooOld))
+
+		got, err := h.Repository.PendingJobs(ctx, "fixture")
+		mustNil(t, "PendingJobs", err)
+		if len(got) != 1 || got[0].Job.Fingerprint() != openJob.Fingerprint() {
+			t.Fatalf("pending = %+v, want only %s", got, openJob.Fingerprint())
+		}
+	})
+
+	t.Run("frameworks saved with a pending job survive a reopen", func(t *testing.T) {
+		h := open(t)
+		at := time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
+		job := savePendingAt(t, h, "fixture", "Nest", "https://jobs.example/nest", at, domain.FrameworkNestJS)
+
+		got, err := h.Reopen(t).PendingJobs(ctx, "fixture")
+		mustNil(t, "PendingJobs", err)
+		if len(got) != 1 || got[0].Job.Fingerprint() != job.Fingerprint() {
+			t.Fatalf("pending = %+v, want %s", got, job.Fingerprint())
+		}
+		if len(got[0].Frameworks) != 1 || got[0].Frameworks[0] != domain.FrameworkNestJS {
+			t.Fatalf("frameworks = %v, want [Nest.js]", got[0].Frameworks)
+		}
+	})
 }
