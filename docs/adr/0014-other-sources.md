@@ -9,6 +9,11 @@ Note, 2026-12-12: salary is optional in the job model, so the adapter for We
 Work Remotely, deferred for its missing salary, is built. It declares no way
 to tell a job is gone, because the feed lists only the latest 100 items.
 
+Note, 2026-12-22: to meet the API terms of Himalayas, its adapter keeps the
+`applicationLink` unchanged, and a stored job is gone when its `expiryDate`
+passes, even if the search no longer lists it (R-039 of
+`specs/005-collect-jobs/spec.md`).
+
 ## Question
 
 Which other global sources have an official API or feed, allow reuse, and
