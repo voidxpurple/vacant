@@ -108,6 +108,20 @@ same line as the label:
   SQLite version; read its release notes and run the adapter tests. Watch
   advisories with `govulncheck` and the SBOM.
 
+### golang.org/x/text
+
+- **What it solves:** provides CLDR display names for ISO 3166-1 countries
+  and ISO 639-1 languages (`language` and `language/display`, v0.45.0,
+  BSD-3-Clause). `internal/app` uses it to render localized location and
+  posting language names in job posts (R-007).
+- **Why not the standard library:** the standard library has no locale
+  display-name tables for countries or languages, and maintaining 249
+  country names and 184 language names per locale in the bundles would
+  duplicate CLDR data by hand.
+- **Maintenance cost:** maintained by the Go team with no external runtime
+  dependencies, and already compiled in as an indirect requirement of
+  `golang.org/x/net`. Watch advisories with `govulncheck`.
+
 ## Tools
 
 Each entry is named as in `.devsecops/tools.lock`, which holds the pinned
