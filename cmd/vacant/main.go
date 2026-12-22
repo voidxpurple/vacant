@@ -166,8 +166,14 @@ func runWith(
 		}
 	}()
 
+	clock := runtime.Clock
+	if clock == nil {
+		clock = systemClock{}
+	}
 	records := storage.NewSetupRecords(db)
-	repository := storage.NewJobRepository(db, runtime.Clock)
+	repository := storage.NewJobRepository(db, clock)
+	memberFilters := storage.NewMemberFilterRepository(db, clock)
+	var dmNotifier app.DMNotifier
 	collect := discord.WithStarted(func(ctx context.Context, publisher app.Publisher, gone app.GonePoster) {
 		err := runtime.Starter(ctx, collectionDeps{
 			Setup:      records,
@@ -176,13 +182,14 @@ func runWith(
 			Roles:      records,
 			Publisher:  publisher,
 			Entries:    runtime.Entries,
-			Clock:      runtime.Clock,
+			Clock:      clock,
 			Sleep:      runtime.Sleep,
 			Random:     runtime.Random,
 			Log:        log,
 
 			GonePoster:          gone,
 			GoneAfterMissedRuns: cfg.GoneAfterMissedRuns,
+			DMNotifier:          dmNotifier,
 		})
 		if err != nil {
 			log.ErrorContext(ctx, "collection stopped", "error", err)
@@ -219,7 +226,9 @@ func runWith(
 	log.InfoContext(ctx, "bot starting")
 	if err := serve(ctx, cfg, records, bundles, emoji, log, collect,
 		discord.WithSearchRepository(repository),
-		discord.WithClock(systemClock{}),
+		discord.WithClock(clock),
+		discord.WithPendingDMStore(memberFilters),
+		discord.WithOnDMNotifier(func(n app.DMNotifier) { dmNotifier = n }),
 		discord.WithProbe(discordProbe.Set)); err != nil {
 		log.ErrorContext(ctx, "bot failed", "error", err)
 		return 1

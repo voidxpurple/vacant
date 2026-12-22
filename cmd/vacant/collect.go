@@ -257,6 +257,7 @@ type collectionDeps struct {
 
 	GonePoster          app.GonePoster
 	GoneAfterMissedRuns int
+	DMNotifier          app.DMNotifier
 }
 
 func newGoneJobs(deps collectionDeps) (*app.GoneJobs, error) {
@@ -288,7 +289,11 @@ func startCollection(ctx context.Context, deps collectionDeps) error {
 	if err != nil {
 		return fmt.Errorf("post renderer: %w", err)
 	}
-	publish := app.NewPublishJob(renderer, deps.Roles, deps.Repository, deps.Publisher, deps.Log)
+	var publishOpts []app.PublishOption
+	if deps.DMNotifier != nil {
+		publishOpts = append(publishOpts, app.WithDMNotifier(deps.DMNotifier))
+	}
+	publish := app.NewPublishJob(renderer, deps.Roles, deps.Repository, deps.Publisher, deps.Log, publishOpts...)
 
 	gone, err := newGoneJobs(deps)
 	if err != nil {
