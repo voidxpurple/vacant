@@ -2,8 +2,9 @@
 # Pipeline step: protected files require a commit signed by an allowed key.
 # Signatures are checked against the allowed_signers snapshot in the guard
 # base, so a commit cannot authorize its own key. A base without
-# allowed_signers fails; the working tree is never used. With --signer-key it prints
-# the allowed_signers line for a public key file.
+# allowed_signers fails; the working tree is never used. With --signer-key it
+# prints the allowed_signers line for a public key file; with --list-protected
+# it prints one protected pathspec per line.
 # A merge commit is checked with the combined diff (`--cc`): only a path
 # whose result differs from every parent is attributed to the merge. A
 # conflict resolution that takes one parent's version wholesale is not
@@ -16,6 +17,32 @@ fail() {
   printf 'guard: %s\n' "$1" >&2
   exit 1
 }
+
+protected=(
+  ':(glob)**/AGENTS.md'
+  ':(glob)**/CLAUDE.md'
+  'specs/*/spec.md'
+  ':(glob)**/.claude/**'
+  ':(glob)**/.opencode/**'
+  ':(glob)**/.agents/**'
+  .devsecops/
+  hooks/
+  config/
+  .github/
+  allowed_signers
+  CONTRIBUTING.md
+  SECURITY.md
+  LICENSE
+  .golangci.yml
+  specs/003-job-model/contracts/catalogs.yaml
+  specs/003-job-model/contracts/language-policy.yaml
+)
+
+if [[ ${1:-} == --list-protected ]]; then
+  [[ $# -eq 1 ]] || fail 'usage: guard.sh --list-protected'
+  printf '%s\n' "${protected[@]}"
+  exit 0
+fi
 
 if [[ ${1:-} == --signer-key ]]; then
   key=${2:-}
@@ -42,7 +69,7 @@ if [[ ${1:-} == --signer-key ]]; then
   exit 0
 fi
 
-[[ $# -eq 0 ]] || fail 'usage: guard.sh [--signer-key PUBLIC_KEY]'
+[[ $# -eq 0 ]] || fail 'usage: guard.sh [--signer-key PUBLIC_KEY | --list-protected]'
 
 root=${PROJECT_ROOT:?PROJECT_ROOT is not set}
 cd "$root" || exit 1
@@ -73,26 +100,6 @@ if git cat-file -e "$base_commit:allowed_signers" 2>/dev/null; then
 else
   fail "the trust list (allowed_signers) is missing at the base ${base_commit:0:12}; it is read from the base commit only"
 fi
-
-protected=(
-  ':(glob)**/AGENTS.md'
-  ':(glob)**/CLAUDE.md'
-  'specs/*/spec.md'
-  ':(glob)**/.claude/**'
-  ':(glob)**/.opencode/**'
-  ':(glob)**/.agents/**'
-  .devsecops/
-  hooks/
-  config/
-  .github/
-  allowed_signers
-  CONTRIBUTING.md
-  SECURITY.md
-  LICENSE
-  .golangci.yml
-  specs/003-job-model/contracts/catalogs.yaml
-  specs/003-job-model/contracts/language-policy.yaml
-)
 
 bad=0
 while IFS= read -r commit; do
