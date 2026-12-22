@@ -158,11 +158,11 @@ func TestNotifyCommandsRegisterInEnglishAndPortugueseWithoutAdminPermissions(t *
 	}
 }
 
-func selectMenusFromEdit(t *testing.T, edit map[string]any) []map[string]any {
+func selectMenusFromMessage(t *testing.T, msg map[string]any, wantRows int) []map[string]any {
 	t.Helper()
-	rows, ok := edit["components"].([]any)
-	if !ok || len(rows) != 5 {
-		t.Fatalf("components = %v, want 5 action rows", edit["components"])
+	rows, ok := msg["components"].([]any)
+	if !ok || len(rows) != wantRows {
+		t.Fatalf("components = %v, want %d action rows", msg["components"], wantRows)
 	}
 	menus := make([]map[string]any, 0, len(rows))
 	for i, rawRow := range rows {
@@ -181,6 +181,11 @@ func selectMenusFromEdit(t *testing.T, edit map[string]any) []map[string]any {
 		menus = append(menus, menu)
 	}
 	return menus
+}
+
+func selectMenusFromEdit(t *testing.T, edit map[string]any) []map[string]any {
+	t.Helper()
+	return selectMenusFromMessage(t, edit, 5)
 }
 
 func menuDefaults(menu map[string]any) []string {
@@ -203,7 +208,7 @@ func menuValues(menu map[string]any) []string {
 	return values
 }
 
-func TestNotifySetShowsFiveSelectMenusWithStoredDefaultsAndNoBannedStacks(t *testing.T) {
+func TestNotifySetShowsSixSelectMenusAcrossTwoEphemeralMessagesWithStoredDefaultsAndNoBannedStacks(t *testing.T) {
 	commands, recorder, store, sender := newNotifyCommandsHarness(t, app.LocalePortuguese)
 	if len(sender.sent) != 0 {
 		t.Fatalf("unexpected DMs: %+v", sender.sent)
@@ -213,6 +218,9 @@ func TestNotifySetShowsFiveSelectMenusWithStoredDefaultsAndNoBannedStacks(t *tes
 	}
 	if err := store.ReplaceAreas(t.Context(), "42", []domain.Area{domain.AreaBackend}); err != nil {
 		t.Fatalf("ReplaceAreas: %v", err)
+	}
+	if err := store.ReplaceLocations(t.Context(), "42", []app.NotifyLocation{app.NotifyLocationBrazil}); err != nil {
+		t.Fatalf("ReplaceLocations: %v", err)
 	}
 
 	err := commands.Handle(t.Context(), adapter.Call{
@@ -276,6 +284,75 @@ func TestNotifySetShowsFiveSelectMenusWithStoredDefaultsAndNoBannedStacks(t *tes
 	ptBR := bundles(t)[app.LocalePortuguese]
 	if areaLabels["security"] != ptBR["post.tag.area.security"] {
 		t.Fatalf("security label = %q, want %q", areaLabels["security"], ptBR["post.tag.area.security"])
+	}
+
+	followups := recorder.sentFollowups()
+	if len(followups) != 1 {
+		t.Fatalf("followups = %v, want 1", followups)
+	}
+	if flags, _ := followups[0]["flags"].(float64); int(flags)&64 == 0 {
+		t.Fatalf("followup flags = %v, want ephemeral", followups[0]["flags"])
+	}
+	if followups[0]["content"] != ptBR[adapter.MessageNotifyLocationsPrompt] {
+		t.Fatalf("followup content = %q, want %q", followups[0]["content"], ptBR[adapter.MessageNotifyLocationsPrompt])
+	}
+	locationMenus := selectMenusFromMessage(t, followups[0], 1)
+	if locationMenus[0]["custom_id"] != adapter.NotifySetLocationsID {
+		t.Fatalf("location menu custom_id = %v, want %q", locationMenus[0]["custom_id"], adapter.NotifySetLocationsID)
+	}
+	if !slices.Equal(menuValues(locationMenus[0]), []string{"brazil", "international"}) {
+		t.Fatalf("location menu values = %v, want [brazil international]", menuValues(locationMenus[0]))
+	}
+	if !slices.Equal(menuDefaults(locationMenus[0]), []string{"brazil"}) {
+		t.Fatalf("location defaults = %v, want [brazil]", menuDefaults(locationMenus[0]))
+	}
+}
+
+func TestNotifyLocationsMenuUpdatesFollowupMessageIndependently(t *testing.T) {
+	commands, recorder, store, sender := newNotifyCommandsHarness(t, app.LocaleEnglish)
+	en := bundles(t)[app.LocaleEnglish]
+
+	if err := commands.HandleComponent(t.Context(), adapter.ComponentCall{
+		InteractionID: interactionID,
+		Token:         interactionTok,
+		CustomID:      adapter.NotifySetLocationsID,
+		GuildID:       "1",
+		UserID:        "42",
+		Values:        []string{"international"},
+	}); err != nil {
+		t.Fatalf("HandleComponent locations: %v", err)
+	}
+	if len(sender.sent) != 1 || sender.sent[0].userID != "42" {
+		t.Fatalf("sent DMs = %+v, want 1 confirm DM", sender.sent)
+	}
+	if len(recorder.sentFollowups()) != 0 {
+		t.Fatalf("component update must not send another followup: %v", recorder.sentFollowups())
+	}
+	edit := recorder.edited()[0]
+	if edit["content"] != en[adapter.MessageNotifySaved] {
+		t.Fatalf("content = %q, want %q", edit["content"], en[adapter.MessageNotifySaved])
+	}
+	menus := selectMenusFromMessage(t, edit, 1)
+	if menus[0]["custom_id"] != adapter.NotifySetLocationsID {
+		t.Fatalf("custom_id = %v, want %q", menus[0]["custom_id"], adapter.NotifySetLocationsID)
+	}
+	if !slices.Equal(menuDefaults(menus[0]), []string{"international"}) {
+		t.Fatalf("defaults = %v, want [international]", menuDefaults(menus[0]))
+	}
+
+	if err := commands.HandleComponent(t.Context(), adapter.ComponentCall{
+		InteractionID: interactionID,
+		Token:         interactionTok,
+		CustomID:      adapter.NotifySetLocationsID,
+		GuildID:       "1",
+		UserID:        "42",
+		Values:        nil,
+	}); err != nil {
+		t.Fatalf("HandleComponent clear locations: %v", err)
+	}
+	saved, found, err := store.ReadFilter(t.Context(), "42")
+	if err != nil || !found || len(saved.Locations) != 0 {
+		t.Fatalf("ReadFilter = (%+v, %v, %v), want empty locations", saved, found, err)
 	}
 }
 
@@ -443,6 +520,9 @@ func TestNotifyShowAndClearInBothLocales(t *testing.T) {
 			if err := store.ReplaceLevels(t.Context(), "42", []domain.Level{domain.LevelSenior}); err != nil {
 				t.Fatalf("ReplaceLevels: %v", err)
 			}
+			if err := store.ReplaceLocations(t.Context(), "42", []app.NotifyLocation{app.NotifyLocationBrazil}); err != nil {
+				t.Fatalf("ReplaceLocations: %v", err)
+			}
 
 			if err := commands.Handle(t.Context(), adapter.Call{
 				InteractionID: interactionID, Token: interactionTok, Root: tc.root, Subcommand: tc.show, UserID: "42",
@@ -454,6 +534,7 @@ func TestNotifyShowAndClearInBothLocales(t *testing.T) {
 				"Go",
 				msgs["post.tag.area.security"],
 				msgs["role.level.senior"],
+				msgs[adapter.MessageNotifyLocationBrazil],
 				msgs[adapter.MessageNotifyAny],
 				msgs[adapter.MessageNotifyYes],
 			} {

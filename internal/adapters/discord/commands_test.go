@@ -37,6 +37,7 @@ type discordRecorder struct {
 	guildRegisters []map[string]any
 	callbacks      []map[string]any
 	edits          []map[string]any
+	followups      []map[string]any
 	failing        map[string]bool
 
 	applicationReads int
@@ -53,6 +54,8 @@ func (d *discordRecorder) applicationRead() int {
 func (d *discordRecorder) failCallbacks() { d.fail("callback") }
 
 func (d *discordRecorder) failEdits() { d.fail("edit") }
+
+func (d *discordRecorder) failFollowups() { d.fail("followup") }
 
 func (d *discordRecorder) failPuts() { d.fail("put") }
 
@@ -137,6 +140,16 @@ func (d *discordRecorder) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		d.check(json.NewDecoder(r.Body).Decode(&body))
 		d.edits = append(d.edits, body)
 		d.check(json.NewEncoder(w).Encode(map[string]any{"id": "800", "channel_id": "2", "content": body["content"]}))
+	case r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, fmt.Sprintf("/webhooks/%d/%s", applicationID, interactionTok)):
+		if d.failing["followup"] {
+			w.WriteHeader(http.StatusInternalServerError)
+			d.check(json.NewEncoder(w).Encode(map[string]any{"message": "followup boom", "code": 0}))
+			return
+		}
+		var body map[string]any
+		d.check(json.NewDecoder(r.Body).Decode(&body))
+		d.followups = append(d.followups, body)
+		d.check(json.NewEncoder(w).Encode(map[string]any{"id": "801", "channel_id": "2", "content": body["content"]}))
 	default:
 		w.WriteHeader(http.StatusNotFound)
 		d.check(json.NewEncoder(w).Encode(map[string]any{"message": "not found", "code": 0}))
@@ -165,6 +178,12 @@ func (d *discordRecorder) edited() []map[string]any {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	return slices.Clone(d.edits)
+}
+
+func (d *discordRecorder) sentFollowups() []map[string]any {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return slices.Clone(d.followups)
 }
 
 const (
@@ -874,5 +893,61 @@ func TestHandleAppendsExtraRepliesInTheBotLocale(t *testing.T) {
 
 	if got, want := h.recorder.replyText(t), "Tags are ready.\nMissing: ManageChannels."; got != want {
 		t.Fatalf("reply = %q, want %q", got, want)
+	}
+}
+
+func TestHandleSendsEphemeralFollowupsAndHandlesErrors(t *testing.T) {
+	messages := commandMessages()
+	messages["command.setup.followup"] = "Followup {item}."
+	h := newCommandHarness(t, messages, map[string]discord.Handler{
+		"setup": func(context.Context, discord.Call) (discord.Reply, error) {
+			return discord.Reply{
+				Key: discord.MessageSetupDone,
+				Followups: []discord.Reply{
+					{Key: "command.setup.followup", Values: map[string]string{"item": "menu"}},
+				},
+			}, nil
+		},
+	})
+	if err := h.commands.Handle(t.Context(), callBy("setup", true)); err != nil {
+		t.Fatalf("Handle: %v", err)
+	}
+	if got := h.recorder.replyText(t); got != "Tags are ready." {
+		t.Fatalf("reply = %q", got)
+	}
+	followups := h.recorder.sentFollowups()
+	if len(followups) != 1 || followups[0]["content"] != "Followup menu." {
+		t.Fatalf("followups = %+v", followups)
+	}
+	if flags, _ := followups[0]["flags"].(float64); int(flags)&64 == 0 {
+		t.Fatalf("followup flags = %v, want ephemeral (64)", followups[0]["flags"])
+	}
+
+	hFail := newCommandHarness(t, messages, map[string]discord.Handler{
+		"setup": func(context.Context, discord.Call) (discord.Reply, error) {
+			return discord.Reply{
+				Key:       discord.MessageSetupDone,
+				Followups: []discord.Reply{{Key: "command.setup.followup", Values: map[string]string{"item": "menu"}}},
+			}, nil
+		},
+	})
+	hFail.recorder.failFollowups()
+	if err := hFail.commands.Handle(t.Context(), callBy("setup", true)); err == nil {
+		t.Fatal("expected followup error")
+	}
+
+	hBadKey := newCommandHarness(t, messages, map[string]discord.Handler{
+		"setup": func(context.Context, discord.Call) (discord.Reply, error) {
+			return discord.Reply{
+				Key:       discord.MessageSetupDone,
+				Followups: []discord.Reply{{Key: "command.setup.missing_key"}},
+			}, nil
+		},
+	})
+	if err := hBadKey.commands.Handle(t.Context(), callBy("setup", true)); !errors.Is(err, app.ErrMissingMessage) {
+		t.Fatalf("err = %v, want ErrMissingMessage", err)
+	}
+	if got := hBadKey.recorder.replyText(t); got != "The command failed." {
+		t.Fatalf("reply = %q, want failure text", got)
 	}
 }
