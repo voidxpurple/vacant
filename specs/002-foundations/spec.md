@@ -70,8 +70,8 @@ release. Milestones: M1 and M5.
   the commands, the bot reads its id from `GET /applications/@me`, which
   returns the application of the requesting bot user
   ([Discord, Get Current Application](https://docs.discord.com/developers/resources/application#get-current-application)).
-  A failure of that request stops the start with an error that names the
-  request and never prints the token.
+  A failure of that request that is not retried (R-043) stops the start with
+  an error that names the request and never prints the token.
 - **Removed variables:** `DISCORD_FORUM_CHANNEL_ID`,
   `DISCORD_APPLICATION_ID`, `MESSAGE_LOCALE` and `DISCORD_NOTIFY_ROLES`
   are not read. When one of them is set, the bot starts and logs one
@@ -101,8 +101,9 @@ release. Milestones: M1 and M5.
     that names the variable and not its value.
   - Given a start, then the bot reads its application id from
     `GET /applications/@me` before it registers the commands. Given that
-    request fails, then the process exits non-zero with a message that
-    names the request and never prints the token.
+    request fails and is not retried (R-043), then the process exits
+    non-zero with a message that names the request and never prints the
+    token.
   - Given no `GONE_AFTER_MISSED_RUNS`, then the setting is 3. Given
     `GONE_AFTER_MISSED_RUNS` of 5, then it is 5. Given `0`, `-1` or `three`,
     then the process exits non-zero naming the variable.
@@ -144,6 +145,31 @@ release. Milestones: M1 and M5.
   checksums and an SBOM, and a container image build passes a scan.
 - **Acceptance:** Given the tag `v0.1.0`, then the release has the binaries,
   the checksums and the SBOM.
+
+### R-043 — Start while Discord refuses
+
+- **Requirement:** Three steps of the start call Discord: reading the
+  application, opening the gateway and registering the commands. When one of
+  them gets a 429, a 5xx or a network error, the bot does not exit: it waits
+  and tries the same step again, with no limit of attempts. The waits of a
+  step start at 1 minute and double up to 15 minutes. When `Retry-After` asks
+  for longer, the bot waits that long. An invalid token and every other 4xx
+  stop the start at once. A shutdown signal ends a wait at once. Each wait
+  writes one log line with the step and the delay, never the token. During a
+  wait the health check (R-017) reports Discord as down.
+- **Acceptance:**
+  - Given a 429, a 5xx or a network error on any of the three steps, then the
+    process does not exit, waits and tries the step again.
+  - Given a `Retry-After` longer than the backoff, then the bot waits at
+    least that long.
+  - Given repeated failures, then the waits double from 1 minute and never
+    pass 15 minutes, unless `Retry-After` asks for more.
+  - Given a 401, then the process exits non-zero at once.
+  - Given a shutdown signal during a wait, then the bot stops without
+    waiting.
+  - Given each wait, then one log line says which step failed and how long
+    the bot waits, without the token.
+  - Given a wait, then `GET /health` answers 503 and names Discord.
 
 ## 5. Decisions as ADRs
 
