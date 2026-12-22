@@ -7,6 +7,9 @@ so the rules below are strict on purpose and enforced by machine.
 
 By taking part you agree to the [Code of Conduct](CODE_OF_CONDUCT.md).
 
+For now, contributions come only from members of the Void community (see
+"License of contributions" below).
+
 ## Two ways to help
 
 1. **Take an issue.** Every planned task is an issue with a clear goal and
@@ -44,15 +47,15 @@ who may take which issue, and who may touch protected files.
 
 ## Set up
 
-The pipeline, the git hooks and the tool installer are built in milestone M0
-(the runner, git hooks and `tools.lock` issues). Until they exist, run the
-commands that your issue lists under Verification. Once they exist, the
-README lists the exact commands, and these steps apply:
+The tool installer supports only Linux on x86_64.
 
-1. Install Go (the version is in `go.mod`), Git and Bash.
-2. Enable the hooks once per clone, as the README says.
-3. Install the pinned tools with the installer from the README. It checks
-   every download against `tools.lock`.
+1. Get the code. Internal contributors clone this repository. External
+   contributors fork it on GitHub and clone their fork.
+2. Install the requirements listed under "Development setup" in the
+   [README](README.md#development-setup).
+3. In the clone, run `make install` once, as the README says. It enables the
+   git hooks and installs the pinned tools, checking every download against
+   `tools.lock`.
 4. The `pre-push` hook runs the pipeline on every push, and a failing step
    blocks the push. To run it without pushing, use
    `.devsecops/runner.sh pre-push`.
@@ -63,7 +66,8 @@ README lists the exact commands, and these steps apply:
 2. Start a branch from the remote main, never from a stale copy:
    `git fetch origin`, then
    `git switch --no-track -c <issue>-<slug> origin/main`, for example
-   `42-salary-parser`.
+   `42-salary-parser`. In a fork, `origin` is your fork, so first update its
+   `main` with **Sync fork** on the fork's GitHub page.
 3. Write the tests of the Verification section first. Then write the least
    code that makes them pass.
 4. Stay inside the issue. Do not touch what it lists under Out of scope.
@@ -146,7 +150,8 @@ If your task needs one of them:
 
 1. Write the change in your working tree. Do **not** commit it.
 2. Finish the rest of the issue and open the pull request.
-3. Put the exact diff and the reason in the pull request or the issue.
+3. Put the exact diff and the reason in the pull request or the issue. An
+   agent shows them only in the session with you.
 4. A maintainer commits it, signed, and credits you.
 
 The `guard` step fails any unsigned commit that touches these files. The
