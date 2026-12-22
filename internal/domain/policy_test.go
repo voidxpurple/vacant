@@ -109,4 +109,34 @@ func TestZeroLanguagePolicyBansNothing(t *testing.T) {
 	if got := p.Evaluate(domain.AreaBackend, langs{php, py}, nil); got.Reason != "" {
 		t.Fatalf("got %+v, want no reason", got)
 	}
+	if len(p.AllowedLanguages()) != len(domain.ProgrammingLanguages()) {
+		t.Fatalf("AllowedLanguages = %v, want all %d languages", p.AllowedLanguages(), len(domain.ProgrammingLanguages()))
+	}
+}
+
+func TestAllowedLanguagesExcludesBannedEverywhere(t *testing.T) {
+	p := referencePolicy(t)
+	got := p.AllowedLanguages()
+	if len(got) != 13 {
+		t.Fatalf("len(AllowedLanguages) = %d (%v), want 13", len(got), got)
+	}
+	for _, banned := range []domain.ProgrammingLanguage{domain.LanguagePHP, domain.LanguageRuby} {
+		for _, lang := range got {
+			if lang == banned {
+				t.Fatalf("AllowedLanguages includes banned %q: %v", banned, got)
+			}
+		}
+	}
+	for _, kept := range []domain.ProgrammingLanguage{domain.LanguagePython, domain.LanguageTypeScript, domain.LanguageGo} {
+		found := false
+		for _, lang := range got {
+			if lang == kept {
+				found = true
+				break
+			}
+		}
+		if !found {
+			t.Fatalf("AllowedLanguages lacks %q: %v", kept, got)
+		}
+	}
 }
