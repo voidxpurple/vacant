@@ -226,13 +226,15 @@ These types complete the sketch:
 
 - **Requirement:** Each job has a fingerprint (sha256 of normalized company,
   title and canonical URL). The same fingerprint is never published twice,
-  except when a post succeeds and recording its thread id fails: the job
-  stays `pending` and the next run posts it again (R-010 of
-  `specs/005-collect-jobs/spec.md`).
+  except when a post succeeds, recording its thread id fails and the
+  process restarts: the job stays `pending`, later runs only retry the
+  recording while the process runs, and after a restart the next run posts
+  it again (R-010 of `specs/005-collect-jobs/spec.md`).
 - **States:** A stored job is `pending` until its forum thread id is
   recorded, and `published` after. A duplicate is a job that is already
   `published`. A job found again while `pending` is not a duplicate: the run
-  publishes it again (R-010 of `specs/005-collect-jobs/spec.md`). The
+  publishes it, unless its post exists and only its thread id is waiting to
+  be recorded (R-010 of `specs/005-collect-jobs/spec.md`). The
   repository operation that records the thread id is the only one that moves
   a job from `pending` to `published`.
 - **Gone:** a job can also be gone (R-039 of
@@ -244,8 +246,9 @@ These types complete the sketch:
   a source lists it again.
 - **Acceptance:** Given the same job from two collection runs, then one post
   exists. Given two sources with the same URL, then one post exists. Given a
-  post whose thread id could not be recorded, then the next run may post the
-  job a second time, and only then. Given a stored job with no thread id,
+  post whose thread id could not be recorded, then later runs only retry
+  the recording, and the job may be posted a second time only after a
+  restart of the process. Given a stored job with no thread id,
   then it is `pending` and not a duplicate. Given a stored job with a thread
   id, then it is `published` and a duplicate. Given a `published` job that
   becomes gone, then it records the time and the action state `pending`,

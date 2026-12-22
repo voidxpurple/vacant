@@ -44,12 +44,15 @@ pending, posts it and records the thread id, which makes it published.
   the same reason, then one row is stored, with the time of the second run.
   Given a posting rejected for a different reason after the source changed
   it, then the new rejection is a new row, and the first row stays.
-- **Order of saving and publishing:** `PublishJob` (feature 004) owns the
-  order; `CollectJobs` only decides whether an accepted job is a duplicate,
-  then hands it over. For a job that is not `published` (R-009 of
-  `specs/003-job-model/spec.md`), `PublishJob` runs three steps in this
-  order: save the job as `pending` (saving a job that is already `pending`
-  changes nothing and succeeds), publish it, then record the thread id with
+- **Order of saving and publishing:** `CollectJobs` decides whether an
+  accepted job is a duplicate and saves every accepted job that is not
+  `published` as `pending` before the cap is applied (see Cap per run), then
+  hands the chosen jobs to `PublishJob` (feature 004). `PublishJob` owns the
+  order of its own steps and stays safe on its own, so it does not rely on
+  that save. For a job that is not `published` (R-009 of
+  `specs/003-job-model/spec.md`), it runs three steps in this order: save
+  the job as `pending` (saving a job that is already `pending` changes
+  nothing and succeeds), publish it, then record the thread id with
   `RecordThread`, the one operation that moves a job from `pending` to
   `published`.
 - **Failure:** When the publish fails, the job stays `pending`, the error is
@@ -57,13 +60,13 @@ pending, posts it and records the thread id, which makes it published.
   the source (fetch or extraction), so a Discord outage never counts against
   the source or triggers its backoff, and no other job or source stops. When
   recording the thread id fails after a publish, the job also stays
-  `pending`, and the log names the thread id so a maintainer can remove the
-  extra post. A `pending` job is published again when a later run collects
-  it again from a source; there is no retry loop inside a run. Limitation: a
-  job that no source lists any more stays `pending`, and republishing such
-  jobs from the repository is out of scope. A run that finds a `pending` job
-  logs one line at level info with the fingerprint and the source name, and
-  no text of the posting.
+  `pending`, the process keeps the thread id in memory, and the log names it
+  so a maintainer can find the post if the bot restarts (see Thread id not
+  recorded). A `pending` job with no post is published again when a later
+  run collects it again from a source or, when the source does not return
+  it, from the repository (see Pending jobs); there is no retry loop inside
+  a run. A run that finds a `pending` job logs one line at level info with
+  the fingerprint and the source name, and no text of the posting.
 - **Discarded:** Publish first and save after: a failed save leaves a post
   with no record, so every run posts the job again. One transaction around
   both: Discord is not transactional, so a transaction cannot undo a post.
@@ -72,6 +75,108 @@ pending, posts it and records the thread id, which makes it published.
   run, with the publisher working, then it publishes the job, records the
   thread id and counts it as published, not as a duplicate. Given a third
   run, then it reports the job as a duplicate and publishes nothing.
+- **Age limit:** A job is too old when its published date, the `published_at`
+  of the job as the source gives it, is more than 30 days before the time of
+  the run, read from the injected clock. A job published exactly 30 days
+  before is not too old. The age is never counted from the time the bot
+  first saw the job. A too old job is rejected with the reason code
+  `too-old`, stored once as in Rejections stored once, and never published.
+  The limit applies only to a job that is not `published`: a job already
+  published is a duplicate, and its post is never touched by the age.
+- **Stale postings:** A GitHub issue that has the label `Stale` is rejected
+  with the reason code `stale`, stored once, and never published. A label of
+  another name, or in another case, does not make a job stale. A source that
+  has no such label never rejects a job as `stale`.
+- **Cap per run:** A run publishes at most 15 jobs for each source. Each
+  publish attempt counts, whether it succeeds or fails. The candidates are
+  the accepted jobs that are not `published`: the jobs the source returned
+  in this run and the `pending` jobs of that source in the repository, each
+  fingerprint once. The age limit is applied first, so a job that is too old
+  never uses a place of the cap. The 15 newest candidates by published date
+  are chosen; on a tie the lower fingerprint comes first. The chosen jobs
+  are then published in the order of R-038 of `specs/004-publish-jobs/spec.md`.
+  Before the cap is applied, every accepted job that is not `published` is
+  saved as `pending`, chosen or not, so a job over the cap is already stored
+  when the run ends. Saving a job that is already `pending` changes
+  nothing. A candidate that is not chosen stays `pending`, with nothing
+  else stored for it.
+- **Pending jobs:** A `pending` job is a candidate in every run of its
+  source, from the repository, whether or not the source returns it again.
+  Its post is built from the stored fields (R-013), never from the text of
+  the posting. A `pending` job keeps the frameworks it was collected with,
+  such as Nest.js (R-006 of `specs/003-job-model/spec.md`), so the language
+  evaluation of the stored job is the same as in the run that collected it.
+  A `pending` job whose source is not enabled is not a candidate. A
+  `pending` job that is too old is dropped: it is no longer published, its
+  rejection `too-old` is stored once, and a source that returns it later is
+  rejected for the same reason. A `pending` job that a source returns later
+  with the label `Stale` gets the stored rejection `stale`, and a `pending`
+  job that has a stored rejection `stale` is not a candidate. A `pending`
+  job that is gone (R-039) is not a candidate. A `pending` job whose thread
+  id is waiting to be recorded is not a candidate either.
+- **Thread id not recorded:** When a post succeeds and recording its thread
+  id fails, the job stays `pending` and the process keeps the thread id in
+  memory, with the fingerprint. The job is no longer a candidate to publish.
+  Each later run of its source only retries `RecordThread` with the same
+  thread id, creates no post, and does not use a place of the cap. The retry
+  runs whether or not the source returns the job, and whatever its age or
+  label, because the post exists. When it succeeds, the job is `published`
+  and the thread id leaves the memory. A second post of the job is possible
+  only after a restart of the process, which loses the thread id.
+- **One post for one job:** A job is posted at most once per run, because the
+  candidates hold each fingerprint once, and a job that the source returns
+  and the repository holds as `pending` is one candidate. A published job is
+  never a candidate, because only `RecordThread` moves a job to `published`
+  and it records the thread id in the same step. A run of a source never
+  overlaps another run of the same source (R-035). The one case of a second
+  post is the restart described in Thread id not recorded.
+- **Acceptance of the limits:**
+  - Given a job published 31 days before the run, then it is rejected with
+    `too-old`, stored, and not published. Given a job published exactly 30
+    days before, then it is accepted. Given a job first seen today but
+    published 40 days ago, then it is rejected with `too-old`.
+  - Given a GitHub issue labeled `Stale`, then it is rejected with `stale`
+    and not published. Given an issue labeled `stale` in lower case, then it
+    is not rejected for its label.
+  - Given a source that returns 20 new accepted jobs, then 15 are published,
+    the 15 newest by published date, and 5 stay `pending`. Given two jobs
+    with the same published date, then the one with the lower fingerprint is
+    chosen first.
+  - Given the 15 chosen jobs, then their posts follow R-038, not the order
+    of the published dates.
+  - Given 5 `pending` jobs in the repository and a source that returns none
+    of them, when the run happens, then the 5 jobs are published and their
+    thread ids are recorded.
+  - Given 20 new accepted jobs, when the next run gets none of them back
+    from the source, then the 5 left are published.
+  - Given a job collected with Nest.js that stays `pending` over the cap,
+    when a later run publishes it from the repository, then its language
+    evaluation is the same as in the first run, and the job is not
+    rejected for its language.
+  - Given a `pending` job that the source returns later with the label
+    `Stale`, then the rejection `stale` is stored and the job is not
+    published. Given a `pending` job with a stored rejection `stale`, when a
+    run does not get it back from the source, then it is not a candidate.
+  - Given a post that succeeds and recording its thread id that fails and
+    then works in a later run, then one post exists, the job is `published`,
+    and the later run creates no post.
+  - Given a thread id waiting to be recorded and 15 other candidates, then
+    the retry does not use a place of the cap and the 15 are published.
+  - Given a thread id that failed to be recorded and a restart of the
+    process, then the next run may post the job a second time, and only then.
+  - Given 20 candidates of which 3 are `pending` and too old, then the 3 are
+    dropped, 15 of the 17 left are published and 2 stay `pending`.
+  - Given a `pending` job that the source returns again in the same run,
+    then one post is created and the thread id is recorded once.
+  - Given a published job that the source returns again, then it is a
+    duplicate and nothing is posted.
+  - Given a publish failure in a run with 15 chosen jobs, then the failed job
+    stays `pending`, no sixteenth job is tried in that run, and the next run
+    tries it again from the repository.
+  - Given a database that already holds published and `pending` jobs when
+    this rule is first deployed, then no published job is touched, each
+    `pending` job under 30 days old is published by a later run within the
+    cap, and each older one is dropped.
 
 ### R-011 — Source etiquette
 

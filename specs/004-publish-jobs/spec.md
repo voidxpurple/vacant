@@ -389,11 +389,23 @@ template and a small, stable set of tags. Milestone: M2.
 - **Requirement:** When a collection run yields several new jobs, they are
   published by salary kind: every `fixed` salary first, then every `range`,
   then every salary of kind `none`. Inside a kind, jobs keep the order in
-  which the run yielded them.
+  which the run yielded them. The run yields first the jobs the source
+  returned, in the order of the source, then the `pending` jobs it took from
+  the repository, newest published date first and, on a tie, the lower
+  fingerprint first.
+- **Cap:** This order applies only to the jobs chosen by the cap of R-010 of
+  `specs/005-collect-jobs/spec.md`: at most 15 per run and per source, the
+  newest chosen first. The choice happens before this order, and this order
+  never changes which jobs are chosen. A job that is not chosen stays
+  `pending` and is published by a later run.
 - **Acceptance:** Given a run that yields, in this order, a job with no
   salary, a range, a fixed salary, a second fixed salary and a second range,
   then the posts are created in this order: the first fixed, the second
   fixed, the first range, the second range, the job with no salary.
+  Given a source that returns 20 new jobs, then only the 15 newest are
+  chosen, and they are posted in the order above. Given a `pending` job from
+  the repository and a job the source returned, both `fixed`, then the job
+  of the source is posted first.
 
 ### R-040 — The post of a job that is gone
 
