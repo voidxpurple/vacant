@@ -6,7 +6,9 @@ import (
 	"encoding/xml"
 	"errors"
 	"fmt"
+	"html"
 	"net/http"
+	"regexp"
 	"strings"
 	"time"
 
@@ -24,6 +26,18 @@ const (
 var (
 	ErrUnexpected    = errors.New("unexpected weworkremotely response")
 	ErrInvalidConfig = errors.New("invalid weworkremotely source config")
+)
+
+var (
+	scriptBlockPattern = regexp.MustCompile(`(?is)<script\b[^>]*>.*?</script>`)
+	styleBlockPattern  = regexp.MustCompile(`(?is)<style\b[^>]*>.*?</style>`)
+	commentPattern     = regexp.MustCompile(`(?s)<!--.*?-->`)
+	paragraphTag       = regexp.MustCompile(`(?i)</?(?:p|div|h[1-6]|blockquote|ul|ol|pre|section|article|header|footer|hr)(?:\s[^>]*)?/?>`)
+	listBreakTag       = regexp.MustCompile(`(?i)</(?:li|tr)>\s*<(?:li|tr)(?:\s[^>]*)?>`)
+	lineTag            = regexp.MustCompile(`(?i)<(?:br|li|tr)(?:\s[^>]*)?/?>`)
+	cellTag            = regexp.MustCompile(`(?i)</?(?:td|th)(?:\s[^>]*)?/?>`)
+	anyTag             = regexp.MustCompile(`<[^>]*>`)
+	horizontalSpace    = regexp.MustCompile("[\t \u00a0]+")
 )
 
 var (
@@ -46,16 +60,17 @@ type feed struct {
 }
 
 type listing struct {
-	Title    string `xml:"title"`
-	Region   string `xml:"region"`
-	Country  string `xml:"country"`
-	State    string `xml:"state"`
-	Skills   string `xml:"skills"`
-	Category string `xml:"category"`
-	Type     string `xml:"type"`
-	PubDate  string `xml:"pubDate"`
-	GUID     string `xml:"guid"`
-	Link     string `xml:"link"`
+	Title       string `xml:"title"`
+	Region      string `xml:"region"`
+	Country     string `xml:"country"`
+	State       string `xml:"state"`
+	Skills      string `xml:"skills"`
+	Category    string `xml:"category"`
+	Type        string `xml:"type"`
+	Description string `xml:"description"`
+	PubDate     string `xml:"pubDate"`
+	GUID        string `xml:"guid"`
+	Link        string `xml:"link"`
 }
 
 func NewSource(client *etiquette.Client, cfg Config) (*Source, error) {
@@ -133,7 +148,7 @@ func (l listing) toRawJob() (app.RawJob, error) {
 		SourceURL:   guid,
 		Title:       title,
 		Company:     company,
-		Body:        strings.TrimSpace(l.Skills),
+		Body:        buildBody(l.Description, l.Skills),
 		PublishedAt: published.UTC(),
 		Location:    joinNonEmpty(l.Region, l.Country, l.State),
 		WorkModel:   "remote",
@@ -151,4 +166,57 @@ func joinNonEmpty(parts ...string) string {
 		}
 	}
 	return strings.Join(kept, listSeparator)
+}
+
+func buildBody(description, skills string) string {
+	desc := descriptionText(description)
+	skills = strings.TrimSpace(skills)
+	switch {
+	case desc == "":
+		return skills
+	case skills == "":
+		return desc
+	default:
+		return desc + "\n\n" + skills
+	}
+}
+
+func descriptionText(raw string) string {
+	text := scriptBlockPattern.ReplaceAllString(raw, "")
+	text = styleBlockPattern.ReplaceAllString(text, "")
+	text = commentPattern.ReplaceAllString(text, "")
+	text = paragraphTag.ReplaceAllString(text, "\n\n")
+	text = listBreakTag.ReplaceAllString(text, "\n")
+	text = lineTag.ReplaceAllString(text, "\n")
+	text = cellTag.ReplaceAllString(text, " ")
+	text = anyTag.ReplaceAllString(text, "")
+	text = html.UnescapeString(text)
+	text = strings.ReplaceAll(text, "\r\n", "\n")
+	text = strings.ReplaceAll(text, "\r", "\n")
+
+	var lines []string
+	pendingBlank := false
+	for _, rawLine := range strings.Split(text, "\n") {
+		line := strings.TrimSpace(horizontalSpace.ReplaceAllString(rawLine, " "))
+		if line == "" {
+			if len(lines) > 0 {
+				pendingBlank = true
+			}
+			continue
+		}
+		if isMetadataLine(line) {
+			continue
+		}
+		if pendingBlank {
+			lines = append(lines, "")
+			pendingBlank = false
+		}
+		lines = append(lines, line)
+	}
+	return strings.Join(lines, "\n")
+}
+
+func isMetadataLine(line string) bool {
+	lowered := strings.ToLower(line)
+	return strings.HasPrefix(lowered, "headquarters:") || strings.HasPrefix(lowered, "url:")
 }
