@@ -53,30 +53,41 @@ func NewPublishJob(
 }
 
 func (p *PublishJob) Run(ctx context.Context, job domain.Job, evaluation domain.LanguageEvaluation) error {
+	created, err := p.run(ctx, job, evaluation)
+	if err != nil {
+		return err
+	}
+	if !created {
+		return nil
+	}
+	return nil
+}
+
+func (p *PublishJob) run(ctx context.Context, job domain.Job, evaluation domain.LanguageEvaluation) (bool, error) {
 	fingerprint := job.Fingerprint()
 	published, err := p.repository.IsPublished(ctx, fingerprint)
 	if err != nil {
-		return fmt.Errorf("check %s: %w", fingerprint, err)
+		return false, fmt.Errorf("check %s: %w", fingerprint, err)
 	}
 	if published {
 		p.clearUnrecorded(fingerprint)
-		return nil
+		return false, nil
 	}
 	if threadID, ok := p.unrecordedThread(fingerprint); ok {
-		return p.recordThread(ctx, fingerprint, job.SourceName(), threadID)
+		return false, p.recordThread(ctx, fingerprint, job.SourceName(), threadID)
 	}
 	post, err := p.renderer.Render(job, evaluation)
 	if err != nil {
-		return fmt.Errorf("render %s: %w", fingerprint, err)
+		return false, fmt.Errorf("render %s: %w", fingerprint, err)
 	}
 	if err := p.repository.SaveJob(ctx, job); err != nil {
-		return fmt.Errorf("save %s: %w", fingerprint, err)
+		return false, fmt.Errorf("save %s: %w", fingerprint, err)
 	}
 	threadID, err := p.publisher.Publish(ctx, post)
 	if err != nil {
-		return fmt.Errorf("publish %s: %w", fingerprint, err)
+		return false, fmt.Errorf("publish %s: %w", fingerprint, err)
 	}
-	return p.recordThread(ctx, fingerprint, job.SourceName(), threadID)
+	return true, p.recordThread(ctx, fingerprint, job.SourceName(), threadID)
 }
 
 func (p *PublishJob) HasUnrecordedThread(fingerprint domain.Fingerprint) bool {

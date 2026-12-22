@@ -652,8 +652,8 @@ func TestCollectJobsDoesNotPublishAGoneOrStalePendingJob(t *testing.T) {
 	if err := h.repository.SavePending(t.Context(), staleJob, nil); err != nil {
 		t.Fatalf("SavePending stale: %v", err)
 	}
-	if err := h.repository.SaveRejection(t.Context(), app.RawJob{SourceName: "a", SourceURL: staleURL}, domain.ReasonStale); err != nil {
-		t.Fatalf("SaveRejection: %v", err)
+	if inserted, err := h.repository.SaveRejection(t.Context(), app.RawJob{SourceName: "a", SourceURL: staleURL}, domain.ReasonStale); err != nil || !inserted {
+		t.Fatalf("SaveRejection = %v, %v; want true, nil", inserted, err)
 	}
 
 	report := run(t, h).Sources[0]

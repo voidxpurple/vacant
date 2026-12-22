@@ -129,7 +129,7 @@ type JobRepository interface {
 	SaveJob(ctx context.Context, job domain.Job) error
 	SavePending(ctx context.Context, job domain.Job, frameworks []domain.Framework) error
 	PendingJobs(ctx context.Context, source string) ([]PendingJob, error)
-	SaveRejection(ctx context.Context, raw RawJob, reason domain.RejectionReason) error
+	SaveRejection(ctx context.Context, raw RawJob, reason domain.RejectionReason) (bool, error)
 	RecordThread(ctx context.Context, fingerprint domain.Fingerprint, threadID string) error
 }
 
@@ -139,6 +139,10 @@ type SearchRepository interface {
 
 type Publisher interface {
 	Publish(ctx context.Context, post Post) (string, error)
+}
+
+type ResultLogWriter interface {
+	WriteBatch(ctx context.Context, contents []string) error
 }
 
 type ForumTag struct {

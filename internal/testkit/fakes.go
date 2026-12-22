@@ -171,9 +171,9 @@ func (r *FakeRepository) hasBlockingRejection(job domain.Job) bool {
 	return false
 }
 
-func (r *FakeRepository) SaveRejection(_ context.Context, raw app.RawJob, reason domain.RejectionReason) error {
+func (r *FakeRepository) SaveRejection(_ context.Context, raw app.RawJob, reason domain.RejectionReason) (bool, error) {
 	if r.err != nil {
-		return r.err
+		return false, r.err
 	}
 	var at time.Time
 	if r.clock != nil {
@@ -183,11 +183,11 @@ func (r *FakeRepository) SaveRejection(_ context.Context, raw app.RawJob, reason
 		if stored.Raw.SourceName == raw.SourceName && stored.Raw.SourceURL == raw.SourceURL &&
 			stored.Reason == reason {
 			r.rejections[i].At = at
-			return nil
+			return false, nil
 		}
 	}
 	r.rejections = append(r.rejections, StoredRejection{Raw: raw, Reason: reason, At: at})
-	return nil
+	return true, nil
 }
 
 func (r *FakeRepository) RecordThread(_ context.Context, fingerprint domain.Fingerprint, threadID string) error {

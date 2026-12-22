@@ -221,14 +221,33 @@ func insertOne(result sql.Result, err error) error {
 	return nil
 }
 
-func (r *JobRepository) SaveRejection(ctx context.Context, raw app.RawJob, reason domain.RejectionReason) error {
-	if err := insertOne(r.db.ExecContext(ctx, `INSERT INTO rejection (source_name, source_url, reason, rejected_at)
-		VALUES (?, ?, ?, ?)
-		ON CONFLICT (source_name, source_url, reason) DO UPDATE SET rejected_at = excluded.rejected_at`,
-		raw.SourceName, raw.SourceURL, string(reason), r.clock.Now().Unix())); err != nil {
-		return fmt.Errorf("save rejection: %w", err)
+func (r *JobRepository) SaveRejection(ctx context.Context, raw app.RawJob, reason domain.RejectionReason) (bool, error) {
+	tx, err := r.db.BeginTx(ctx, nil)
+	if err != nil {
+		return false, fmt.Errorf("save rejection: begin: %w", err)
 	}
-	return nil
+	res, err := tx.ExecContext(ctx, `INSERT INTO rejection (source_name, source_url, reason, rejected_at)
+		VALUES (?, ?, ?, ?)
+		ON CONFLICT (source_name, source_url, reason) DO NOTHING`,
+		raw.SourceName, raw.SourceURL, string(reason), r.clock.Now().Unix())
+	if err != nil {
+		return false, errors.Join(fmt.Errorf("save rejection: %w", err), rollback(tx))
+	}
+	inserted, err := res.RowsAffected()
+	if err != nil {
+		return false, errors.Join(fmt.Errorf("save rejection: count rows: %w", err), rollback(tx))
+	}
+	if inserted == 0 {
+		if err := insertOne(tx.ExecContext(ctx, `UPDATE rejection SET rejected_at = ?
+			WHERE source_name = ? AND source_url = ? AND reason = ?`,
+			r.clock.Now().Unix(), raw.SourceName, raw.SourceURL, string(reason))); err != nil {
+			return false, errors.Join(fmt.Errorf("save rejection: %w", err), rollback(tx))
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return false, fmt.Errorf("save rejection: commit: %w", err)
+	}
+	return inserted == 1, nil
 }
 
 func (r *JobRepository) RecordThread(ctx context.Context, fingerprint domain.Fingerprint, threadID string) error {

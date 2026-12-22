@@ -31,6 +31,10 @@ func TestEveryConfiguredLocaleLoadsABundleThatBuildsTheRendererAndTheTags(t *tes
 			if err != nil || reflect.ValueOf(renderer).IsZero() {
 				t.Fatalf("NewPostRenderer = %+v, %v; want a renderer", renderer, err)
 			}
+			logRenderer, err := app.NewLogRenderer(messages)
+			if err != nil || reflect.ValueOf(logRenderer).IsZero() {
+				t.Fatalf("NewLogRenderer = %+v, %v; want a renderer", logRenderer, err)
+			}
 			names, err := app.NewTagNames(messages)
 			if err != nil || len(names.All()) != 20 {
 				t.Fatalf("NewTagNames = %+v, %v; want 20 names", names, err)
@@ -59,6 +63,11 @@ func TestEveryConfiguredLocaleLoadsABundleThatBuildsTheRendererAndTheTags(t *tes
 			}
 			for _, level := range domain.Levels() {
 				key := app.RoleKey(app.RoleKindLevel, string(level))
+				if messages[key] == "" {
+					t.Errorf("bundle lacks %s", key)
+				}
+			}
+			for _, key := range app.LogMessageKeys() {
 				if messages[key] == "" {
 					t.Errorf("bundle lacks %s", key)
 				}
