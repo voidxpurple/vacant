@@ -6,13 +6,12 @@ import (
 	"encoding/xml"
 	"errors"
 	"fmt"
-	"html"
 	"net/http"
-	"regexp"
 	"strings"
 	"time"
 
 	"vacant/internal/adapters/sources/etiquette"
+	"vacant/internal/adapters/sources/htmltext"
 	"vacant/internal/app"
 )
 
@@ -26,18 +25,6 @@ const (
 var (
 	ErrUnexpected    = errors.New("unexpected weworkremotely response")
 	ErrInvalidConfig = errors.New("invalid weworkremotely source config")
-)
-
-var (
-	scriptBlockPattern = regexp.MustCompile(`(?is)<script\b[^>]*>.*?</script>`)
-	styleBlockPattern  = regexp.MustCompile(`(?is)<style\b[^>]*>.*?</style>`)
-	commentPattern     = regexp.MustCompile(`(?s)<!--.*?-->`)
-	paragraphTag       = regexp.MustCompile(`(?i)</?(?:p|div|h[1-6]|blockquote|ul|ol|pre|section|article|header|footer|hr)(?:\s[^>]*)?/?>`)
-	listBreakTag       = regexp.MustCompile(`(?i)</(?:li|tr)>\s*<(?:li|tr)(?:\s[^>]*)?>`)
-	lineTag            = regexp.MustCompile(`(?i)<(?:br|li|tr)(?:\s[^>]*)?/?>`)
-	cellTag            = regexp.MustCompile(`(?i)</?(?:td|th)(?:\s[^>]*)?/?>`)
-	anyTag             = regexp.MustCompile(`<[^>]*>`)
-	horizontalSpace    = regexp.MustCompile("[\t \u00a0]+")
 )
 
 var (
@@ -169,7 +156,7 @@ func joinNonEmpty(parts ...string) string {
 }
 
 func buildBody(description, skills string) string {
-	desc := descriptionText(description)
+	desc := htmltext.PlainTextFiltered(description, isMetadataLine)
 	skills = strings.TrimSpace(skills)
 	switch {
 	case desc == "":
@@ -179,41 +166,6 @@ func buildBody(description, skills string) string {
 	default:
 		return desc + "\n\n" + skills
 	}
-}
-
-func descriptionText(raw string) string {
-	text := scriptBlockPattern.ReplaceAllString(raw, "")
-	text = styleBlockPattern.ReplaceAllString(text, "")
-	text = commentPattern.ReplaceAllString(text, "")
-	text = paragraphTag.ReplaceAllString(text, "\n\n")
-	text = listBreakTag.ReplaceAllString(text, "\n")
-	text = lineTag.ReplaceAllString(text, "\n")
-	text = cellTag.ReplaceAllString(text, " ")
-	text = anyTag.ReplaceAllString(text, "")
-	text = html.UnescapeString(text)
-	text = strings.ReplaceAll(text, "\r\n", "\n")
-	text = strings.ReplaceAll(text, "\r", "\n")
-
-	var lines []string
-	pendingBlank := false
-	for _, rawLine := range strings.Split(text, "\n") {
-		line := strings.TrimSpace(horizontalSpace.ReplaceAllString(rawLine, " "))
-		if line == "" {
-			if len(lines) > 0 {
-				pendingBlank = true
-			}
-			continue
-		}
-		if isMetadataLine(line) {
-			continue
-		}
-		if pendingBlank {
-			lines = append(lines, "")
-			pendingBlank = false
-		}
-		lines = append(lines, line)
-	}
-	return strings.Join(lines, "\n")
 }
 
 func isMetadataLine(line string) bool {
