@@ -61,8 +61,9 @@ release. Milestones: M1 and M5.
   - the forum channel and the message locale are chosen by `/vacant setup`
     and kept in storage (R-008 of `specs/004-publish-jobs/spec.md`); until
     then the locale is `en` (R-018 of that spec);
-  - the notification roles are created and recorded by the bot (R-037 of
-    `specs/004-publish-jobs/spec.md`);
+  - member notification filters and pending DM deliveries are stored by
+    the bot (R-037 of `specs/004-publish-jobs/spec.md`); no role id is
+    stored;
   - the administrative commands are limited by the Administrator
     permission (R-015 of `specs/004-publish-jobs/spec.md`).
 - **Application id:** no variable holds it. At start, before it registers
