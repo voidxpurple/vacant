@@ -10,7 +10,10 @@ var (
 	ErrOtherGuild = errors.New("setup is recorded for another guild")
 )
 
-const ForumNameKey = "forum.name"
+const (
+	ForumNameKey      = "forum.name"
+	LogChannelNameKey = "log.channel.name"
+)
 
 type ForumRefusedError struct {
 	NotCommunity bool
@@ -31,22 +34,58 @@ type SetupRequest struct {
 	Locale  string
 }
 
+type LogChannelRefusedError struct {
+	Code    int
+	Message string
+}
+
+func (e *LogChannelRefusedError) Error() string {
+	if e.Code != 0 {
+		return fmt.Sprintf("%d %s", e.Code, e.Message)
+	}
+	return e.Message
+}
+
+type LogChannelSetup interface {
+	ChannelExists(ctx context.Context, channelID string) (bool, error)
+	MissingPermissions(ctx context.Context, guildID string) ([]string, error)
+	CreateLogChannel(ctx context.Context, guildID, name string) (string, error)
+}
+
 type SetupReport struct {
-	Missing []string
-	Tags    TagSyncReport
-	Locale  string
+	Missing    []string
+	Tags       TagSyncReport
+	Locale     string
+	LogMissing []string
+	LogRefused string
+}
+
+type SetupOption func(*SetupForum)
+
+func WithLogChannelSetup(logChannels LogChannelSetup) SetupOption {
+	return func(s *SetupForum) {
+		s.logChannels = logChannels
+	}
 }
 
 type SetupForum struct {
-	store   SetupStore
-	opener  ForumOpener
-	creator ForumCreator
-	bundles map[string]Messages
-	names   map[string]TagNames
-	emoji   TagEmoji
+	store       SetupStore
+	opener      ForumOpener
+	creator     ForumCreator
+	logChannels LogChannelSetup
+	bundles     map[string]Messages
+	names       map[string]TagNames
+	emoji       TagEmoji
 }
 
-func NewSetupForum(store SetupStore, opener ForumOpener, creator ForumCreator, bundles map[string]Messages, emoji TagEmoji) (*SetupForum, error) {
+func NewSetupForum(
+	store SetupStore,
+	opener ForumOpener,
+	creator ForumCreator,
+	bundles map[string]Messages,
+	emoji TagEmoji,
+	opts ...SetupOption,
+) (*SetupForum, error) {
 	names := make(map[string]TagNames, len(bundles))
 	for locale, messages := range bundles {
 		tagNames, err := NewTagNames(messages)
@@ -55,7 +94,13 @@ func NewSetupForum(store SetupStore, opener ForumOpener, creator ForumCreator, b
 		}
 		names[locale] = tagNames
 	}
-	return &SetupForum{store: store, opener: opener, creator: creator, bundles: bundles, names: names, emoji: emoji}, nil
+	s := &SetupForum{store: store, opener: opener, creator: creator, bundles: bundles, names: names, emoji: emoji}
+	for _, opt := range opts {
+		if opt != nil {
+			opt(s)
+		}
+	}
+	return s, nil
 }
 
 func (s *SetupForum) Run(ctx context.Context, request SetupRequest) (SetupReport, error) {
@@ -108,10 +153,52 @@ func (s *SetupForum) Run(ctx context.Context, request SetupRequest) (SetupReport
 	if err != nil {
 		return SetupReport{}, fmt.Errorf("sync the forum tags: %w", err)
 	}
+	if found {
+		record.LogChannelID = recorded.LogChannelID
+	}
+	var logMissing []string
+	var logRefused string
+	record.LogChannelID, logMissing, logRefused = s.ensureLogChannel(ctx, record)
 	if err := s.store.WriteSetup(ctx, record); err != nil {
 		return SetupReport{}, fmt.Errorf("record the setup: %w", err)
 	}
-	return SetupReport{Tags: tags, Locale: record.Locale}, nil
+	return SetupReport{
+		Tags:       tags,
+		Locale:     record.Locale,
+		LogMissing: logMissing,
+		LogRefused: logRefused,
+	}, nil
+}
+
+func (s *SetupForum) ensureLogChannel(ctx context.Context, record SetupRecord) (string, []string, string) {
+	if s.logChannels == nil {
+		return record.LogChannelID, nil, ""
+	}
+	if record.LogChannelID != "" {
+		exists, err := s.logChannels.ChannelExists(ctx, record.LogChannelID)
+		if err != nil {
+			return record.LogChannelID, nil, err.Error()
+		}
+		if exists {
+			return record.LogChannelID, nil, ""
+		}
+	}
+	missing, err := s.logChannels.MissingPermissions(ctx, record.GuildID)
+	if err != nil {
+		return "", nil, err.Error()
+	}
+	if len(missing) > 0 {
+		return "", missing, ""
+	}
+	name := s.bundles[record.Locale][LogChannelNameKey]
+	if name == "" {
+		return "", nil, fmt.Errorf("%w: %s", ErrMissingMessage, LogChannelNameKey).Error()
+	}
+	channelID, err := s.logChannels.CreateLogChannel(ctx, record.GuildID, name)
+	if err != nil {
+		return "", nil, err.Error()
+	}
+	return channelID, nil, ""
 }
 
 func (s *SetupForum) renameTags(ctx context.Context, forum TagForum, from, to TagNames) error {
