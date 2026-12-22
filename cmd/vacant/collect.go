@@ -389,6 +389,9 @@ func logRun(ctx context.Context, log *slog.Logger, name string, report app.Colle
 		if source.PublishErr != nil {
 			log.ErrorContext(ctx, "publish failed", "source", source.Source, "error", source.PublishErr)
 		}
+		if source.GoneErr != nil {
+			log.WarnContext(ctx, "gone jobs failed", "source", source.Source, "error", source.GoneErr)
+		}
 		log.InfoContext(ctx, "source collected",
 			"source", source.Source, "fetched", source.Fetched, "published", source.Published,
 			"duplicates", source.Duplicates, "rejected", source.Rejected)

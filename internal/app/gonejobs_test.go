@@ -1,6 +1,7 @@
 package app_test
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"io"
@@ -27,6 +28,7 @@ type goneHarness struct {
 	clock   *testkit.FakeClock
 	urls    []string
 	tracked map[string]app.Candidate
+	logs    *bytes.Buffer
 }
 
 const goneSourceName = "fake"
@@ -44,7 +46,8 @@ func newGoneHarness(t *testing.T, declaration app.GoneDeclaration, missedRuns in
 	repository := testkit.NewFakeRepositoryWithClock(clock)
 	publisher := testkit.NewFakePublisher()
 	poster := testkit.NewFakeGonePoster()
-	gone, err := app.NewGoneJobs(repository, poster, clock, missedRuns, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	logs := &bytes.Buffer{}
+	gone, err := app.NewGoneJobs(repository, poster, clock, missedRuns, slog.New(slog.NewTextHandler(logs, nil)))
 	if err != nil {
 		t.Fatalf("NewGoneJobs: %v", err)
 	}
@@ -55,7 +58,7 @@ func newGoneHarness(t *testing.T, declaration app.GoneDeclaration, missedRuns in
 	)
 	return goneHarness{
 		harness: harness{repository: repository, publisher: publisher, useCase: useCase},
-		source:  fake, poster: poster, clock: clock, urls: urls, tracked: candidates,
+		source:  fake, poster: poster, clock: clock, urls: urls, tracked: candidates, logs: logs,
 	}
 }
 

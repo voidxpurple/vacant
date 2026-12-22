@@ -35,6 +35,7 @@ type goneServer struct {
 	requests   []goneRequest
 	statusFor  map[string][]int
 	retryAfter string
+	code       int
 }
 
 func (g *goneServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -55,7 +56,7 @@ func (g *goneServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if status == http.StatusTooManyRequests && g.retryAfter != "" {
 			w.Header().Set("Retry-After", g.retryAfter)
 		}
-		g.reply(w, status, map[string]any{"message": "refused", "code": 0})
+		g.reply(w, status, map[string]any{"message": "refused", "code": g.code})
 		return
 	}
 	switch {
@@ -323,6 +324,37 @@ func TestGonePosterLeavesAnotherDiscordErrorToTheCaller(t *testing.T) {
 	var restErr *rest.Error
 	if err == nil || errors.As(err, &missing) || !errors.As(err, &restErr) {
 		t.Fatalf("Apply = %v, want the Discord error and not a permission error", err)
+	}
+}
+
+func TestGonePosterNamesTheStepStatusAndCodeOfAFailure(t *testing.T) {
+	cases := map[string]struct {
+		action app.GoneAction
+		status int
+		code   int
+	}{
+		"title":  {action: app.GoneActionClose, status: http.StatusInternalServerError, code: 0},
+		"body":   {action: app.GoneActionClose, status: http.StatusForbidden, code: 50013},
+		"lock":   {action: app.GoneActionClose, status: http.StatusBadRequest, code: 50035},
+		"delete": {action: app.GoneActionDelete, status: http.StatusForbidden, code: 50001},
+	}
+	for step, c := range cases {
+		t.Run(step, func(t *testing.T) {
+			h := newGoneHarness(t, &goneServer{statusFor: map[string][]int{step: {c.status}}, code: c.code})
+			post := goneClose(t)
+			post.Action = c.action
+
+			err := h.poster.Apply(t.Context(), post)
+
+			var failed *app.GonePostError
+			if !errors.As(err, &failed) {
+				t.Fatalf("Apply = %v, want a GonePostError", err)
+			}
+			if failed.Step != step || failed.Status != c.status || failed.Code != c.code {
+				t.Fatalf("failure = step %q status %d code %d, want %q %d %d",
+					failed.Step, failed.Status, failed.Code, step, c.status, c.code)
+			}
+		})
 	}
 }
 
