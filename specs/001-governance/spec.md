@@ -306,6 +306,35 @@ Issues cite these rules by id. They also live in `AGENTS.md`.
 - **Acceptance:** Given a module with its test files deleted, then the test
   step fails.
 
+### R-044 — Failed test summary
+
+- **Requirement:** When the `go-test` step fails (`go test` exits non-zero),
+  after printing the full test output it prints a short summary that fits
+  within the failure tail of the engine (`ENGINE_TAIL_LINES`). Every failed
+  package is named, with its `-test.shuffle` seed when present, a data race
+  note when the race detector reported a data race, and its failure reason
+  when available (such as a compile error or panic), before any failing test
+  name is listed. Failing test names follow afterward. When all lines do not
+  fit within `ENGINE_TAIL_LINES`, only test names are left out and the summary
+  states how many failing tests were omitted. If even the failed package lines
+  (together with the header and omission line) exceed `ENGINE_TAIL_LINES` —
+  which cannot happen in this module while its package count stays below
+  `ENGINE_TAIL_LINES` — package lines are capped to fit and the summary states
+  how many failed packages and failing tests were omitted. A passing run
+  keeps its existing output unchanged.
+- **Acceptance:** Given a failing test in a package that is not the last one,
+  when the runner runs `go-test`, then the failure tail names the package, the
+  test and the `-test.shuffle` value. Given a data race, then the tail says so
+  and names the package. Given a package that does not compile or a test that
+  panics, then the tail names the package. Given more failures than
+  `ENGINE_TAIL_LINES` can hold (for example many failing tests in one package
+  and one in another), then every failed package is named with its shuffle
+  seed and data race note before any test name, only test names are left out
+  and the tail says how many. Given more failed packages than
+  `ENGINE_TAIL_LINES` can hold, then the summary fits within
+  `ENGINE_TAIL_LINES` and says how many packages and tests were left out. Given
+  a passing run, then the output does not change.
+
 ### R-028 — AST rules
 
 - **Requirement:** ast-grep rules enforce code quality and layering. Each rule

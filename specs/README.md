@@ -34,7 +34,7 @@ specs/
 
 - `001-governance`: engineering rules, pipeline, hooks, guard, agent roles,
   coverage, AST rules, supply chain, community files, repository settings.
-  Requirements R-019 to R-026, R-028 to R-033 and R-036. Milestone M0.
+  Requirements R-019 to R-026, R-028 to R-033, R-036 and R-044. Milestone M0.
 - `002-foundations`: hexagonal layout, configuration, health check, tested
   dependency table, release. Requirements R-016, R-017, R-027, R-034 and
   R-043. Milestones M1 and M5.
