@@ -23,33 +23,39 @@ Decided:
 - A snapshot is never overwritten. SQLite needs the target to be a file
   that does not exist or is empty [S1], and `Backup` returns
   `ErrBackupTargetExists` when the file is not empty.
+- The bot takes a snapshot every 24 hours while it runs and keeps the
+  newest seven (`cmd/vacant/backup.go`).
 - A copy of each snapshot is kept outside the host (ADR-006, ADR-017).
 
 Not decided yet, and left to a follow-up issue:
 
 - The destination of the copy. ADR-017 does not name one, and this
   runbook does not invent it.
-- How long snapshots are kept. Until the destination is chosen, keep the
-  last seven daily snapshots and delete the older ones by hand. This is a
-  proposal for a maintainer to confirm.
-- The schedule. `Backup` is not called by the scheduler yet. Wiring it
-  needs the composition root and a decision on the interval, which are
-  outside the issue that added this runbook.
-- Whether the Discloud Free plan keeps run-time files across a restart
-  and a new upload. The first-deploy checklist in ADR-017 tests it, and the
-  backup depends on its result.
+- Whether Discloud keeps run-time files across a restart and a new upload
+  on the plan in force. The first-deploy checklist in ADR-017 tests it, and
+  the backup depends on its result.
 
-## Take a snapshot
+## Where the snapshots are
 
-1. Choose a directory for snapshots that is on the persistent volume of
-   the host and outside the repository. Create it with the mode 0700.
-2. Call `storage.Backup(ctx, db, clock, dir)`. It returns the path of the
-   new file. An existing snapshot is never changed, because the code
-   refuses a non-empty target. After an error, the directory may hold a
-   partial file with the name of that snapshot. Delete it before it is
-   copied or trusted.
-3. Check that the file is not empty and that its size is of the same order
+The bot writes them to the folder `backups/` in the directory of the
+database, and creates that folder with the mode 0700. On Discloud that is
+`/home/discloud/backups/`.
+
+1. The first snapshot is taken 24 hours after the start, not at the start. A
+   restart begins the 24 hours again, so a bot that restarts more often than
+   that takes no snapshot.
+2. Each snapshot gives the log line `"msg":"backup written"` with the file
+   name. A failure gives `"msg":"backup failed"`. After a failure, the
+   folder may hold a partial file with the name of that snapshot. Delete it
+   before it is copied or trusted.
+3. After each snapshot the bot removes all but the newest seven. A failure
+   there gives `"msg":"backup pruning failed"`. A file with another name is
+   never removed.
+4. Check that a snapshot is not empty and that its size is of the same order
    as the database. Do not print its content.
+
+The seven snapshots are on the same volume as the database, so they do not
+survive the loss of that volume.
 
 ## Copy the snapshot outside the host
 
@@ -59,8 +65,8 @@ Not decided yet, and left to a follow-up issue:
    the secret store of the host (ER-009). It is never in the repository,
    in a snapshot, in a log or in a command line that a log keeps.
 3. Compare the size of the copy with the size of the snapshot.
-4. Delete the local snapshot after the copy succeeds, to keep the volume
-   free.
+4. Leave the local snapshot in place. The bot removes it when seven newer
+   ones exist.
 5. Record the people who can read the destination outside the host
    account, as ADR-017 asks, so that the loss of one owner does not lose
    the data.
