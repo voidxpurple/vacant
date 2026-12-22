@@ -169,3 +169,18 @@ command.jobs.invalid_option: "The value of the {option} option is not valid."
 command.jobs.missing_option: "Set the {option} option when filtering by minimum salary."
 command.jobs.cooldown: "Wait {seconds}s before searching again."
 dm.job_alert: "New job matching your filters: **{title}**\n{link}"
+log.unknown: Unknown
+log.result.published: published
+log.result.rejected: rejected
+log.field.job_link: Job link
+log.field.apply_link: Apply link
+log.field.result: Result
+log.field.reason: Reason
+log.field.company: Company
+log.field.level: Level
+log.field.area: Area
+log.field.contract: Contract
+log.field.work_model: Work model
+log.field.salary: Salary
+log.field.country: Country
+log.field.language: Posting language

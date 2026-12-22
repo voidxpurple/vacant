@@ -169,3 +169,18 @@ command.jobs.invalid_option: "O valor da opção {option} não é válido."
 command.jobs.missing_option: "Informe a opção {option} ao filtrar por salário mínimo."
 command.jobs.cooldown: "Aguarde {seconds}s antes de buscar de novo."
 dm.job_alert: "Nova vaga para os seus filtros: **{title}**\n{link}"
+log.unknown: Desconhecido
+log.result.published: publicada
+log.result.rejected: rejeitada
+log.field.job_link: Link da vaga
+log.field.apply_link: Link para se candidatar
+log.field.result: Resultado
+log.field.reason: Motivo
+log.field.company: Empresa
+log.field.level: Nível
+log.field.area: Área
+log.field.contract: Contrato
+log.field.work_model: Modelo de trabalho
+log.field.salary: Salário
+log.field.country: País
+log.field.language: Idioma da vaga
