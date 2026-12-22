@@ -53,6 +53,35 @@ func (r *JobRepository) MarkGone(ctx context.Context, fingerprint domain.Fingerp
 	return nil
 }
 
+func unixOrNull(at time.Time) sql.NullInt64 {
+	return sql.NullInt64{Int64: at.Unix(), Valid: !at.IsZero()}
+}
+
+func (r *JobRepository) RecordExpiry(ctx context.Context, job domain.Job) error {
+	if err := exec(r.db.ExecContext(ctx, `UPDATE job SET expires_at = ?
+		WHERE fingerprint = ? AND source_name = ? AND gone_at IS NULL`,
+		unixOrNull(job.ExpiresAt()), string(job.Fingerprint()), job.SourceName())); err != nil {
+		return fmt.Errorf("record expiry: %w", err)
+	}
+	return nil
+}
+
+func (r *JobRepository) ExpiredJobs(
+	ctx context.Context, source string, now time.Time,
+) ([]domain.Fingerprint, error) {
+	values, err := childValues(ctx, r.db, `SELECT fingerprint FROM job
+		WHERE source_name = ? AND gone_at IS NULL AND expires_at <= ?
+		ORDER BY fingerprint`, source, now.Unix())
+	if err != nil {
+		return nil, fmt.Errorf("list expired jobs: %w", err)
+	}
+	expired := make([]domain.Fingerprint, len(values))
+	for i, value := range values {
+		expired[i] = domain.Fingerprint(value)
+	}
+	return expired, nil
+}
+
 func (r *JobRepository) RecordCollection(
 	ctx context.Context, source string, seen []domain.Fingerprint,
 ) ([]app.MissedJob, error) {
@@ -147,14 +176,14 @@ type querier interface {
 const storedJobColumns = `fingerprint, title, company, source_name, source_url,
 	apply_link, summary, contract_type, work_model, area, level, salary_kind, language,
 	thread_id, salary_currency, salary_period, country, remote_scope, remote_region,
-	salary_min, salary_max, published_at`
+	salary_min, salary_max, published_at, expires_at`
 
 type storedJob struct {
 	fingerprint, title, company, sourceName, sourceURL, applyLink, summary string
 	contractType, workModel, area, level, salaryKind, language             string
 	threadID, salaryCurrency, salaryPeriod, country, remoteScope           sql.NullString
 	remoteRegion                                                           sql.NullString
-	salaryMin, salaryMax                                                   sql.NullInt64
+	salaryMin, salaryMax, expiresAt                                        sql.NullInt64
 	publishedAt                                                            int64
 	attempts                                                               int
 }
@@ -164,7 +193,7 @@ func (s *storedJob) scanColumns(extra ...any) []any {
 		&s.fingerprint, &s.title, &s.company, &s.sourceName, &s.sourceURL,
 		&s.applyLink, &s.summary, &s.contractType, &s.workModel, &s.area, &s.level, &s.salaryKind,
 		&s.language, &s.threadID, &s.salaryCurrency, &s.salaryPeriod, &s.country, &s.remoteScope,
-		&s.remoteRegion, &s.salaryMin, &s.salaryMax, &s.publishedAt,
+		&s.remoteRegion, &s.salaryMin, &s.salaryMax, &s.publishedAt, &s.expiresAt,
 	}
 	return append(cols, extra...)
 }
@@ -219,7 +248,11 @@ func rebuildJob(ctx context.Context, q querier, s storedJob) (domain.Job, error)
 		}
 		languages = append(languages, parsed)
 	}
-	job, err := domain.NewJob(domain.JobCandidate{
+	var expiresAt time.Time
+	if s.expiresAt.Valid {
+		expiresAt = time.Unix(s.expiresAt.Int64, 0).UTC()
+	}
+	job, err := domain.NewJobKeepingApplyLink(domain.JobCandidate{
 		Title:          s.title,
 		Company:        s.company,
 		SourceName:     s.sourceName,
@@ -235,6 +268,7 @@ func rebuildJob(ctx context.Context, q querier, s storedJob) (domain.Job, error)
 		Language:       language,
 		StackLanguages: languages,
 		PublishedAt:    time.Unix(s.publishedAt, 0).UTC(),
+		ExpiresAt:      expiresAt,
 	})
 	if err != nil {
 		return domain.Job{}, fmt.Errorf("job: %w", err)
@@ -310,8 +344,8 @@ const (
 	remoteCountryQuery = "SELECT country FROM remote_country WHERE fingerprint = ? ORDER BY country"
 )
 
-func childValues(ctx context.Context, q querier, query, fingerprint string) ([]string, error) {
-	rows, err := q.QueryContext(ctx, query, fingerprint)
+func childValues(ctx context.Context, q querier, query string, args ...any) ([]string, error) {
+	rows, err := q.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, fmt.Errorf("read child rows: %w", err)
 	}
