@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -29,14 +30,39 @@ type startFailure struct {
 	closeCode  int
 }
 
+type syncBuffer struct {
+	mu  sync.Mutex
+	buf strings.Builder
+}
+
+func (b *syncBuffer) Write(p []byte) (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	n, err := b.buf.Write(p)
+	if err != nil {
+		return n, fmt.Errorf("write log buffer: %w", err)
+	}
+	return n, nil
+}
+
+func (b *syncBuffer) String() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.String()
+}
+
 type startServer struct {
 	rest       *discordRecorder
 	gatewayURL string
 	dropFirst  <-chan struct{}
 
-	connections atomic.Int32
-	mu          sync.Mutex
-	failures    map[string][]startFailure
+	connections  atomic.Int32
+	clientFrames atomic.Int64
+	wg           sync.WaitGroup
+	mu           sync.Mutex
+	failures     map[string][]startFailure
+	conns        map[*websocket.Conn]struct{}
+	closeErrs    []error
 }
 
 const (
@@ -82,49 +108,92 @@ func (s *startServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	s.rest.ServeHTTP(w, r)
 }
 
-func (s *startServer) serveGateway(w http.ResponseWriter, r *http.Request, closeCode int) {
-	conn, err := (&websocket.Upgrader{}).Upgrade(w, r, nil)
-	if err != nil {
-		s.rest.t.Errorf("upgrade: %v", err)
+func (s *startServer) trackConnection(conn *websocket.Conn) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.conns == nil {
+		s.conns = map[*websocket.Conn]struct{}{}
+	}
+	s.conns[conn] = struct{}{}
+}
+
+func (s *startServer) removeConnection(conn *websocket.Conn) {
+	s.mu.Lock()
+	_, tracked := s.conns[conn]
+	delete(s.conns, conn)
+	s.mu.Unlock()
+	if !tracked {
 		return
 	}
-	defer func() {
-		if err := conn.Close(); err != nil {
-			s.rest.t.Logf("close the server side: %v", err)
+	if err := conn.Close(); err != nil && !errors.Is(err, net.ErrClosed) {
+		s.mu.Lock()
+		s.closeErrs = append(s.closeErrs, err)
+		s.mu.Unlock()
+	}
+}
+
+func (s *startServer) closeConnections() {
+	s.mu.Lock()
+	conns := make([]*websocket.Conn, 0, len(s.conns))
+	for conn := range s.conns {
+		conns = append(conns, conn)
+		delete(s.conns, conn)
+	}
+	s.mu.Unlock()
+	for _, conn := range conns {
+		if err := conn.Close(); err != nil && !errors.Is(err, net.ErrClosed) {
+			s.mu.Lock()
+			s.closeErrs = append(s.closeErrs, err)
+			s.mu.Unlock()
 		}
-	}()
+	}
+}
+
+func (s *startServer) serveGateway(w http.ResponseWriter, r *http.Request, closeCode int) {
+	s.wg.Add(1)
+	defer s.wg.Done()
+	conn, err := (&websocket.Upgrader{}).Upgrade(w, r, nil)
+	if err != nil {
+		return
+	}
+	s.trackConnection(conn)
+	defer s.removeConnection(conn)
 	attempt := s.connections.Add(1)
 	hello := `{"op":10,"d":{"heartbeat_interval":45000}}`
 	if err := conn.WriteMessage(websocket.TextMessage, []byte(hello)); err != nil {
-		s.rest.t.Logf("send HELLO: %v", err)
 		return
 	}
 	switch {
 	case closeCode != 0:
 		message := websocket.FormatCloseMessage(closeCode, "refused")
 		if err := conn.WriteMessage(websocket.CloseMessage, message); err != nil {
-			s.rest.t.Logf("send the close frame: %v", err)
+			return
 		}
 	case attempt > 1 && s.dropFirst != nil:
 		resumed := `{"op":0,"s":2,"t":"RESUMED","d":{}}`
 		if err := conn.WriteMessage(websocket.TextMessage, []byte(resumed)); err != nil {
-			s.rest.t.Logf("send RESUMED: %v", err)
+			return
 		}
 	default:
 		ready := fmt.Sprintf(`{"op":0,"s":1,"t":"READY","d":{"v":10,"session_id":"s","resume_gateway_url":%q,"user":{"id":"500"}}}`, s.gatewayURL)
 		if err := conn.WriteMessage(websocket.TextMessage, []byte(ready)); err != nil {
-			s.rest.t.Logf("send READY: %v", err)
+			return
 		}
 	}
-	done := make(chan struct{})
-	defer close(done)
 	if attempt == 1 && s.dropFirst != nil {
+		done := make(chan struct{})
+		dropDone := make(chan struct{})
+		defer func() {
+			close(done)
+			<-dropDone
+		}()
 		go func() {
+			defer close(dropDone)
 			select {
 			case <-s.dropFirst:
 				message := websocket.FormatCloseMessage(4000, "lost")
 				if err := conn.WriteControl(websocket.CloseMessage, message, time.Now().Add(time.Second)); err != nil {
-					s.rest.t.Logf("send the drop close frame: %v", err)
+					return
 				}
 			case <-done:
 			}
@@ -135,14 +204,16 @@ func (s *startServer) serveGateway(w http.ResponseWriter, r *http.Request, close
 		if err != nil {
 			return
 		}
-		s.rest.t.Logf("the client sent %d bytes of type %d", len(data), kind)
+		if kind >= 0 && len(data) > 0 {
+			s.clientFrames.Add(1)
+		}
 	}
 }
 
 type startRun struct {
 	server *startServer
 	url    string
-	logs   *strings.Builder
+	logs   *syncBuffer
 	waits  []time.Duration
 	probe  app.Probe
 	onWait func(ctx context.Context)
@@ -154,13 +225,17 @@ func newStartRun(t *testing.T, failures map[string][]startFailure) *startRun {
 	t.Helper()
 	server := &startServer{rest: &discordRecorder{t: t}, failures: failures}
 	srv := testkit.NewServer(t, server)
+	t.Cleanup(func() {
+		server.closeConnections()
+		server.wg.Wait()
+	})
 	gatewayURL := "ws" + strings.TrimPrefix(srv.URL, "http")
 	server.gatewayURL = gatewayURL
 	return &startRun{
 		server:     server,
 		url:        srv.URL,
 		gatewayURL: gatewayURL,
-		logs:       &strings.Builder{},
+		logs:       &syncBuffer{},
 	}
 }
 

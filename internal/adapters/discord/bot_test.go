@@ -64,7 +64,7 @@ type botHarness struct {
 	order    *orderLog
 	gateway  *orderedGateway
 	handler  gateway.EventHandlerFunc
-	logs     *strings.Builder
+	logs     *syncBuffer
 	repo     *testkit.FakeRepository
 	filters  *testkit.FakeMemberFilterStore
 	clock    *testkit.FakeClock
@@ -147,7 +147,7 @@ func newBotHarnessWith(t *testing.T, openErr error, store app.RecordStore) *botH
 		recorder: &discordRecorder{t: t},
 		order:    order,
 		gateway:  &orderedGateway{order: order, openErr: openErr},
-		logs:     &strings.Builder{},
+		logs:     &syncBuffer{},
 		repo:     repo,
 		filters:  filters,
 		clock:    clock,
@@ -437,6 +437,103 @@ func TestTheRESTClientDoesNotRetryA429OnItsOwn(t *testing.T) {
 	}
 	if got := requests.Load(); got != 1 {
 		t.Fatalf("the server saw %d requests, want 1: the publisher owns the retry", got)
+	}
+}
+
+func TestNewRESTRecordsBucketed429AndBlocksFollowUpWithinRetryAfter(t *testing.T) {
+	var requests atomic.Int32
+	srv := testkit.NewServer(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		requests.Add(1)
+		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set("X-RateLimit-Bucket", "bucket-route")
+		w.Header().Set("Via", "1.1 discord")
+		w.Header().Set("Retry-After", "5")
+		w.WriteHeader(http.StatusTooManyRequests)
+		if err := json.NewEncoder(w).Encode(map[string]any{"message": "rate limited", "retry_after": 5, "global": false}); err != nil {
+			t.Errorf("encode: %v", err)
+		}
+	}))
+
+	client := discord.NewREST(canary, rest.WithURL(srv.URL))
+	channel, err := client.GetChannel(1000)
+	var restErr *rest.Error
+	if !errors.As(err, &restErr) || restErr.Response == nil || restErr.Response.StatusCode != http.StatusTooManyRequests {
+		t.Fatalf("first GetChannel = (%v, %v), want HTTP 429 *rest.Error", channel, err)
+	}
+
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Millisecond)
+	defer cancel()
+	channel, err = client.GetChannel(1000, rest.WithCtx(ctx))
+	if !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("second GetChannel = (%v, %v), want context.DeadlineExceeded", channel, err)
+	}
+	if got := requests.Load(); got != 1 {
+		t.Fatalf("server saw %d requests, want 1", got)
+	}
+}
+
+func TestNewRESTRecordsGlobal429AndBlocksOtherEndpoints(t *testing.T) {
+	var requests atomic.Int32
+	srv := testkit.NewServer(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		requests.Add(1)
+		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set("X-RateLimit-Bucket", "bucket-global")
+		w.Header().Set("X-RateLimit-Global", "true")
+		w.Header().Set("Retry-After", "5")
+		w.WriteHeader(http.StatusTooManyRequests)
+		if err := json.NewEncoder(w).Encode(map[string]any{"message": "rate limited", "retry_after": 5, "global": true}); err != nil {
+			t.Errorf("encode: %v", err)
+		}
+	}))
+
+	client := discord.NewREST(canary, rest.WithURL(srv.URL))
+	channel, err := client.GetChannel(1000)
+	var restErr *rest.Error
+	if !errors.As(err, &restErr) || restErr.Response == nil || restErr.Response.StatusCode != http.StatusTooManyRequests {
+		t.Fatalf("GetChannel = (%v, %v), want HTTP 429 *rest.Error", channel, err)
+	}
+
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Millisecond)
+	defer cancel()
+	application, err := client.GetCurrentApplication(rest.WithCtx(ctx))
+	if !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("GetCurrentApplication = (%v, %v), want context.DeadlineExceeded", application, err)
+	}
+	if got := requests.Load(); got != 1 {
+		t.Fatalf("server saw %d requests, want 1", got)
+	}
+}
+
+func TestNewRESTPasses429WithoutBucketHeaderToCallerWithRetryAfter(t *testing.T) {
+	var requests atomic.Int32
+	srv := testkit.NewServer(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		requests.Add(1)
+		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set("Retry-After", "5")
+		w.WriteHeader(http.StatusTooManyRequests)
+		if err := json.NewEncoder(w).Encode(map[string]any{"message": "rate limited", "retry_after": 5, "global": false}); err != nil {
+			t.Errorf("encode: %v", err)
+		}
+	}))
+
+	client := discord.NewREST(canary, rest.WithURL(srv.URL))
+	channel, err := client.GetChannel(1000)
+	var restErr *rest.Error
+	if !errors.As(err, &restErr) || restErr.Response == nil || restErr.Response.StatusCode != http.StatusTooManyRequests {
+		t.Fatalf("first GetChannel = (%v, %v), want HTTP 429 *rest.Error", channel, err)
+	}
+	if got := restErr.Response.Header.Get("Retry-After"); got != "5" {
+		t.Fatalf("Retry-After = %q, want 5", got)
+	}
+
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Millisecond)
+	defer cancel()
+	channel, err = client.GetChannel(1000, rest.WithCtx(ctx))
+	if !errors.As(err, &restErr) || restErr.Response == nil || restErr.Response.StatusCode != http.StatusTooManyRequests {
+		t.Fatalf("second GetChannel = (%v, %v), want HTTP 429 *rest.Error", channel, err)
+	}
+	if got := requests.Load(); got != 2 {
+		t.Fatalf("server saw %d requests, want 2", got)
 	}
 }
 
@@ -766,10 +863,10 @@ func (f *forumStartRecorder) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-func newForumBotHarness(t *testing.T, locale string, forum *forumStartRecorder) (*discord.Bot, *strings.Builder) {
+func newForumBotHarness(t *testing.T, locale string, forum *forumStartRecorder) (*discord.Bot, *syncBuffer) {
 	t.Helper()
 	srv := testkit.NewServer(t, forum)
-	logs := &strings.Builder{}
+	logs := &syncBuffer{}
 	gw := &orderedGateway{order: &orderLog{}}
 	create := func(_ string, _ gateway.EventHandlerFunc, _ gateway.CloseHandlerFunc, _ ...gateway.ConfigOpt) gateway.Gateway {
 		return gw
@@ -981,7 +1078,7 @@ func TestBotRoutesNotifySlashAndComponentEventsAndSendsConfirmDM(t *testing.T) {
 		return gw
 	}
 	filters := testkit.NewFakeMemberFilterStore()
-	logs := &strings.Builder{}
+	logs := &syncBuffer{}
 	bot, err := discord.NewBot(
 		t.Context(),
 		botConfig(),
@@ -1131,7 +1228,7 @@ func TestBotStartKeepsFailedRoleRecordKeepsRunningAndRetriesOnNextStart(t *testi
 	}
 	srv := testkit.NewServer(t, rec)
 	gw := &orderedGateway{order: &orderLog{}}
-	logs := &strings.Builder{}
+	logs := &syncBuffer{}
 	bot, err := discord.NewBot(
 		t.Context(),
 		botConfig(),

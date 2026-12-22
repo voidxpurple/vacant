@@ -120,8 +120,8 @@ func (l restRateLimiter) Wait(ctx context.Context, endpoint *rest.CompiledEndpoi
 }
 
 func (l restRateLimiter) Unlock(endpoint *rest.CompiledEndpoint, rs *http.Response) error {
-	if rs != nil && rs.StatusCode == http.StatusTooManyRequests {
-		// why: Vacant owns 429 waits and Retry-After parsing; disgo's Unlock fails or sleeps on 429
+	if rs != nil && rs.StatusCode == http.StatusTooManyRequests && rs.Header.Get("X-RateLimit-Bucket") == "" {
+		// why: restore disgo 0.20 behavior by ignoring 429s without X-RateLimit-Bucket
 		rs = nil
 	}
 	if err := l.inner.Unlock(endpoint, rs); err != nil {

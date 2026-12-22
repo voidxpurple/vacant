@@ -1,7 +1,6 @@
 package discord_test
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -51,7 +50,7 @@ func (g *fakeGateway) Status() gateway.Status { return g.status }
 type harness struct {
 	session *discord.Session
 	fake    *fakeGateway
-	logs    *bytes.Buffer
+	logs    *syncBuffer
 	token   string
 	handler gateway.EventHandlerFunc
 	options int
@@ -59,7 +58,7 @@ type harness struct {
 
 func newHarness(t *testing.T, fake *fakeGateway) *harness {
 	t.Helper()
-	h := &harness{fake: fake, logs: &bytes.Buffer{}}
+	h := &harness{fake: fake, logs: &syncBuffer{}}
 	create := func(token string, handler gateway.EventHandlerFunc, _ gateway.CloseHandlerFunc, opts ...gateway.ConfigOpt) gateway.Gateway {
 		h.token = token
 		h.handler = handler
