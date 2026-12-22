@@ -21,10 +21,17 @@ type PublishJob struct {
 	roles      RoleReader
 	repository JobRepository
 	publisher  Publisher
+	notifier   DMNotifier
 	logger     *slog.Logger
 
 	mu         sync.Mutex
 	unrecorded map[domain.Fingerprint]unrecordedThread
+}
+
+type PublishOption func(*PublishJob)
+
+func WithDMNotifier(notifier DMNotifier) PublishOption {
+	return func(p *PublishJob) { p.notifier = notifier }
 }
 
 func NewPublishJob(
@@ -33,8 +40,9 @@ func NewPublishJob(
 	repository JobRepository,
 	publisher Publisher,
 	logger *slog.Logger,
+	opts ...PublishOption,
 ) *PublishJob {
-	return &PublishJob{
+	p := &PublishJob{
 		renderer:   renderer,
 		roles:      roles,
 		repository: repository,
@@ -42,6 +50,10 @@ func NewPublishJob(
 		logger:     logger,
 		unrecorded: map[domain.Fingerprint]unrecordedThread{},
 	}
+	for _, opt := range opts {
+		opt(p)
+	}
+	return p
 }
 
 func NotificationRoleIDs(records []RoleRecord, job domain.Job) []string {
@@ -161,5 +173,8 @@ func (p *PublishJob) recordThread(
 		return fmt.Errorf("record thread %s of %s: %w", threadID, fingerprint, err)
 	}
 	p.clearUnrecorded(fingerprint)
+	if p.notifier != nil {
+		p.notifier.NotifyPendingDMs()
+	}
 	return nil
 }

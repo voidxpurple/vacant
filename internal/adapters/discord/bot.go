@@ -20,17 +20,22 @@ const (
 	publishAttempts = 3
 	publishBackoff  = time.Second
 	shutdownTimeout = 10 * time.Second
+	dmSendPace      = 25 * time.Millisecond
+	dmRetryInterval = 30 * time.Second
 )
 
 var ErrReadApplication = errors.New("GET /applications/@me failed")
 
 type botSettings struct {
-	restOpts []rest.ClientConfigOpt
-	create   gateway.CreateFunc
-	started  func(ctx context.Context, publisher app.Publisher, gone app.GonePoster)
-	onProbe  func(app.Probe)
-	search   app.SearchRepository
-	clock    app.Clock
+	restOpts     []rest.ClientConfigOpt
+	create       gateway.CreateFunc
+	started      func(ctx context.Context, publisher app.Publisher, gone app.GonePoster)
+	onProbe      func(app.Probe)
+	search       app.SearchRepository
+	clock        app.Clock
+	pendingDMs   app.PendingDMStore
+	dmWait       Wait
+	onDMNotifier func(app.DMNotifier)
 }
 
 type BotOption func(*botSettings)
@@ -41,6 +46,18 @@ func WithSearchRepository(repository app.SearchRepository) BotOption {
 
 func WithClock(clock app.Clock) BotOption {
 	return func(s *botSettings) { s.clock = clock }
+}
+
+func WithPendingDMStore(store app.PendingDMStore) BotOption {
+	return func(s *botSettings) { s.pendingDMs = store }
+}
+
+func WithDMWait(wait Wait) BotOption {
+	return func(s *botSettings) { s.dmWait = wait }
+}
+
+func WithOnDMNotifier(onDMNotifier func(app.DMNotifier)) BotOption {
+	return func(s *botSettings) { s.onDMNotifier = onDMNotifier }
 }
 
 func WithStarted(started func(ctx context.Context, publisher app.Publisher, gone app.GonePoster)) BotOption {
@@ -65,18 +82,20 @@ func NewREST(token string, opts ...rest.ClientConfigOpt) rest.Rest {
 }
 
 type Bot struct {
-	session    *Session
-	commands   *Commands
-	publisher  *ForumPublisher
-	gonePoster *GonePoster
-	started    func(ctx context.Context, publisher app.Publisher, gone app.GonePoster)
-	log        *slog.Logger
-	locale     string
-	guildID    string
-	tags       app.TagForum
-	ptBRTags   app.TagNames
-	runCtx     context.Context
-	inflight   sync.WaitGroup
+	session      *Session
+	commands     *Commands
+	publisher    *ForumPublisher
+	gonePoster   *GonePoster
+	dmWorker     *DMWorker
+	cancelWorker context.CancelFunc
+	started      func(ctx context.Context, publisher app.Publisher, gone app.GonePoster)
+	log          *slog.Logger
+	locale       string
+	guildID      string
+	tags         app.TagForum
+	ptBRTags     app.TagNames
+	runCtx       context.Context
+	inflight     sync.WaitGroup
 }
 
 func NewBot(
@@ -178,6 +197,34 @@ func NewBot(
 		locale:     locale,
 		guildID:    guildID,
 	}
+	if settings.pendingDMs != nil {
+		if settings.clock == nil {
+			return nil, errors.New("bot needs a clock when pending DM store is configured")
+		}
+		wait := settings.dmWait
+		if wait == nil {
+			wait = Sleep
+		}
+		dmClient, err := NewDMClient(client, client)
+		if err != nil {
+			return nil, fmt.Errorf("DM client: %w", err)
+		}
+		deliver, err := app.NewDeliverDMs(
+			settings.pendingDMs, store, bundles, dmClient, settings.clock, app.DMWait(wait), log,
+			app.WithDMPace(dmSendPace),
+		)
+		if err != nil {
+			return nil, fmt.Errorf("deliver DMs: %w", err)
+		}
+		dmWorker, err := NewDMWorker(deliver, dmRetryInterval, wait, log)
+		if err != nil {
+			return nil, fmt.Errorf("DM worker: %w", err)
+		}
+		bot.dmWorker = dmWorker
+		if settings.onDMNotifier != nil {
+			settings.onDMNotifier(dmWorker)
+		}
+	}
 	if found && locale == app.LocalePortuguese && record.ForumID != "" {
 		forumID, err := snowflake.Parse(record.ForumID)
 		if err != nil {
@@ -249,6 +296,13 @@ func (b *Bot) GonePoster() app.GonePoster { return b.gonePoster }
 
 func (b *Bot) Probe() app.Probe { return b.session }
 
+func (b *Bot) DMNotifier() app.DMNotifier {
+	if b.dmWorker == nil {
+		return nil
+	}
+	return b.dmWorker
+}
+
 func (b *Bot) RunStarted(ctx context.Context) {
 	if b.started != nil {
 		b.started(ctx, b.publisher, b.gonePoster)
@@ -267,6 +321,15 @@ func (b *Bot) Start(ctx context.Context) error {
 	}
 	b.log.InfoContext(ctx, "discord commands registered")
 	b.renameLegacyContractTags(ctx)
+	if b.dmWorker != nil {
+		workerCtx, cancel := context.WithCancel(ctx)
+		b.cancelWorker = cancel
+		b.inflight.Add(1)
+		go func() {
+			defer b.inflight.Done()
+			b.dmWorker.Run(workerCtx)
+		}()
+	}
 	return nil
 }
 
@@ -285,6 +348,9 @@ func (b *Bot) renameLegacyContractTags(ctx context.Context) {
 }
 
 func (b *Bot) Close(ctx context.Context) {
+	if b.cancelWorker != nil {
+		b.cancelWorker()
+	}
 	b.session.Close(ctx)
 	b.inflight.Wait()
 }

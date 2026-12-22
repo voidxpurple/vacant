@@ -892,3 +892,61 @@ func TestStartDoesNotTouchTagsInEnglishLocale(t *testing.T) {
 		t.Fatalf("getCalls = %d, patchCalls = %d, want 0 and 0", forum.getCalls, forum.patchCalls)
 	}
 }
+
+func TestBotStartDeliversPendingDMsAndStopsOnClose(t *testing.T) {
+	now := time.Date(2026, 12, 22, 12, 0, 0, 0, time.UTC)
+	queue := &workerQueue{
+		entries: []app.PendingDM{
+			{UserID: "12345", Fingerprint: "fp1", Title: "Senior Go", ThreadID: "777", CreatedAt: now},
+		},
+	}
+	delivered := make(chan dmMessageCall, 1)
+	dmSrv := &dmServer{t: t}
+	rec := &discordRecorder{t: t}
+	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/users/@me/channels" || strings.HasSuffix(r.URL.Path, "/messages") {
+			dmSrv.ServeHTTP(w, r)
+			if strings.HasSuffix(r.URL.Path, "/messages") {
+				for _, m := range dmSrv.messages() {
+					delivered <- m
+				}
+			}
+			return
+		}
+		rec.ServeHTTP(w, r)
+	})
+	srv := testkit.NewServer(t, handler)
+	gw := &orderedGateway{order: &orderLog{}}
+	create := func(_ string, _ gateway.EventHandlerFunc, _ ...gateway.ConfigOpt) gateway.Gateway { return gw }
+	var notifier app.DMNotifier
+	bot, err := discord.NewBot(
+		t.Context(),
+		botConfig(),
+		setupStore(t, app.LocaleEnglish),
+		bundles(t),
+		testkit.TagEmoji(t),
+		slog.New(slog.DiscardHandler),
+		discord.WithRESTURL(srv.URL),
+		discord.WithGateway(create),
+		discord.WithClock(testkit.NewFakeClock(now)),
+		discord.WithPendingDMStore(queue),
+		discord.WithDMWait(func(context.Context, time.Duration) error { return nil }),
+		discord.WithOnDMNotifier(func(n app.DMNotifier) { notifier = n }),
+	)
+	if err != nil || notifier == nil {
+		t.Fatalf("NewBot = (%v, %v), notifier = %v", bot, err, notifier)
+	}
+	if err := bot.Start(t.Context()); err != nil {
+		t.Fatalf("Start: %v", err)
+	}
+	defer bot.Close(t.Context())
+
+	select {
+	case msg := <-delivered:
+		if !strings.Contains(msg.content, "Senior Go") || !strings.Contains(msg.content, app.ForumPostLink("1", "777")) {
+			t.Fatalf("DM content = %q, want title and link", msg.content)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("timed out waiting for DM delivery on bot.Start")
+	}
+}
