@@ -47,7 +47,8 @@ func approvedSources() []sourceEntry {
 	return []sourceEntry{
 		{Name: "github:backend-br/vagas", Enabled: true, Open: openBackendBR},
 		{Name: "github:DevOps-Brasil/Vagas", Enabled: true, Open: openDevOpsBrasil},
-		{Name: "jobicy", Enabled: true, Open: openJobicy},
+		// why: a closed job that left the 7-day feed is never checked (review v0.1.0, finding 3)
+		{Name: "jobicy", Enabled: false, Open: openJobicy},
 		{Name: "himalayas", Enabled: true, Open: openHimalayas},
 		{Name: "weworkremotely", Enabled: true, Open: openWeWorkRemotely},
 		{Name: "lever", Enabled: true, Open: openLever},

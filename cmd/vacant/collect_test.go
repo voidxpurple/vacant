@@ -323,6 +323,8 @@ var (
 	errEntryEnabledWithoutExtract = errors.New("entry is enabled without an extractor")
 )
 
+var heldOffSources = map[string]bool{"jobicy": true}
+
 func checkApprovedSourceStates(entries []sourceEntry, client *etiquette.Client) error {
 	for _, entry := range entries {
 		if entry.Open == nil {
@@ -336,7 +338,7 @@ func checkApprovedSourceStates(entries []sourceEntry, client *etiquette.Client) 
 			return fmt.Errorf("open %s: %w", entry.Name, err)
 		}
 		hasExtractor := kit.Source != nil && kit.Extract != nil
-		if hasExtractor && !entry.Enabled {
+		if hasExtractor && !entry.Enabled && !heldOffSources[entry.Name] {
 			return fmt.Errorf("%s: %w", entry.Name, errEntryDisabledWithExtractor)
 		}
 		if !hasExtractor && entry.Enabled {
@@ -365,7 +367,7 @@ func TestApprovedSourcesHoldTheSourcesInOrderAndEnableEveryEntryWithAnExtractor(
 	if err := checkApprovedSourceStates(got, testSourceClient()); err != nil {
 		t.Fatalf("checkApprovedSourceStates: %v", err)
 	}
-	wantEnabled := "github:backend-br/vagas,github:DevOps-Brasil/Vagas,jobicy,himalayas,weworkremotely,lever"
+	wantEnabled := "github:backend-br/vagas,github:DevOps-Brasil/Vagas,himalayas,weworkremotely,lever"
 	if strings.Join(enabled, ",") != wantEnabled {
 		t.Fatalf("enabled = %v, want %s", enabled, wantEnabled)
 	}
@@ -510,8 +512,8 @@ func TestTheJobicyEntryOpensTheSourceNamedJobicyThatDeclaresItsJobsGoneByStatus(
 			entry = candidate
 		}
 	}
-	if entry.Open == nil || !entry.Enabled {
-		t.Fatalf("entry = %+v, want one with a function that opens it and enabled", entry)
+	if entry.Open == nil || entry.Enabled {
+		t.Fatalf("entry = %+v, want one with a function that opens it and held off", entry)
 	}
 
 	kit, err := entry.Open(testSourceClient())
