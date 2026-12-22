@@ -175,3 +175,15 @@ numbers are filled in when the issues are created on GitHub.
 - #107
   Members submit a job by link, with a moderation queue
   Size S. Milestone M6. Blocked by: #101.
+- #440
+  Collection limits: age limit, stale postings, cap per run and pending queue
+  Size S. Milestone M5. Blocked by: none.
+- #441
+  Do not publish jobs older than 30 days or marked Stale
+  Size S. Milestone M5. Blocked by: #440.
+- #442
+  Publish pending jobs from the database
+  Size M. Milestone M5. Blocked by: #440.
+- #443
+  At most 15 posts per run and per source, newest first
+  Size S. Milestone M5. Blocked by: #442, #441.

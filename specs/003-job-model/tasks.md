@@ -85,3 +85,25 @@ numbers are filled in when the issues are created on GitHub.
 - #399
   Extractor of DevOps-Brasil/Vagas, its opener and its entry
   Size M. Milestone M5. Blocked by: #396, #397.
+- #427
+  Extractor of Jobicy, its opener and its entry, switched on when it works
+  Size M. Milestone M5. Blocked by: #396, #400, #440, #441, #442, #443.
+- #428
+  Extractor of Himalayas, its opener and its entry, switched on when it works
+  Size M. Milestone M5. Blocked by: #396, #400, #440, #441, #442, #443.
+- #429
+  Extractor of We Work Remotely, its opener and its entry, switched on when it
+  works
+  Size M. Milestone M5. Blocked by: #396, #400, #440, #441, #442, #443.
+- #430
+  Extractor of Lever, its opener and its entry, switched on when it works
+  Size M. Milestone M5. Blocked by: #396, #400, #440, #441, #442, #443.
+- #438
+  Keep the line breaks of the summary and drop Markdown noise
+  Size S. Milestone M5. Blocked by: #436.
+- #439
+  Classify the area by the first one the job title names
+  Size S. Milestone M5. Blocked by: none.
+- #492
+  Keep the Himalayas apply link unchanged and remove its expired jobs
+  Size M. Milestone M5. Blocked by: none.

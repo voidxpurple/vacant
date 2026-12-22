@@ -138,3 +138,54 @@ numbers are filled in when the issues are created on GitHub.
 - #108
   Edit the forum post when a job changes
   Size S. Milestone M6. Blocked by: #101.
+- #433
+  Post layout: title, body, contract labels, dates, links and summary
+  Size S. Milestone M5. Blocked by: none.
+- #434
+  Rename the contract tags in place to the new labels
+  Size S. Milestone M5. Blocked by: #433.
+- #435
+  New post title format
+  Size S. Milestone M5. Blocked by: #433.
+- #436
+  New post body: blocks, role line, translated values and dates
+  Size M. Milestone M5. Blocked by: #433.
+- #437
+  Short link labels and no link preview on posts
+  Size S. Milestone M5. Blocked by: #436.
+- #444
+  Personal notification filters sent by direct message
+  Size M. Milestone M5. Blocked by: none.
+- #445
+  Store the notification filters of each member
+  Size M. Milestone M5. Blocked by: #444.
+- #446
+  Send a direct message to matching members after a job is published
+  Size M. Milestone M5. Blocked by: #445.
+- #447
+  Command to set, see and delete the notification filters
+  Size M. Milestone M5. Blocked by: #446.
+- #448
+  Remove the notification roles and their mentions
+  Size M. Milestone M5. Blocked by: #447.
+- #449
+  Log channel for published and rejected jobs
+  Size S. Milestone M5. Blocked by: none.
+- #450
+  Create and record the log channel in setup
+  Size M. Milestone M5. Blocked by: #449.
+- #451
+  Log every published and rejected job with its reason
+  Size M. Milestone M5. Blocked by: #450.
+- #452
+  Pinned guide post in the forum
+  Size XS. Milestone M5. Blocked by: #433, #444.
+- #453
+  Publish and keep the pinned guide post
+  Size S. Milestone M5. Blocked by: #452, #447, #436.
+- #497
+  Warn on onsite and hybrid posts outside Brazil
+  Size S. Milestone M5. Blocked by: none.
+- #498
+  Filter notifications by Brazil or international jobs
+  Size M. Milestone M5. Blocked by: none.
