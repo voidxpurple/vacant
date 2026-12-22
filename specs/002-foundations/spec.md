@@ -175,8 +175,9 @@ release. Milestones: M1 and M5.
 
 - ADR-001: Go layout that enforces the hexagon.
 - ADR-008: HTTP layer (standard library, chi, Gin or other).
-- ADR-017: where the bot runs (Discloud Free plan, deployed as a zip, with a
-  gateway connection for now). It shapes the Dockerfile and the release.
+- ADR-017: where the bot runs (Discloud, Platinum plan since 2026-12-21,
+  deployed as a zip, with a gateway connection for now). It shapes the
+  Dockerfile and the release.
 
 ## 6. Contracts
 

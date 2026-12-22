@@ -1170,7 +1170,7 @@ template and a small, stable set of tags. Milestone: M2.
   `/notificar` (R-037); names without accented letters (R-018); global
   commands in `en` before the first setup, replaced by guild commands when
   setup ends well (R-018).
-- Pending maintainer approval: the emoji table of R-008, and the rule that
+- Decided by the maintainer: the emoji table of R-008, and the rule that
   setup sets an emoji only on a tag it creates or finds without one and
   never replaces an emoji already set.
 - Decided by the maintainer: the forum and the locale are chosen by
@@ -1191,7 +1191,7 @@ template and a small, stable set of tags. Milestone: M2.
   filters and pending deliveries stored, no user id in logs, removal of
   role mentions, `/vacant roles` and recorded roles, and existing members
   keeping saved filters with `locations` empty (R-037).
-- Pending maintainer approval: one guild per bot; no collection before
+- Decided by the maintainer: one guild per bot; no collection before
   the first setup; the rename of tags on a change of locale; the forum
   the bot creates is closed to posts by everyone but the bot.
 - Decided by the maintainer: a Discord channel records why each job was
