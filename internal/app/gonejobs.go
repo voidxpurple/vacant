@@ -59,6 +59,9 @@ func (g *GoneJobs) run(ctx context.Context, declaration GoneDeclaration, observe
 	if err := g.markGone(ctx, declaration, observed); err != nil {
 		failures = append(failures, err)
 	}
+	if err := g.markExpired(ctx, observed.source); err != nil {
+		failures = append(failures, err)
+	}
 	failed, err := g.act(ctx, declaration, observed.source)
 	if err != nil {
 		failures = append(failures, err)
@@ -91,6 +94,14 @@ func (g *GoneJobs) markGone(ctx context.Context, declaration GoneDeclaration, ob
 		return nil
 	}
 	return g.markAllGone(ctx, gone)
+}
+
+func (g *GoneJobs) markExpired(ctx context.Context, source string) error {
+	expired, err := g.repository.ExpiredJobs(ctx, source, g.clock.Now())
+	if err != nil {
+		return fmt.Errorf("list the expired jobs of %s: %w", source, err)
+	}
+	return g.markAllGone(ctx, expired)
 }
 
 func (g *GoneJobs) markCompaniesGone(ctx context.Context, observed goneObservation) error {

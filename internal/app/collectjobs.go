@@ -99,6 +99,19 @@ func declarationOf(source JobSource) GoneDeclaration {
 	return declarer.Gone()
 }
 
+type sourceTraits struct {
+	goneByStatus   bool
+	keepsApplyLink bool
+}
+
+func traitsOf(source JobSource) sourceTraits {
+	declarer, ok := source.(ApplyLinkDeclarer)
+	return sourceTraits{
+		goneByStatus:   declarationOf(source).Mode == GoneByStatus,
+		keepsApplyLink: ok && declarer.KeepsApplyLink(),
+	}
+}
+
 type queuedJob struct {
 	source     int
 	url        string
@@ -293,8 +306,7 @@ func (c *CollectJobs) collectSingle(
 		return nil, []error{fmt.Errorf("fetch %s: %w", report.Source, err)}, observed, nil
 	}
 	observed.fetched = true
-	byStatus := declarationOf(source).Mode == GoneByStatus
-	queued, failures, entries := c.processBatch(ctx, raws, seen, &observed, report, byStatus)
+	queued, failures, entries := c.processBatch(ctx, raws, seen, &observed, report, traitsOf(source))
 	observed.complete = len(failures) == 0
 	return queued, failures, observed, entries
 }
@@ -308,7 +320,7 @@ func (c *CollectJobs) collectCompanies(
 		return nil, []error{fmt.Errorf("fetch %s: %w", report.Source, err)}, observed, nil
 	}
 	observed.fetched = true
-	byStatus := declarationOf(source).Mode == GoneByStatus
+	traits := traitsOf(source)
 	var failures []error
 	var queued []queuedJob
 	var entries []LogEntry
@@ -319,7 +331,7 @@ func (c *CollectJobs) collectCompanies(
 		}
 		companyObs := goneObservation{source: report.Source}
 		beforeFailed := report.Failed
-		batchQueued, batchFailures, batchEntries := c.processBatch(ctx, batch.Jobs, seen, &companyObs, report, byStatus)
+		batchQueued, batchFailures, batchEntries := c.processBatch(ctx, batch.Jobs, seen, &companyObs, report, traits)
 		queued = append(queued, batchQueued...)
 		failures = append(failures, batchFailures...)
 		entries = append(entries, batchEntries...)
@@ -348,7 +360,7 @@ func (c *CollectJobs) collectPending(
 		if c.publish != nil && c.publish.HasUnrecordedThread(fingerprint) {
 			continue
 		}
-		if seen[fingerprint] || slices.Contains(closed, fingerprint) {
+		if seen[fingerprint] || slices.Contains(closed, fingerprint) || c.hasExpired(pending.Job.ExpiresAt()) {
 			continue
 		}
 		if c.isTooOld(pending.Job.PublishedAt()) {
@@ -422,6 +434,10 @@ func (c *CollectJobs) isTooOld(publishedAt time.Time) bool {
 	return c.clock != nil && c.clock.Now().Sub(publishedAt) > maxJobAge
 }
 
+func (c *CollectJobs) hasExpired(expiresAt time.Time) bool {
+	return c.clock != nil && !expiresAt.IsZero() && !expiresAt.After(c.clock.Now())
+}
+
 func (c *CollectJobs) logPending(ctx context.Context, fingerprint domain.Fingerprint, source string) {
 	if c.logger == nil {
 		return
@@ -442,14 +458,14 @@ func (c *CollectJobs) processBatch(
 	seen map[domain.Fingerprint]bool,
 	observed *goneObservation,
 	report *SourceReport,
-	byStatus bool,
+	traits sourceTraits,
 ) ([]queuedJob, []error, []LogEntry) {
 	report.Fetched += len(raws)
 	var failures []error
 	var queued []queuedJob
 	var entries []LogEntry
 	for _, raw := range raws {
-		result, next, entry, err := c.process(ctx, raw, seen, observed, byStatus)
+		result, next, entry, err := c.process(ctx, raw, seen, observed, traits)
 		switch result {
 		case outcomeQueued:
 			queued = append(queued, next)
@@ -480,14 +496,33 @@ func (c *CollectJobs) isGone(ctx context.Context, fingerprint domain.Fingerprint
 	return gone, nil
 }
 
+func (c *CollectJobs) recordExpiry(ctx context.Context, job domain.Job) error {
+	if c.gone == nil || job.ExpiresAt().IsZero() {
+		return nil
+	}
+	if err := c.gone.repository.RecordExpiry(ctx, job); err != nil {
+		return fmt.Errorf("record the expiry of %s: %w", job.Fingerprint(), err)
+	}
+	return nil
+}
+
 func (c *CollectJobs) process(
-	ctx context.Context, raw RawJob, seen map[domain.Fingerprint]bool, observed *goneObservation, byStatus bool,
+	ctx context.Context,
+	raw RawJob,
+	seen map[domain.Fingerprint]bool,
+	observed *goneObservation,
+	traits sourceTraits,
 ) (outcome, queuedJob, *LogEntry, error) {
 	candidate, err := c.extract(raw)
 	if err != nil {
 		return outcomeFailed, queuedJob{}, nil, fmt.Errorf("extract %s: %w", raw.SourceURL, err)
 	}
-	job, err := domain.NewJob(candidate.JobCandidate)
+	candidate.ExpiresAt = raw.ExpiresAt
+	build := domain.NewJob
+	if traits.keepsApplyLink {
+		build = domain.NewJobKeepingApplyLink
+	}
+	job, err := build(candidate.JobCandidate)
 	if err != nil {
 		var invalid *domain.JobError
 		if !errors.As(err, &invalid) {
@@ -497,7 +532,7 @@ func (c *CollectJobs) process(
 		return result, queuedJob{}, entry, rejectErr
 	}
 	observed.seen = append(observed.seen, job.Fingerprint())
-	if byStatus && raw.Closed {
+	if traits.goneByStatus && raw.Closed {
 		observed.closed = append(observed.closed, job.Fingerprint())
 		return outcomeClosed, queuedJob{}, nil, nil
 	}
@@ -507,6 +542,9 @@ func (c *CollectJobs) process(
 	}
 	if gone {
 		return outcomeDuplicate, queuedJob{}, nil, nil
+	}
+	if err := c.recordExpiry(ctx, job); err != nil {
+		return outcomeFailed, queuedJob{}, nil, err
 	}
 	evaluation := c.policy.Evaluate(job.Area(), job.StackLanguages(), candidate.Frameworks)
 	if evaluation.Rejected() {

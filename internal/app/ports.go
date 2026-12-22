@@ -16,6 +16,7 @@ type RawJob struct {
 	Body        string
 	Labels      []string
 	PublishedAt time.Time
+	ExpiresAt   time.Time
 
 	Location       string
 	Country        string
@@ -39,6 +40,10 @@ type Candidate struct {
 type JobSource interface {
 	Name() string
 	Fetch(ctx context.Context) ([]RawJob, error)
+}
+
+type ApplyLinkDeclarer interface {
+	KeepsApplyLink() bool
 }
 
 type CompanyCollection struct {
@@ -107,6 +112,8 @@ type GoneRepository interface {
 	IsGone(ctx context.Context, fingerprint domain.Fingerprint) (bool, error)
 	MarkGone(ctx context.Context, fingerprint domain.Fingerprint, at time.Time) error
 	RecordCollection(ctx context.Context, source string, seen []domain.Fingerprint) ([]MissedJob, error)
+	RecordExpiry(ctx context.Context, job domain.Job) error
+	ExpiredJobs(ctx context.Context, source string, now time.Time) ([]domain.Fingerprint, error)
 	PendingGoneActions(ctx context.Context, source string) ([]GoneJob, error)
 	RecordGoneAction(ctx context.Context, fingerprint domain.Fingerprint, state GoneActionState, attempts int) error
 }
