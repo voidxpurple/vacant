@@ -32,8 +32,9 @@ var (
 )
 
 var (
-	_ app.JobSource    = (*Source)(nil)
-	_ app.GoneDeclarer = (*Source)(nil)
+	_ app.JobSource         = (*Source)(nil)
+	_ app.GoneDeclarer      = (*Source)(nil)
+	_ app.ApplyLinkDeclarer = (*Source)(nil)
 )
 
 type Config struct {
@@ -84,6 +85,10 @@ func (s *Source) Name() string {
 
 func (s *Source) Gone() app.GoneDeclaration {
 	return app.GoneDeclaration{Mode: app.GoneByStatus, Action: app.GoneActionDelete}
+}
+
+func (s *Source) KeepsApplyLink() bool {
+	return true
 }
 
 func (s *Source) Fetch(ctx context.Context) ([]app.RawJob, error) {
@@ -213,7 +218,10 @@ func (l listing) toRawJob(now time.Time) (app.RawJob, error) {
 		Level:       strings.Join(l.Seniority, listSeparator),
 		Type:        l.EmploymentType,
 		ApplyLink:   l.ApplicationURL,
-		Closed:      l.ExpiryDate != 0 && !time.Unix(l.ExpiryDate, 0).After(now),
+	}
+	if l.ExpiryDate != 0 {
+		raw.ExpiresAt = time.Unix(l.ExpiryDate, 0).UTC()
+		raw.Closed = !raw.ExpiresAt.After(now)
 	}
 	if l.MinSalary != "" || l.MaxSalary != "" {
 		raw.SalaryMin = l.MinSalary.String()

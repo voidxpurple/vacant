@@ -175,6 +175,7 @@ func TestFetchReturnsTheThreeJobsOfTheFixtureWithTheFieldsOfTheADR(t *testing.T)
 		SalaryMax:      "90000",
 		SalaryCurrency: "USD",
 		SalaryPeriod:   "year",
+		ExpiresAt:      time.Date(2027, time.January, 18, 0, 0, 0, 0, time.UTC),
 	}
 	if !reflect.DeepEqual(jobs[0], want) {
 		t.Fatalf("first job = %+v, want %+v", jobs[0], want)
@@ -377,6 +378,34 @@ func TestFetchMarksAsClosedOnlyTheJobWhoseExpiryDateHasPassed(t *testing.T) {
 
 	if jobs[0].Closed || jobs[1].Closed || !jobs[2].Closed {
 		t.Fatalf("closed = %v %v %v, want false false true", jobs[0].Closed, jobs[1].Closed, jobs[2].Closed)
+	}
+}
+
+func TestTheSourceDeclaresThatItsApplyLinkIsKept(t *testing.T) {
+	r := newRig(t, serveFixtureThenEmpty(t))
+
+	var declarer app.ApplyLinkDeclarer = r.source
+
+	if !declarer.KeepsApplyLink() {
+		t.Fatal("the source does not keep its apply link")
+	}
+}
+
+func TestAJobWithoutAnExpiryDateCarriesNone(t *testing.T) {
+	body := `{"jobs": [{"title": "A", "guid": "https://jobs.example/a",` +
+		`"applicationLink": "https://jobs.example/apply/a", "pubDate": 1797589800}]}`
+	r := newRig(t, func(w http.ResponseWriter, req *http.Request, _ int) {
+		if req.URL.Query().Get("page") != "1" {
+			writeText(t, w, []byte(emptyPage))
+			return
+		}
+		writeText(t, w, []byte(body))
+	})
+
+	job := r.fetch(t)[0]
+
+	if !job.ExpiresAt.IsZero() || job.Closed {
+		t.Fatalf("expiry = %v, closed = %v, want none and open", job.ExpiresAt, job.Closed)
 	}
 }
 
