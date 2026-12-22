@@ -231,6 +231,7 @@ func (l listing) toRawJob() (app.RawJob, error) {
 		Body:           cutExcerpt(l.Excerpt),
 		PublishedAt:    published.UTC(),
 		Location:       l.Geo,
+		WorkModel:      "remote",
 		Level:          l.Level,
 		Type:           strings.Join(l.Types, listSeparator),
 		Category:       strings.Join(l.Industry, listSeparator),
@@ -238,8 +239,21 @@ func (l listing) toRawJob() (app.RawJob, error) {
 		SalaryMin:      l.SalaryMin.String(),
 		SalaryMax:      l.SalaryMax.String(),
 		SalaryCurrency: l.SalaryCurrency,
-		SalaryPeriod:   l.SalaryPeriod,
+		SalaryPeriod:   salaryPeriod(l.SalaryPeriod),
 	}, nil
+}
+
+func salaryPeriod(period string) string {
+	switch strings.ToLower(strings.TrimSpace(period)) {
+	case "hourly":
+		return "hour"
+	case "monthly":
+		return "month"
+	case "yearly":
+		return "year"
+	default:
+		return ""
+	}
 }
 
 func cutExcerpt(text string) string {
