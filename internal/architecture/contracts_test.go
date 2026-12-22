@@ -556,7 +556,9 @@ func TestMessageBundlesCoverNotifyCommandMessages(t *testing.T) {
 		"command.notify.menu.levels",
 		"command.notify.menu.work_models",
 		"command.notify.menu.contract_types",
+		"command.notify.menu.locations",
 		"command.notify.set_prompt",
+		"command.notify.locations_prompt",
 		"command.notify.saved",
 		"command.notify.dm_blocked",
 		"command.notify.confirm_dm",
@@ -566,9 +568,11 @@ func TestMessageBundlesCoverNotifyCommandMessages(t *testing.T) {
 		"command.notify.any",
 		"command.notify.yes",
 		"command.notify.no",
+		"command.notify.location.brazil",
+		"command.notify.location.international",
 	}
 	showTokens := []string{
-		"{stacks}", "{areas}", "{levels}", "{work_models}", "{contract_types}", "{include_no_stack}",
+		"{stacks}", "{areas}", "{levels}", "{work_models}", "{contract_types}", "{locations}", "{include_no_stack}",
 	}
 	for _, locale := range []string{"pt-BR", "en"} {
 		bundle := loadBundle(t, locale)
@@ -594,6 +598,7 @@ const (
 func TestMessageBundlesCoverThePinnedGuidePost(t *testing.T) {
 	cases := map[string]struct {
 		subjects   []string
+		terms      []string
 		commands   []string
 		adminTerms []string
 	}{
@@ -605,6 +610,7 @@ func TestMessageBundlesCoverThePinnedGuidePost(t *testing.T) {
 				"filters",
 				"/notify set",
 			},
+			terms:      []string{"six filters"},
 			commands:   []string{"/notify set", "/notify show", "/notify clear", "/jobs search"},
 			adminTerms: []string{"/vacant", "setup", "preview"},
 		},
@@ -616,6 +622,7 @@ func TestMessageBundlesCoverThePinnedGuidePost(t *testing.T) {
 				"filtros",
 				"/notificar definir",
 			},
+			terms:      []string{"seis filtros"},
 			commands:   []string{"/notificar definir", "/notificar ver", "/notificar limpar", "/vagas buscar"},
 			adminTerms: []string{"/vacant", "configurar", "previa", "pr\u00e9via"},
 		},
@@ -644,6 +651,17 @@ func TestMessageBundlesCoverThePinnedGuidePost(t *testing.T) {
 					t.Errorf("%s: guide.body subject %q appears out of order", locale, subject)
 				}
 				last = pos
+			}
+			for _, term := range tc.terms {
+				if !strings.Contains(lower, term) {
+					t.Errorf("%s: guide.body lacks %q", locale, term)
+				}
+			}
+			for _, key := range []string{"command.notify.location.brazil", "command.notify.location.international"} {
+				locTerm := strings.ToLower(bundle[key])
+				if !strings.Contains(lower, locTerm) {
+					t.Errorf("%s: guide.body lacks %q (%s)", locale, locTerm, key)
+				}
 			}
 			for _, cmd := range tc.commands {
 				if !strings.Contains(body, cmd) {
