@@ -396,7 +396,7 @@ func TestChainNeverCutsACompanyTitleOrLink(t *testing.T) {
 }
 
 func TestChainAcceptsARemoteJobOpenToWorldwideLatamOrBrazil(t *testing.T) {
-	for _, location := range []string{"Worldwide", "LATAM", "Brazil", "Brazil, Argentina and Portugal"} {
+	for _, location := range []string{"Worldwide", "Anywhere in the World", "LATAM", "Brazil", "Brazil, Argentina and Portugal"} {
 		t.Run(location, func(t *testing.T) {
 			raw := chainRaw()
 			raw.Location = location
