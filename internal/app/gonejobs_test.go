@@ -51,6 +51,7 @@ func newGoneHarness(t *testing.T, declaration app.GoneDeclaration, missedRuns in
 	useCase := app.NewCollectJobs(
 		[]app.JobSource{goneSource{FakeSource: fake, declaration: declaration}},
 		extractorFrom(candidates), newPolicy(t), repository, publishJobFor(t, repository, publisher), gone,
+		clock, slog.New(slog.NewTextHandler(io.Discard, nil)),
 	)
 	return goneHarness{
 		harness: harness{repository: repository, publisher: publisher, useCase: useCase},
@@ -413,6 +414,7 @@ func TestCompanySourceTracksGoneByAbsencePerCompanyWithoutTouchingFailedOr304Com
 	useCase := app.NewCollectJobs(
 		[]app.JobSource{source}, extractorFrom(candidates), newPolicy(t),
 		repository, publishJobFor(t, repository, publisher), gone,
+		clock, slog.New(slog.NewTextHandler(io.Discard, nil)),
 	)
 
 	initialReport, err := useCase.Run(t.Context())

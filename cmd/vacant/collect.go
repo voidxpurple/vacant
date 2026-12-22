@@ -281,7 +281,8 @@ func startCollection(ctx context.Context, deps collectionDeps) error {
 			return fmt.Errorf("open source %s: %w", entry.Name, errNoExtractor)
 		}
 		collect := app.NewCollectJobs(
-			[]app.JobSource{kit.Source}, kit.Extract, kit.Policy, deps.Repository, publish, gone)
+			[]app.JobSource{kit.Source}, kit.Extract, kit.Policy, deps.Repository, publish, gone,
+			deps.Clock, deps.Log)
 		sources = append(sources, scheduler.Source{Name: entry.Name, Run: collect.Run})
 	}
 	if len(sources) == 0 {

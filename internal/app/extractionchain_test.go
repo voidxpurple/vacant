@@ -2,6 +2,8 @@ package app_test
 
 import (
 	"errors"
+	"io"
+	"log/slog"
 	"strings"
 	"testing"
 	"time"
@@ -470,6 +472,8 @@ func TestChainFeedsCollectJobsAndStoresTheRejectionReason(t *testing.T) {
 	useCase := app.NewCollectJobs(
 		[]app.JobSource{source}, testChain(t).Extract, chainPolicy(t), repository,
 		publishJobFor(t, repository, publisher), nil,
+		testkit.NewFakeClock(time.Date(2026, 12, 19, 12, 0, 0, 0, time.UTC)),
+		slog.New(slog.NewTextHandler(io.Discard, nil)),
 	)
 
 	report, err := useCase.Run(t.Context())

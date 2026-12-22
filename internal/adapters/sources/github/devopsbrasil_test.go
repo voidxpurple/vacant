@@ -443,7 +443,9 @@ func TestDevOpsBrasilExtractorHandlesSectionsConflictsAndSummaryBounds(t *testin
 		t.Fatalf("NewPostRenderer: %v", err)
 	}
 	publish := app.NewPublishJob(renderer, stubRoleReader{}, repo, pub, nil)
-	collect := app.NewCollectJobs([]app.JobSource{source}, extractor.Extract, policy, repo, publish, nil)
+	collect := app.NewCollectJobs(
+		[]app.JobSource{source}, extractor.Extract, policy, repo, publish, nil,
+		testkit.NewFakeClock(time.Date(2026, 12, 19, 12, 0, 0, 0, time.UTC)), nil)
 
 	report, err := collect.Run(context.Background())
 
