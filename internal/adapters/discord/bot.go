@@ -98,6 +98,7 @@ type Bot struct {
 	publisher    *ForumPublisher
 	gonePoster   *GonePoster
 	dmWorker     *DMWorker
+	cleanupRoles *app.CleanupRoles
 	cancelWorker context.CancelFunc
 	started      func(ctx context.Context, publisher app.Publisher, gone app.GonePoster)
 	log          *slog.Logger
@@ -153,32 +154,26 @@ func NewBot(
 	if err != nil {
 		return nil, fmt.Errorf("forum creator: %w", err)
 	}
-	guildRoles, err := NewGuildRoles(applicationID, client, client, client)
+	guildRoles, err := NewGuildRoles(client, RetryPolicy{MaxAttempts: publishAttempts, Backoff: publishBackoff}, Sleep)
 	if err != nil {
 		return nil, fmt.Errorf("guild roles: %w", err)
 	}
-	rolesRename, err := app.NewRolesRename(store, guildRoles, bundles)
+	cleanupRoles, err := app.NewCleanupRoles(store, guildRoles, log)
 	if err != nil {
-		return nil, fmt.Errorf("roles rename: %w", err)
+		return nil, fmt.Errorf("cleanup roles: %w", err)
 	}
-	setupForum, err := app.NewSetupForum(store, opener, creator, bundles, emoji, app.WithRolesRename(rolesRename))
+	setupForum, err := app.NewSetupForum(store, opener, creator, bundles, emoji)
 	if err != nil {
 		return nil, fmt.Errorf("setup: %w", err)
 	}
 	registrar := &lateRegistrar{}
 	setup := NewSetupCommand(setupForum, registrar)
 	preview := RequireSetup(store, NewPreviewCommand(app.NewPreviewPost(renderer)))
-	rolesSetup, err := app.NewRolesSetup(store, guildRoles, bundles)
-	if err != nil {
-		return nil, fmt.Errorf("roles setup: %w", err)
-	}
 	dmClient, err := NewDMClient(client, client)
 	if err != nil {
 		return nil, fmt.Errorf("DM client: %w", err)
 	}
-	rolesSetupCommand := RequireSetup(store, NewRolesSetupCommand(rolesSetup))
-	rolesDeleteCommand := RequireSetup(store, NewRolesDeleteCommand(app.NewRolesDelete(store, guildRoles)))
-	allCommands := []Command{setup, preview, rolesSetupCommand, rolesDeleteCommand}
+	allCommands := []Command{setup, preview}
 	if settings.memberFilters != nil {
 		notify, err := app.NewNotify(settings.memberFilters, dmClient, bundles, settings.languagePolicy, log)
 		if err != nil {
@@ -209,19 +204,20 @@ func NewBot(
 	if err != nil {
 		return nil, fmt.Errorf("forum publisher: %w", err)
 	}
-	gonePoster, err := NewGonePoster(renderer, store, client,
+	gonePoster, err := NewGonePoster(renderer, client,
 		RetryPolicy{MaxAttempts: publishAttempts, Backoff: publishBackoff}, Sleep)
 	if err != nil {
 		return nil, fmt.Errorf("gone poster: %w", err)
 	}
 	bot := &Bot{
-		commands:   commands,
-		publisher:  publisher,
-		gonePoster: gonePoster,
-		started:    settings.started,
-		log:        log,
-		locale:     locale,
-		guildID:    guildID,
+		commands:     commands,
+		publisher:    publisher,
+		gonePoster:   gonePoster,
+		cleanupRoles: cleanupRoles,
+		started:      settings.started,
+		log:          log,
+		locale:       locale,
+		guildID:      guildID,
 	}
 	if settings.pendingDMs != nil {
 		if settings.clock == nil {
@@ -343,6 +339,7 @@ func (b *Bot) Start(ctx context.Context) error {
 	}
 	b.log.InfoContext(ctx, "discord commands registered")
 	b.renameLegacyContractTags(ctx)
+	b.cleanupLegacyRoles(ctx)
 	if b.dmWorker != nil {
 		workerCtx, cancel := context.WithCancel(ctx)
 		b.cancelWorker = cancel
@@ -366,6 +363,15 @@ func (b *Bot) renameLegacyContractTags(ctx context.Context) {
 			return
 		}
 		b.log.ErrorContext(ctx, "cannot rename contract tags", "error", err)
+	}
+}
+
+func (b *Bot) cleanupLegacyRoles(ctx context.Context) {
+	if b.cleanupRoles == nil {
+		return
+	}
+	if err := b.cleanupRoles.Run(ctx); err != nil {
+		b.log.ErrorContext(ctx, "cannot delete legacy notification roles", "error", err)
 	}
 }
 

@@ -215,13 +215,11 @@ func TestStartRegistersTheCommandsAfterTheSessionConnects(t *testing.T) {
 		t.Fatalf("registered = %v, want vacant, notify and jobs", registered)
 	}
 	options, _ := root["options"].([]any)
-	if len(options) != 3 {
-		t.Fatalf("subcommands = %v, want setup, preview and the roles group", root["options"])
+	if len(options) != 2 {
+		t.Fatalf("subcommands = %v, want setup and preview", root["options"])
 	}
-	group, _ := options[2].(map[string]any)
-	inner, _ := group["options"].([]any)
-	if group["name"] != "roles" || group["type"] != float64(2) || len(inner) != 2 {
-		t.Fatalf("third option = %v, want the group roles with setup and delete", options[2])
+	if options[0].(map[string]any)["name"] != "setup" || options[1].(map[string]any)["name"] != "preview" {
+		t.Fatalf("subcommands = %v, want setup and preview", options)
 	}
 	notifyOptions, _ := notify["options"].([]any)
 	if len(notifyOptions) != 3 {
@@ -266,7 +264,7 @@ func TestAStartWithARecordRegistersTheGuildCommandsInItsLocaleAndEmptiesTheGloba
 	for _, option := range root["options"].([]any) {
 		names = append(names, fmt.Sprint(option.(map[string]any)["name"]))
 	}
-	if fmt.Sprint(names) != "[configurar previa cargos]" {
+	if fmt.Sprint(names) != "[configurar previa]" {
 		t.Fatalf("subcommands = %v, want the pt-BR names", names)
 	}
 	if global := h.recorder.registered(); len(global) != 0 {
@@ -1024,5 +1022,151 @@ func TestBotRoutesNotifySlashAndComponentEventsAndSendsConfirmDM(t *testing.T) {
 	gotFilter, found, err := filters.ReadFilter(t.Context(), "42")
 	if err != nil || !found || !slices.Equal(gotFilter.Areas, []domain.Area{domain.AreaBackend}) {
 		t.Fatalf("stored filter = (%+v, %v, %v)", gotFilter, found, err)
+	}
+}
+
+type roleCleanupRecorder struct {
+	*discordRecorder
+	mu      sync.Mutex
+	deleted []string
+	failIDs map[string]int
+}
+
+func (r *roleCleanupRecorder) ServeHTTP(w http.ResponseWriter, req *http.Request) {
+	prefix := "/guilds/1/roles/"
+	if req.Method == http.MethodDelete && strings.Contains(req.URL.Path, prefix) {
+		id := req.URL.Path[strings.LastIndex(req.URL.Path, "/")+1:]
+		r.mu.Lock()
+		status := r.failIDs[id]
+		if status == 0 {
+			r.deleted = append(r.deleted, id)
+		}
+		r.mu.Unlock()
+		if status != 0 {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(status)
+			r.check(json.NewEncoder(w).Encode(map[string]any{"code": 50013, "message": "Missing Permissions"}))
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+	r.discordRecorder.ServeHTTP(w, req)
+}
+
+func (r *roleCleanupRecorder) deletedRoles() []string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return slices.Clone(r.deleted)
+}
+
+func seedRoleRecord(t *testing.T, store *testkit.FakeSetupRecords, kind app.RoleKind, value, id string) {
+	t.Helper()
+	record, err := app.NewRoleRecord(kind, value, id)
+	if err != nil {
+		t.Fatalf("NewRoleRecord: %v", err)
+	}
+	if err := store.AddRole(t.Context(), record); err != nil {
+		t.Fatalf("AddRole: %v", err)
+	}
+}
+
+func TestBotStartDeletesRecordedRolesAndDropsRecordsWithoutTouchingOthers(t *testing.T) {
+	store := setupStore(t, app.LocaleEnglish)
+	seedRoleRecord(t, store, app.RoleKindArea, "backend", "9001")
+	seedRoleRecord(t, store, app.RoleKindLevel, "senior", "9002")
+	rec := &roleCleanupRecorder{discordRecorder: &discordRecorder{t: t}}
+	srv := testkit.NewServer(t, rec)
+	gw := &orderedGateway{order: &orderLog{}}
+	bot, err := discord.NewBot(
+		t.Context(),
+		botConfig(),
+		store,
+		bundles(t),
+		testkit.TagEmoji(t),
+		slog.New(slog.DiscardHandler),
+		discord.WithRESTURL(srv.URL),
+		discord.WithGateway(func(_ string, _ gateway.EventHandlerFunc, _ ...gateway.ConfigOpt) gateway.Gateway { return gw }),
+	)
+	if err != nil {
+		t.Fatalf("NewBot: %v", err)
+	}
+	defer bot.Close(t.Context())
+
+	if err := bot.Start(t.Context()); err != nil {
+		t.Fatalf("Start: %v", err)
+	}
+
+	if got := rec.deletedRoles(); !slices.Equal(got, []string{"9001", "9002"}) {
+		t.Fatalf("deleted roles = %v, want [9001 9002]", got)
+	}
+	remaining, err := store.ListRoles(t.Context())
+	if err != nil {
+		t.Fatalf("ListRoles: %v", err)
+	}
+	if len(remaining) != 0 {
+		t.Fatalf("remaining records = %+v, want empty", remaining)
+	}
+}
+
+func TestBotStartKeepsFailedRoleRecordKeepsRunningAndRetriesOnNextStart(t *testing.T) {
+	store := setupStore(t, app.LocaleEnglish)
+	seedRoleRecord(t, store, app.RoleKindArea, "backend", "9001")
+	seedRoleRecord(t, store, app.RoleKindLevel, "senior", "9002")
+	rec := &roleCleanupRecorder{
+		discordRecorder: &discordRecorder{t: t},
+		failIDs:         map[string]int{"9001": http.StatusForbidden},
+	}
+	srv := testkit.NewServer(t, rec)
+	gw := &orderedGateway{order: &orderLog{}}
+	logs := &strings.Builder{}
+	bot, err := discord.NewBot(
+		t.Context(),
+		botConfig(),
+		store,
+		bundles(t),
+		testkit.TagEmoji(t),
+		slog.New(slog.NewTextHandler(logs, nil)),
+		discord.WithRESTURL(srv.URL),
+		discord.WithGateway(func(_ string, _ gateway.EventHandlerFunc, _ ...gateway.ConfigOpt) gateway.Gateway { return gw }),
+	)
+	if err != nil {
+		t.Fatalf("NewBot: %v", err)
+	}
+	defer bot.Close(t.Context())
+
+	if err := bot.Start(t.Context()); err != nil {
+		t.Fatalf("first Start = %v, want bot to keep running", err)
+	}
+	if got := rec.deletedRoles(); !slices.Equal(got, []string{"9002"}) {
+		t.Fatalf("deleted on first start = %v, want [9002]", got)
+	}
+	remaining, err := store.ListRoles(t.Context())
+	if err != nil {
+		t.Fatalf("ListRoles: %v", err)
+	}
+	if len(remaining) != 1 || remaining[0].ID != "9001" {
+		t.Fatalf("remaining = %+v, want only 9001", remaining)
+	}
+	if !strings.Contains(logs.String(), "9001") {
+		t.Fatalf("logs = %q, want failed role id logged", logs.String())
+	}
+
+	rec.mu.Lock()
+	delete(rec.failIDs, "9001")
+	rec.mu.Unlock()
+
+	if err := bot.Start(t.Context()); err != nil {
+		t.Fatalf("second Start: %v", err)
+	}
+	if got := rec.deletedRoles(); !slices.Equal(got, []string{"9002", "9001"}) {
+		t.Fatalf("deleted after retry = %v, want [9002 9001]", got)
+	}
+	remaining, err = store.ListRoles(t.Context())
+	if err != nil {
+		t.Fatalf("ListRoles after retry: %v", err)
+	}
+	if len(remaining) != 0 {
+		t.Fatalf("remaining after retry = %+v, want empty", remaining)
 	}
 }

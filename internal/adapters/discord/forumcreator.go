@@ -22,8 +22,7 @@ const botAllowed = discord.PermissionViewChannel |
 	discord.PermissionSendMessagesInThreads |
 	discord.PermissionEmbedLinks |
 	discord.PermissionManageChannels |
-	discord.PermissionManageThreads |
-	discord.PermissionMentionEveryone
+	discord.PermissionManageThreads
 
 type ForumCreator struct {
 	botID  snowflake.ID

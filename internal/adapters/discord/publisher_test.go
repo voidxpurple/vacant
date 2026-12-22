@@ -195,30 +195,7 @@ func allowedMentions(t *testing.T, body map[string]any) map[string]any {
 	return allowed
 }
 
-func TestForumPublisherAllowsExactlyTheRolesOfThePost(t *testing.T) {
-	h := newPublishHarnessWithTags(t)
-	post := forumPost()
-	post.RoleIDs = []string{"2001", "2002"}
-
-	got, err := h.publisher.Publish(t.Context(), post)
-	if err != nil || got != threadID {
-		t.Fatalf("Publish = %q, %v, want thread %q", got, err, threadID)
-	}
-
-	allowed := allowedMentions(t, h.server.createdPosts()[0])
-	if parse, _ := allowed["parse"].([]any); len(parse) != 0 {
-		t.Fatalf("parse = %v, want no parse kind", allowed["parse"])
-	}
-	roles, _ := allowed["roles"].([]any)
-	if fmt.Sprint(roles) != "[2001 2002]" {
-		t.Fatalf("roles = %v, want [2001 2002]", allowed["roles"])
-	}
-	if users, _ := allowed["users"].([]any); len(users) != 0 {
-		t.Fatalf("users = %v, want none", allowed["users"])
-	}
-}
-
-func TestForumPublisherAllowsNobodyWhenThePostHasNoRole(t *testing.T) {
+func TestForumPublisherAllowsNobody(t *testing.T) {
 	h := newPublishHarnessWithTags(t)
 
 	got, err := h.publisher.Publish(t.Context(), forumPost())

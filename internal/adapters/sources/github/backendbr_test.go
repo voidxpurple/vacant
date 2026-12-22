@@ -23,10 +23,6 @@ const (
 	policyContractPath  = "../../../../specs/003-job-model/contracts/language-policy.yaml"
 )
 
-type stubRoleReader struct{}
-
-func (stubRoleReader) ListRoles(context.Context) ([]app.RoleRecord, error) { return nil, nil }
-
 func testPostMessages() app.Messages {
 	messages := testkit.TagMessages()
 	for _, key := range app.PostMessageKeys() {
@@ -364,7 +360,7 @@ func TestBackendBRExtractorRejectsEnglishFormWithoutHalfReading(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewPostRenderer: %v", err)
 	}
-	publish := app.NewPublishJob(renderer, stubRoleReader{}, repo, pub, nil)
+	publish := app.NewPublishJob(renderer, repo, pub, nil)
 	collect := app.NewCollectJobs(
 		[]app.JobSource{source}, extractor.Extract, policy, repo, publish, nil,
 		testkit.NewFakeClock(time.Date(2026, 12, 19, 12, 0, 0, 0, time.UTC)), nil)

@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"slices"
 	"sync"
 
 	"vacant/internal/domain"
@@ -18,7 +17,6 @@ type unrecordedThread struct {
 
 type PublishJob struct {
 	renderer   PostRenderer
-	roles      RoleReader
 	repository JobRepository
 	publisher  Publisher
 	notifier   DMNotifier
@@ -36,7 +34,6 @@ func WithDMNotifier(notifier DMNotifier) PublishOption {
 
 func NewPublishJob(
 	renderer PostRenderer,
-	roles RoleReader,
 	repository JobRepository,
 	publisher Publisher,
 	logger *slog.Logger,
@@ -44,7 +41,6 @@ func NewPublishJob(
 ) *PublishJob {
 	p := &PublishJob{
 		renderer:   renderer,
-		roles:      roles,
 		repository: repository,
 		publisher:  publisher,
 		logger:     logger,
@@ -54,22 +50,6 @@ func NewPublishJob(
 		opt(p)
 	}
 	return p
-}
-
-func NotificationRoleIDs(records []RoleRecord, job domain.Job) []string {
-	var ids []string
-	for _, wanted := range []RoleRecord{
-		{Kind: RoleKindArea, Value: string(job.Area())},
-		{Kind: RoleKindLevel, Value: string(job.Level())},
-	} {
-		index := slices.IndexFunc(records, func(record RoleRecord) bool {
-			return record.Kind == wanted.Kind && record.Value == wanted.Value
-		})
-		if index >= 0 {
-			ids = append(ids, records[index].ID)
-		}
-	}
-	return ids
 }
 
 func (p *PublishJob) Run(ctx context.Context, job domain.Job, evaluation domain.LanguageEvaluation) error {
@@ -85,11 +65,7 @@ func (p *PublishJob) Run(ctx context.Context, job domain.Job, evaluation domain.
 	if threadID, ok := p.unrecordedThread(fingerprint); ok {
 		return p.recordThread(ctx, fingerprint, job.SourceName(), threadID)
 	}
-	records, err := p.roles.ListRoles(ctx)
-	if err != nil {
-		return fmt.Errorf("read the notification roles for %s: %w", fingerprint, err)
-	}
-	post, err := p.renderer.RenderMentioning(job, evaluation, NotificationRoleIDs(records, job))
+	post, err := p.renderer.Render(job, evaluation)
 	if err != nil {
 		return fmt.Errorf("render %s: %w", fingerprint, err)
 	}

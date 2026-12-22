@@ -33,7 +33,6 @@ var _ app.GonePoster = (*GonePoster)(nil)
 
 type GonePoster struct {
 	renderer app.PostRenderer
-	roles    app.RoleReader
 	channels rest.Channels
 	retry    RetryPolicy
 	wait     Wait
@@ -41,14 +40,11 @@ type GonePoster struct {
 
 func NewGonePoster(
 	renderer app.PostRenderer,
-	roles app.RoleReader,
 	channels rest.Channels,
 	retry RetryPolicy,
 	wait Wait,
 ) (*GonePoster, error) {
 	switch {
-	case roles == nil:
-		return nil, errors.New("gone poster needs a role reader")
 	case channels == nil:
 		return nil, errors.New("gone poster needs a channels client")
 	case wait == nil:
@@ -58,7 +54,7 @@ func NewGonePoster(
 	case retry.Backoff <= 0:
 		return nil, fmt.Errorf("gone poster needs a positive backoff, got %s", retry.Backoff)
 	}
-	return &GonePoster{renderer: renderer, roles: roles, channels: channels, retry: retry, wait: wait}, nil
+	return &GonePoster{renderer: renderer, channels: channels, retry: retry, wait: wait}, nil
 }
 
 func (p *GonePoster) Apply(ctx context.Context, post app.GonePost) error {
@@ -89,12 +85,7 @@ func (p *GonePoster) Apply(ctx context.Context, post app.GonePost) error {
 }
 
 func (p *GonePoster) closePost(ctx context.Context, post app.GonePost, threadID snowflake.ID) error {
-	records, err := p.roles.ListRoles(ctx)
-	if err != nil {
-		return fmt.Errorf("read the notification roles: %w", err)
-	}
-	closed, err := p.renderer.RenderClosed(
-		post.Job, domain.LanguageEvaluation{}, app.NotificationRoleIDs(records, post.Job))
+	closed, err := p.renderer.RenderClosed(post.Job, domain.LanguageEvaluation{})
 	if err != nil {
 		return fmt.Errorf("render the closed post of %s: %w", post.Job.Fingerprint(), err)
 	}
