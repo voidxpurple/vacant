@@ -511,6 +511,29 @@ func TestSetupForumDoesNotRenameWhenTheLocaleStays(t *testing.T) {
 	}
 }
 
+func TestSetupForumRenamesOldPortugueseContractTagsEvenWhenLocaleStaysPortuguese(t *testing.T) {
+	h := newSetupHarness(t)
+	tags := portugueseTags(t, "")
+	for i := range tags {
+		switch tags[i].Name {
+		case "pt-T-employee":
+			tags[i].Name = "Empregado"
+		case "pt-T-contractor":
+			tags[i].Name = "Contratado"
+		}
+	}
+	h.recordPortuguese(t, tags...)
+
+	h.mustRun(t, app.SetupRequest{GuildID: guildOne, Locale: app.LocalePortuguese})
+
+	if got := h.forum.TagNames(); slices.Contains(got, "Empregado") || slices.Contains(got, "Contratado") {
+		t.Fatalf("forum tags = %v, want old contract tags renamed", got)
+	}
+	if got := h.forum.TagNames(); !slices.Contains(got, "pt-T-employee") || !slices.Contains(got, "pt-T-contractor") {
+		t.Fatalf("forum tags = %v, want pt-T-employee and pt-T-contractor", got)
+	}
+}
+
 func TestSetupForumReportsARenameFailureAndRecordsNothing(t *testing.T) {
 	boom := errors.New("boom")
 	h := newSetupHarness(t)

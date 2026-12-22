@@ -10,6 +10,7 @@ import (
 
 	"github.com/disgoorg/disgo/gateway"
 	"github.com/disgoorg/disgo/rest"
+	"github.com/disgoorg/snowflake/v2"
 
 	"vacant/internal/adapters/config"
 	"vacant/internal/app"
@@ -72,6 +73,8 @@ type Bot struct {
 	log        *slog.Logger
 	locale     string
 	guildID    string
+	tags       app.TagForum
+	ptBRTags   app.TagNames
 	runCtx     context.Context
 	inflight   sync.WaitGroup
 }
@@ -175,6 +178,22 @@ func NewBot(
 		locale:     locale,
 		guildID:    guildID,
 	}
+	if found && locale == app.LocalePortuguese && record.ForumID != "" {
+		forumID, err := snowflake.Parse(record.ForumID)
+		if err != nil {
+			return nil, fmt.Errorf("forum id of the setup record: %w", err)
+		}
+		forumTags, err := NewForumTags(forumID, client)
+		if err != nil {
+			return nil, fmt.Errorf("forum tags: %w", err)
+		}
+		ptBRTags, err := app.NewTagNames(messages)
+		if err != nil {
+			return nil, fmt.Errorf("tag names of locale %q: %w", locale, err)
+		}
+		bot.tags = forumTags
+		bot.ptBRTags = ptBRTags
+	}
 	bot.session = NewSession(cfg.DiscordToken, log, settings.create, WithEventHandler(bot.onEvent))
 	if settings.onProbe != nil {
 		settings.onProbe(bot.session)
@@ -247,7 +266,22 @@ func (b *Bot) Start(ctx context.Context) error {
 		return fmt.Errorf("register the commands: %w", err)
 	}
 	b.log.InfoContext(ctx, "discord commands registered")
+	b.renameLegacyContractTags(ctx)
 	return nil
+}
+
+func (b *Bot) renameLegacyContractTags(ctx context.Context) {
+	if b.tags == nil {
+		return
+	}
+	if err := app.RenameContractTags(ctx, b.tags, b.ptBRTags); err != nil {
+		var renameErr *app.ContractTagRenameError
+		if errors.As(err, &renameErr) {
+			b.log.ErrorContext(ctx, "cannot rename contract tags", "tags", renameErr.Tags, "error", renameErr.Err)
+			return
+		}
+		b.log.ErrorContext(ctx, "cannot rename contract tags", "error", err)
+	}
 }
 
 func (b *Bot) Close(ctx context.Context) {

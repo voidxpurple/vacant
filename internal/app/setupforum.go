@@ -103,6 +103,12 @@ func (s *SetupForum) Run(ctx context.Context, request SetupRequest) (SetupReport
 	if len(missing) > 0 {
 		return SetupReport{Missing: missing}, nil
 	}
+	ptBRNames, hasPTBR := s.names[LocalePortuguese]
+	if hasPTBR && (locale == LocalePortuguese || (found && recorded.Locale == LocalePortuguese)) {
+		if err := RenameContractTags(ctx, forum, ptBRNames); err != nil {
+			return SetupReport{}, err
+		}
+	}
 	changed := found && recorded.Locale != locale
 	var rolePlan RolesRenamePlan
 	if changed && s.roles != nil {
