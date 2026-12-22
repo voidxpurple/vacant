@@ -25,4 +25,6 @@ WORKDIR /app
 ENV DATABASE_PATH=/data/vacant.db
 # why: Discloud starts containers and requires code and volume ownership as UID 1000:1000 (S22)
 USER 1000:1000
+HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \
+  CMD ["/usr/local/bin/vacant", "healthcheck"]
 ENTRYPOINT ["/usr/local/bin/vacant"]

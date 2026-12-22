@@ -64,6 +64,9 @@ func runWithSignals(
 	if len(args) > 0 && args[0] == leverReportCommand {
 		return runLeverReport(ctx, args[1:], productionLeverReportDeps(), stdout, os.Stderr)
 	}
+	if len(args) > 0 && args[0] == healthcheckCommand {
+		return runHealthcheckCommand(ctx, stdout, os.Stderr)
+	}
 	return run(ctx, args, lookup, stdout, discord.Serve)
 }
 
@@ -98,7 +101,7 @@ func defaultCollectionRuntime() collectionRuntime {
 		Sleep:      scheduler.SleepContext,
 		Random:     rand.Float64,
 		Starter:    startCollection,
-		HealthAddr: ":8080",
+		HealthAddr: ":" + healthPort,
 		HTTPServe:  httpserver.Serve,
 	}
 }
