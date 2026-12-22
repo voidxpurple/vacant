@@ -98,20 +98,25 @@ func chainLocation(raw RawJob, workModel domain.WorkModel) domain.Location {
 		if scope, ok := ExtractRemoteScope(text); ok {
 			return domain.RemoteLocation(scope)
 		}
-		if country, err := domain.NewCountry(strings.ToUpper(strings.TrimSpace(raw.Country))); err == nil {
+		if country, ok := structuredCountry(raw.Country); ok {
 			if scope, err := domain.CountriesScope(country); err == nil {
 				return domain.RemoteLocation(scope)
 			}
 		}
 		return domain.Location{}
 	}
-	if text == "" {
-		return domain.Location{}
-	}
 	if country, ok := ExtractCountry(text); ok {
 		return domain.CountryLocation(country)
 	}
+	if country, ok := structuredCountry(raw.Country); ok {
+		return domain.CountryLocation(country)
+	}
 	return domain.Location{}
+}
+
+func structuredCountry(raw string) (domain.Country, bool) {
+	country, err := domain.NewCountry(strings.ToUpper(strings.TrimSpace(raw)))
+	return country, err == nil
 }
 
 func chainSalary(raw RawJob) domain.Salary {
