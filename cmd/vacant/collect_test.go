@@ -278,20 +278,24 @@ func TestACollectionRunsTheHimalayasEntryOnlyWhenItsFlagIsOn(t *testing.T) {
 }
 
 func TestTheWeWorkRemotelyEntryOpensTheSourceNamedWeWorkRemotelyThatDeclaresNoWayToTellAJobIsGone(t *testing.T) {
+	t.Chdir("../..")
 	var entry sourceEntry
 	for _, candidate := range approvedSources() {
 		if candidate.Name == "weworkremotely" {
 			entry = candidate
 		}
 	}
-	if entry.Open == nil || entry.Enabled {
-		t.Fatalf("entry = %+v, want one with a function that opens it and its flag off", entry)
+	if entry.Open == nil || !entry.Enabled {
+		t.Fatalf("entry = %+v, want one with a function that opens it and enabled", entry)
 	}
 
 	kit, err := entry.Open(testSourceClient())
 
 	if err != nil || kit.Source == nil || kit.Source.Name() != "weworkremotely" {
 		t.Fatalf("kit = %+v, err = %v, want the source named weworkremotely", kit, err)
+	}
+	if kit.Extract == nil || reflect.ValueOf(kit.Policy).IsZero() {
+		t.Fatalf("kit = %+v, want extractor and language policy", kit)
 	}
 	declarer, ok := kit.Source.(app.GoneDeclarer)
 	if !ok || declarer.Gone() != (app.GoneDeclaration{Mode: app.GoneNever, Action: app.GoneActionNone}) {
@@ -361,7 +365,7 @@ func TestApprovedSourcesHoldTheSourcesInOrderAndEnableEveryEntryWithAnExtractor(
 	if err := checkApprovedSourceStates(got, testSourceClient()); err != nil {
 		t.Fatalf("checkApprovedSourceStates: %v", err)
 	}
-	wantEnabled := "github:backend-br/vagas,github:DevOps-Brasil/Vagas,jobicy,himalayas"
+	wantEnabled := "github:backend-br/vagas,github:DevOps-Brasil/Vagas,jobicy,himalayas,weworkremotely"
 	if strings.Join(enabled, ",") != wantEnabled {
 		t.Fatalf("enabled = %v, want %s", enabled, wantEnabled)
 	}
@@ -1348,6 +1352,202 @@ func TestOpenHimalayasFromRejectsMissingContractsAndInvalidConfig(t *testing.T) 
 		},
 		"empty baseURL": func() (sourceKit, error) {
 			return openHimalayasFrom(testSourceClient(), "", classifierAliasesPath, languagePolicyPath, systemClock{})
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			kit, err := call()
+			if err == nil || !reflect.ValueOf(kit).IsZero() {
+				t.Fatalf("%s = (%+v, %v), want zero kit and error", name, kit, err)
+			}
+		})
+	}
+}
+
+func TestOpenWeWorkRemotelyFromExtractsCandidatesAndUsesChainAndPolicy(t *testing.T) {
+	t.Chdir("../..")
+	feed := `<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0">
+  <channel>
+    <title>Fixture feed</title>
+    <item>
+      <title>Example One: Senior Backend Engineer</title>
+      <region>Anywhere in the World</region>
+      <country></country>
+      <state></state>
+      <skills>Go, PostgreSQL, Docker</skills>
+      <category>Back-End Programming</category>
+      <type>Contractor</type>
+      <description>&lt;img src="https://jobs.example/logo-one.png" alt="Logo" /&gt;&lt;p&gt;&lt;strong&gt;Headquarters:&lt;/strong&gt; Remote&lt;/p&gt;&lt;p&gt;&lt;strong&gt;URL:&lt;/strong&gt; &lt;a href="https://jobs.example/one"&gt;https://jobs.example/one&lt;/a&gt;&lt;/p&gt;&lt;p&gt;We are looking for an engineer to join our team &amp;amp; share experience. Compensation: USD 80 per hour.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Build APIs&lt;/li&gt;&lt;li&gt;Write tests&lt;/li&gt;&lt;/ul&gt;</description>
+      <pubDate>Fri, 18 Dec 2026 10:30:00 +0000</pubDate>
+      <guid>https://jobs.example/remote-jobs/example-one-senior-backend-engineer</guid>
+      <link>https://jobs.example/remote-jobs/example-one-senior-backend-engineer?utm_source=rss</link>
+    </item>
+    <item>
+      <title>Example Two: Mid Frontend Developer</title>
+      <region>LATAM</region>
+      <country></country>
+      <state></state>
+      <skills>Go, SQL</skills>
+      <category>Back-End Programming</category>
+      <type>Full-Time</type>
+      <description>&lt;img src="https://jobs.example/logo-two.png" alt="Logo" /&gt;&lt;p&gt;&lt;strong&gt;Headquarters:&lt;/strong&gt; Remote&lt;/p&gt;&lt;p&gt;&lt;strong&gt;URL:&lt;/strong&gt; &lt;a href="https://jobs.example/two"&gt;https://jobs.example/two&lt;/a&gt;&lt;/p&gt;&lt;p&gt;We are looking for an engineer to join our company and team with experience. Contract: CLT.&lt;/p&gt;</description>
+      <pubDate>Thu, 17 Dec 2026 10:30:00 +0000</pubDate>
+      <guid>https://jobs.example/remote-jobs/example-two-mid-backend-developer</guid>
+      <link>https://jobs.example/remote-jobs/example-two-mid-backend-developer?utm_source=rss</link>
+    </item>
+    <item>
+      <title>Example Three: Senior DevOps Engineer</title>
+      <region>Anywhere in the World</region>
+      <country></country>
+      <state></state>
+      <skills></skills>
+      <category>Software Engineering</category>
+      <type>Contractor</type>
+      <description>&lt;img src="https://jobs.example/logo-three.png" alt="Logo" /&gt;&lt;p&gt;&lt;strong&gt;Headquarters:&lt;/strong&gt; Remote&lt;/p&gt;&lt;p&gt;&lt;strong&gt;URL:&lt;/strong&gt; &lt;a href="https://jobs.example/three"&gt;https://jobs.example/three&lt;/a&gt;&lt;/p&gt;&lt;p&gt;We are looking for an engineer to join our company and team with experience. Contract: CLT.&lt;/p&gt;</description>
+      <pubDate>Wed, 16 Dec 2026 10:30:00 +0000</pubDate>
+      <guid>https://jobs.example/remote-jobs/example-three-devops-engineer</guid>
+      <link>https://jobs.example/remote-jobs/example-three-devops-engineer?utm_source=rss</link>
+    </item>
+    <item>
+      <title>Example Four: Senior Engineer</title>
+      <region>Anywhere in the World</region>
+      <country></country>
+      <state></state>
+      <skills></skills>
+      <category>Software Engineering</category>
+      <type>Full-Time</type>
+      <description>&lt;img src="https://jobs.example/logo-four.png" alt="Logo" /&gt;&lt;p&gt;&lt;strong&gt;Headquarters:&lt;/strong&gt; Remote&lt;/p&gt;&lt;p&gt;&lt;strong&gt;URL:&lt;/strong&gt; &lt;a href="https://jobs.example/four"&gt;https://jobs.example/four&lt;/a&gt;&lt;/p&gt;&lt;p&gt;We are looking for an engineer to join our company and team with experience. Contract: PJ.&lt;/p&gt;</description>
+      <pubDate>Tue, 15 Dec 2026 10:30:00 +0000</pubDate>
+      <guid>https://jobs.example/remote-jobs/example-four-engineer</guid>
+      <link>https://jobs.example/remote-jobs/example-four-engineer?utm_source=rss</link>
+    </item>
+    <item>
+      <title>Example Five: Mid Security Engineer</title>
+      <region>Anywhere in the World</region>
+      <country></country>
+      <state></state>
+      <skills>Rust, SQL</skills>
+      <category>All Other Remote</category>
+      <type>Contractor</type>
+      <description>&lt;img src="https://jobs.example/logo-five.png" alt="Logo" /&gt;&lt;p&gt;&lt;strong&gt;Headquarters:&lt;/strong&gt; Remote&lt;/p&gt;&lt;p&gt;&lt;strong&gt;URL:&lt;/strong&gt; &lt;a href="https://jobs.example/five"&gt;https://jobs.example/five&lt;/a&gt;&lt;/p&gt;&lt;p&gt;We are looking for an engineer to join our company and team with experience.&lt;/p&gt;</description>
+      <pubDate>Mon, 14 Dec 2026 10:30:00 +0000</pubDate>
+      <guid>https://jobs.example/remote-jobs/example-five-security-engineer</guid>
+      <link>https://jobs.example/remote-jobs/example-five-security-engineer?utm_source=rss</link>
+    </item>
+  </channel>
+</rss>`
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/rss+xml")
+		if written, err := w.Write([]byte(feed)); err != nil || written != len(feed) {
+			t.Errorf("write body: %d of %d bytes: %v", written, len(feed), err)
+		}
+	}))
+	defer server.Close()
+
+	clock := &fixedClock{now: time.Date(2026, 12, 19, 12, 0, 0, 0, time.UTC)}
+	sleep := func(_ context.Context, d time.Duration) error {
+		clock.advance(d)
+		return nil
+	}
+	client := etiquette.NewClient(etiquette.DefaultClientConfig("1.2.3"), clock, etiquette.Sleep(sleep))
+	kit, err := openWeWorkRemotelyFrom(client, server.URL, classifierAliasesPath, languagePolicyPath)
+	if err != nil {
+		t.Fatalf("openWeWorkRemotelyFrom: %v", err)
+	}
+	raws, err := kit.Source.Fetch(context.Background())
+	if err != nil {
+		t.Fatalf("Fetch: %v", err)
+	}
+	if len(raws) != 5 {
+		t.Fatalf("fetched = %d, want 5", len(raws))
+	}
+
+	first, err := kit.Extract(raws[0])
+	if err != nil {
+		t.Fatalf("Extract first: %v", err)
+	}
+	wantSummary := "We are looking for an engineer to join our team & share experience. Compensation: USD 80 per hour.\n\nBuild APIs\nWrite tests\n\nGo, PostgreSQL, Docker"
+	if first.Title != "Senior Backend Engineer" || first.Company != "Example One" ||
+		first.Level != domain.LevelSenior || first.ContractType != domain.ContractContractor ||
+		first.Area != domain.AreaBackend || first.WorkModel != domain.WorkModelRemote ||
+		first.Language.Primary() != "en" ||
+		first.ApplyLink != "https://jobs.example/remote-jobs/example-one-senior-backend-engineer?utm_source=rss" ||
+		first.Summary != wantSummary ||
+		strings.Contains(first.Summary, "<") || strings.Contains(first.Summary, "Headquarters:") || strings.Contains(first.Summary, "URL:") ||
+		first.Salary.Kind() != domain.SalaryFixed || first.Salary.Period() != domain.PeriodHour ||
+		first.Salary.Min().Currency().Code() != "USD" || first.Salary.Min().Amount() != 8000 {
+		t.Fatalf("first candidate = %+v", first)
+	}
+	if scope, ok := first.Location.Scope(); !ok || scope.Kind() != domain.ScopeWorldwide {
+		t.Fatalf("first location = %+v, want worldwide", first.Location)
+	}
+	if len(first.StackLanguages) != 1 || first.StackLanguages[0] != domain.LanguageGo {
+		t.Fatalf("first stack = %v, want [Go]", first.StackLanguages)
+	}
+	if job, err := domain.NewJob(first.JobCandidate); err != nil || job.SourceURL() != "https://jobs.example/remote-jobs/example-one-senior-backend-engineer" || job.ApplyLink() != "https://jobs.example/remote-jobs/example-one-senior-backend-engineer" {
+		t.Fatalf("first NewJob: job=%+v err=%v", job, err)
+	}
+
+	second, err := kit.Extract(raws[1])
+	if err != nil {
+		t.Fatalf("Extract second: %v", err)
+	}
+	if second.Area != domain.AreaBackend || second.ContractType != domain.ContractEmployee ||
+		second.Language.Primary() != "en" || second.Salary.Kind() != domain.SalaryNone {
+		t.Fatalf("second candidate = %+v, want backend (category wins), employee (from text), en, salary none", second)
+	}
+	if scope, ok := second.Location.Scope(); !ok || scope.Kind() != domain.ScopeRegion || scope.Region() != domain.RegionLatam {
+		t.Fatalf("second location = %+v, want latam", second.Location)
+	}
+	if job, err := domain.NewJob(second.JobCandidate); err != nil || job.Title() != second.Title {
+		t.Fatalf("second NewJob: job=%+v err=%v", job, err)
+	}
+
+	third, err := kit.Extract(raws[2])
+	if err != nil {
+		t.Fatalf("Extract third: %v", err)
+	}
+	if third.ContractType != domain.ContractContractor || third.Area != domain.AreaDevops || third.Language.Primary() != "en" {
+		t.Fatalf("third candidate = %+v, want contractor (structured wins), devops (title beats fallback), en", third)
+	}
+	if job, err := domain.NewJob(third.JobCandidate); err != nil || job.Title() != third.Title {
+		t.Fatalf("third NewJob: job=%+v err=%v", job, err)
+	}
+
+	fourth, err := kit.Extract(raws[3])
+	if err != nil {
+		t.Fatalf("Extract fourth: %v", err)
+	}
+	if fourth.Area != domain.AreaSoftwareEngineer || fourth.ContractType != domain.ContractContractor || fourth.Language.Primary() != "en" {
+		t.Fatalf("fourth candidate = %+v, want software-engineer (fallback used), contractor, en", fourth)
+	}
+	if job, err := domain.NewJob(fourth.JobCandidate); err != nil || job.Title() != fourth.Title {
+		t.Fatalf("fourth NewJob: job=%+v err=%v", job, err)
+	}
+
+	fifth, err := kit.Extract(raws[4])
+	if err != nil {
+		t.Fatalf("Extract fifth: %v", err)
+	}
+	if fifth.Area != domain.AreaSecurity || fifth.ContractType != domain.ContractContractor || fifth.Language.Primary() != "en" {
+		t.Fatalf("fifth candidate = %+v, want security (from text when category unmapped), contractor, en", fifth)
+	}
+	if job, err := domain.NewJob(fifth.JobCandidate); err != nil || job.Title() != fifth.Title {
+		t.Fatalf("fifth NewJob: job=%+v err=%v", job, err)
+	}
+}
+
+func TestOpenWeWorkRemotelyFromRejectsMissingContractsAndInvalidConfig(t *testing.T) {
+	t.Chdir("../..")
+	for name, call := range map[string]func() (sourceKit, error){
+		"missing aliases": func() (sourceKit, error) {
+			return openWeWorkRemotelyFrom(testSourceClient(), weWorkRemotelyBaseURL, "no/such/aliases.yaml", languagePolicyPath)
+		},
+		"missing policy": func() (sourceKit, error) {
+			return openWeWorkRemotelyFrom(testSourceClient(), weWorkRemotelyBaseURL, classifierAliasesPath, "no/such/policy.yaml")
+		},
+		"empty baseURL": func() (sourceKit, error) {
+			return openWeWorkRemotelyFrom(testSourceClient(), "", classifierAliasesPath, languagePolicyPath)
 		},
 	} {
 		t.Run(name, func(t *testing.T) {

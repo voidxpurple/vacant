@@ -168,9 +168,10 @@ func TestFetchReturnsTheThreeJobsOfTheFixtureWithTheFieldsOfTheADRAndNoSalary(t 
 			SourceURL:   postBase + "example-company-one-backend-engineer",
 			Title:       "Backend Engineer",
 			Company:     "Example Company One",
-			Body:        "Go, PostgreSQL, and Docker",
+			Body:        "We are looking for an engineer to join our backend team & build services.\n\nDesign APIs\nMaintain services\n\nGo, PostgreSQL, Docker",
 			PublishedAt: time.Date(2026, time.December, 18, 10, 30, 0, 0, time.UTC),
 			Location:    "Anywhere in the World",
+			WorkModel:   "remote",
 			Type:        "Full-Time",
 			Category:    "Back-End Programming",
 			ApplyLink:   postBase + "example-company-one-backend-engineer?utm_source=rss",
@@ -180,8 +181,10 @@ func TestFetchReturnsTheThreeJobsOfTheFixtureWithTheFieldsOfTheADRAndNoSalary(t 
 			SourceURL:   postBase + "example-company-two-part-time-support-agent",
 			Title:       "Part Time: Support Agent",
 			Company:     "Example Company Two",
+			Body:        "Join our support team & help customers every day.",
 			PublishedAt: time.Date(2026, time.December, 17, 16, 6, 1, 0, time.UTC),
 			Location:    "USA Only, Canada, Ontario",
+			WorkModel:   "remote",
 			Type:        "Contract",
 			Category:    "Customer Support",
 			ApplyLink:   postBase + "example-company-two-part-time-support-agent?utm_source=rss",
@@ -191,9 +194,10 @@ func TestFetchReturnsTheThreeJobsOfTheFixtureWithTheFieldsOfTheADRAndNoSalary(t 
 			SourceURL:   postBase + "example-company-three-data-analyst",
 			Title:       "Data Analyst",
 			Company:     "Example Company Three",
-			Body:        "SQL and Statistics",
+			Body:        "Explore data & build clear reports.\n\nSQL, Python",
 			PublishedAt: time.Date(2026, time.December, 16, 9, 40, 0, 0, time.UTC),
 			Location:    "Europe Only, Poland",
+			WorkModel:   "remote",
 			Type:        "Full-Time",
 			Category:    "All Other Remote",
 			ApplyLink:   postBase + "example-company-three-data-analyst?utm_source=rss",
@@ -205,6 +209,9 @@ func TestFetchReturnsTheThreeJobsOfTheFixtureWithTheFieldsOfTheADRAndNoSalary(t 
 	for i := range want {
 		if !reflect.DeepEqual(jobs[i], want[i]) {
 			t.Errorf("job %d = %+v, want %+v", i, jobs[i], want[i])
+		}
+		if jobs[i].WorkModel != "remote" {
+			t.Errorf("job %d work model = %q, want remote", i, jobs[i].WorkModel)
 		}
 	}
 }
@@ -301,5 +308,48 @@ func TestFetchFailsOnAnAnswerThatIsNeither200Nor304(t *testing.T) {
 		if !errors.Is(err, weworkremotely.ErrUnexpected) {
 			t.Errorf("status %d: err = %v, want ErrUnexpected", status, err)
 		}
+	}
+}
+
+func TestFetchConvertsDescriptionHTMLToPlainTextAndAppendsSkills(t *testing.T) {
+	cases := map[string]struct {
+		skills      string
+		description string
+		want        string
+	}{
+		"html entities, blocks, image and metadata lines": {
+			skills: "Rust, SQL",
+			description: `&lt;img src="https://jobs.example/banner.png" alt="Banner" /&gt;` +
+				`&lt;p&gt;&lt;strong&gt;Headquarters:&lt;/strong&gt;&amp;nbsp;Remote&lt;br /&gt;` +
+				`&lt;strong&gt;URL:&lt;/strong&gt; &lt;a href="https://jobs.example/post"&gt;https://jobs.example/post&lt;/a&gt;&lt;/p&gt;` +
+				`&lt;h2&gt;About&amp;nbsp;the role&lt;/h2&gt;` +
+				`&lt;p&gt;We&#39;re building tools &amp;amp; systems where x &amp;lt; y.&lt;/p&gt;` +
+				`&lt;ul&gt;&lt;li&gt;Write clean code&lt;/li&gt;&lt;li&gt;Review pull requests&lt;/li&gt;&lt;/ul&gt;`,
+			want: "About the role\n\nWe're building tools & systems where x < y.\n\nWrite clean code\nReview pull requests\n\nRust, SQL",
+		},
+		"empty skills": {
+			skills:      "",
+			description: `&lt;p&gt;Headquarters: Remote&lt;/p&gt;&lt;p&gt;URL: https://jobs.example/x&lt;/p&gt;&lt;p&gt;Only description.&lt;/p&gt;`,
+			want:        "Only description.",
+		},
+		"empty description": {
+			skills:      "Go, SQL",
+			description: "",
+			want:        "Go, SQL",
+		},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			item := `<item>` + titleTag + `<region>Anywhere in the World</region><country></country>` +
+				`<state></state><skills>` + c.skills + `</skills><category>c</category><type>Contractor</type>` +
+				`<description>` + c.description + `</description>` + dateTag + guidTag + linkTag + `</item>`
+			r := newRig(t, func(w http.ResponseWriter, _ *http.Request, _ int) { writeText(t, w, []byte(feedOf(item))) })
+
+			jobs := r.fetch(t)
+
+			if len(jobs) != 1 || jobs[0].Body != c.want {
+				t.Fatalf("body = %q, want %q", jobs[0].Body, c.want)
+			}
+		})
 	}
 }
