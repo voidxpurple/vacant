@@ -7,29 +7,38 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"time"
+	"unicode"
 	"unicode/utf16"
+	"unicode/utf8"
+
+	"golang.org/x/text/language"
+	"golang.org/x/text/language/display"
 
 	"vacant/internal/domain"
 )
 
 const (
+	MessageRole            = "post.field.role"
 	MessageCompany         = "post.field.company"
 	MessageLevel           = "post.field.level"
 	MessageArea            = "post.field.area"
 	MessageContract        = "post.field.contract"
 	MessageWorkModel       = "post.field.work_model"
 	MessageSalary          = "post.field.salary"
-	MessageCountryLanguage = "post.field.country_language"
+	MessageLocation        = "post.field.location"
+	MessageLanguage        = "post.field.language"
 	MessageStack           = "post.field.stack"
-	MessageSourceDate      = "post.field.source_date"
+	MessagePublished       = "post.field.published"
 	MessageApplyLink       = "post.field.apply_link"
+	MessageSource          = "post.field.source"
 	MessageSummary         = "post.field.summary"
 	MessageLanguageWarning = "post.warning.language"
 	MessageTitleWorldwide  = "post.title.worldwide"
 	MessageSalaryNone      = "post.salary.none"
 	MessageTitleClosed     = "post.title.closed"
 	MessageNoticeGone      = "post.notice.gone"
+	MessageDateFormat      = "post.date.format"
+	MessageLocale          = "post.locale"
 )
 
 const (
@@ -56,18 +65,28 @@ type Post struct {
 }
 
 type PostRenderer struct {
-	messages Messages
-	tags     TagNames
+	messages  Messages
+	tags      TagNames
+	regions   display.Namer
+	languages display.Namer
+}
+
+func PeriodKey(period domain.Period) string {
+	return "post.period." + string(period)
 }
 
 func PostMessageKeys() []string {
-	return []string{
-		MessageCompany, MessageLevel, MessageArea, MessageContract,
-		MessageWorkModel, MessageSalary, MessageCountryLanguage, MessageStack,
-		MessageSourceDate, MessageApplyLink, MessageSummary,
+	keys := []string{
+		MessageRole, MessageCompany, MessageLevel, MessageArea, MessageContract,
+		MessageWorkModel, MessageSalary, MessageLocation, MessageLanguage, MessageStack,
+		MessagePublished, MessageApplyLink, MessageSource, MessageSummary,
 		MessageLanguageWarning, MessageTitleWorldwide, MessageSalaryNone,
-		MessageTitleClosed, MessageNoticeGone,
+		MessageTitleClosed, MessageNoticeGone, MessageDateFormat, MessageLocale,
 	}
+	for _, period := range domain.Periods() {
+		keys = append(keys, PeriodKey(period))
+	}
+	return keys
 }
 
 func NewPostRenderer(messages Messages) (PostRenderer, error) {
@@ -82,11 +101,20 @@ func NewPostRenderer(messages Messages) (PostRenderer, error) {
 			return PostRenderer{}, fmt.Errorf("%w: %s", ErrMissingMessage, key)
 		}
 	}
+	localeTag, err := language.Parse(messages[MessageLocale])
+	if err != nil {
+		return PostRenderer{}, fmt.Errorf("parse %s: %w", MessageLocale, err)
+	}
 	tags, err := NewTagNames(messages)
 	if err != nil {
 		return PostRenderer{}, err
 	}
-	return PostRenderer{messages: maps.Clone(messages), tags: tags}, nil
+	return PostRenderer{
+		messages:  maps.Clone(messages),
+		tags:      tags,
+		regions:   display.Regions(localeTag),
+		languages: display.Languages(localeTag),
+	}, nil
 }
 
 func (r PostRenderer) Render(job domain.Job, evaluation domain.LanguageEvaluation) (Post, error) {
@@ -218,31 +246,102 @@ func (r PostRenderer) assemble(job domain.Job, evaluation domain.LanguageEvaluat
 	if applyLink == "" {
 		applyLink = job.SourceURL()
 	}
-	published := job.PublishedAt().UTC().Format(time.DateOnly)
-	lines := []string{
+	published := job.PublishedAt().UTC().Format(r.messages[MessageDateFormat])
+
+	block1 := strings.Join([]string{
+		r.line(MessageRole, job.Title()),
 		r.line(MessageCompany, job.Company()),
-		r.line(MessageLevel, string(job.Level())),
-		r.line(MessageArea, string(job.Area())),
-		r.line(MessageContract, string(job.ContractType())),
-		r.line(MessageWorkModel, string(job.WorkModel())),
+	}, "\n")
+
+	block2 := strings.Join([]string{
+		r.line(MessageLevel, r.messages[RoleKey(RoleKindLevel, string(job.Level()))]),
+		r.line(MessageArea, r.messages[AreaTagKey(job.Area())]),
+		r.line(MessageContract, r.messages[ContractTagKey(job.ContractType())]),
+		r.line(MessageWorkModel, r.messages[WorkModelTagKey(job.WorkModel())]),
 		r.line(MessageSalary, r.salaryText(job.Salary())),
-		r.line(MessageCountryLanguage, r.scopeToken(job.Location())+" / "+job.Language().Primary()),
+	}, "\n")
+
+	block3Lines := []string{
+		r.line(MessageLocation, r.locationText(job.Location())),
+		r.line(MessageLanguage, r.languageName(job.Language().Primary())),
 	}
 	if stack != "" {
-		lines = append(lines, r.line(MessageStack, stack))
+		block3Lines = append(block3Lines, r.line(MessageStack, stack))
 	}
 	if evaluation.Reason == domain.ReasonLanguageWarning {
 		banned := strings.Join(languageNames(evaluation.Banned), ", ")
-		lines = append(lines, strings.ReplaceAll(r.messages[MessageLanguageWarning], languagesToken, banned))
+		block3Lines = append(block3Lines, strings.ReplaceAll(r.messages[MessageLanguageWarning], languagesToken, banned))
 	}
-	lines = append(lines,
-		r.line(MessageSourceDate, job.SourceName()+" - "+job.SourceURL()+" - "+published),
+	block3Lines = append(block3Lines, r.line(MessagePublished, published))
+	block3 := strings.Join(block3Lines, "\n")
+
+	block5 := strings.Join([]string{
 		r.line(MessageApplyLink, applyLink),
-	)
+		r.line(MessageSource, job.SourceName()+" - "+job.SourceURL()),
+	}, "\n")
+
+	blocks := []string{block1, block2, block3}
 	if summaryLine != "" {
-		lines = append(lines, summaryLine)
+		blocks = append(blocks, summaryLine)
 	}
-	return strings.TrimSpace(strings.Join(lines, "\n"))
+	blocks = append(blocks, block5)
+	return strings.TrimSpace(strings.Join(blocks, "\n\n"))
+}
+
+func capitalizeFirst(s string) string {
+	r, size := utf8.DecodeRuneInString(s)
+	if r == utf8.RuneError && size == 0 {
+		return s
+	}
+	return string(unicode.ToUpper(r)) + s[size:]
+}
+
+func (r PostRenderer) countryName(code string) string {
+	region, err := language.ParseRegion(code)
+	if err == nil {
+		if name := r.regions.Name(region); name != "" {
+			return capitalizeFirst(name)
+		}
+	}
+	return code
+}
+
+func (r PostRenderer) languageName(primary string) string {
+	tag, err := language.Parse(primary)
+	if err == nil {
+		if name := r.languages.Name(tag); name != "" {
+			return capitalizeFirst(name)
+		}
+	}
+	return primary
+}
+
+func (r PostRenderer) locationText(location domain.Location) string {
+	if country, ok := location.Country(); ok {
+		return r.countryName(country.Code())
+	}
+	scope, ok := location.Scope()
+	if !ok {
+		return ""
+	}
+	switch scope.Kind() {
+	case domain.ScopeWorldwide:
+		return r.messages[MessageTitleWorldwide]
+	case domain.ScopeRegion:
+		return strings.ToUpper(string(scope.Region()))
+	default:
+		countries := scope.Countries()
+		shown := countries[:min(len(countries), maxScopeCountries)]
+		names := make([]string, len(shown))
+		for i, country := range shown {
+			names[i] = r.countryName(country.Code())
+		}
+		text := strings.Join(names, ", ")
+		if left := len(countries) - len(shown); left > 0 {
+			text += " +" + strconv.Itoa(left)
+		}
+		return text
+	}
 }
 
 func fits(body string) bool { return units(body) <= maxPostBodyUnits }
@@ -267,7 +366,7 @@ func (r PostRenderer) renderBody(job domain.Job, evaluation domain.LanguageEvalu
 	withoutSummary := assemble(stackValue, "")
 	if summary != "" {
 		prefix := r.line(MessageSummary, "")
-		room := maxPostBodyUnits - units(withoutSummary) - 1 - units(prefix)
+		room := maxPostBodyUnits - units(withoutSummary) - 2 - units(prefix)
 		if room >= 2 {
 			cut := assemble(stackValue, prefix+truncateTo(summary, room))
 			if fits(cut) {
@@ -289,7 +388,10 @@ func (r PostRenderer) renderBody(job domain.Job, evaluation domain.LanguageEvalu
 }
 
 func (r PostRenderer) salaryText(salary domain.Salary) string {
-	return salaryText(r.messages, salary)
+	if salary.Kind() == domain.SalaryNone {
+		return r.messages[MessageSalaryNone]
+	}
+	return formatSalaryWithPeriod(salary, r.messages[PeriodKey(salary.Period())])
 }
 
 func salaryText(messages Messages, salary domain.Salary) string {
@@ -300,11 +402,15 @@ func salaryText(messages Messages, salary domain.Salary) string {
 }
 
 func formatSalary(salary domain.Salary) string {
+	return formatSalaryWithPeriod(salary, string(salary.Period()))
+}
+
+func formatSalaryWithPeriod(salary domain.Salary, period string) string {
 	amounts := formatMoney(salary.Min())
 	if !salary.IsFixed() {
 		amounts += " - " + formatMoney(salary.Max())
 	}
-	return salary.Min().Currency().Code() + " " + amounts + " / " + string(salary.Period())
+	return salary.Min().Currency().Code() + " " + amounts + " / " + period
 }
 
 func formatMoney(money domain.Money) string {

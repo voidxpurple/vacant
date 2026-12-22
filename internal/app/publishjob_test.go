@@ -290,7 +290,7 @@ func TestPublishJobLeavesOutARoleThatIsNotRecorded(t *testing.T) {
 	}
 
 	post := publishedPost(t, h)
-	if !slices.Equal(post.RoleIDs, []string{areaRoleID}) || !strings.HasPrefix(post.Body, "<@&"+areaRoleID+">\nCompany:") {
+	if !slices.Equal(post.RoleIDs, []string{areaRoleID}) || !strings.HasPrefix(post.Body, "<@&"+areaRoleID+">\nRole:") {
 		t.Fatalf("post = %+v, want only the area role", post)
 	}
 }

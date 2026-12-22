@@ -19,22 +19,30 @@ func previewCommand(t *testing.T) discord.Command {
 func rendererForPreview(t *testing.T) app.PostRenderer {
 	t.Helper()
 	messages := app.Messages{
-		app.MessageCompany:         "Company",
-		app.MessageLevel:           "Level",
-		app.MessageArea:            "Area",
-		app.MessageContract:        "Contract",
-		app.MessageWorkModel:       "Work model",
-		app.MessageSalary:          "Salary",
-		app.MessageCountryLanguage: "Country and language",
-		app.MessageStack:           "Stack",
-		app.MessageSourceDate:      "Source and date",
-		app.MessageApplyLink:       "Apply link",
-		app.MessageSummary:         "Summary",
-		app.MessageLanguageWarning: "Warning: {languages}",
-		app.MessageTitleWorldwide:  "Worldwide",
-		app.MessageSalaryNone:      "Not informed",
-		app.MessageTitleClosed:     "[Closed]",
-		app.MessageNoticeGone:      "This job is no longer available.",
+		app.MessageRole:                   "Role",
+		app.MessageCompany:                "Company",
+		app.MessageLevel:                  "Level",
+		app.MessageArea:                   "Area",
+		app.MessageContract:               "Contract",
+		app.MessageWorkModel:              "Work model",
+		app.MessageSalary:                 "Salary",
+		app.MessageLocation:               "Location",
+		app.MessageLanguage:               "Posting language",
+		app.MessageStack:                  "Stack",
+		app.MessagePublished:              "Published",
+		app.MessageApplyLink:              "Apply link",
+		app.MessageSource:                 "Source",
+		app.MessageSummary:                "Summary",
+		app.MessageLanguageWarning:        "Warning: {languages}",
+		app.MessageTitleWorldwide:         "Worldwide",
+		app.MessageSalaryNone:             "Not informed",
+		app.MessageTitleClosed:            "[Closed]",
+		app.MessageNoticeGone:             "This job is no longer available.",
+		app.MessageDateFormat:             "01/02/2006",
+		app.MessageLocale:                 "en",
+		app.PeriodKey(domain.PeriodHour):  "Hour",
+		app.PeriodKey(domain.PeriodMonth): "Month",
+		app.PeriodKey(domain.PeriodYear):  "Year",
 	}
 	maps.Copy(messages, testkit.TagMessages())
 	for _, level := range domain.Levels() {
@@ -70,7 +78,7 @@ func TestPreviewCommandRepliesWithTheTitleBodyAndTagsOfTheSample(t *testing.T) {
 	if reply.Values["tags"] != "T-backend, T-remote, T-employee" {
 		t.Fatalf("tags = %q, want the sample tags", reply.Values["tags"])
 	}
-	if !strings.HasPrefix(reply.Values["body"], "Company: Acme\n") {
+	if !strings.HasPrefix(reply.Values["body"], "Role: Backend Developer\nCompany: Acme\n\nLevel: L-senior\n") {
 		t.Fatalf("body = %q, want the sample body", reply.Values["body"])
 	}
 }

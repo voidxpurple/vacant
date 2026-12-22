@@ -1,14 +1,21 @@
 title: [PT · BR] L-senior · T-backend · Java, Go | Acme
 tags: T-backend, T-remote, T-employee
 ---
+Role: Backend Developer
 Company: Acme
-Level: senior
-Area: backend
-Contract: employee
-Work model: remote
-Salary: BRL 9000.00 / month
-Country and language: BR / pt
+
+Level: L-senior
+Area: T-backend
+Contract: T-employee
+Work model: T-remote
+Salary: BRL 9000.00 / Month
+
+Location: Brazil
+Posting language: Portuguese
 Stack: Java, Go
-Source and date: sample - https://jobs.example/sample - 2026-12-01
-Apply link: https://jobs.example/sample/apply
+Published: 12/01/2026
+
 Summary: Build and run the payments API.
+
+Apply link: https://jobs.example/sample/apply
+Source: sample - https://jobs.example/sample

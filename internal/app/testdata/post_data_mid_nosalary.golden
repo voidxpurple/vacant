@@ -1,14 +1,21 @@
 title: [EN · Worldwide] L-mid · T-backend · Go | Initech
 tags: T-backend, T-remote, T-employee
 ---
+Role: Backend Developer
 Company: Initech
-Level: mid
-Area: backend
-Contract: employee
-Work model: remote
+
+Level: L-mid
+Area: T-backend
+Contract: T-employee
+Work model: T-remote
 Salary: Not informed
-Country and language: Worldwide / en
+
+Location: Worldwide
+Posting language: English
 Stack: Go
-Source and date: github - https://jobs.example/gh/9 - 2026-12-02
-Apply link: https://jobs.example/apply/9
+Published: 12/02/2026
+
 Summary: Maintain the billing service.
+
+Apply link: https://jobs.example/apply/9
+Source: github - https://jobs.example/gh/9

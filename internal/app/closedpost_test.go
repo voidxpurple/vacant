@@ -82,7 +82,7 @@ func TestRenderClosedStartsTheBodyWithTheNotice(t *testing.T) {
 
 	post := renderClosed(t, renderer, globexJob(t, "Globex"))
 
-	if !strings.HasPrefix(post.Body, "This job is no longer available.\nCompany: Globex") {
+	if !strings.HasPrefix(post.Body, "This job is no longer available.\nRole: Backend Developer\nCompany: Globex") {
 		t.Fatalf("body = %q, want the notice line, then the first field", post.Body)
 	}
 }
@@ -92,7 +92,7 @@ func TestRenderClosedPutsTheMentionLineBetweenTheNoticeAndTheFirstField(t *testi
 
 	post := renderClosed(t, renderer, globexJob(t, "Globex"), areaRoleID, levelRoleID)
 
-	want := "This job is no longer available.\n" + mentionLine() + "Company: Globex"
+	want := "This job is no longer available.\n" + mentionLine() + "Role: Backend Developer\nCompany: Globex"
 	if !strings.HasPrefix(post.Body, want) {
 		t.Fatalf("body = %q, want it to start with %q", post.Body, want)
 	}
