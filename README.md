@@ -1,61 +1,140 @@
 # Vacant
 
-Vacant is a Discord bot for the Void community. It collects jobs from public
-sources, keeps only the ones that match the community policy, publishes each
-one in a forum channel with one fixed template, and answers a search command.
+Vacant is a Discord bot that finds job postings from public sources and shares
+the relevant ones with the Void community. Less tab hopping, less noise: the
+next opportunity shows up where the community already hangs out.
 
-The first screen of this file is a placeholder written before any code
-exists. The README issue of milestone M5 replaces it.
+Changes are spec-driven and checked by machine. See [Governance](#governance).
 
-## What it will do
+## What it does
 
-- Collect jobs from public sources, politely and within their terms.
-- Keep only jobs that show salary, currency, country and posting language.
-- Apply the language policy of the community.
-- Publish each job as a forum post with the same template and a small set of
-  tags.
-- Let members search jobs with a command instead of scrolling the forum.
+- Collects jobs on a schedule from public sources, such as the
+  `backend-br/vagas` and `DevOps-Brasil/Vagas` repositories on GitHub,
+  respecting their rules.
+- Filters out what does not fit the community policy, such as incomplete jobs
+  and remote jobs that are not open to Brazil.
+- Publishes each job once in a forum, in English or Portuguese.
+- Cleans up by closing or deleting job posts that are no longer open.
+- Helps members search jobs with `/jobs search` and get alerts with `/notify`.
 
-## Not in scope for v1
+## Quick start
 
-- Hosting and deployment (a container image is delivered).
-- Collecting from company career pages (planned after v1).
-- Moderation features, user accounts, payments, a web interface.
-- Scraping that a site forbids in its terms or robots.txt, and storing
-  personal data of candidates (never).
+### Requirements
 
-## A reference project
+- Go (required version in [`go.mod`](go.mod))
+- Make
+- A Discord application token
+  (see the [Discord setup runbook](docs/runbooks/discord-setup.md) for help)
+- Docker with Compose (optional, to run in a container)
 
-Vacant is also a public reference for a governed Go repository: rules
-enforced by machine, protected files that change only in signed commits, many
-AST rules, and code written mostly by agents.
+### Run the bot
 
-## Where things are
+1. Clone the repository and start the bot:
 
-- `specs/`: one folder per feature (spec, tasks, contracts). Start at
-  `specs/README.md`.
-- `AGENTS.md`: the rules for agents and people alike (written in milestone
-  M0).
-- `docs/`: ADRs, reviews, runbooks, the label guide and the project board
-  guide.
+   ```sh
+   git clone https://github.com/voidxpurple/vacant.git && cd vacant
+   make run
+   ```
 
-Approved job sources and their switches live in `approvedSources` in
-`cmd/vacant/collect.go`. A maintainer turns a source on or off by setting its
-`Enabled` flag to `true` or `false` and committing the change (ADR-007,
-section 8).
+   `make run` asks for `DISCORD_TOKEN` without echo when it is not set in your
+   environment. `Ctrl+C` stops the bot.
+
+2. Run `/vacant setup` as a server administrator to set up the forum channel
+   and the bot language.
+
+3. Restart the bot. Collection starts when the bot starts and finds the setup.
+
+> To run the bot in a container instead, use `make docker-run`. It builds the
+> image and starts the bot in the foreground. `make docker-logs` follows the
+> logs and `make docker-down` stops the container and keeps the data volume.
+> Set `COMPOSE` to use another engine, for example
+> `make docker-run COMPOSE=podman-compose`.
+
+## Architecture
+
+Vacant is one Go module with a hexagonal layout
+([ADR-001](docs/adr/0001-go-layout.md)):
+
+| Path | Holds |
+| --- | --- |
+| `cmd/vacant` | The composition root, the only `main` package |
+| `internal/adapters` | Discord, sources, storage, scheduler, config, HTTP |
+| `internal/app` | Use cases and the ports they need |
+| `internal/domain` | Job, salary, catalogs, language policy, fingerprint |
+| `internal/testkit` | Fakes and fixtures, imported by tests only |
+
+Dependencies point one way: `cmd` to `adapters`, `app` and `domain`;
+`adapters` to `app` and `domain`; `app` to `domain`; and `domain` to the
+standard library only. A test enforces the table in
+`config/architecture/dependencies.yaml`. Jobs are stored in SQLite, and the
+data model is in [docs/DATA-MODEL.md](docs/DATA-MODEL.md).
+
+## Specs
+
+Each feature has its own spec. The [spec index](specs/README.md) explains how
+they work.
+
+- [001: Governance and engineering rules](specs/001-governance/spec.md)
+- [002: Foundations](specs/002-foundations/spec.md)
+- [003: Job model and language policy](specs/003-job-model/spec.md)
+- [004: Publish jobs](specs/004-publish-jobs/spec.md)
+- [005: Collect jobs](specs/005-collect-jobs/spec.md)
+- [006: Search jobs](specs/006-search-jobs/spec.md)
+
+## Decision records
+
+See [how ADRs work](docs/adr/README.md). Number 016 is planned for a later
+milestone and has no record yet.
+
+- [ADR-001: Go layout](docs/adr/0001-go-layout.md)
+- [ADR-002: License and contribution terms](docs/adr/0002-license.md)
+- [ADR-003: Pipeline tools](docs/adr/0003-pipeline-tools.md)
+- [ADR-004: Discord library](docs/adr/0004-discord-library.md)
+- [ADR-005: Forum tags and post limits](docs/adr/0005-forum-tags.md)
+- [ADR-006: Storage engine](docs/adr/0006-storage.md)
+- [ADR-007: Source policy](docs/adr/0007-source-policy.md)
+- [ADR-008: HTTP layer](docs/adr/0008-http-layer.md)
+- [ADR-009: TabNews as a source](docs/adr/0009-source-tabnews.md)
+- [ADR-010: GitHub as a source](docs/adr/0010-source-github.md)
+- [ADR-011: GitLab as a source](docs/adr/0011-source-gitlab.md)
+- [ADR-012: LinkedIn as a source](docs/adr/0012-source-linkedin.md)
+- [ADR-013: APInfo as a source](docs/adr/0013-source-apinfo.md)
+- [ADR-014: Other job sources](docs/adr/0014-other-sources.md)
+- [ADR-015: Scheduler](docs/adr/0015-scheduler.md)
+- [ADR-017: Where the bot runs](docs/adr/0017-hosting.md)
+- [ADR-018: National job platforms](docs/adr/0018-source-ats-national.md)
+- [ADR-019: International ATS](docs/adr/0019-source-ats-international.md)
+- [ADR-020: Job aggregators](docs/adr/0020-source-aggregators.md)
+
+## Governance
+
+Vacant is also a public reference for a governed Go repository, with code
+written mostly by agents. The full rules are in the
+[governance spec](specs/001-governance/spec.md), and [AGENTS.md](AGENTS.md)
+states them for agents and people alike.
+
+- **Spec first.** A maintainer approves a behavior change in the spec before
+  code follows.
+- **Tests first.** Tests never use the network or the real clock, and every
+  package keeps at least 80% statement coverage.
+- **No suppression.** No lint suppressions, skipped tests or relaxed settings.
+  Layering and quality rules are [AST rules](docs/AST-RULES.md).
+- **Protected files.** Specs, hooks, pipeline and policy files change only in
+  commits signed by a key in `allowed_signers`.
+- **One issue, one pull request.** Commits are atomic Conventional Commits,
+  and history is never rewritten.
 
 ## Contribute
 
-Read `CONTRIBUTING.md`. Pick an issue from the Ready column of the
-[Project board][board]; issues labeled `good first issue` are made for
-newcomers.
+Start with [CONTRIBUTING.md](CONTRIBUTING.md). For now, contributions come from
+members of the Void community. Pick an issue from the Ready column of the
+[Project board][board]; `good first issue` marks the ones for newcomers.
 
 ## Development setup
 
-These steps require Go 1.27.5 (the version in `go.mod`), Git 2.9 or later,
-and Bash. The tool installer also needs `curl`, `awk`, `tar`,
-`unzip`, and `sha256sum`. It builds `govulncheck` with Go and downloads
-the other pinned tools for Linux on x86_64.
+These steps require Go, Git 2.9 or later, Bash and `make`. The tool
+installer also needs `curl`, `awk`, `tar`, `unzip` and `sha256sum`. It builds
+`govulncheck` with Go and downloads the other pinned tools for Linux on x86_64.
 
 1. Set up the clone once:
 
@@ -63,17 +142,16 @@ the other pinned tools for Linux on x86_64.
    make install
    ```
 
-   It enables the hooks with `git config core.hooksPath hooks`, then
-   installs the pinned tools in `$HOME/.local/bin`. Set `TOOLS_BIN` to
-   use another directory. The installer checks each downloaded archive
-   and tool binary against `.devsecops/tools.lock` before installing it.
+   It enables the hooks with `git config core.hooksPath hooks`, then installs
+   the pinned tools in `$HOME/.local/bin`. Set `TOOLS_BIN` to use another
+   directory. The installer checks each downloaded archive and tool binary
+   against `.devsecops/tools.lock` before installing it.
 
-2. If `make install` prints a line that adds the tools directory to your
-   PATH, add that line to your shell profile. The hooks find the tools
-   with `command -v`. Check that the hooks are active with
+2. If `make install` prints a line that adds the tools directory to your PATH,
+   add that line to your shell profile. The hooks find the tools with
+   `command -v`. Check that the hooks are active with
    `git config --get core.hooksPath`; it should print `hooks`. The
-   `commit-msg` hook checks commit scopes against
-   `config/commit-scopes.txt`.
+   `commit-msg` hook checks commit scopes against `config/commit-scopes.txt`.
 
 3. The `pre-push` hook runs the full pipeline on every push. To run the
    pipeline without pushing, use:
@@ -82,23 +160,17 @@ the other pinned tools for Linux on x86_64.
    .devsecops/runner.sh pre-push
    ```
 
-## Run the bot
-
-There are two ways to run the bot. Both ask for `DISCORD_TOKEN` without
-echo when it is not set in your environment, and both stop on `Ctrl+C`.
-The setup of the Discord application is in
-`docs/runbooks/discord-setup.md`.
-
-- `make run` starts the bot with `go run`. It needs Go.
-- `make docker-run` builds the image and starts the bot in a container,
-  in the foreground and without a restart. It needs Docker with Compose.
-  `make docker-logs` follows the logs and `make docker-down` stops the
-  container and keeps the data volume. Set `COMPOSE` to use another
-  engine, for example `make docker-run COMPOSE=podman-compose`.
+A maintainer turns a job source on or off with its `Enabled` flag in
+`approvedSources` in `cmd/vacant/collect.go`
+([ADR-007](docs/adr/0007-source-policy.md), section 8).
 
 ## Security
 
-Report vulnerabilities as described in `SECURITY.md`.
+Report vulnerabilities as described in [SECURITY.md](SECURITY.md).
+
+## License
+
+Apache License 2.0. See [LICENSE](LICENSE).
 
 [board]: https://github.com/orgs/voidxpurple/projects/1
 
