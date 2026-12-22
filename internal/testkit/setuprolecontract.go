@@ -72,6 +72,8 @@ func RunSetupRoleContract(t *testing.T, open func(tb testing.TB) SetupRoleHarnes
 		h := open(t)
 		want := mustSetup(t, "guild-1", "forum-1", app.LocalePortuguese)
 		want.LogChannelID = "log-1"
+		want.GuideThreadID = "guide-1"
+		want.GuideTextHash = "hash-1"
 		mustNil(t, "WriteSetup", h.Setup.WriteSetup(ctx, want))
 		got, found, err := h.Reopen(t).Setup.ReadSetup(ctx)
 		mustNil(t, "ReadSetup", err)

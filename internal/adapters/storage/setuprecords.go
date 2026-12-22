@@ -24,9 +24,10 @@ func NewSetupRecords(db *sql.DB) *SetupRecords {
 
 func (r *SetupRecords) ReadSetup(ctx context.Context) (app.SetupRecord, bool, error) {
 	var record app.SetupRecord
-	var logChannelID sql.NullString
-	err := r.db.QueryRowContext(ctx, "SELECT guild_id, forum_id, locale, log_channel_id FROM setup").
-		Scan(&record.GuildID, &record.ForumID, &record.Locale, &logChannelID)
+	var logChannelID, guideThreadID, guideTextHash sql.NullString
+	err := r.db.QueryRowContext(ctx,
+		"SELECT guild_id, forum_id, locale, log_channel_id, guide_thread_id, guide_text_hash FROM setup").
+		Scan(&record.GuildID, &record.ForumID, &record.Locale, &logChannelID, &guideThreadID, &guideTextHash)
 	if errors.Is(err, sql.ErrNoRows) {
 		return app.SetupRecord{}, false, nil
 	}
@@ -34,6 +35,8 @@ func (r *SetupRecords) ReadSetup(ctx context.Context) (app.SetupRecord, bool, er
 		return app.SetupRecord{}, false, fmt.Errorf("read setup: %w", err)
 	}
 	record.LogChannelID = logChannelID.String
+	record.GuideThreadID = guideThreadID.String
+	record.GuideTextHash = guideTextHash.String
 	return record, true, nil
 }
 
@@ -45,19 +48,23 @@ func (r *SetupRecords) WriteSetup(ctx context.Context, record app.SetupRecord) e
 	if err := execOnly(tx.ExecContext(ctx, "DELETE FROM setup")); err != nil {
 		return errors.Join(fmt.Errorf("write setup: clear: %w", err), rollback(tx))
 	}
-	var logChannelID sql.NullString
-	if record.LogChannelID != "" {
-		logChannelID = sql.NullString{String: record.LogChannelID, Valid: true}
-	}
 	if err := insertOne(tx.ExecContext(ctx,
-		"INSERT INTO setup (guild_id, forum_id, locale, log_channel_id) VALUES (?, ?, ?, ?)",
-		record.GuildID, record.ForumID, record.Locale, logChannelID)); err != nil {
+		"INSERT INTO setup (guild_id, forum_id, locale, log_channel_id, guide_thread_id, guide_text_hash) VALUES (?, ?, ?, ?, ?, ?)",
+		record.GuildID, record.ForumID, record.Locale,
+		nullText(record.LogChannelID), nullText(record.GuideThreadID), nullText(record.GuideTextHash))); err != nil {
 		return errors.Join(fmt.Errorf("write setup: insert: %w", err), rollback(tx))
 	}
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("write setup: commit: %w", err)
 	}
 	return nil
+}
+
+func nullText(value string) sql.NullString {
+	if value == "" {
+		return sql.NullString{}
+	}
+	return sql.NullString{String: value, Valid: true}
 }
 
 func (r *SetupRecords) ListRoles(ctx context.Context) ([]app.RoleRecord, error) {

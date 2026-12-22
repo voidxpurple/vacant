@@ -53,6 +53,12 @@ func TestSetupTableRefusesAnEmptyLogChannelID(t *testing.T) {
 	assertRefused(t, db, "INSERT INTO setup (guild_id, forum_id, locale, log_channel_id) VALUES ('g1', 'f1', 'en', '')")
 }
 
+func TestSetupTableRefusesAnEmptyGuideThreadIDOrTextHash(t *testing.T) {
+	db := openFile(t, filepath.Join(t.TempDir(), "vacant.db"))
+	assertRefused(t, db, "INSERT INTO setup (guild_id, forum_id, locale, guide_thread_id) VALUES ('g1', 'f1', 'en', '')")
+	assertRefused(t, db, "INSERT INTO setup (guild_id, forum_id, locale, guide_text_hash) VALUES ('g1', 'f1', 'en', '')")
+}
+
 func TestRoleTableRefusesAValueOfTheOtherKind(t *testing.T) {
 	db := openFile(t, filepath.Join(t.TempDir(), "vacant.db"))
 	for _, statement := range []string{
