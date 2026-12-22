@@ -49,6 +49,19 @@ type CollectJobs struct {
 	gone       *GoneJobs
 	clock      Clock
 	logger     *slog.Logger
+	resultLog  ResultLogWriter
+	setup      SetupReader
+	bundles    map[string]Messages
+}
+
+type CollectOption func(*CollectJobs)
+
+func WithResultLog(writer ResultLogWriter, setup SetupReader, bundles map[string]Messages) CollectOption {
+	return func(c *CollectJobs) {
+		c.resultLog = writer
+		c.setup = setup
+		c.bundles = bundles
+	}
 }
 
 func NewCollectJobs(
@@ -60,8 +73,9 @@ func NewCollectJobs(
 	gone *GoneJobs,
 	clock Clock,
 	logger *slog.Logger,
+	opts ...CollectOption,
 ) *CollectJobs {
-	return &CollectJobs{
+	c := &CollectJobs{
 		sources:    sources,
 		extract:    extract,
 		policy:     policy,
@@ -71,6 +85,10 @@ func NewCollectJobs(
 		clock:      clock,
 		logger:     logger,
 	}
+	for _, opt := range opts {
+		opt(c)
+	}
+	return c
 }
 
 func declarationOf(source JobSource) GoneDeclaration {
@@ -92,24 +110,79 @@ func (c *CollectJobs) Run(ctx context.Context) (CollectReport, error) {
 	var report CollectReport
 	var queue []queuedJob
 	var observations []goneObservation
+	entriesBySource := make([][]LogEntry, 0, len(c.sources))
 	seen := map[domain.Fingerprint]bool{}
 	for _, source := range c.sources {
 		if err := ctx.Err(); err != nil {
 			return report, fmt.Errorf("collect jobs: %w", err)
 		}
-		sourceReport, queued, observed := c.collect(ctx, source, seen)
+		sourceReport, queued, observed, entries := c.collect(ctx, source, seen)
 		for i := range queued {
 			queued[i].source = len(report.Sources)
 		}
 		queue = append(queue, queued...)
 		report.Sources = append(report.Sources, sourceReport)
 		observations = append(observations, observed)
+		entriesBySource = append(entriesBySource, entries)
 	}
-	if err := c.publishInOrder(ctx, &report, queue); err != nil {
+	if err := c.publishInOrder(ctx, &report, queue, entriesBySource); err != nil {
 		return report, err
 	}
 	c.handleGone(ctx, &report, observations)
+	c.emitResultLogs(ctx, entriesBySource)
 	return report, nil
+}
+
+func (c *CollectJobs) emitResultLogs(ctx context.Context, entriesBySource [][]LogEntry) {
+	if c.resultLog == nil || c.setup == nil || len(c.bundles) == 0 {
+		return
+	}
+	hasEntries := false
+	for _, entries := range entriesBySource {
+		if len(entries) > 0 {
+			hasEntries = true
+			break
+		}
+	}
+	if !hasEntries {
+		return
+	}
+	record, found, err := c.setup.ReadSetup(ctx)
+	if err != nil {
+		if ctx.Err() == nil && c.logger != nil {
+			c.logger.WarnContext(ctx, "read setup for result log failed", "error", err)
+		}
+		return
+	}
+	if !found || record.LogChannelID == "" {
+		return
+	}
+	messages, ok := c.bundles[record.Locale]
+	if !ok {
+		if c.logger != nil {
+			c.logger.WarnContext(ctx, "no message bundle for result log", "locale", record.Locale)
+		}
+		return
+	}
+	renderer, err := NewLogRenderer(messages)
+	if err != nil {
+		if c.logger != nil {
+			c.logger.WarnContext(ctx, "result log renderer failed", "error", err)
+		}
+		return
+	}
+	for _, entries := range entriesBySource {
+		if len(entries) == 0 {
+			continue
+		}
+		rendered := renderer.RenderMessages(entries)
+		if len(rendered) == 0 {
+			continue
+		}
+		if err := c.resultLog.WriteBatch(ctx, rendered); err != nil && ctx.Err() == nil && c.logger != nil {
+			c.logger.WarnContext(ctx, "result log write failed", "error", err)
+		}
+	}
 }
 
 func (c *CollectJobs) handleGone(ctx context.Context, report *CollectReport, observations []goneObservation) {
@@ -137,7 +210,9 @@ func SalaryKindRank(kind domain.SalaryKind) int {
 	}
 }
 
-func (c *CollectJobs) publishInOrder(ctx context.Context, report *CollectReport, queue []queuedJob) error {
+func (c *CollectJobs) publishInOrder(
+	ctx context.Context, report *CollectReport, queue []queuedJob, entriesBySource [][]LogEntry,
+) error {
 	slices.SortStableFunc(queue, func(a, b queuedJob) int {
 		return SalaryKindRank(a.job.Salary().Kind()) - SalaryKindRank(b.job.Salary().Kind())
 	})
@@ -147,7 +222,14 @@ func (c *CollectJobs) publishInOrder(ctx context.Context, report *CollectReport,
 			return fmt.Errorf("collect jobs: %w", err)
 		}
 		sourceReport := &report.Sources[queued.source]
-		if err := c.publish.Run(ctx, queued.job, queued.evaluation); err != nil {
+		created, err := c.publish.run(ctx, queued.job, queued.evaluation)
+		if created {
+			entriesBySource[queued.source] = append(
+				entriesBySource[queued.source],
+				PublishedLogEntry(queued.job, queued.evaluation),
+			)
+		}
+		if err != nil {
 			sourceReport.PublishFailed++
 			publishFailures[queued.source] = append(
 				publishFailures[queued.source], fmt.Errorf("publish %s: %w", queued.url, err))
@@ -176,7 +258,7 @@ const (
 
 func (c *CollectJobs) collect(
 	ctx context.Context, source JobSource, seen map[domain.Fingerprint]bool,
-) (SourceReport, []queuedJob, goneObservation) {
+) (SourceReport, []queuedJob, goneObservation, []LogEntry) {
 	report := SourceReport{Source: source.Name()}
 	if c.publish != nil {
 		recorded, retryFailed, retryErr := c.publish.RetryPendingThreads(ctx, report.Source)
@@ -187,46 +269,49 @@ func (c *CollectJobs) collect(
 	var queued []queuedJob
 	var failures []error
 	var observed goneObservation
+	var batchEntries []LogEntry
 	if companies, ok := source.(CompanySource); ok {
-		queued, failures, observed = c.collectCompanies(ctx, companies, seen, &report)
+		queued, failures, observed, batchEntries = c.collectCompanies(ctx, companies, seen, &report)
 	} else {
-		queued, failures, observed = c.collectSingle(ctx, source, seen, &report)
+		queued, failures, observed, batchEntries = c.collectSingle(ctx, source, seen, &report)
 	}
-	pendingQueued, pendingFailures := c.collectPending(ctx, report.Source, seen, observed.closed, &report)
+	pendingQueued, pendingFailures, pendingEntries := c.collectPending(ctx, report.Source, seen, observed.closed, &report)
 	queued = append(queued, pendingQueued...)
 	queued = capQueued(queued, maxPublishPerSource)
 	failures = append(failures, pendingFailures...)
 	report.Err = errors.Join(failures...)
-	return report, queued, observed
+	batchEntries = append(batchEntries, pendingEntries...)
+	return report, queued, observed, batchEntries
 }
 
 func (c *CollectJobs) collectSingle(
 	ctx context.Context, source JobSource, seen map[domain.Fingerprint]bool, report *SourceReport,
-) ([]queuedJob, []error, goneObservation) {
+) ([]queuedJob, []error, goneObservation, []LogEntry) {
 	observed := goneObservation{source: report.Source}
 	raws, err := source.Fetch(ctx)
 	if err != nil {
-		return nil, []error{fmt.Errorf("fetch %s: %w", report.Source, err)}, observed
+		return nil, []error{fmt.Errorf("fetch %s: %w", report.Source, err)}, observed, nil
 	}
 	observed.fetched = true
 	byStatus := declarationOf(source).Mode == GoneByStatus
-	queued, failures := c.processBatch(ctx, raws, seen, &observed, report, byStatus)
+	queued, failures, entries := c.processBatch(ctx, raws, seen, &observed, report, byStatus)
 	observed.complete = len(failures) == 0
-	return queued, failures, observed
+	return queued, failures, observed, entries
 }
 
 func (c *CollectJobs) collectCompanies(
 	ctx context.Context, source CompanySource, seen map[domain.Fingerprint]bool, report *SourceReport,
-) ([]queuedJob, []error, goneObservation) {
+) ([]queuedJob, []error, goneObservation, []LogEntry) {
 	observed := goneObservation{source: report.Source, byCompany: true}
 	batches, err := source.FetchCompanies(ctx)
 	if err != nil {
-		return nil, []error{fmt.Errorf("fetch %s: %w", report.Source, err)}, observed
+		return nil, []error{fmt.Errorf("fetch %s: %w", report.Source, err)}, observed, nil
 	}
 	observed.fetched = true
 	byStatus := declarationOf(source).Mode == GoneByStatus
 	var failures []error
 	var queued []queuedJob
+	var entries []LogEntry
 	for _, batch := range batches {
 		if batch.Err != nil {
 			failures = append(failures, fmt.Errorf("fetch %s (%s): %w", report.Source, batch.Company, batch.Err))
@@ -234,27 +319,29 @@ func (c *CollectJobs) collectCompanies(
 		}
 		companyObs := goneObservation{source: report.Source}
 		beforeFailed := report.Failed
-		batchQueued, batchFailures := c.processBatch(ctx, batch.Jobs, seen, &companyObs, report, byStatus)
+		batchQueued, batchFailures, batchEntries := c.processBatch(ctx, batch.Jobs, seen, &companyObs, report, byStatus)
 		queued = append(queued, batchQueued...)
 		failures = append(failures, batchFailures...)
+		entries = append(entries, batchEntries...)
 		observed.companies = append(observed.companies, companyObservation{
 			company:  batch.Company,
 			seen:     companyObs.seen,
 			complete: batch.Complete && report.Failed == beforeFailed,
 		})
 	}
-	return queued, failures, observed
+	return queued, failures, observed, entries
 }
 
 func (c *CollectJobs) collectPending(
 	ctx context.Context, source string, seen map[domain.Fingerprint]bool, closed []domain.Fingerprint, report *SourceReport,
-) ([]queuedJob, []error) {
+) ([]queuedJob, []error, []LogEntry) {
 	pendingJobs, err := c.repository.PendingJobs(ctx, source)
 	if err != nil {
-		return nil, []error{fmt.Errorf("list pending %s: %w", source, err)}
+		return nil, []error{fmt.Errorf("list pending %s: %w", source, err)}, nil
 	}
 	var queued []queuedJob
 	var failures []error
+	var entries []LogEntry
 	for _, pending := range pendingJobs {
 		fingerprint := pending.Job.Fingerprint()
 		c.logPending(ctx, fingerprint, source)
@@ -265,12 +352,16 @@ func (c *CollectJobs) collectPending(
 			continue
 		}
 		if c.isTooOld(pending.Job.PublishedAt()) {
-			if err := c.repository.SaveRejection(ctx, rawFromJob(pending.Job), domain.ReasonTooOld); err != nil {
+			inserted, err := c.repository.SaveRejection(ctx, rawFromJob(pending.Job), domain.ReasonTooOld)
+			if err != nil {
 				report.Failed++
 				failures = append(failures, fmt.Errorf("record rejection of %s: %w", pending.Job.SourceURL(), err))
 				continue
 			}
 			report.Rejected++
+			if inserted {
+				entries = append(entries, RejectedJobLogEntry(pending.Job, domain.ReasonTooOld))
+			}
 			continue
 		}
 		evaluation := c.evaluatePending(pending.Job, pending.Frameworks)
@@ -282,7 +373,7 @@ func (c *CollectJobs) collectPending(
 		})
 	}
 	slices.SortFunc(queued, compareByRecency)
-	return queued, failures
+	return queued, failures, entries
 }
 
 func compareByRecency(a, b queuedJob) int {
@@ -352,12 +443,13 @@ func (c *CollectJobs) processBatch(
 	observed *goneObservation,
 	report *SourceReport,
 	byStatus bool,
-) ([]queuedJob, []error) {
+) ([]queuedJob, []error, []LogEntry) {
 	report.Fetched += len(raws)
 	var failures []error
 	var queued []queuedJob
+	var entries []LogEntry
 	for _, raw := range raws {
-		result, next, err := c.process(ctx, raw, seen, observed, byStatus)
+		result, next, entry, err := c.process(ctx, raw, seen, observed, byStatus)
 		switch result {
 		case outcomeQueued:
 			queued = append(queued, next)
@@ -365,13 +457,16 @@ func (c *CollectJobs) processBatch(
 			report.Duplicates++
 		case outcomeRejected:
 			report.Rejected++
+			if entry != nil {
+				entries = append(entries, *entry)
+			}
 		case outcomeFailed:
 			report.Failed++
 			failures = append(failures, err)
 		case outcomeClosed, outcomeUnrecorded:
 		}
 	}
-	return queued, failures
+	return queued, failures, entries
 }
 
 func (c *CollectJobs) isGone(ctx context.Context, fingerprint domain.Fingerprint) (bool, error) {
@@ -387,68 +482,89 @@ func (c *CollectJobs) isGone(ctx context.Context, fingerprint domain.Fingerprint
 
 func (c *CollectJobs) process(
 	ctx context.Context, raw RawJob, seen map[domain.Fingerprint]bool, observed *goneObservation, byStatus bool,
-) (outcome, queuedJob, error) {
+) (outcome, queuedJob, *LogEntry, error) {
 	candidate, err := c.extract(raw)
 	if err != nil {
-		return outcomeFailed, queuedJob{}, fmt.Errorf("extract %s: %w", raw.SourceURL, err)
+		return outcomeFailed, queuedJob{}, nil, fmt.Errorf("extract %s: %w", raw.SourceURL, err)
 	}
 	job, err := domain.NewJob(candidate.JobCandidate)
 	if err != nil {
 		var invalid *domain.JobError
 		if !errors.As(err, &invalid) {
-			return outcomeFailed, queuedJob{}, fmt.Errorf("build job %s: %w", raw.SourceURL, err)
+			return outcomeFailed, queuedJob{}, nil, fmt.Errorf("build job %s: %w", raw.SourceURL, err)
 		}
-		result, rejectErr := c.reject(ctx, raw, invalid.Reason)
-		return result, queuedJob{}, rejectErr
+		result, entry, rejectErr := c.rejectCandidate(ctx, raw, candidate.JobCandidate, invalid.Reason)
+		return result, queuedJob{}, entry, rejectErr
 	}
 	observed.seen = append(observed.seen, job.Fingerprint())
 	if byStatus && raw.Closed {
 		observed.closed = append(observed.closed, job.Fingerprint())
-		return outcomeClosed, queuedJob{}, nil
+		return outcomeClosed, queuedJob{}, nil, nil
 	}
 	gone, err := c.isGone(ctx, job.Fingerprint())
 	if err != nil {
-		return outcomeFailed, queuedJob{}, err
+		return outcomeFailed, queuedJob{}, nil, err
 	}
 	if gone {
-		return outcomeDuplicate, queuedJob{}, nil
+		return outcomeDuplicate, queuedJob{}, nil, nil
 	}
 	evaluation := c.policy.Evaluate(job.Area(), job.StackLanguages(), candidate.Frameworks)
 	if evaluation.Rejected() {
-		result, rejectErr := c.reject(ctx, raw, evaluation.Reason)
-		return result, queuedJob{}, rejectErr
+		result, entry, rejectErr := c.rejectJob(ctx, raw, job, evaluation.Reason)
+		return result, queuedJob{}, entry, rejectErr
 	}
 	if seen[job.Fingerprint()] {
-		return outcomeDuplicate, queuedJob{}, nil
+		return outcomeDuplicate, queuedJob{}, nil, nil
 	}
 	published, err := c.repository.IsPublished(ctx, job.Fingerprint())
 	if err != nil {
-		return outcomeFailed, queuedJob{}, fmt.Errorf("check %s: %w", raw.SourceURL, err)
+		return outcomeFailed, queuedJob{}, nil, fmt.Errorf("check %s: %w", raw.SourceURL, err)
 	}
 	if published {
-		return outcomeDuplicate, queuedJob{}, nil
+		return outcomeDuplicate, queuedJob{}, nil, nil
 	}
 	if c.publish != nil && c.publish.HasUnrecordedThread(job.Fingerprint()) {
-		return outcomeUnrecorded, queuedJob{}, nil
+		return outcomeUnrecorded, queuedJob{}, nil, nil
 	}
 	if slices.Contains(raw.Labels, staleLabel) {
-		result, rejectErr := c.reject(ctx, raw, domain.ReasonStale)
-		return result, queuedJob{}, rejectErr
+		result, entry, rejectErr := c.rejectJob(ctx, raw, job, domain.ReasonStale)
+		return result, queuedJob{}, entry, rejectErr
 	}
 	if c.isTooOld(job.PublishedAt()) {
-		result, rejectErr := c.reject(ctx, raw, domain.ReasonTooOld)
-		return result, queuedJob{}, rejectErr
+		result, entry, rejectErr := c.rejectJob(ctx, raw, job, domain.ReasonTooOld)
+		return result, queuedJob{}, entry, rejectErr
 	}
 	if err := c.repository.SavePending(ctx, job, candidate.Frameworks); err != nil {
-		return outcomeFailed, queuedJob{}, fmt.Errorf("save pending %s: %w", raw.SourceURL, err)
+		return outcomeFailed, queuedJob{}, nil, fmt.Errorf("save pending %s: %w", raw.SourceURL, err)
 	}
 	seen[job.Fingerprint()] = true
-	return outcomeQueued, queuedJob{url: raw.SourceURL, job: job, evaluation: evaluation}, nil
+	return outcomeQueued, queuedJob{url: raw.SourceURL, job: job, evaluation: evaluation}, nil, nil
 }
 
-func (c *CollectJobs) reject(ctx context.Context, raw RawJob, reason domain.RejectionReason) (outcome, error) {
-	if err := c.repository.SaveRejection(ctx, raw, reason); err != nil {
-		return outcomeFailed, fmt.Errorf("record rejection of %s: %w", raw.SourceURL, err)
+func (c *CollectJobs) rejectCandidate(
+	ctx context.Context, raw RawJob, candidate domain.JobCandidate, reason domain.RejectionReason,
+) (outcome, *LogEntry, error) {
+	inserted, err := c.repository.SaveRejection(ctx, raw, reason)
+	if err != nil {
+		return outcomeFailed, nil, fmt.Errorf("record rejection of %s: %w", raw.SourceURL, err)
 	}
-	return outcomeRejected, nil
+	if !inserted {
+		return outcomeRejected, nil, nil
+	}
+	entry := RejectedCandidateLogEntry(raw, candidate, reason)
+	return outcomeRejected, &entry, nil
+}
+
+func (c *CollectJobs) rejectJob(
+	ctx context.Context, raw RawJob, job domain.Job, reason domain.RejectionReason,
+) (outcome, *LogEntry, error) {
+	inserted, err := c.repository.SaveRejection(ctx, raw, reason)
+	if err != nil {
+		return outcomeFailed, nil, fmt.Errorf("record rejection of %s: %w", raw.SourceURL, err)
+	}
+	if !inserted {
+		return outcomeRejected, nil, nil
+	}
+	entry := RejectedJobLogEntry(job, reason)
+	return outcomeRejected, &entry, nil
 }

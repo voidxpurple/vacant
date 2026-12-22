@@ -180,6 +180,7 @@ func runWith(
 	repository := storage.NewJobRepository(db, clock)
 	memberFilters := storage.NewMemberFilterRepository(db, clock)
 	var dmNotifier app.DMNotifier
+	var resultLog app.ResultLogWriter
 	collect := discord.WithStarted(func(ctx context.Context, publisher app.Publisher, gone app.GonePoster) {
 		err := runtime.Starter(ctx, collectionDeps{
 			Setup:      records,
@@ -195,6 +196,7 @@ func runWith(
 			GonePoster:          gone,
 			GoneAfterMissedRuns: cfg.GoneAfterMissedRuns,
 			DMNotifier:          dmNotifier,
+			ResultLog:           resultLog,
 		})
 		if err != nil {
 			log.ErrorContext(ctx, "collection stopped", "error", err)
@@ -236,6 +238,7 @@ func runWith(
 		discord.WithClock(clock),
 		discord.WithPendingDMStore(memberFilters),
 		discord.WithOnDMNotifier(func(n app.DMNotifier) { dmNotifier = n }),
+		discord.WithOnResultLog(func(w app.ResultLogWriter) { resultLog = w }),
 		discord.WithProbe(discordProbe.Set)); err != nil {
 		log.ErrorContext(ctx, "bot failed", "error", err)
 		return 1

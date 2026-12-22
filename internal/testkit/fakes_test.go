@@ -152,8 +152,9 @@ func TestFakeRepositoryRecordsRejections(t *testing.T) {
 	ctx := context.Background()
 	repo := testkit.NewFakeRepository()
 	raw := app.RawJob{SourceName: "fake", SourceURL: "https://jobs.example/2"}
-	if err := repo.SaveRejection(ctx, raw, domain.ReasonLanguageBanned); err != nil {
-		t.Fatalf("SaveRejection: %v", err)
+	inserted, err := repo.SaveRejection(ctx, raw, domain.ReasonLanguageBanned)
+	if err != nil || !inserted {
+		t.Fatalf("SaveRejection = %v, %v; want true, nil", inserted, err)
 	}
 	want := []testkit.StoredRejection{{Raw: raw, Reason: domain.ReasonLanguageBanned}}
 	if got := repo.Rejections(); !reflect.DeepEqual(got, want) {
@@ -174,8 +175,8 @@ func TestFakeRepositoryFailsOnDemand(t *testing.T) {
 	if err := repo.SaveJob(ctx, job); !errors.Is(err, errBoom) {
 		t.Fatalf("SaveJob error = %v", err)
 	}
-	if err := repo.SaveRejection(ctx, app.RawJob{}, domain.ReasonLanguageBanned); !errors.Is(err, errBoom) {
-		t.Fatalf("SaveRejection error = %v", err)
+	if inserted, err := repo.SaveRejection(ctx, app.RawJob{}, domain.ReasonLanguageBanned); !errors.Is(err, errBoom) || inserted {
+		t.Fatalf("SaveRejection = %v, %v; want false, errBoom", inserted, err)
 	}
 	if err := repo.RecordThread(ctx, fp, "t"); !errors.Is(err, errBoom) {
 		t.Fatalf("RecordThread error = %v", err)

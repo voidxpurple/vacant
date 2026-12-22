@@ -171,7 +171,7 @@ func languageNames(languages []domain.ProgrammingLanguage) []string {
 	return names
 }
 
-func (r PostRenderer) scopeToken(location domain.Location) string {
+func scopeTokenText(messages Messages, location domain.Location) string {
 	if country, ok := location.Country(); ok {
 		return country.Code()
 	}
@@ -181,7 +181,7 @@ func (r PostRenderer) scopeToken(location domain.Location) string {
 	}
 	switch scope.Kind() {
 	case domain.ScopeWorldwide:
-		return r.messages[MessageTitleWorldwide]
+		return messages[MessageTitleWorldwide]
 	case domain.ScopeRegion:
 		return strings.ToUpper(string(scope.Region()))
 	default:
@@ -197,6 +197,10 @@ func (r PostRenderer) scopeToken(location domain.Location) string {
 		}
 		return token
 	}
+}
+
+func (r PostRenderer) scopeToken(location domain.Location) string {
+	return scopeTokenText(r.messages, location)
 }
 
 func (r PostRenderer) renderTitle(job domain.Job, marker string) (string, error) {
@@ -287,14 +291,18 @@ func (r PostRenderer) countryName(code string) string {
 	return code
 }
 
-func (r PostRenderer) languageName(primary string) string {
+func languageDisplayName(languages display.Namer, primary string) string {
 	tag, err := language.Parse(primary)
 	if err == nil {
-		if name := r.languages.Name(tag); name != "" {
+		if name := languages.Name(tag); name != "" {
 			return capitalizeFirst(name)
 		}
 	}
 	return primary
+}
+
+func (r PostRenderer) languageName(primary string) string {
+	return languageDisplayName(r.languages, primary)
 }
 
 func (r PostRenderer) locationText(location domain.Location) string {

@@ -39,6 +39,8 @@ type botSettings struct {
 	languagePolicy domain.LanguagePolicy
 	dmWait         Wait
 	onDMNotifier   func(app.DMNotifier)
+	logWait        Wait
+	onResultLog    func(app.ResultLogWriter)
 }
 
 type BotOption func(*botSettings)
@@ -71,6 +73,14 @@ func WithOnDMNotifier(onDMNotifier func(app.DMNotifier)) BotOption {
 	return func(s *botSettings) { s.onDMNotifier = onDMNotifier }
 }
 
+func WithLogWait(wait Wait) BotOption {
+	return func(s *botSettings) { s.logWait = wait }
+}
+
+func WithOnResultLog(onResultLog func(app.ResultLogWriter)) BotOption {
+	return func(s *botSettings) { s.onResultLog = onResultLog }
+}
+
 func WithStarted(started func(ctx context.Context, publisher app.Publisher, gone app.GonePoster)) BotOption {
 	return func(s *botSettings) { s.started = started }
 }
@@ -98,6 +108,7 @@ type Bot struct {
 	publisher    *ForumPublisher
 	gonePoster   *GonePoster
 	logWriter    *LogWriter
+	logWorker    *LogWorker
 	dmWorker     *DMWorker
 	cleanupRoles *app.CleanupRoles
 	cancelWorker context.CancelFunc
@@ -214,20 +225,32 @@ func NewBot(
 	if err != nil {
 		return nil, fmt.Errorf("gone poster: %w", err)
 	}
-	logWriter, err := NewLogWriter(store, client, Sleep, log)
+	logWait := settings.logWait
+	if logWait == nil {
+		logWait = Sleep
+	}
+	logWriter, err := NewLogWriter(store, client, logWait, log)
 	if err != nil {
 		return nil, fmt.Errorf("log writer: %w", err)
+	}
+	logWorker, err := NewLogWorker(logWriter, log)
+	if err != nil {
+		return nil, fmt.Errorf("log worker: %w", err)
 	}
 	bot := &Bot{
 		commands:     commands,
 		publisher:    publisher,
 		gonePoster:   gonePoster,
 		logWriter:    logWriter,
+		logWorker:    logWorker,
 		cleanupRoles: cleanupRoles,
 		started:      settings.started,
 		log:          log,
 		locale:       locale,
 		guildID:      guildID,
+	}
+	if settings.onResultLog != nil {
+		settings.onResultLog(logWorker)
 	}
 	if settings.pendingDMs != nil {
 		if settings.clock == nil {
@@ -324,6 +347,8 @@ func (b *Bot) GonePoster() app.GonePoster { return b.gonePoster }
 
 func (b *Bot) LogWriter() *LogWriter { return b.logWriter }
 
+func (b *Bot) ResultLog() app.ResultLogWriter { return b.logWorker }
+
 func (b *Bot) Probe() app.Probe { return b.session }
 
 func (b *Bot) DMNotifier() app.DMNotifier {
@@ -352,14 +377,26 @@ func (b *Bot) Start(ctx context.Context) error {
 	b.log.InfoContext(ctx, "discord commands registered")
 	b.renameLegacyContractTags(ctx)
 	b.cleanupLegacyRoles(ctx)
-	if b.dmWorker != nil {
+	if b.dmWorker != nil || b.logWorker != nil {
+		if b.cancelWorker != nil {
+			b.cancelWorker()
+		}
 		workerCtx, cancel := context.WithCancel(ctx)
 		b.cancelWorker = cancel
-		b.inflight.Add(1)
-		go func() {
-			defer b.inflight.Done()
-			b.dmWorker.Run(workerCtx)
-		}()
+		if b.dmWorker != nil {
+			b.inflight.Add(1)
+			go func() {
+				defer b.inflight.Done()
+				b.dmWorker.Run(workerCtx)
+			}()
+		}
+		if b.logWorker != nil {
+			b.inflight.Add(1)
+			go func() {
+				defer b.inflight.Done()
+				b.logWorker.Run(workerCtx)
+			}()
+		}
 	}
 	return nil
 }

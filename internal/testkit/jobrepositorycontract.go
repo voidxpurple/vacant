@@ -129,7 +129,11 @@ func RunJobRepositoryContract(t *testing.T, open func(tb testing.TB) RepositoryH
 	t.Run("a rejection stores its source and reason", func(t *testing.T) {
 		h := open(t)
 		raw := app.RawJob{SourceName: "fixture", SourceURL: "https://jobs.example/2"}
-		mustNil(t, "SaveRejection", h.Repository.SaveRejection(ctx, raw, domain.ReasonLanguageBanned))
+		inserted, err := h.Repository.SaveRejection(ctx, raw, domain.ReasonLanguageBanned)
+		mustNil(t, "SaveRejection", err)
+		if !inserted {
+			t.Fatal("first SaveRejection returned false, want true")
+		}
 		got := h.Rejections(t)
 		if len(got) != 1 {
 			t.Fatalf("rejections = %v, want one", got)
@@ -144,9 +148,17 @@ func RunJobRepositoryContract(t *testing.T, open func(tb testing.TB) RepositoryH
 		h := open(t)
 		raw := app.RawJob{SourceName: "fixture", SourceURL: "https://jobs.example/2"}
 		first := h.Clock.Now()
-		mustNil(t, "first SaveRejection", h.Repository.SaveRejection(ctx, raw, domain.ReasonLanguageBanned))
+		inserted, err := h.Repository.SaveRejection(ctx, raw, domain.ReasonLanguageBanned)
+		mustNil(t, "first SaveRejection", err)
+		if !inserted {
+			t.Fatal("first SaveRejection returned false, want true")
+		}
 		h.Clock.Advance(time.Hour)
-		mustNil(t, "second SaveRejection", h.Repository.SaveRejection(ctx, raw, domain.ReasonLanguageBanned))
+		inserted, err = h.Repository.SaveRejection(ctx, raw, domain.ReasonLanguageBanned)
+		mustNil(t, "second SaveRejection", err)
+		if inserted {
+			t.Fatal("second SaveRejection returned true, want false")
+		}
 		got := h.Rejections(t)
 		if len(got) != 1 {
 			t.Fatalf("rejections = %v, want one row", got)
@@ -154,7 +166,11 @@ func RunJobRepositoryContract(t *testing.T, open func(tb testing.TB) RepositoryH
 		if want := first.Add(time.Hour); !got[0].At.Equal(want) {
 			t.Fatalf("rejection time = %v, want %v", got[0].At, want)
 		}
-		mustNil(t, "third SaveRejection", h.Repository.SaveRejection(ctx, raw, domain.ReasonTitleMissing))
+		inserted, err = h.Repository.SaveRejection(ctx, raw, domain.ReasonTitleMissing)
+		mustNil(t, "third SaveRejection", err)
+		if !inserted {
+			t.Fatal("third SaveRejection returned false, want true")
+		}
 		if got := h.Rejections(t); len(got) != 2 {
 			t.Fatalf("rejections = %v, want two rows", got)
 		}
@@ -501,10 +517,18 @@ func runPendingJobsContract(t *testing.T, open func(tb testing.TB) RepositoryHar
 
 		mustNil(t, "RecordThread", h.Repository.RecordThread(ctx, published.Fingerprint(), "thread-1"))
 		mustNil(t, "MarkGone", h.Repository.MarkGone(ctx, gone.Fingerprint(), h.Clock.Now()))
-		mustNil(t, "SaveRejection stale", h.Repository.SaveRejection(ctx,
-			app.RawJob{SourceName: "fixture", SourceURL: stale.SourceURL()}, domain.ReasonStale))
-		mustNil(t, "SaveRejection too-old", h.Repository.SaveRejection(ctx,
-			app.RawJob{SourceName: "fixture", SourceURL: tooOld.SourceURL()}, domain.ReasonTooOld))
+		insertedStale, err := h.Repository.SaveRejection(ctx,
+			app.RawJob{SourceName: "fixture", SourceURL: stale.SourceURL()}, domain.ReasonStale)
+		mustNil(t, "SaveRejection stale", err)
+		if !insertedStale {
+			t.Fatal("SaveRejection stale returned false, want true")
+		}
+		insertedOld, err := h.Repository.SaveRejection(ctx,
+			app.RawJob{SourceName: "fixture", SourceURL: tooOld.SourceURL()}, domain.ReasonTooOld)
+		mustNil(t, "SaveRejection too-old", err)
+		if !insertedOld {
+			t.Fatal("SaveRejection too-old returned false, want true")
+		}
 
 		got, err := h.Repository.PendingJobs(ctx, "fixture")
 		mustNil(t, "PendingJobs", err)

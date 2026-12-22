@@ -86,3 +86,19 @@ func checkBounds(c JobCandidate, sourceURL, applyLink string) error {
 	}
 	return nil
 }
+
+func ValidLogURL(raw string, maxUnits int) (string, bool) {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" || strings.ContainsAny(trimmed, " \t\r\n") {
+		return "", false
+	}
+	canonical, ok := canonicalURL(trimmed)
+	if !ok || canonical == "" {
+		return "", false
+	}
+	encoded := asciiLink(trimmed)
+	if utf16Length(encoded) > maxUnits {
+		return "", false
+	}
+	return encoded, true
+}

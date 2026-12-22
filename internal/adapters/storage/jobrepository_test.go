@@ -141,8 +141,8 @@ func TestJobRepositoryFailsOnAClosedDatabase(t *testing.T) {
 	if err := repo.RecordThread(ctx, job.Fingerprint(), "t"); err == nil {
 		t.Fatal("RecordThread: want an error")
 	}
-	if err := repo.SaveRejection(ctx, app.RawJob{SourceName: "a", SourceURL: "b"}, domain.ReasonTitleMissing); err == nil {
-		t.Fatal("SaveRejection: want an error")
+	if inserted, err := repo.SaveRejection(ctx, app.RawJob{SourceName: "a", SourceURL: "b"}, domain.ReasonTitleMissing); err == nil || inserted {
+		t.Fatalf("SaveRejection = %v, %v; want false, error", inserted, err)
 	}
 }
 
