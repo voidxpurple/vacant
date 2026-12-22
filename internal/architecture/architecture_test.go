@@ -34,6 +34,7 @@ var wantPackages = []string{
 	"internal/adapters/sources/etiquette",
 	"internal/adapters/sources/github",
 	"internal/adapters/sources/himalayas",
+	"internal/adapters/sources/htmltext",
 	"internal/adapters/sources/jobicy",
 	"internal/adapters/sources/lever",
 	"internal/adapters/sources/weworkremotely",
@@ -56,6 +57,7 @@ var deniedStdlib = map[string]string{
 
 var libraryAdapters = map[string]string{
 	"github.com/disgoorg/": "internal/adapters/discord",
+	"github.com/gorilla/":  "internal/adapters/discord",
 	"modernc.org/":         "internal/adapters/storage",
 }
 
@@ -426,6 +428,17 @@ func TestDiscordLibraryInsideItsAdapterPasses(t *testing.T) {
 	})
 	if len(v) != 0 {
 		t.Fatalf("got %v, want none", v)
+	}
+}
+
+func TestTheWebsocketLibraryStaysInTheDiscordAdapter(t *testing.T) {
+	const imp = "github.com/gorilla/websocket"
+	v := runCase(t, map[string]string{
+		"internal/adapters/discord/x.go":    "package discord\n\nimport _ \"" + imp + "\"\n",
+		"internal/adapters/httpserver/x.go": "package httpserver\n\nimport _ \"" + imp + "\"\n",
+	})
+	if len(v) != 1 || !strings.Contains(v[0], "internal/adapters/httpserver/x.go") {
+		t.Fatalf("got %v, want one violation naming the other adapter", v)
 	}
 }
 
