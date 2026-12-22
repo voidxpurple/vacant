@@ -22,9 +22,12 @@ template and a small, stable set of tags. Milestone: M2.
   has five blocks separated by a blank line:
   1. Role (the job title) and company.
   2. Level, area, contract, work model and salary.
-  3. Location, posting language, stack and publication date. A job with a
-     `language-warning` (R-005) shows the warning line from the bundle
-     right after the stack field.
+  3. Location, posting language, stack and publication date. An onsite or
+     hybrid job whose country is not `BR` shows the warning line from the
+     bundle key `post.warning.abroad` right after the location line,
+     whether or not the posting mentions a visa; a remote job never gets
+     it. A job with a `language-warning` (R-005) shows the warning line
+     from the bundle right after the stack field.
   4. Short summary.
   5. Links: an apply link and a source link.
   The field labels and the catalog values (level, area, contract, work
@@ -65,7 +68,8 @@ template and a small, stable set of tags. Milestone: M2.
   R-001. When the body exceeds 2000 UTF-16 code units, only the short
   summary is truncated first, ending with `…`. If the body is still too
   long without the summary, the stack list is truncated, keeping whole
-  items. The earlier fields and the links block are never truncated.
+  items. The earlier fields, the warning lines and the links block are
+  never truncated.
 - **Links and previews:** The links block holds an apply link and a source
   link with short labels from the bundle. The source link keeps the name
   of the source, which some terms require (ADR-014). When the job has no
@@ -104,9 +108,16 @@ template and a small, stable set of tags. Milestone: M2.
   - Given a summary with line breaks, list items and Markdown marks, then
     the rendered summary keeps the line breaks and list items without
     leftover Markdown marks, inside the bound of R-001.
+  - Given an onsite or hybrid job whose country is not `BR`, then the post
+    shows the line from `post.warning.abroad` right after the location
+    line, in `en` and in `pt-BR`. Given an onsite or hybrid job in `BR`,
+    or a remote job of any scope, then the post has no such line.
+  - Given a job with both `post.warning.abroad` and `language-warning`,
+    then both warning lines appear, each in its place.
   - Given a job whose body passes 2000 UTF-16 code units, then the summary
-    is truncated with `…` first, then stack items if needed, and the apply
-    link and source link stay whole.
+    is truncated with `…` first, then stack items if needed, and the
+    abroad and language warnings, the earlier fields, the apply link and
+    the source link stay whole.
 
 ### R-008 — Forum tags
 
