@@ -2,12 +2,19 @@ package app
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"slices"
+	"sync"
 
 	"vacant/internal/domain"
 )
+
+type unrecordedThread struct {
+	source   string
+	threadID string
+}
 
 type PublishJob struct {
 	renderer   PostRenderer
@@ -15,6 +22,9 @@ type PublishJob struct {
 	repository JobRepository
 	publisher  Publisher
 	logger     *slog.Logger
+
+	mu         sync.Mutex
+	unrecorded map[domain.Fingerprint]unrecordedThread
 }
 
 func NewPublishJob(
@@ -30,6 +40,7 @@ func NewPublishJob(
 		repository: repository,
 		publisher:  publisher,
 		logger:     logger,
+		unrecorded: map[domain.Fingerprint]unrecordedThread{},
 	}
 }
 
@@ -56,7 +67,11 @@ func (p *PublishJob) Run(ctx context.Context, job domain.Job, evaluation domain.
 		return fmt.Errorf("check %s: %w", fingerprint, err)
 	}
 	if published {
+		p.clearUnrecorded(fingerprint)
 		return nil
+	}
+	if threadID, ok := p.unrecordedThread(fingerprint); ok {
+		return p.recordThread(ctx, fingerprint, job.SourceName(), threadID)
 	}
 	records, err := p.roles.ListRoles(ctx)
 	if err != nil {
@@ -73,10 +88,70 @@ func (p *PublishJob) Run(ctx context.Context, job domain.Job, evaluation domain.
 	if err != nil {
 		return fmt.Errorf("publish %s: %w", fingerprint, err)
 	}
+	return p.recordThread(ctx, fingerprint, job.SourceName(), threadID)
+}
+
+func (p *PublishJob) HasUnrecordedThread(fingerprint domain.Fingerprint) bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	_, ok := p.unrecorded[fingerprint]
+	return ok
+}
+
+func (p *PublishJob) RetryPendingThreads(ctx context.Context, source string) (int, int, error) {
+	entries := p.unrecordedFor(source)
+	recorded := 0
+	failed := 0
+	var failures []error
+	for fingerprint, threadID := range entries {
+		if err := p.recordThread(ctx, fingerprint, source, threadID); err != nil {
+			failed++
+			failures = append(failures, err)
+			continue
+		}
+		recorded++
+	}
+	return recorded, failed, errors.Join(failures...)
+}
+
+func (p *PublishJob) unrecordedThread(fingerprint domain.Fingerprint) (string, bool) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	entry, ok := p.unrecorded[fingerprint]
+	return entry.threadID, ok
+}
+
+func (p *PublishJob) unrecordedFor(source string) map[domain.Fingerprint]string {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	entries := map[domain.Fingerprint]string{}
+	for fingerprint, entry := range p.unrecorded {
+		if entry.source == source {
+			entries[fingerprint] = entry.threadID
+		}
+	}
+	return entries
+}
+
+func (p *PublishJob) clearUnrecorded(fingerprint domain.Fingerprint) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	delete(p.unrecorded, fingerprint)
+}
+
+func (p *PublishJob) recordThread(
+	ctx context.Context, fingerprint domain.Fingerprint, source, threadID string,
+) error {
 	if err := p.repository.RecordThread(ctx, fingerprint, threadID); err != nil {
-		p.logger.ErrorContext(ctx, "post published but its thread was not recorded",
-			"fingerprint", fingerprint, "thread_id", threadID, "error", err)
+		p.mu.Lock()
+		p.unrecorded[fingerprint] = unrecordedThread{source: source, threadID: threadID}
+		p.mu.Unlock()
+		if p.logger != nil {
+			p.logger.ErrorContext(ctx, "post published but its thread was not recorded",
+				"fingerprint", fingerprint, "thread_id", threadID, "error", err)
+		}
 		return fmt.Errorf("record thread %s of %s: %w", threadID, fingerprint, err)
 	}
+	p.clearUnrecorded(fingerprint)
 	return nil
 }

@@ -119,9 +119,16 @@ type GonePoster interface {
 	Apply(ctx context.Context, post GonePost) error
 }
 
+type PendingJob struct {
+	Job        domain.Job
+	Frameworks []domain.Framework
+}
+
 type JobRepository interface {
 	IsPublished(ctx context.Context, fingerprint domain.Fingerprint) (bool, error)
 	SaveJob(ctx context.Context, job domain.Job) error
+	SavePending(ctx context.Context, job domain.Job, frameworks []domain.Framework) error
+	PendingJobs(ctx context.Context, source string) ([]PendingJob, error)
 	SaveRejection(ctx context.Context, raw RawJob, reason domain.RejectionReason) error
 	RecordThread(ctx context.Context, fingerprint domain.Fingerprint, threadID string) error
 }

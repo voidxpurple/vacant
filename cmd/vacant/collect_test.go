@@ -111,6 +111,12 @@ func (noRepository) IsPublished(context.Context, domain.Fingerprint) (bool, erro
 	return false, nil
 }
 func (noRepository) SaveJob(context.Context, domain.Job) error { return nil }
+func (noRepository) SavePending(context.Context, domain.Job, []domain.Framework) error {
+	return nil
+}
+func (noRepository) PendingJobs(context.Context, string) ([]app.PendingJob, error) {
+	return nil, nil
+}
 func (noRepository) SaveRejection(context.Context, app.RawJob, domain.RejectionReason) error {
 	return nil
 }
@@ -798,11 +804,19 @@ func (r *recordingRepository) IsPublished(_ context.Context, fp domain.Fingerpri
 	return ok, nil
 }
 
-func (r *recordingRepository) SaveJob(_ context.Context, job domain.Job) error {
+func (r *recordingRepository) SaveJob(ctx context.Context, job domain.Job) error {
+	return r.SavePending(ctx, job, nil)
+}
+
+func (r *recordingRepository) SavePending(_ context.Context, job domain.Job, _ []domain.Framework) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.jobs[job.Fingerprint()] = job
 	return nil
+}
+
+func (r *recordingRepository) PendingJobs(context.Context, string) ([]app.PendingJob, error) {
+	return nil, nil
 }
 
 func (r *recordingRepository) SaveRejection(_ context.Context, _ app.RawJob, reason domain.RejectionReason) error {

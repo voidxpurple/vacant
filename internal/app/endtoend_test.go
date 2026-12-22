@@ -2,7 +2,10 @@ package app_test
 
 import (
 	"errors"
+	"io"
+	"log/slog"
 	"testing"
+	"time"
 
 	"vacant/internal/app"
 	"vacant/internal/domain"
@@ -36,6 +39,8 @@ func newEndToEnd(t *testing.T, raws []app.RawJob, candidates map[string]app.Cand
 		useCase: app.NewCollectJobs(
 			[]app.JobSource{source}, extractorFrom(candidates), newPolicy(t), repository,
 			publishJobFor(t, repository, publisher), nil,
+			testkit.NewFakeClock(time.Date(2026, 12, 19, 12, 0, 0, 0, time.UTC)),
+			slog.New(slog.NewTextHandler(io.Discard, nil)),
 		),
 	}
 }

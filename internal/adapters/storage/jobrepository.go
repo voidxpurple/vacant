@@ -35,11 +35,15 @@ func (r *JobRepository) IsPublished(ctx context.Context, fingerprint domain.Fing
 }
 
 func (r *JobRepository) SaveJob(ctx context.Context, job domain.Job) error {
+	return r.SavePending(ctx, job, nil)
+}
+
+func (r *JobRepository) SavePending(ctx context.Context, job domain.Job, frameworks []domain.Framework) error {
 	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
 		return fmt.Errorf("save job: begin: %w", err)
 	}
-	if err := insertJob(ctx, tx, job); err != nil {
+	if err := insertJob(ctx, tx, job, frameworks); err != nil {
 		return errors.Join(err, rollback(tx))
 	}
 	if err := tx.Commit(); err != nil {
@@ -48,7 +52,85 @@ func (r *JobRepository) SaveJob(ctx context.Context, job domain.Job) error {
 	return nil
 }
 
-func insertJob(ctx context.Context, tx *sql.Tx, job domain.Job) error {
+const frameworkQuery = "SELECT framework FROM job_framework WHERE fingerprint = ? ORDER BY framework"
+
+func (r *JobRepository) PendingJobs(ctx context.Context, source string) ([]app.PendingJob, error) {
+	tx, err := r.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return nil, fmt.Errorf("list pending jobs: begin: %w", err)
+	}
+	pending, err := listPendingJobs(ctx, tx, source)
+	if err != nil {
+		return nil, errors.Join(err, rollback(tx))
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, fmt.Errorf("list pending jobs: commit: %w", err)
+	}
+	return pending, nil
+}
+
+func listPendingJobs(ctx context.Context, q querier, source string) ([]app.PendingJob, error) {
+	rows, err := q.QueryContext(ctx, `SELECT `+storedJobColumns+`
+		FROM job j
+		WHERE j.source_name = ?
+			AND j.state = 'pending'
+			AND j.gone_at IS NULL
+			AND NOT EXISTS (
+				SELECT 1 FROM rejection r
+				WHERE r.source_name = j.source_name
+					AND r.source_url = j.source_url
+					AND r.reason IN ('stale', 'too-old')
+			)
+		ORDER BY j.published_at DESC, j.fingerprint ASC`, source)
+	if err != nil {
+		return nil, fmt.Errorf("list pending jobs: %w", err)
+	}
+	var stored []storedJob
+	for rows.Next() {
+		var s storedJob
+		if err := rows.Scan(s.scanColumns()...); err != nil {
+			return nil, errors.Join(fmt.Errorf("list pending jobs: scan: %w", err), rows.Close())
+		}
+		stored = append(stored, s)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, errors.Join(fmt.Errorf("list pending jobs: rows: %w", err), rows.Close())
+	}
+	if err := rows.Close(); err != nil {
+		return nil, fmt.Errorf("list pending jobs: close: %w", err)
+	}
+	pending := make([]app.PendingJob, 0, len(stored))
+	for _, row := range stored {
+		job, err := rebuildJob(ctx, q, row)
+		if err != nil {
+			return nil, fmt.Errorf("list pending jobs: rebuild %s: %w", row.fingerprint, err)
+		}
+		frameworks, err := rebuildFrameworks(ctx, q, row.fingerprint)
+		if err != nil {
+			return nil, fmt.Errorf("list pending jobs: frameworks %s: %w", row.fingerprint, err)
+		}
+		pending = append(pending, app.PendingJob{Job: job, Frameworks: frameworks})
+	}
+	return pending, nil
+}
+
+func rebuildFrameworks(ctx context.Context, q querier, fingerprint string) ([]domain.Framework, error) {
+	names, err := childValues(ctx, q, frameworkQuery, fingerprint)
+	if err != nil {
+		return nil, err
+	}
+	frameworks := make([]domain.Framework, 0, len(names))
+	for _, name := range names {
+		fw, err := domain.ParseFramework(name)
+		if err != nil {
+			return nil, fmt.Errorf("framework: %w", err)
+		}
+		frameworks = append(frameworks, fw)
+	}
+	return frameworks, nil
+}
+
+func insertJob(ctx context.Context, tx *sql.Tx, job domain.Job, frameworks []domain.Framework) error {
 	fingerprint := string(job.Fingerprint())
 	salary := job.Salary()
 	var currency, period any
@@ -105,6 +187,13 @@ func insertJob(ctx context.Context, tx *sql.Tx, job domain.Job) error {
 			"INSERT INTO remote_country (fingerprint, country) VALUES (?, ?)",
 			fingerprint, c.Code())); err != nil {
 			return fmt.Errorf("save job: remote country: %w", err)
+		}
+	}
+	for _, fw := range frameworks {
+		if err := insertOne(tx.ExecContext(ctx,
+			"INSERT INTO job_framework (fingerprint, framework) VALUES (?, ?)",
+			fingerprint, string(fw))); err != nil {
+			return fmt.Errorf("save job: framework: %w", err)
 		}
 	}
 	return nil

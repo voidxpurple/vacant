@@ -1,6 +1,7 @@
 package testkit
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"maps"
@@ -73,6 +74,7 @@ type StoredRejection struct {
 
 type FakeRepository struct {
 	jobs         map[domain.Fingerprint]domain.Job
+	frameworks   map[domain.Fingerprint][]domain.Framework
 	threads      map[domain.Fingerprint]string
 	rejections   []StoredRejection
 	clock        app.Clock
@@ -86,10 +88,11 @@ type FakeRepository struct {
 
 func NewFakeRepository() *FakeRepository {
 	return &FakeRepository{
-		jobs:    map[domain.Fingerprint]domain.Job{},
-		threads: map[domain.Fingerprint]string{},
-		gone:    map[domain.Fingerprint]goneRecord{},
-		missed:  map[domain.Fingerprint]int{},
+		jobs:       map[domain.Fingerprint]domain.Job{},
+		frameworks: map[domain.Fingerprint][]domain.Framework{},
+		threads:    map[domain.Fingerprint]string{},
+		gone:       map[domain.Fingerprint]goneRecord{},
+		missed:     map[domain.Fingerprint]int{},
 	}
 }
 
@@ -111,14 +114,61 @@ func (r *FakeRepository) IsPublished(_ context.Context, fingerprint domain.Finge
 	return found, nil
 }
 
-func (r *FakeRepository) SaveJob(_ context.Context, job domain.Job) error {
+func (r *FakeRepository) SaveJob(ctx context.Context, job domain.Job) error {
+	return r.SavePending(ctx, job, nil)
+}
+
+func (r *FakeRepository) SavePending(_ context.Context, job domain.Job, frameworks []domain.Framework) error {
 	if r.err != nil {
 		return r.err
 	}
 	if _, found := r.jobs[job.Fingerprint()]; !found {
 		r.jobs[job.Fingerprint()] = job
+		r.frameworks[job.Fingerprint()] = slices.Clone(frameworks)
 	}
 	return nil
+}
+
+func (r *FakeRepository) PendingJobs(_ context.Context, source string) ([]app.PendingJob, error) {
+	if r.err != nil {
+		return nil, r.err
+	}
+	var pending []app.PendingJob
+	for fp, job := range r.jobs {
+		if job.SourceName() != source {
+			continue
+		}
+		if _, published := r.threads[fp]; published {
+			continue
+		}
+		if _, gone := r.gone[fp]; gone {
+			continue
+		}
+		if r.hasBlockingRejection(job) {
+			continue
+		}
+		pending = append(pending, app.PendingJob{
+			Job:        job,
+			Frameworks: slices.Clone(r.frameworks[fp]),
+		})
+	}
+	slices.SortFunc(pending, func(a, b app.PendingJob) int {
+		if c := b.Job.PublishedAt().Compare(a.Job.PublishedAt()); c != 0 {
+			return c
+		}
+		return cmp.Compare(a.Job.Fingerprint(), b.Job.Fingerprint())
+	})
+	return pending, nil
+}
+
+func (r *FakeRepository) hasBlockingRejection(job domain.Job) bool {
+	for _, rej := range r.rejections {
+		if rej.Raw.SourceName == job.SourceName() && rej.Raw.SourceURL == job.SourceURL() &&
+			(rej.Reason == "stale" || rej.Reason == domain.ReasonTooOld) {
+			return true
+		}
+	}
+	return false
 }
 
 func (r *FakeRepository) SaveRejection(_ context.Context, raw app.RawJob, reason domain.RejectionReason) error {

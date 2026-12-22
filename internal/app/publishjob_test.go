@@ -221,6 +221,28 @@ func TestPublishJobNamesTheThreadWhenItCannotRecordIt(t *testing.T) {
 	}
 }
 
+func TestPublishJobRetriesUnrecordedThreadWithoutPublishingAgain(t *testing.T) {
+	h := newPublishHarness(t)
+	job, evaluation := acceptedJob(t, domain.LanguageGo)
+	h.repository.FailRecordThreadWith(errBoom)
+
+	if err := h.useCase.Run(t.Context(), job, evaluation); !errors.Is(err, errBoom) {
+		t.Fatalf("first Run = %v, want errBoom", err)
+	}
+
+	h.repository.FailRecordThreadWith(nil)
+	if err := h.useCase.Run(t.Context(), job, evaluation); err != nil {
+		t.Fatalf("second Run: %v", err)
+	}
+
+	if got := len(h.publisher.Published()); got != 1 {
+		t.Fatalf("published = %d, want 1 (no second post)", got)
+	}
+	if got := h.repository.Threads()[job.Fingerprint()]; got != "thread-1" {
+		t.Fatalf("thread = %q, want thread-1", got)
+	}
+}
+
 func TestPublishJobStopsWhenThePostCannotBeRendered(t *testing.T) {
 	h := newPublishHarness(t)
 	job, evaluation := maximumJob(t)

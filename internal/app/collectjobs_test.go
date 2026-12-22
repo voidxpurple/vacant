@@ -1,6 +1,7 @@
 package app_test
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -93,18 +94,26 @@ func extractorFrom(candidates map[string]app.Candidate) app.Extractor {
 type harness struct {
 	repository *testkit.FakeRepository
 	publisher  *testkit.FakePublisher
+	clock      *testkit.FakeClock
+	logs       *bytes.Buffer
 	useCase    *app.CollectJobs
 }
 
 func newHarness(t *testing.T, candidates map[string]app.Candidate, sources ...app.JobSource) harness {
 	t.Helper()
-	repository := testkit.NewFakeRepository()
+	clock := testkit.NewFakeClock(time.Date(2026, 12, 19, 12, 0, 0, 0, time.UTC))
+	repository := testkit.NewFakeRepositoryWithClock(clock)
 	publisher := testkit.NewFakePublisher()
+	logs := &bytes.Buffer{}
 	return harness{
 		repository: repository,
 		publisher:  publisher,
+		clock:      clock,
+		logs:       logs,
 		useCase: app.NewCollectJobs(
-			sources, extractorFrom(candidates), newPolicy(t), repository, publishJobFor(t, repository, publisher), nil,
+			sources, extractorFrom(candidates), newPolicy(t), repository,
+			publishJobFor(t, repository, publisher), nil, clock,
+			slog.New(slog.NewTextHandler(logs, nil)),
 		),
 	}
 }
@@ -393,6 +402,8 @@ func TestCollectJobsUsesTheFrameworksOfTheCandidate(t *testing.T) {
 		[]app.JobSource{source},
 		extractorFrom(map[string]app.Candidate{url: withNest}),
 		policy, repository, publishJobFor(t, repository, publisher), nil,
+		testkit.NewFakeClock(time.Date(2026, 12, 19, 12, 0, 0, 0, time.UTC)),
+		slog.New(slog.NewTextHandler(io.Discard, nil)),
 	)
 
 	report, err := useCase.Run(t.Context())
@@ -531,5 +542,320 @@ func TestCollectJobsWithNoSourceDoesNothing(t *testing.T) {
 	report := run(t, h)
 	if len(report.Sources) != 0 {
 		t.Fatalf("report = %+v, want none", report.Sources)
+	}
+}
+
+func TestCollectJobsPublishesAPendingJobWhenTheSourceReturnsNothing(t *testing.T) {
+	url := "https://jobs.example/1"
+	candidate := candidateFor(t, url, domain.LanguageGo)
+	candidate.SourceName = "a"
+	source := testkit.NewFakeSource("a", []app.RawJob{rawAt(url)}, nil)
+	h := newHarness(t, map[string]app.Candidate{url: candidate}, source)
+	h.publisher.FailWith(errBoom)
+
+	first := run(t, h).Sources[0]
+	if first.PublishFailed != 1 || h.repository.JobCount() != 1 {
+		t.Fatalf("first run = %+v, jobs = %d, want one pending job", first, h.repository.JobCount())
+	}
+
+	source.SetJobs(nil)
+	h.publisher.FailWith(nil)
+	second := run(t, h).Sources[0]
+
+	if second.Published != 1 || second.Fetched != 0 || second.PublishFailed != 0 {
+		t.Fatalf("second run = %+v, want 1 published from repository", second)
+	}
+	if len(h.publisher.Published()) != 1 {
+		t.Fatalf("published = %d, want 1", len(h.publisher.Published()))
+	}
+	job, err := domain.NewJob(candidateFor(t, url, domain.LanguageGo).JobCandidate)
+	if err != nil {
+		t.Fatalf("NewJob: %v", err)
+	}
+	logOutput := h.logs.String()
+	if !strings.Contains(logOutput, string(job.Fingerprint())) || !strings.Contains(logOutput, "source=a") {
+		t.Fatalf("logs = %q, want fingerprint and source name", logOutput)
+	}
+	if strings.Contains(logOutput, "Backend Developer") {
+		t.Fatalf("logs = %q, must not include posting text", logOutput)
+	}
+}
+
+func TestCollectJobsDropsAPendingJobOlderThanThirtyDaysAndAcceptsThirtyDays(t *testing.T) {
+	oldURL := "https://jobs.example/old"
+	exactURL := "https://jobs.example/exact"
+	oldCandidate := candidateFor(t, oldURL, domain.LanguageGo)
+	oldCandidate.SourceName = "a"
+	oldCandidate.PublishedAt = time.Date(2026, 11, 18, 11, 59, 59, 0, time.UTC)
+	exactCandidate := candidateFor(t, exactURL, domain.LanguageGo)
+	exactCandidate.SourceName = "a"
+	exactCandidate.PublishedAt = time.Date(2026, 11, 19, 12, 0, 0, 0, time.UTC)
+
+	oldJob, err := domain.NewJob(oldCandidate.JobCandidate)
+	if err != nil {
+		t.Fatalf("NewJob old: %v", err)
+	}
+	exactJob, err := domain.NewJob(exactCandidate.JobCandidate)
+	if err != nil {
+		t.Fatalf("NewJob exact: %v", err)
+	}
+
+	source := testkit.NewFakeSource("a", nil, nil)
+	h := newHarness(t, nil, source)
+	if err := h.repository.SavePending(t.Context(), oldJob, nil); err != nil {
+		t.Fatalf("SavePending old: %v", err)
+	}
+	if err := h.repository.SavePending(t.Context(), exactJob, nil); err != nil {
+		t.Fatalf("SavePending exact: %v", err)
+	}
+
+	report := run(t, h).Sources[0]
+
+	if report.Published != 1 || report.Rejected != 1 {
+		t.Fatalf("report = %+v, want 1 published and 1 rejected", report)
+	}
+	published := h.publisher.Published()
+	if len(published) != 1 || !strings.Contains(published[0].Post.Body, exactURL) {
+		t.Fatalf("published = %+v, want only %s", published, exactURL)
+	}
+	rejections := h.repository.Rejections()
+	if len(rejections) != 1 || rejections[0].Raw.SourceURL != oldURL || rejections[0].Reason != domain.ReasonTooOld {
+		t.Fatalf("rejections = %+v, want one too-old rejection for %s", rejections, oldURL)
+	}
+}
+
+func TestCollectJobsDoesNotPublishAGoneOrStalePendingJob(t *testing.T) {
+	goneURL := "https://jobs.example/gone"
+	staleURL := "https://jobs.example/stale"
+	goneCandidate := candidateFor(t, goneURL, domain.LanguageGo)
+	goneCandidate.SourceName = "a"
+	staleCandidate := candidateFor(t, staleURL, domain.LanguageGo)
+	staleCandidate.SourceName = "a"
+
+	goneJob, err := domain.NewJob(goneCandidate.JobCandidate)
+	if err != nil {
+		t.Fatalf("NewJob gone: %v", err)
+	}
+	staleJob, err := domain.NewJob(staleCandidate.JobCandidate)
+	if err != nil {
+		t.Fatalf("NewJob stale: %v", err)
+	}
+
+	source := testkit.NewFakeSource("a", nil, nil)
+	h := newHarness(t, nil, source)
+	if err := h.repository.SavePending(t.Context(), goneJob, nil); err != nil {
+		t.Fatalf("SavePending gone: %v", err)
+	}
+	if err := h.repository.MarkGone(t.Context(), goneJob.Fingerprint(), h.clock.Now()); err != nil {
+		t.Fatalf("MarkGone: %v", err)
+	}
+	if err := h.repository.SavePending(t.Context(), staleJob, nil); err != nil {
+		t.Fatalf("SavePending stale: %v", err)
+	}
+	if err := h.repository.SaveRejection(t.Context(), app.RawJob{SourceName: "a", SourceURL: staleURL}, "stale"); err != nil {
+		t.Fatalf("SaveRejection: %v", err)
+	}
+
+	report := run(t, h).Sources[0]
+
+	if report.Published != 0 || len(h.publisher.Published()) != 0 {
+		t.Fatalf("report = %+v, published = %d; want nothing published", report, len(h.publisher.Published()))
+	}
+}
+
+func TestCollectJobsRetriesFailedRecordThreadWithoutPostingAgain(t *testing.T) {
+	url := "https://jobs.example/1"
+	candidate := candidateFor(t, url, domain.LanguageGo)
+	candidate.SourceName = "a"
+	source := testkit.NewFakeSource("a", []app.RawJob{rawAt(url)}, nil)
+	h := newHarness(t, map[string]app.Candidate{url: candidate}, source)
+	h.repository.FailRecordThreadWith(errBoom)
+
+	first := run(t, h).Sources[0]
+	if first.PublishFailed != 1 || len(h.publisher.Published()) != 1 {
+		t.Fatalf("first = %+v, posts = %d, want 1 post and 1 publish failure", first, len(h.publisher.Published()))
+	}
+
+	source.SetJobs(nil)
+	h.clock.Advance(40 * 24 * time.Hour)
+	h.repository.FailRecordThreadWith(nil)
+
+	second := run(t, h).Sources[0]
+	if second.Published != 1 || second.PublishFailed != 0 {
+		t.Fatalf("second = %+v, want 1 published (thread recorded)", second)
+	}
+	if len(h.publisher.Published()) != 1 {
+		t.Fatalf("posts = %d, want 1 (no second post)", len(h.publisher.Published()))
+	}
+	if len(h.repository.Threads()) != 1 {
+		t.Fatalf("threads = %v, want 1 recorded thread", h.repository.Threads())
+	}
+}
+
+func TestCollectJobsKeepsFrameworksAndPreMigrationPendingSafety(t *testing.T) {
+	policy, err := domain.NewLanguagePolicy(
+		[]domain.ProgrammingLanguage{domain.LanguagePHP},
+		[]domain.LanguageRule{
+			{
+				Languages: []domain.ProgrammingLanguage{domain.LanguagePython},
+				BannedIn:  []domain.Area{domain.AreaBackend},
+			},
+			{
+				Languages: []domain.ProgrammingLanguage{domain.LanguageTypeScript},
+				AllowedIn: []domain.Area{domain.AreaFrontend},
+				Exceptions: []domain.FrameworkException{{
+					Framework: domain.FrameworkNestJS,
+					Areas:     []domain.Area{domain.AreaBackend},
+				}},
+			},
+		},
+	)
+	if err != nil {
+		t.Fatalf("NewLanguagePolicy: %v", err)
+	}
+
+	nestURL := "https://jobs.example/nest"
+	nestCandidate := candidateFor(t, nestURL, domain.LanguageGo, domain.LanguageTypeScript)
+	nestCandidate.SourceName = "a"
+	nestCandidate.Frameworks = []domain.Framework{domain.FrameworkNestJS}
+
+	legacyNoWarnURL := "https://jobs.example/legacy-ts"
+	legacyNoWarnCandidate := candidateFor(t, legacyNoWarnURL, domain.LanguageTypeScript)
+	legacyNoWarnCandidate.SourceName = "a"
+	legacyNoWarnJob, err := domain.NewJob(legacyNoWarnCandidate.JobCandidate)
+	if err != nil {
+		t.Fatalf("NewJob legacyNoWarn: %v", err)
+	}
+
+	legacyWarnURL := "https://jobs.example/legacy-warn"
+	legacyWarnCandidate := candidateFor(t, legacyWarnURL, domain.LanguageGo, domain.LanguagePython)
+	legacyWarnCandidate.SourceName = "a"
+	legacyWarnJob, err := domain.NewJob(legacyWarnCandidate.JobCandidate)
+	if err != nil {
+		t.Fatalf("NewJob legacyWarn: %v", err)
+	}
+
+	clock := testkit.NewFakeClock(time.Date(2026, 12, 19, 12, 0, 0, 0, time.UTC))
+	repository := testkit.NewFakeRepositoryWithClock(clock)
+	publisher := testkit.NewFakePublisher()
+	source := testkit.NewFakeSource("a", []app.RawJob{rawAt(nestURL)}, nil)
+	useCase := app.NewCollectJobs(
+		[]app.JobSource{source},
+		extractorFrom(map[string]app.Candidate{nestURL: nestCandidate}),
+		policy, repository, publishJobFor(t, repository, publisher), nil, clock,
+		slog.New(slog.NewTextHandler(io.Discard, nil)),
+	)
+
+	publisher.FailWith(errBoom)
+	firstReport, err := useCase.Run(t.Context())
+	if err != nil || firstReport.Sources[0].PublishFailed != 1 {
+		t.Fatalf("first Run = %+v, %v; want 1 publish failure", firstReport, err)
+	}
+	if err := repository.SaveJob(t.Context(), legacyNoWarnJob); err != nil {
+		t.Fatalf("SaveJob legacyNoWarn: %v", err)
+	}
+	if err := repository.SaveJob(t.Context(), legacyWarnJob); err != nil {
+		t.Fatalf("SaveJob legacyWarn: %v", err)
+	}
+
+	source.SetJobs(nil)
+	publisher.FailWith(nil)
+	report, err := useCase.Run(t.Context())
+	if err != nil {
+		t.Fatalf("second Run: %v", err)
+	}
+	if report.Sources[0].Published != 3 || len(publisher.Published()) != 3 {
+		t.Fatalf("report = %+v, published = %d; want 3 published", report.Sources[0], len(publisher.Published()))
+	}
+
+	warningPrefix := strings.TrimSuffix(englishMessages()[app.MessageLanguageWarning], "{languages}")
+	for _, pub := range publisher.Published() {
+		if strings.Contains(pub.Post.Body, nestURL) && strings.Contains(pub.Post.Body, warningPrefix) {
+			t.Fatalf("nest job got false warning: %s", pub.Post.Body)
+		}
+		if strings.Contains(pub.Post.Body, legacyNoWarnURL) && strings.Contains(pub.Post.Body, warningPrefix) {
+			t.Fatalf("legacy ts job got false warning: %s", pub.Post.Body)
+		}
+		if strings.Contains(pub.Post.Body, legacyWarnURL) &&
+			(!strings.Contains(pub.Post.Body, warningPrefix) || !strings.Contains(pub.Post.Body, "Python")) {
+			t.Fatalf("legacy warn job lost warning: %s", pub.Post.Body)
+		}
+	}
+}
+
+func TestCollectJobsPublishesPendingJobsEvenWhenFetchFails(t *testing.T) {
+	url := "https://jobs.example/pending"
+	candidate := candidateFor(t, url, domain.LanguageGo)
+	candidate.SourceName = "a"
+	job, err := domain.NewJob(candidate.JobCandidate)
+	if err != nil {
+		t.Fatalf("NewJob: %v", err)
+	}
+
+	source := testkit.NewFakeSource("a", nil, errBoom)
+	h := newHarness(t, nil, source)
+	if err := h.repository.SavePending(t.Context(), job, nil); err != nil {
+		t.Fatalf("SavePending: %v", err)
+	}
+
+	report := run(t, h).Sources[0]
+
+	if !errors.Is(report.Err, errBoom) {
+		t.Fatalf("report.Err = %v, want errBoom", report.Err)
+	}
+	if report.Published != 1 || len(h.publisher.Published()) != 1 {
+		t.Fatalf("report = %+v, published = %d; want 1 published despite fetch error", report, len(h.publisher.Published()))
+	}
+}
+
+func TestCollectJobsOrdersSourceBeforePendingJobsInsideASalaryKind(t *testing.T) {
+	pendingURL := "https://jobs.example/pending"
+	freshURL := "https://jobs.example/fresh"
+	pendingCandidate := candidateFor(t, pendingURL, domain.LanguageGo)
+	pendingCandidate.SourceName = "a"
+	pendingCandidate.PublishedAt = time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
+	pendingJob, err := domain.NewJob(pendingCandidate.JobCandidate)
+	if err != nil {
+		t.Fatalf("NewJob pending: %v", err)
+	}
+	freshCandidate := candidateFor(t, freshURL, domain.LanguageGo)
+	freshCandidate.SourceName = "a"
+	freshCandidate.PublishedAt = time.Date(2026, 12, 5, 12, 0, 0, 0, time.UTC)
+
+	source := testkit.NewFakeSource("a", []app.RawJob{rawAt(freshURL)}, nil)
+	h := newHarness(t, map[string]app.Candidate{freshURL: freshCandidate}, source)
+	if err := h.repository.SavePending(t.Context(), pendingJob, nil); err != nil {
+		t.Fatalf("SavePending: %v", err)
+	}
+
+	report := run(t, h).Sources[0]
+
+	if report.Published != 2 {
+		t.Fatalf("report = %+v, want 2 published", report)
+	}
+	if got := publishedOrder(h, freshURL, pendingURL); !slices.Equal(got, []string{freshURL, pendingURL}) {
+		t.Fatalf("published order = %v, want source job before pending job", got)
+	}
+}
+
+func TestCollectJobsPublishesAPendingJobReturnedAgainOnce(t *testing.T) {
+	url := "https://jobs.example/1"
+	candidate := candidateFor(t, url, domain.LanguageGo)
+	candidate.SourceName = "a"
+	job, err := domain.NewJob(candidate.JobCandidate)
+	if err != nil {
+		t.Fatalf("NewJob: %v", err)
+	}
+
+	source := testkit.NewFakeSource("a", []app.RawJob{rawAt(url)}, nil)
+	h := newHarness(t, map[string]app.Candidate{url: candidate}, source)
+	if err := h.repository.SavePending(t.Context(), job, nil); err != nil {
+		t.Fatalf("SavePending: %v", err)
+	}
+
+	report := run(t, h).Sources[0]
+
+	if report.Published != 1 || report.Duplicates != 0 || len(h.publisher.Published()) != 1 {
+		t.Fatalf("report = %+v, published = %d; want 1 published once", report, len(h.publisher.Published()))
 	}
 }

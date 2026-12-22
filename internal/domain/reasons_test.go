@@ -40,6 +40,7 @@ func allReasons() []any {
 		domain.ReasonContentLanguageUnknown,
 		domain.ReasonLanguageBanned,
 		domain.ReasonLanguageWarning,
+		domain.ReasonTooOld,
 	}
 }
 

@@ -58,7 +58,7 @@ func searchJobsTx(ctx context.Context, tx *sql.Tx, query app.Query) (app.SearchR
 		if err != nil {
 			return app.SearchResult{}, fmt.Errorf("search jobs: rebuild %s: %w", row.fingerprint, err)
 		}
-		hits = append(hits, app.SearchHit{Job: job, ThreadID: row.threadID})
+		hits = append(hits, app.SearchHit{Job: job, ThreadID: row.threadID.String})
 	}
 	return app.SearchResult{Hits: hits, Total: total, Page: query.Page}, nil
 }

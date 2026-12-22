@@ -135,7 +135,7 @@ func (r *JobRepository) PendingGoneActions(ctx context.Context, source string) (
 		if err != nil {
 			return nil, fmt.Errorf("list gone posts: rebuild %s: %w", row.fingerprint, err)
 		}
-		pending = append(pending, app.GoneJob{Job: job, ThreadID: row.threadID, Attempts: row.attempts})
+		pending = append(pending, app.GoneJob{Job: job, ThreadID: row.threadID.String, Attempts: row.attempts})
 	}
 	return pending, nil
 }
@@ -151,8 +151,9 @@ const storedJobColumns = `fingerprint, title, company, source_name, source_url,
 
 type storedJob struct {
 	fingerprint, title, company, sourceName, sourceURL, applyLink, summary string
-	contractType, workModel, area, level, salaryKind, language, threadID   string
-	salaryCurrency, salaryPeriod, country, remoteScope, remoteRegion       sql.NullString
+	contractType, workModel, area, level, salaryKind, language             string
+	threadID, salaryCurrency, salaryPeriod, country, remoteScope           sql.NullString
+	remoteRegion                                                           sql.NullString
 	salaryMin, salaryMax                                                   sql.NullInt64
 	publishedAt                                                            int64
 	attempts                                                               int

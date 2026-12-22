@@ -42,6 +42,7 @@ ADR, the change is a proposal; no spec or ADR is edited here.
 |                  |         | state                                      |
 | `stack_language` | exists  | one programming language of a job (A)      |
 | `remote_country` | exists  | one country of a remote scope (A)          |
+| `job_framework`  | exists  | one framework detected on a job (005 R-010)|
 | `rejection`      | exists  | one rejected posting and its reason        |
 | `setup`          | planned | the record of `/vacant setup`              |
 | `role`           | planned | one notification role the bot created      |
@@ -139,7 +140,18 @@ priority list of `language-policy.yaml`.
 | `country`     | TEXT | no   | 003 R-004: ISO 3166-1 alpha-2; the     |
 |               |      |      | scope `countries` holds one or more    |
 
-### 2.4 Table rejection
+### 2.4 Table job_framework (exists, migration 0006)
+
+| Attribute     | Type | Null | Rule that gives it                    |
+| ------------- | ---- | ---- | ------------------------------------- |
+| `fingerprint` | TEXT | no   | the job; a reference to `job`         |
+| `framework`   | TEXT | no   | 003 R-005, R-006; 005 R-010: catalog  |
+|               |      |      | value of `domain.Frameworks()`        |
+
+Rows saved before migration 0006 have no rows in `job_framework` and keep
+their `pending` state without being rejected on re-evaluation.
+
+### 2.5 Table rejection
 
 | Attribute     | Type    | Null | Rule that gives it                    |
 | ------------- | ------- | ---- | ------------------------------------- |
@@ -154,7 +166,7 @@ priority list of `language-policy.yaml`.
 The key of `rejection` is `{source_name, source_url, reason}` (migration
 0002). The column `id` of migration 0001 is gone.
 
-### 2.5 Table setup (planned)
+### 2.6 Table setup (planned)
 
 | Attribute  | Type | Null | Rule that gives it                        |
 | ---------- | ---- | ---- | ----------------------------------------- |
@@ -165,7 +177,7 @@ The key of `rejection` is `{source_name, source_url, reason}` (migration
 004 R-008 ("One guild") says the bot keeps one record of setup: the table
 holds at most one row. ADR-006 says the same ("at most one row").
 
-### 2.6 Table role (planned)
+### 2.7 Table role (planned)
 
 | Attribute | Type | Null | Rule that gives it                         |
 | --------- | ---- | ---- | ------------------------------------------ |
@@ -177,7 +189,7 @@ The name of a role is not stored: 004 R-037 sets it from the bundle keys
 `role.area.<value>` and `role.level.<value>` in the recorded locale, so it
 is a function of `kind`, `value` and the locale of `setup`.
 
-### 2.7 What the search needs
+### 2.8 What the search needs
 
 006 R-014 filters on nine fields, leaves out gone jobs and sorts by three
 keys. Every one is answered by the tables above; no table is added for it.
@@ -211,12 +223,13 @@ filters of the search, and migration 0005 adds partial indexes on `job`
 for `state = 'published' AND gone_at IS NULL` covering publication time,
 area, level, work model, contract type, salary, country and remote scope.
 
-### 2.8 Diagram of the logical model
+### 2.9 Diagram of the logical model
 
 ```mermaid
 erDiagram
     JOB ||--o{ STACK_LANGUAGE : lists
     JOB ||--o{ REMOTE_COUNTRY : "open to"
+    JOB ||--o{ JOB_FRAMEWORK : names
     JOB {
         text fingerprint PK
         text title
@@ -254,6 +267,10 @@ erDiagram
     REMOTE_COUNTRY {
         text fingerprint PK, FK
         text country PK
+    }
+    JOB_FRAMEWORK {
+        text fingerprint PK, FK
+        text framework PK
     }
     REJECTION {
         text source_name PK
@@ -360,23 +377,24 @@ Multivalued dependencies:
   value per job. (A functional dependency such as F4 is also a multivalued
   one; 4.3 counts it.)
 
-### 3.2 Tables stack_language and remote_country
+### 3.2 Tables stack_language, remote_country and job_framework
 
-Candidate key of each: all of its columns, `{fingerprint, language}` and
-`{fingerprint, country}`. A set has no duplicates: 003 R-001 says the stack
-holds distinct values; 003 R-004 lists "one or more countries" with no
-repeat (AS-5). Migration 0002 declares each key as the primary key of the
-table. The column `fingerprint` is a foreign key to `job (fingerprint)`
-with `ON DELETE CASCADE` and `ON UPDATE CASCADE`, so a child row has a job
-and goes with it. Each table has an index on its second column for the
-filter of the search.
+Candidate key of each: all of its columns, `{fingerprint, language}`,
+`{fingerprint, country}` and `{fingerprint, framework}`. A set has no
+duplicates: 003 R-001 says the stack holds distinct values; 003 R-004 lists
+"one or more countries" with no repeat (AS-5); 003 R-006 detects each
+framework as a set. Migrations 0002 and 0006 declare each key as the
+primary key of the table. The column `fingerprint` is a foreign key to
+`job (fingerprint)` with `ON DELETE CASCADE` and `ON UPDATE CASCADE`, so a
+child row has a job and goes with it. Each of `stack_language` and
+`remote_country` has an index on its second column for the filter of the
+search.
 
 No functional dependency beyond the key. Multivalued dependencies: only
-the trivial ones. If both lists were in one table
-`{fingerprint, language, country}`, then `fingerprint ->> language` and
-`fingerprint ->> country` would both hold with a left side that is not a
-key, a 4NF violation and a cartesian product of the two lists (decision A,
-option A4).
+the trivial ones. If the lists were in one table, the independent sets
+`fingerprint ->> language`, `fingerprint ->> country` and
+`fingerprint ->> framework` would have a left side that is not a key, a 4NF
+violation and a cartesian product (decision A, option A4).
 
 ### 3.3 Table rejection
 
@@ -520,9 +538,9 @@ figure CHECKs of 0002 are domain constraints and do not change that.
 - 3NF, EKNF, BCNF: yes. There is no dependency beyond the key.
 - 4NF, ETNF, 5NF: yes. Only trivial multivalued dependencies; this is the
   reason the two lists are two tables (A4 would break 4NF).
-- DKNF of `stack_language`: yes. Its constraints are the key, the domain
-  of `language` (not empty) and the reference to `job`; no rule across
-  tables concerns it.
+- DKNF of `stack_language` and `job_framework`: yes. Their constraints are
+  the key, the domain of `language` (not empty) or `framework` (catalog
+  value) and the reference to `job`; no rule across tables concerns them.
 - DKNF of `remote_country`: no. The rule "the scope `countries` needs at
   least one country, and the other scopes none" is a constraint across
   `job` and this table. It is neither a domain nor a key constraint
@@ -614,10 +632,11 @@ code gives the reason code of the spec.
 Done by migration 0001 or 0002 (the tables as 0002 leaves them):
 
 - Keys and uniqueness: `fingerprint` primary key, `thread_id` unique (003
-  R-009), the primary key of each child table (`{fingerprint, language}`
-  and `{fingerprint, country}`) and the primary key of `rejection`,
-  `{source_name, source_url, reason}`, which stores a repeated rejection
-  once (005 R-010). The keys of `role` and `setup` are planned.
+  R-009), the primary key of each child table (`{fingerprint, language}`,
+  `{fingerprint, country}` and `{fingerprint, framework}`) and the primary key
+  of `rejection`, `{source_name, source_url, reason}`, which stores a
+  repeated rejection once (005 R-010). The keys of `role` and `setup` are
+  planned.
 - `NOT NULL` of every required column of 003 R-001.
 - `salary_kind`, `salary_period`, `remote_scope` and `state` are in their
   lists.
@@ -641,6 +660,8 @@ Done by migration 0001 or 0002 (the tables as 0002 leaves them):
   `PRAGMA foreign_key_check` before it sets the version.
 - The shape of `reason` (decision E): not empty, lowercase letters and `-`.
 - A value of a child row is not empty.
+- `job_framework.framework` is in the catalog `('Nest.js')` (migration
+  0006, 003 R-005, R-006).
 
 Approved for a later migration issue, not built yet: `action_state` set if
 and only if `gone_at` and `thread_id` are set (F7), `action_attempts`
@@ -1134,3 +1155,7 @@ Note, 2026-12-20: the maintainer answered AS-7, AS-8 and AS-9 for 006 R-014
 and added `region_countries` to `catalogs.yaml` for `latam`. Migration
 0005 adds the partial search indexes on `job` without changing tables,
 columns, keys or constraints.
+
+Note, 2026-12-21: migration 0006 adds `job_framework` (same 6NF child-table
+pattern as `stack_language`) so pending jobs keep their detected frameworks
+across restarts.
