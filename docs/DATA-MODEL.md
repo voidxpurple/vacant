@@ -93,6 +93,9 @@ injected clock (ADR-006, "How it is used"). A Discord id is `TEXT`, as in
 | `remote_region`    | TEXT    | yes  | 003 R-004: a region catalog value    |
 | `language`         | TEXT    | no   | 003 R-004: BCP 47 primary tag        |
 | `published_at`     | INTEGER | no   | 003 R-001: the published date        |
+| `expires_at`       | INTEGER | yes  | exists, migration 0010. 005 R-039:   |
+|                    |         |      | the expiry date the source gives;    |
+|                    |         |      | null when it gives none              |
 | `state`            | TEXT    | no   | 003 R-009: `pending`, `published`    |
 | `thread_id`        | TEXT    | yes  | 003 R-009: set by `RecordThread`     |
 | `missed_runs`      | INTEGER | no   | planned. 005 R-039: consecutive      |

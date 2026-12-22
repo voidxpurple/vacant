@@ -157,14 +157,14 @@ func insertJob(ctx context.Context, tx *sql.Tx, job domain.Job, frameworks []dom
 		fingerprint, title, company, source_name, source_url, apply_link, summary,
 		contract_type, work_model, area, level, salary_kind, salary_currency,
 		salary_min, salary_max, salary_period, country, remote_scope,
-		remote_region, language, published_at, state
-	) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending')
+		remote_region, language, published_at, expires_at, state
+	) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending')
 	ON CONFLICT (fingerprint) DO NOTHING`,
 		fingerprint, job.Title(), job.Company(), job.SourceName(), job.SourceURL(),
 		job.ApplyLink(), job.Summary(), string(job.ContractType()), string(job.WorkModel()),
 		string(job.Area()), string(job.Level()), string(salary.Kind()), currency,
 		lower, upper, period, country, scopeKind, region,
-		job.Language().Primary(), job.PublishedAt().Unix())
+		job.Language().Primary(), job.PublishedAt().Unix(), unixOrNull(job.ExpiresAt()))
 	if err != nil {
 		return fmt.Errorf("save job: insert: %w", err)
 	}

@@ -34,6 +34,10 @@ func (goneRepository) MarkGone(context.Context, domain.Fingerprint, time.Time) e
 func (goneRepository) RecordCollection(context.Context, string, []domain.Fingerprint) ([]app.MissedJob, error) {
 	return nil, nil
 }
+func (goneRepository) RecordExpiry(context.Context, domain.Job) error { return nil }
+func (goneRepository) ExpiredJobs(context.Context, string, time.Time) ([]domain.Fingerprint, error) {
+	return nil, nil
+}
 func (goneRepository) PendingGoneActions(context.Context, string) ([]app.GoneJob, error) {
 	return nil, nil
 }

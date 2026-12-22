@@ -83,6 +83,37 @@ func (r *FakeRepository) recordMatching(
 	return missed, nil
 }
 
+func (r *FakeRepository) RecordExpiry(_ context.Context, job domain.Job) error {
+	if r.goneErr != nil {
+		return r.goneErr
+	}
+	fingerprint := job.Fingerprint()
+	stored, found := r.jobs[fingerprint]
+	if _, gone := r.gone[fingerprint]; !found || gone || stored.SourceName() != job.SourceName() {
+		return nil
+	}
+	r.jobs[fingerprint] = job
+	return nil
+}
+
+func (r *FakeRepository) ExpiredJobs(
+	_ context.Context, source string, now time.Time,
+) ([]domain.Fingerprint, error) {
+	if r.goneErr != nil {
+		return nil, r.goneErr
+	}
+	var expired []domain.Fingerprint
+	for fingerprint, job := range r.jobs {
+		_, gone := r.gone[fingerprint]
+		if gone || job.SourceName() != source || job.ExpiresAt().IsZero() || job.ExpiresAt().After(now) {
+			continue
+		}
+		expired = append(expired, fingerprint)
+	}
+	slices.Sort(expired)
+	return expired, nil
+}
+
 func (r *FakeRepository) PendingGoneActions(_ context.Context, source string) ([]app.GoneJob, error) {
 	if r.goneErr != nil {
 		return nil, r.goneErr

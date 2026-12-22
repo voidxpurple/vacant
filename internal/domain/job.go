@@ -97,6 +97,7 @@ type JobCandidate struct {
 	Language       ContentLanguage
 	StackLanguages []ProgrammingLanguage
 	PublishedAt    time.Time
+	ExpiresAt      time.Time
 }
 
 type Job struct {
@@ -115,10 +116,19 @@ type Job struct {
 	language       ContentLanguage
 	stackLanguages []ProgrammingLanguage
 	publishedAt    time.Time
+	expiresAt      time.Time
 	fingerprint    Fingerprint
 }
 
 func NewJob(c JobCandidate) (Job, error) {
+	return newJob(c, false)
+}
+
+func NewJobKeepingApplyLink(c JobCandidate) (Job, error) {
+	return newJob(c, true)
+}
+
+func newJob(c JobCandidate, keepApplyLink bool) (Job, error) {
 	if err := checkRequired(c); err != nil {
 		return Job{}, err
 	}
@@ -129,7 +139,7 @@ func NewJob(c JobCandidate) (Job, error) {
 		return Job{}, err
 	}
 	sourceURL := asciiLink(strings.TrimSpace(c.SourceURL))
-	applyLink, err := storedApplyLink(c.ApplyLink)
+	applyLink, err := storedApplyLink(c.ApplyLink, keepApplyLink)
 	if err != nil {
 		return Job{}, err
 	}
@@ -156,17 +166,21 @@ func NewJob(c JobCandidate) (Job, error) {
 		language:       c.Language,
 		stackLanguages: OrderLanguages(c.StackLanguages),
 		publishedAt:    c.PublishedAt,
+		expiresAt:      c.ExpiresAt,
 		fingerprint:    fp,
 	}, nil
 }
 
-func storedApplyLink(raw string) (string, error) {
+func storedApplyLink(raw string, keep bool) (string, error) {
 	link := strings.TrimSpace(raw)
 	if link == "" {
 		return "", nil
 	}
 	if canonical, ok := canonicalURL(link); !ok || canonical == "" {
 		return "", &JobError{Reason: ReasonApplyLinkInvalid}
+	}
+	if keep {
+		return asciiLink(link), nil
 	}
 	return withoutTrackingParameters(asciiLink(link)), nil
 }
@@ -228,6 +242,8 @@ func (j Job) SourceName() string { return j.sourceName }
 func (j Job) SourceURL() string { return j.sourceURL }
 
 func (j Job) ApplyLink() string { return j.applyLink }
+
+func (j Job) ExpiresAt() time.Time { return j.expiresAt }
 
 func (j Job) Summary() string { return j.summary }
 
