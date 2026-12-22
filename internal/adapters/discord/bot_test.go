@@ -463,6 +463,9 @@ func TestTheBotHoldsTheForumPublisher(t *testing.T) {
 	if h.bot.LogWriter() == nil {
 		t.Fatal("the bot has no log writer")
 	}
+	if h.bot.ResultLog() == nil {
+		t.Fatal("the bot has no result log")
+	}
 	h.bot.RunStarted(t.Context())
 }
 
