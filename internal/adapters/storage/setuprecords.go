@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"strings"
 
 	"vacant/internal/app"
 )
@@ -108,21 +107,6 @@ func (r *SetupRecords) DeleteRole(ctx context.Context, kind app.RoleKind, value 
 	if err := execOnly(r.db.ExecContext(ctx,
 		"DELETE FROM role WHERE kind = ? AND value = ?", string(kind), value)); err != nil {
 		return fmt.Errorf("delete role %s %s: %w", kind, value, err)
-	}
-	return nil
-}
-
-func (r *SetupRecords) DropMissingRoles(ctx context.Context, existingIDs []string) error {
-	query := "DELETE FROM role"
-	args := make([]any, len(existingIDs))
-	for i, id := range existingIDs {
-		args[i] = id
-	}
-	if len(existingIDs) > 0 {
-		query += " WHERE role_id NOT IN (?" + strings.Repeat(", ?", len(existingIDs)-1) + ")"
-	}
-	if err := execOnly(r.db.ExecContext(ctx, query, args...)); err != nil {
-		return fmt.Errorf("drop missing roles: %w", err)
 	}
 	return nil
 }

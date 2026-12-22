@@ -164,30 +164,4 @@ func RunSetupRoleContract(t *testing.T, open func(tb testing.TB) SetupRoleHarnes
 		mustNil(t, "AddRole again", h.Roles.AddRole(ctx, again))
 		assertRoles(t, h.Roles, again)
 	})
-
-	t.Run("dropping the missing roles keeps only the ids Discord still has", func(t *testing.T) {
-		h := open(t)
-		backend := mustRole(t, app.RoleKindArea, "backend", "role-1")
-		senior := mustRole(t, app.RoleKindLevel, "senior", "role-2")
-		junior := mustRole(t, app.RoleKindLevel, "junior", "role-3")
-		for _, record := range []app.RoleRecord{backend, senior, junior} {
-			mustNil(t, "AddRole", h.Roles.AddRole(ctx, record))
-		}
-		mustNil(t, "DropMissingRoles", h.Roles.DropMissingRoles(ctx, []string{"role-1", "role-3", "role-7"}))
-		assertRoles(t, h.Roles, backend, junior)
-	})
-
-	t.Run("dropping with no existing id empties the roles and keeps the setup", func(t *testing.T) {
-		h := open(t)
-		setup := mustSetup(t, "guild-1", "forum-1", app.LocaleEnglish)
-		mustNil(t, "WriteSetup", h.Setup.WriteSetup(ctx, setup))
-		mustNil(t, "AddRole", h.Roles.AddRole(ctx, mustRole(t, app.RoleKindArea, "backend", "role-1")))
-		mustNil(t, "DropMissingRoles", h.Roles.DropMissingRoles(ctx, nil))
-		assertRoles(t, h.Roles)
-		got, found, err := h.Setup.ReadSetup(ctx)
-		mustNil(t, "ReadSetup", err)
-		if !found || got != setup {
-			t.Fatalf("setup = %+v found %v, want %+v", got, found, setup)
-		}
-	})
 }

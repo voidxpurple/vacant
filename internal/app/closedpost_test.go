@@ -20,9 +20,9 @@ func globexJob(t *testing.T, company string) domain.Job {
 	})
 }
 
-func renderClosed(t *testing.T, renderer app.PostRenderer, job domain.Job, roleIDs ...string) app.Post {
+func renderClosed(t *testing.T, renderer app.PostRenderer, job domain.Job) app.Post {
 	t.Helper()
-	post, err := renderer.RenderClosed(job, domain.LanguageEvaluation{}, roleIDs)
+	post, err := renderer.RenderClosed(job, domain.LanguageEvaluation{})
 	if err != nil {
 		t.Fatalf("RenderClosed: %v", err)
 	}
@@ -77,7 +77,7 @@ func TestRenderClosedKeepsTheMarkerWholeWhenTheMarkerIsAtTheLimit(t *testing.T) 
 	}
 }
 
-func TestRenderClosedStartsTheBodyWithTheNotice(t *testing.T) {
+func TestRenderClosedStartsTheBodyWithTheNoticeAndMentionsNoRole(t *testing.T) {
 	renderer := rendererFor(t, englishMessages())
 
 	post := renderClosed(t, renderer, globexJob(t, "Globex"))
@@ -85,16 +85,8 @@ func TestRenderClosedStartsTheBodyWithTheNotice(t *testing.T) {
 	if !strings.HasPrefix(post.Body, "This job is no longer available.\nRole: Backend Developer\nCompany: Globex") {
 		t.Fatalf("body = %q, want the notice line, then the first field", post.Body)
 	}
-}
-
-func TestRenderClosedPutsTheMentionLineBetweenTheNoticeAndTheFirstField(t *testing.T) {
-	renderer := rendererFor(t, englishMessages())
-
-	post := renderClosed(t, renderer, globexJob(t, "Globex"), areaRoleID, levelRoleID)
-
-	want := "This job is no longer available.\n" + mentionLine() + "Role: Backend Developer\nCompany: Globex"
-	if !strings.HasPrefix(post.Body, want) {
-		t.Fatalf("body = %q, want it to start with %q", post.Body, want)
+	if strings.Contains(post.Body, "<@") {
+		t.Fatalf("body = %q, want no role mention", post.Body)
 	}
 }
 
@@ -102,7 +94,7 @@ func TestRenderClosedKeepsTheBodyInsideTheLimitAndTheApplyLinkWhole(t *testing.T
 	renderer := rendererFor(t, longestLabels())
 	job, evaluation := maximumJob(t)
 
-	post, err := renderer.RenderClosed(job, evaluation, []string{areaRoleID, levelRoleID})
+	post, err := renderer.RenderClosed(job, evaluation)
 	if err != nil {
 		t.Fatalf("RenderClosed: %v", err)
 	}
@@ -115,15 +107,15 @@ func TestRenderClosedKeepsTheBodyInsideTheLimitAndTheApplyLinkWhole(t *testing.T
 	}
 }
 
-func TestRenderClosedKeepsTheTagsAndTheRoles(t *testing.T) {
+func TestRenderClosedKeepsTheTags(t *testing.T) {
 	renderer := rendererFor(t, englishMessages())
 	job := globexJob(t, "Globex")
 
-	closed := renderClosed(t, renderer, job, areaRoleID)
+	closed := renderClosed(t, renderer, job)
 
 	open := render(t, renderer, job, domain.LanguageEvaluation{})
-	if strings.Join(closed.Tags, ",") != strings.Join(open.Tags, ",") || len(closed.RoleIDs) != 1 {
-		t.Fatalf("closed = %+v, want the tags %v and one role", closed, open.Tags)
+	if strings.Join(closed.Tags, ",") != strings.Join(open.Tags, ",") {
+		t.Fatalf("closed = %+v, want the tags %v", closed, open.Tags)
 	}
 }
 

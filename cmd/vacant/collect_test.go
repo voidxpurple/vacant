@@ -101,10 +101,6 @@ func (f fakeSetup) ReadSetup(context.Context) (app.SetupRecord, bool, error) {
 	return f.record, f.found, f.err
 }
 
-type noRoles struct{}
-
-func (noRoles) ListRoles(context.Context) ([]app.RoleRecord, error) { return nil, nil }
-
 type noRepository struct{}
 
 func (noRepository) IsPublished(context.Context, domain.Fingerprint) (bool, error) {
@@ -157,7 +153,6 @@ func runCollection(
 		Setup:      setup,
 		Bundles:    messagesFor(t),
 		Repository: noRepository{},
-		Roles:      noRoles{},
 		Publisher:  noPublisher{},
 		Entries:    entries,
 		Clock:      clock,
@@ -680,7 +675,6 @@ func runHostCollection(
 		Setup:      recorded,
 		Bundles:    messagesFor(t),
 		Repository: noRepository{},
-		Roles:      noRoles{},
 		Publisher:  noPublisher{},
 		Entries:    makeEntries(srv.URL, clock),
 		Clock:      clock,
@@ -913,7 +907,6 @@ func TestOpenBackendBRFromRunsCollectionAgainstLocalServer(t *testing.T) {
 		Setup:      recorded,
 		Bundles:    messagesFor(t),
 		Repository: repo,
-		Roles:      noRoles{},
 		Publisher:  pub,
 		Entries:    []sourceEntry{entry},
 		Clock:      clock,
@@ -1047,7 +1040,6 @@ func TestOpenDevOpsBrasilFromRunsCollectionAgainstLocalServer(t *testing.T) {
 		Setup:      recorded,
 		Bundles:    messagesFor(t),
 		Repository: repo,
-		Roles:      noRoles{},
 		Publisher:  pub,
 		Entries:    []sourceEntry{entry},
 		Clock:      clock,

@@ -104,7 +104,6 @@ type goneHarness struct {
 	poster *discord.GonePoster
 	server *goneServer
 	waits  *waits
-	roles  *testkit.FakeSetupRecords
 }
 
 func goneMessages() app.Messages {
@@ -150,13 +149,12 @@ func newGoneHarness(t *testing.T, server *goneServer) *goneHarness {
 	if err != nil {
 		t.Fatalf("NewPostRenderer: %v", err)
 	}
-	roles := testkit.NewFakeSetupRecords()
 	w := &waits{}
-	poster, err := discord.NewGonePoster(renderer, roles, client, defaultRetry(), w.wait)
+	poster, err := discord.NewGonePoster(renderer, client, defaultRetry(), w.wait)
 	if err != nil {
 		t.Fatalf("NewGonePoster: %v", err)
 	}
-	return &goneHarness{poster: poster, server: server, waits: w, roles: roles}
+	return &goneHarness{poster: poster, server: server, waits: w}
 }
 
 func goneJob(t *testing.T) domain.Job {
@@ -203,27 +201,14 @@ func TestGonePosterClosesAPostInTheOrderTitleBodyThenLock(t *testing.T) {
 
 func TestGonePosterNeverAllowsAMentionOnAnEdit(t *testing.T) {
 	h := newGoneHarness(t, &goneServer{})
-	for _, record := range []struct {
-		kind  app.RoleKind
-		value string
-		id    string
-	}{{app.RoleKindArea, "backend", "2001"}, {app.RoleKindLevel, "senior", "2002"}} {
-		stored, err := app.NewRoleRecord(record.kind, record.value, record.id)
-		if err != nil {
-			t.Fatalf("NewRoleRecord: %v", err)
-		}
-		if err := h.roles.AddRole(t.Context(), stored); err != nil {
-			t.Fatalf("AddRole: %v", err)
-		}
-	}
 
 	if err := h.poster.Apply(t.Context(), goneClose(t)); err != nil {
 		t.Fatalf("Apply: %v", err)
 	}
 
 	edit := h.server.calls()[1]
-	if content, _ := edit.body["content"].(string); !strings.Contains(content, "<@&2001> <@&2002>") {
-		t.Fatalf("content = %q, want the mention line kept as text", content)
+	if content, _ := edit.body["content"].(string); strings.Contains(content, "<@") {
+		t.Fatalf("content = %q, want no role mention", content)
 	}
 	allowed, ok := edit.body["allowed_mentions"].(map[string]any)
 	if !ok {
@@ -359,23 +344,19 @@ func TestNewGonePosterNeedsItsParts(t *testing.T) {
 		t.Fatalf("NewPostRenderer: %v", err)
 	}
 	client := clientFor("http://127.0.0.1:1")
-	roles := testkit.NewFakeSetupRecords()
 	w := &waits{}
 	cases := map[string]func() (*discord.GonePoster, error){
-		"roles": func() (*discord.GonePoster, error) {
-			return discord.NewGonePoster(renderer, nil, client, defaultRetry(), w.wait)
-		},
 		"channels": func() (*discord.GonePoster, error) {
-			return discord.NewGonePoster(renderer, roles, nil, defaultRetry(), w.wait)
+			return discord.NewGonePoster(renderer, nil, defaultRetry(), w.wait)
 		},
 		"wait": func() (*discord.GonePoster, error) {
-			return discord.NewGonePoster(renderer, roles, client, defaultRetry(), nil)
+			return discord.NewGonePoster(renderer, client, defaultRetry(), nil)
 		},
 		"attempts": func() (*discord.GonePoster, error) {
-			return discord.NewGonePoster(renderer, roles, client, discord.RetryPolicy{Backoff: 1}, w.wait)
+			return discord.NewGonePoster(renderer, client, discord.RetryPolicy{Backoff: 1}, w.wait)
 		},
 		"backoff": func() (*discord.GonePoster, error) {
-			return discord.NewGonePoster(renderer, roles, client, discord.RetryPolicy{MaxAttempts: 1}, w.wait)
+			return discord.NewGonePoster(renderer, client, discord.RetryPolicy{MaxAttempts: 1}, w.wait)
 		},
 	}
 	for name, build := range cases {

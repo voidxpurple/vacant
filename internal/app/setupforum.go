@@ -44,16 +44,9 @@ type SetupForum struct {
 	bundles map[string]Messages
 	names   map[string]TagNames
 	emoji   TagEmoji
-	roles   *RolesRename
 }
 
-type SetupOption func(*SetupForum)
-
-func WithRolesRename(roles *RolesRename) SetupOption {
-	return func(s *SetupForum) { s.roles = roles }
-}
-
-func NewSetupForum(store SetupStore, opener ForumOpener, creator ForumCreator, bundles map[string]Messages, emoji TagEmoji, options ...SetupOption) (*SetupForum, error) {
+func NewSetupForum(store SetupStore, opener ForumOpener, creator ForumCreator, bundles map[string]Messages, emoji TagEmoji) (*SetupForum, error) {
 	names := make(map[string]TagNames, len(bundles))
 	for locale, messages := range bundles {
 		tagNames, err := NewTagNames(messages)
@@ -62,11 +55,7 @@ func NewSetupForum(store SetupStore, opener ForumOpener, creator ForumCreator, b
 		}
 		names[locale] = tagNames
 	}
-	setup := &SetupForum{store: store, opener: opener, creator: creator, bundles: bundles, names: names, emoji: emoji}
-	for _, option := range options {
-		option(setup)
-	}
-	return setup, nil
+	return &SetupForum{store: store, opener: opener, creator: creator, bundles: bundles, names: names, emoji: emoji}, nil
 }
 
 func (s *SetupForum) Run(ctx context.Context, request SetupRequest) (SetupReport, error) {
@@ -110,13 +99,6 @@ func (s *SetupForum) Run(ctx context.Context, request SetupRequest) (SetupReport
 		}
 	}
 	changed := found && recorded.Locale != locale
-	var rolePlan RolesRenamePlan
-	if changed && s.roles != nil {
-		rolePlan, err = s.roles.Plan(ctx, record.GuildID, locale)
-		if err != nil {
-			return SetupReport{}, err
-		}
-	}
 	if changed {
 		if err := s.renameTags(ctx, forum, s.names[recorded.Locale], names); err != nil {
 			return SetupReport{}, err
@@ -125,11 +107,6 @@ func (s *SetupForum) Run(ctx context.Context, request SetupRequest) (SetupReport
 	tags, err := NewSyncTags(forum, names, s.emoji).Run(ctx)
 	if err != nil {
 		return SetupReport{}, fmt.Errorf("sync the forum tags: %w", err)
-	}
-	if changed && s.roles != nil {
-		if err := s.roles.Apply(ctx, record.GuildID, rolePlan); err != nil {
-			return SetupReport{}, err
-		}
 	}
 	if err := s.store.WriteSetup(ctx, record); err != nil {
 		return SetupReport{}, fmt.Errorf("record the setup: %w", err)

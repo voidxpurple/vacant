@@ -185,7 +185,6 @@ func runWith(
 			Setup:      records,
 			Bundles:    bundles,
 			Repository: repository,
-			Roles:      records,
 			Publisher:  publisher,
 			Entries:    runtime.Entries,
 			Clock:      clock,

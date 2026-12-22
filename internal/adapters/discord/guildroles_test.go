@@ -2,37 +2,26 @@ package discord_test
 
 import (
 	"encoding/json"
-	"errors"
 	"fmt"
 	"net/http"
 	"slices"
 	"strings"
 	"testing"
-
-	disgo "github.com/disgoorg/disgo/discord"
+	"time"
 
 	"vacant/internal/adapters/discord"
-	"vacant/internal/app"
 	"vacant/internal/testkit"
 )
 
-const (
-	rolesForumID = 2000
-	rolesNewID   = "9001"
-	roleLimit    = 30005
-	roleUnknown  = 10011
-)
+const roleUnknown = 10011
 
 type rolesServer struct {
-	t         *testing.T
-	everyone  disgo.Permissions
-	botRole   disgo.Permissions
-	botRank   int
-	overwrite *overwrite
-	refuse    int
-	creates   []map[string]any
-	updates   []map[string]any
-	deletes   []string
+	t          *testing.T
+	status     int
+	code       int
+	limited    int
+	retryAfter string
+	deletes    []string
 }
 
 func (s *rolesServer) reply(w http.ResponseWriter, status int, body any) {
@@ -43,215 +32,117 @@ func (s *rolesServer) reply(w http.ResponseWriter, status int, body any) {
 	}
 }
 
-func (s *rolesServer) decode(r *http.Request) map[string]any {
-	var body map[string]any
-	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-		s.t.Errorf("decode the body: %v", err)
-	}
-	return body
-}
-
 func (s *rolesServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	path := r.URL.Path
-	rolesPath := fmt.Sprintf("/guilds/%d/roles", guildID)
-	switch {
-	case r.Method == http.MethodGet && strings.HasSuffix(path, fmt.Sprintf("/channels/%d", rolesForumID)):
-		overwrites := []overwrite{}
-		if s.overwrite != nil {
-			overwrites = withZeroBits([]overwrite{*s.overwrite})
-		}
-		s.reply(w, http.StatusOK, map[string]any{
-			"id": fmt.Sprint(rolesForumID), "type": channelKind, "guild_id": fmt.Sprint(guildID), "name": "jobs",
-			"permission_overwrites": overwrites, "available_tags": []any{},
-		})
-	case r.Method == http.MethodGet && strings.HasSuffix(path, rolesPath):
-		s.reply(w, http.StatusOK, []map[string]any{
-			{"id": fmt.Sprint(everyoneRole), "name": "@everyone", "permissions": bits(s.everyone), "position": 0},
-			{"id": fmt.Sprint(botRoleID), "name": "vacant", "permissions": bits(s.botRole), "position": s.botRank},
-			{"id": "700", "name": "extra", "permissions": "0", "position": s.botRank + 3},
-		})
-	case r.Method == http.MethodGet && strings.HasSuffix(path, fmt.Sprintf("/guilds/%d/members/%d", guildID, botID)):
-		s.reply(w, http.StatusOK, map[string]any{
-			"user":  map[string]any{"id": fmt.Sprint(botID), "username": "vacant", "discriminator": "0"},
-			"roles": []string{fmt.Sprint(botRoleID)},
-		})
-	case r.Method == http.MethodPost && strings.HasSuffix(path, rolesPath):
-		body := s.decode(r)
-		if s.refuse != 0 {
-			s.reply(w, http.StatusBadRequest, map[string]any{"code": s.refuse, "message": "Maximum number of guild roles reached (250)"})
-			return
-		}
-		s.creates = append(s.creates, body)
-		s.reply(w, http.StatusOK, map[string]any{"id": rolesNewID, "name": body["name"], "permissions": "0", "position": 1})
-	case r.Method == http.MethodPatch && strings.Contains(path, rolesPath+"/"):
-		body := s.decode(r)
-		body["id"] = path[strings.LastIndex(path, "/")+1:]
-		s.updates = append(s.updates, body)
-		s.reply(w, http.StatusOK, map[string]any{"id": body["id"], "name": body["name"], "permissions": "0", "position": 1})
-	case r.Method == http.MethodDelete && strings.Contains(path, rolesPath+"/"):
-		id := path[strings.LastIndex(path, "/")+1:]
-		if s.refuse == roleUnknown {
-			s.reply(w, http.StatusNotFound, map[string]any{"code": roleUnknown, "message": "Unknown Role"})
-			return
-		}
-		s.deletes = append(s.deletes, id)
-		w.WriteHeader(http.StatusNoContent)
-	default:
+	rolesPath := fmt.Sprintf("/guilds/%d/roles/", guildID)
+	if r.Method != http.MethodDelete || !strings.Contains(path, rolesPath) {
 		s.reply(w, http.StatusNotFound, map[string]any{"message": "not found", "code": 0})
+		return
 	}
+	if s.limited > 0 {
+		s.limited--
+		if s.retryAfter != "" {
+			w.Header().Set("Retry-After", s.retryAfter)
+		}
+		s.reply(w, http.StatusTooManyRequests, map[string]any{"message": "rate limited", "retry_after": 1, "global": false})
+		return
+	}
+	if s.status != 0 {
+		s.reply(w, s.status, map[string]any{"code": s.code, "message": "refused"})
+		return
+	}
+	id := path[strings.LastIndex(path, "/")+1:]
+	s.deletes = append(s.deletes, id)
+	w.WriteHeader(http.StatusNoContent)
 }
 
 func newGuildRoles(t *testing.T, server *rolesServer) *discord.GuildRoles {
 	t.Helper()
-	server.t = t
-	srv := testkit.NewServer(t, server)
-	client := clientFor(srv.URL)
-	roles, err := discord.NewGuildRoles(botID, client, client, client)
-	if err != nil {
-		t.Fatalf("NewGuildRoles: %v", err)
+	roles, w := newGuildRolesWithWaits(t, server)
+	if w == nil {
+		t.Fatal("waits is nil")
 	}
 	return roles
 }
 
-func TestGuildRolesReportsTheRolesOfTheGuildWithTheirPositions(t *testing.T) {
-	roles := newGuildRoles(t, &rolesServer{botRank: 4})
-
-	got, err := roles.Roles(t.Context(), fmt.Sprint(guildID))
-	position, positionErr := roles.BotPosition(t.Context(), fmt.Sprint(guildID))
-
-	if err != nil || positionErr != nil {
-		t.Fatalf("errors = %v, %v", err, positionErr)
-	}
-	if len(got) != 3 || got[2] != (app.GuildRole{ID: "700", Name: "extra", Position: 7}) {
-		t.Fatalf("roles = %+v, want 3 with extra at 7", got)
-	}
-	if position != 4 {
-		t.Fatalf("bot position = %d, want 4", position)
-	}
-}
-
-func TestGuildRolesCreatesARoleThatGrantsNothingAndCannotBePinged(t *testing.T) {
-	server := &rolesServer{}
-	roles := newGuildRoles(t, server)
-
-	id, err := roles.CreateRole(t.Context(), fmt.Sprint(guildID), "Backend")
-
-	if err != nil || id != rolesNewID {
-		t.Fatalf("CreateRole = %q, %v; want %q", id, err, rolesNewID)
-	}
-	if len(server.creates) != 1 {
-		t.Fatalf("sent %d creates, want 1", len(server.creates))
-	}
-	sent := server.creates[0]
-	if sent["name"] != "Backend" || sent["permissions"] != "0" || sent["hoist"] == true || sent["mentionable"] == true {
-		t.Fatalf("sent = %v, want name Backend, permissions \"0\", no hoist, not mentionable", sent)
-	}
-}
-
-func TestGuildRolesNamesTheRoleLimitWhenDiscordRefusesWith30005(t *testing.T) {
-	roles := newGuildRoles(t, &rolesServer{refuse: roleLimit})
-
-	id, err := roles.CreateRole(t.Context(), fmt.Sprint(guildID), "Backend")
-
-	if !errors.Is(err, app.ErrRoleLimit) || id != "" {
-		t.Fatalf("CreateRole = %q, %v; want ErrRoleLimit", id, err)
-	}
-}
-
-func TestGuildRolesRenamesOnlyTheName(t *testing.T) {
-	server := &rolesServer{}
-	roles := newGuildRoles(t, server)
-
-	err := roles.RenameRole(t.Context(), fmt.Sprint(guildID), "777", "Senior")
-
+func newGuildRolesWithWaits(t *testing.T, server *rolesServer) (*discord.GuildRoles, *waits) {
+	t.Helper()
+	server.t = t
+	srv := testkit.NewServer(t, server)
+	client := clientFor(srv.URL)
+	w := &waits{}
+	roles, err := discord.NewGuildRoles(client, defaultRetry(), w.wait)
 	if err != nil {
-		t.Fatalf("RenameRole: %v", err)
+		t.Fatalf("NewGuildRoles: %v", err)
 	}
-	if len(server.updates) != 1 || server.updates[0]["id"] != "777" || len(server.updates[0]) != 2 ||
-		server.updates[0]["name"] != "Senior" {
-		t.Fatalf("updates = %v, want one that sets only the name of 777", server.updates)
-	}
+	return roles, w
 }
 
-func TestGuildRolesDeletesARoleAndTreatsAnUnknownRoleAsDeleted(t *testing.T) {
+func TestGuildRolesDeletesARoleAndTreatsMissingAsDeleted(t *testing.T) {
 	server := &rolesServer{}
 	roles := newGuildRoles(t, server)
-
-	err := roles.DeleteRole(t.Context(), fmt.Sprint(guildID), "777")
-	gone := newGuildRoles(t, &rolesServer{refuse: roleUnknown})
-	goneErr := gone.DeleteRole(t.Context(), fmt.Sprint(guildID), "778")
-
-	if err != nil || goneErr != nil {
-		t.Fatalf("errors = %v, %v; want none", err, goneErr)
+	if err := roles.DeleteRole(t.Context(), fmt.Sprint(guildID), "777"); err != nil {
+		t.Fatalf("DeleteRole: %v", err)
 	}
 	if !slices.Equal(server.deletes, []string{"777"}) {
 		t.Fatalf("deletes = %v, want [777]", server.deletes)
 	}
+
+	unknown := newGuildRoles(t, &rolesServer{status: http.StatusNotFound, code: roleUnknown})
+	if err := unknown.DeleteRole(t.Context(), fmt.Sprint(guildID), "778"); err != nil {
+		t.Fatalf("DeleteRole unknown role = %v, want nil", err)
+	}
+
+	notFound := newGuildRoles(t, &rolesServer{status: http.StatusNotFound})
+	if err := notFound.DeleteRole(t.Context(), fmt.Sprint(guildID), "779"); err != nil {
+		t.Fatalf("DeleteRole 404 = %v, want nil", err)
+	}
 }
 
-func TestGuildRolesNamesManageRolesAndMentionEveryoneWhenTheBotLacksThem(t *testing.T) {
-	cases := []struct {
-		name   string
-		server *rolesServer
-		want   []string
-	}{
-		{"none", &rolesServer{}, []string{"ManageRoles", "MentionEveryone"}},
-		{"manage roles only", &rolesServer{botRole: disgo.PermissionManageRoles}, []string{"MentionEveryone"}},
-		{"mention everyone only", &rolesServer{everyone: disgo.PermissionMentionEveryone}, []string{"ManageRoles"}},
-		{"both", &rolesServer{botRole: disgo.PermissionManageRoles | disgo.PermissionMentionEveryone}, nil},
-		{"administrator", &rolesServer{botRole: disgo.PermissionAdministrator}, nil},
-		{
-			"mention everyone denied in the forum",
-			&rolesServer{
-				botRole: disgo.PermissionManageRoles | disgo.PermissionMentionEveryone,
-				overwrite: &overwrite{
-					ID: fmt.Sprint(botRoleID), Type: 0, Deny: bits(disgo.PermissionMentionEveryone),
-				},
-			},
-			[]string{"MentionEveryone"},
-		},
+func TestGuildRolesRetriesOnRateLimitAndReturnsOtherErrors(t *testing.T) {
+	server := &rolesServer{limited: 1, retryAfter: "2"}
+	roles, w := newGuildRolesWithWaits(t, server)
+	if err := roles.DeleteRole(t.Context(), fmt.Sprint(guildID), "777"); err != nil {
+		t.Fatalf("DeleteRole after 429 = %v, want nil", err)
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			roles := newGuildRoles(t, tc.server)
+	if !slices.Equal(w.durations, []time.Duration{2 * time.Second}) {
+		t.Fatalf("waits = %v, want [2s]", w.durations)
+	}
 
-			got, err := roles.MissingPermissions(t.Context(), fmt.Sprint(guildID), fmt.Sprint(rolesForumID))
-
-			if err != nil || !slices.Equal(got, tc.want) {
-				t.Fatalf("MissingPermissions = %v, %v; want %v", got, err, tc.want)
-			}
-		})
+	forbidden := newGuildRoles(t, &rolesServer{status: http.StatusForbidden, code: 50013})
+	if err := forbidden.DeleteRole(t.Context(), fmt.Sprint(guildID), "777"); err == nil {
+		t.Fatal("DeleteRole 403 = nil, want error")
 	}
 }
 
 func TestGuildRolesFailsOnABadId(t *testing.T) {
 	roles := newGuildRoles(t, &rolesServer{})
-	ctx := t.Context()
-
-	listed, rolesErr := roles.Roles(ctx, "x")
-	position, positionErr := roles.BotPosition(ctx, "x")
-	missing, missingErr := roles.MissingPermissions(ctx, "x", "1")
-	forumMissing, forumErr := roles.MissingPermissions(ctx, "1", "x")
-	created, createErr := roles.CreateRole(ctx, "x", "a")
-	renameErr := roles.RenameRole(ctx, "x", "1", "a")
-	badRoleErr := roles.RenameRole(ctx, "1", "x", "a")
-	deleteErr := roles.DeleteRole(ctx, "x", "1")
-	badDeleteErr := roles.DeleteRole(ctx, "1", "x")
-
-	if listed != nil || position != 0 || missing != nil || forumMissing != nil || created != "" {
-		t.Fatalf("results = %v %d %v %v %q, want none", listed, position, missing, forumMissing, created)
+	if err := roles.DeleteRole(t.Context(), "x", "1"); err == nil {
+		t.Fatal("expected error for bad guild id")
 	}
-	for i, err := range []error{rolesErr, positionErr, missingErr, forumErr, createErr, renameErr, badRoleErr, deleteErr, badDeleteErr} {
-		if err == nil {
-			t.Errorf("call %d succeeded with a bad id", i)
-		}
+	if err := roles.DeleteRole(t.Context(), "1", "x"); err == nil {
+		t.Fatal("expected error for bad role id")
 	}
 }
 
-func TestNewGuildRolesNeedsEveryClient(t *testing.T) {
-	roles, err := discord.NewGuildRoles(botID, nil, nil, nil)
-
-	if err == nil || roles != nil {
-		t.Fatalf("NewGuildRoles = %v, %v; want an error", roles, err)
+func TestNewGuildRolesValidatesInputs(t *testing.T) {
+	client := clientFor("http://127.0.0.1:1")
+	w := (&waits{}).wait
+	cases := map[string]func() (*discord.GuildRoles, error){
+		"guilds": func() (*discord.GuildRoles, error) { return discord.NewGuildRoles(nil, defaultRetry(), w) },
+		"wait":   func() (*discord.GuildRoles, error) { return discord.NewGuildRoles(client, defaultRetry(), nil) },
+		"attempts": func() (*discord.GuildRoles, error) {
+			return discord.NewGuildRoles(client, discord.RetryPolicy{Backoff: 1}, w)
+		},
+		"backoff": func() (*discord.GuildRoles, error) {
+			return discord.NewGuildRoles(client, discord.RetryPolicy{MaxAttempts: 1}, w)
+		},
+	}
+	for name, build := range cases {
+		t.Run(name, func(t *testing.T) {
+			if got, err := build(); err == nil || got != nil {
+				t.Fatalf("NewGuildRoles = %v, %v; want error", got, err)
+			}
+		})
 	}
 }

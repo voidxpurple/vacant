@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"maps"
-	"slices"
 	"strconv"
 	"strings"
 	"unicode"
@@ -58,10 +57,9 @@ var (
 type Messages map[string]string
 
 type Post struct {
-	Title   string
-	Body    string
-	Tags    []string
-	RoleIDs []string
+	Title string
+	Body  string
+	Tags  []string
 }
 
 type PostRenderer struct {
@@ -118,52 +116,31 @@ func NewPostRenderer(messages Messages) (PostRenderer, error) {
 }
 
 func (r PostRenderer) Render(job domain.Job, evaluation domain.LanguageEvaluation) (Post, error) {
-	return r.RenderMentioning(job, evaluation, nil)
-}
-
-func (r PostRenderer) RenderMentioning(
-	job domain.Job,
-	evaluation domain.LanguageEvaluation,
-	roleIDs []string,
-) (Post, error) {
-	return r.renderPost(job, evaluation, roleIDs, "", "")
+	return r.renderPost(job, evaluation, "", "")
 }
 
 func (r PostRenderer) RenderClosed(
 	job domain.Job,
 	evaluation domain.LanguageEvaluation,
-	roleIDs []string,
 ) (Post, error) {
-	return r.renderPost(job, evaluation, roleIDs,
+	return r.renderPost(job, evaluation,
 		r.messages[MessageTitleClosed]+" ", r.messages[MessageNoticeGone]+"\n")
 }
 
 func (r PostRenderer) renderPost(
 	job domain.Job,
 	evaluation domain.LanguageEvaluation,
-	roleIDs []string,
 	titleMarker, bodyNotice string,
 ) (Post, error) {
 	title, err := r.renderTitle(job, titleMarker)
 	if err != nil {
 		return Post{}, err
 	}
-	body, err := r.renderBody(job, evaluation, bodyNotice+mentionLine(roleIDs))
+	body, err := r.renderBody(job, evaluation, bodyNotice)
 	if err != nil {
 		return Post{}, err
 	}
-	return Post{Title: title, Body: body, Tags: r.tags.Of(job), RoleIDs: slices.Clone(roleIDs)}, nil
-}
-
-func mentionLine(roleIDs []string) string {
-	if len(roleIDs) == 0 {
-		return ""
-	}
-	mentions := make([]string, len(roleIDs))
-	for i, id := range roleIDs {
-		mentions[i] = "<@&" + id + ">"
-	}
-	return strings.Join(mentions, " ") + "\n"
+	return Post{Title: title, Body: body, Tags: r.tags.Of(job)}, nil
 }
 
 func units(s string) int { return len(utf16.Encode([]rune(s))) }

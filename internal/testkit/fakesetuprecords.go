@@ -68,13 +68,3 @@ func (s *FakeSetupRecords) DeleteRole(_ context.Context, kind app.RoleKind, valu
 	})
 	return nil
 }
-
-func (s *FakeSetupRecords) DropMissingRoles(_ context.Context, existingIDs []string) error {
-	if s.err != nil {
-		return s.err
-	}
-	s.roles = slices.DeleteFunc(s.roles, func(stored app.RoleRecord) bool {
-		return !slices.Contains(existingIDs, stored.ID)
-	})
-	return nil
-}

@@ -138,8 +138,7 @@ func TestForumCreatorCreatesAForumWithTheTwoOverwrites(t *testing.T) {
 	}
 	allow, deny = overwriteOf(t, overwrites, fmt.Sprint(botRoleID))
 	want := disgo.PermissionViewChannel | disgo.PermissionSendMessages | disgo.PermissionSendMessagesInThreads |
-		disgo.PermissionEmbedLinks | disgo.PermissionManageChannels | disgo.PermissionManageThreads |
-		disgo.PermissionMentionEveryone
+		disgo.PermissionEmbedLinks | disgo.PermissionManageChannels | disgo.PermissionManageThreads
 	if allow != want || deny != 0 {
 		t.Fatalf("bot role allow=%d deny=%d, want allow=%d", allow, deny, want)
 	}
