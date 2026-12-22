@@ -49,13 +49,26 @@ type Call struct {
 }
 
 type Reply struct {
-	Key       string
-	Values    map[string]string
-	Localized map[string]string
-	Text      string
+	Key        string
+	Values     map[string]string
+	Localized  map[string]string
+	Text       string
+	Components []discord.LayoutComponent
 }
 
 type Handler func(ctx context.Context, call Call) (Reply, error)
+
+type ComponentCall struct {
+	InteractionID snowflake.ID
+	Token         string
+	CustomID      string
+	GuildID       string
+	UserID        string
+	Locale        string
+	Values        []string
+}
+
+type ComponentHandler func(ctx context.Context, call ComponentCall) (Reply, error)
 
 type AutocompleteFunc func(query string) []string
 
@@ -79,12 +92,14 @@ type AutocompleteCall struct {
 }
 
 type Command struct {
-	Root    string
-	Group   string
-	Name    string
-	Options []Option
-	Handler Handler
-	Public  bool
+	Root             string
+	Group            string
+	Name             string
+	Options          []Option
+	Handler          Handler
+	ComponentPrefix  string
+	ComponentHandler ComponentHandler
+	Public           bool
 }
 
 func (c Command) root() string {
@@ -156,6 +171,7 @@ func NewCommands(
 		return nil, fmt.Errorf("commands need a bundle for the locale %q", locale)
 	}
 	seen := make(map[string]bool, len(commands))
+	prefixes := make(map[string]bool, len(commands))
 	for _, command := range commands {
 		key := command.root() + "\x00" + command.path()
 		switch {
@@ -167,6 +183,13 @@ func NewCommands(
 			return nil, fmt.Errorf("command %q is declared twice", command.path())
 		case command.Handler == nil:
 			return nil, fmt.Errorf("command %q has no handler", command.path())
+		case (command.ComponentPrefix == "") != (command.ComponentHandler == nil):
+			return nil, fmt.Errorf("command %q must set both component prefix and handler", command.path())
+		case command.ComponentPrefix != "" && prefixes[command.ComponentPrefix]:
+			return nil, fmt.Errorf("component prefix %q is declared twice", command.ComponentPrefix)
+		}
+		if command.ComponentPrefix != "" {
+			prefixes[command.ComponentPrefix] = true
 		}
 		if err := checkOptions(command); err != nil {
 			return nil, err
@@ -239,6 +262,11 @@ func validateOption(command string, option Option) error {
 	case discord.ApplicationCommandOptionTypeInt:
 		if hasChannel || hasChoices || hasAutocomplete {
 			return fmt.Errorf("option %q of command %q is not a valid int option", option.Name, command)
+		}
+		return nil
+	case discord.ApplicationCommandOptionTypeBool:
+		if hasChannel || hasChoices || hasAutocomplete || option.MinValue != nil {
+			return fmt.Errorf("option %q of command %q is not a valid bool option", option.Name, command)
 		}
 		return nil
 	default:
@@ -396,6 +424,10 @@ func buildOptions(command Command, messages app.Messages) []discord.ApplicationC
 			options[i] = discord.ApplicationCommandOptionInt{
 				Name: name, Description: description, MinValue: option.MinValue,
 			}
+		case option.Kind == discord.ApplicationCommandOptionTypeBool:
+			options[i] = discord.ApplicationCommandOptionBool{
+				Name: name, Description: description,
+			}
 		case option.Autocomplete != nil:
 			options[i] = discord.ApplicationCommandOptionString{
 				Name: name, Description: description, Autocomplete: true,
@@ -482,13 +514,13 @@ func (c *Commands) Handle(ctx context.Context, call Call) error {
 		return command.matches(messages, call)
 	})
 	if index < 0 {
-		return c.respond(ctx, call, messages[MessageUnknown])
+		return c.respond(ctx, call.InteractionID, call.Token, messages[MessageUnknown])
 	}
 	command := c.commands[index]
 	if !command.Public && !call.Administrator {
-		return c.respond(ctx, call, messages[MessageRefused])
+		return c.respond(ctx, call.InteractionID, call.Token, messages[MessageRefused])
 	}
-	if err := c.deferResponse(ctx, call); err != nil {
+	if err := c.deferResponse(ctx, call.InteractionID, call.Token); err != nil {
 		return err
 	}
 	name := command.path()
@@ -496,25 +528,56 @@ func (c *Commands) Handle(ctx context.Context, call Call) error {
 	call.Options = canonicalOptions(command, messages, call.Options)
 	reply, err := command.Handler(ctx, call)
 	if err != nil {
-		return c.failed(ctx, call, messages, fmt.Errorf("command %s: %w", name, err))
+		return c.failed(ctx, call.InteractionID, call.Token, messages, fmt.Errorf("command %s: %w", name, err))
 	}
+	text, err := renderReplyText(messages, reply)
+	if err != nil {
+		return c.failed(ctx, call.InteractionID, call.Token, messages, fmt.Errorf("command %s: %w", name, err))
+	}
+	return c.replace(ctx, call.InteractionID, call.Token, text, reply.Components)
+}
+
+func (c *Commands) HandleComponent(ctx context.Context, call ComponentCall) error {
+	locale, messages := c.state()
+	index := slices.IndexFunc(c.commands, func(command Command) bool {
+		return command.ComponentPrefix != "" && strings.HasPrefix(call.CustomID, command.ComponentPrefix)
+	})
+	if index < 0 {
+		return c.respond(ctx, call.InteractionID, call.Token, messages[MessageUnknown])
+	}
+	if err := c.deferComponentUpdate(ctx, call.InteractionID, call.Token); err != nil {
+		return err
+	}
+	call.Locale = locale
+	reply, err := c.commands[index].ComponentHandler(ctx, call)
+	if err != nil {
+		return c.failed(ctx, call.InteractionID, call.Token, messages, fmt.Errorf("component %s: %w", call.CustomID, err))
+	}
+	text, err := renderReplyText(messages, reply)
+	if err != nil {
+		return c.failed(ctx, call.InteractionID, call.Token, messages, fmt.Errorf("component %s: %w", call.CustomID, err))
+	}
+	return c.replace(ctx, call.InteractionID, call.Token, text, reply.Components)
+}
+
+func renderReplyText(messages app.Messages, reply Reply) (string, error) {
 	if reply.Key == "" && reply.Text != "" {
-		return c.replace(ctx, call, reply.Text)
+		return reply.Text, nil
 	}
 	if messages[reply.Key] == "" {
-		return c.failed(ctx, call, messages, fmt.Errorf("command %s: %w: %s", name, app.ErrMissingMessage, reply.Key))
+		return "", fmt.Errorf("%w: %s", app.ErrMissingMessage, reply.Key)
 	}
 	values := maps.Clone(reply.Values)
 	if values == nil {
 		values = make(map[string]string, len(reply.Localized))
 	}
-	for name, key := range reply.Localized {
+	for placeholder, key := range reply.Localized {
 		if messages[key] == "" {
-			return c.failed(ctx, call, messages, fmt.Errorf("command %s: %w: %s", name, app.ErrMissingMessage, key))
+			return "", fmt.Errorf("%w: %s", app.ErrMissingMessage, key)
 		}
-		values[name] = messages[key]
+		values[placeholder] = messages[key]
 	}
-	return c.replace(ctx, call, fill(messages[reply.Key], values))
+	return fill(messages[reply.Key], values), nil
 }
 
 func canonicalOptions(command Command, messages app.Messages, sent map[string]string) map[string]string {
@@ -527,24 +590,43 @@ func canonicalOptions(command Command, messages app.Messages, sent map[string]st
 	return options
 }
 
-func (c *Commands) deferResponse(ctx context.Context, call Call) error {
+func (c *Commands) deferResponse(ctx context.Context, id snowflake.ID, token string) error {
 	response := discord.InteractionResponse{
 		Type: discord.InteractionResponseTypeDeferredCreateMessage,
 		Data: discord.MessageCreate{Flags: discord.MessageFlagEphemeral},
 	}
-	if err := c.responder.CreateInteractionResponse(call.InteractionID, call.Token, response, rest.WithCtx(ctx)); err != nil {
-		return fmt.Errorf("defer interaction %s: %w", call.InteractionID, err)
+	if err := c.responder.CreateInteractionResponse(id, token, response, rest.WithCtx(ctx)); err != nil {
+		return fmt.Errorf("defer interaction %s: %w", id, err)
 	}
 	return nil
 }
 
-func (c *Commands) replace(ctx context.Context, call Call, text string) error {
-	message, err := c.responder.UpdateInteractionResponse(c.applicationID, call.Token, discord.MessageUpdate{Content: &text}, rest.WithCtx(ctx))
+func (c *Commands) deferComponentUpdate(ctx context.Context, id snowflake.ID, token string) error {
+	response := discord.InteractionResponse{
+		Type: discord.InteractionResponseTypeDeferredUpdateMessage,
+	}
+	if err := c.responder.CreateInteractionResponse(id, token, response, rest.WithCtx(ctx)); err != nil {
+		return fmt.Errorf("defer component interaction %s: %w", id, err)
+	}
+	return nil
+}
+
+func (c *Commands) replace(
+	ctx context.Context,
+	id snowflake.ID,
+	token, text string,
+	components []discord.LayoutComponent,
+) error {
+	update := discord.MessageUpdate{Content: &text}
+	if components != nil {
+		update.Components = &components
+	}
+	message, err := c.responder.UpdateInteractionResponse(c.applicationID, token, update, rest.WithCtx(ctx))
 	if err != nil {
-		return fmt.Errorf("replace the response to interaction %s: %w", call.InteractionID, err)
+		return fmt.Errorf("replace the response to interaction %s: %w", id, err)
 	}
 	if message == nil {
-		return fmt.Errorf("replace the response to interaction %s: discord returned no message", call.InteractionID)
+		return fmt.Errorf("replace the response to interaction %s: discord returned no message", id)
 	}
 	return nil
 }
@@ -557,20 +639,20 @@ func fill(text string, values map[string]string) string {
 	return strings.NewReplacer(pairs...).Replace(text)
 }
 
-func (c *Commands) failed(ctx context.Context, call Call, messages app.Messages, cause error) error {
-	if err := c.replace(ctx, call, messages[MessageFailed]); err != nil {
+func (c *Commands) failed(ctx context.Context, id snowflake.ID, token string, messages app.Messages, cause error) error {
+	if err := c.replace(ctx, id, token, messages[MessageFailed], nil); err != nil {
 		return errors.Join(cause, err)
 	}
 	return cause
 }
 
-func (c *Commands) respond(ctx context.Context, call Call, text string) error {
+func (c *Commands) respond(ctx context.Context, id snowflake.ID, token, text string) error {
 	response := discord.InteractionResponse{
 		Type: discord.InteractionResponseTypeCreateMessage,
 		Data: discord.MessageCreate{Content: text, Flags: discord.MessageFlagEphemeral},
 	}
-	if err := c.responder.CreateInteractionResponse(call.InteractionID, call.Token, response, rest.WithCtx(ctx)); err != nil {
-		return fmt.Errorf("reply to interaction %s: %w", call.InteractionID, err)
+	if err := c.responder.CreateInteractionResponse(id, token, response, rest.WithCtx(ctx)); err != nil {
+		return fmt.Errorf("reply to interaction %s: %w", id, err)
 	}
 	return nil
 }
@@ -588,6 +670,8 @@ func sentOptions(slash discord.SlashCommandInteractionData) map[string]string {
 			if err := json.Unmarshal(option.Value, &value); err == nil {
 				options[name] = strconv.FormatInt(value, 10)
 			}
+		case discord.ApplicationCommandOptionTypeBool:
+			options[name] = strconv.FormatBool(option.Bool())
 		}
 	}
 	return options
@@ -639,6 +723,37 @@ func CallFromEvent(data gateway.EventData) (Call, bool) {
 		call.Administrator = member.Permissions.Has(discord.PermissionAdministrator)
 	}
 	call.UserID = command.User().ID.String()
+	return call, true
+}
+
+func ComponentFromEvent(data gateway.EventData) (ComponentCall, bool) {
+	var interaction discord.Interaction
+	switch event := data.(type) {
+	case gateway.EventInteractionCreate:
+		interaction = event.Interaction
+	case *gateway.EventInteractionCreate:
+		interaction = event.Interaction
+	default:
+		return ComponentCall{}, false
+	}
+	comp, ok := interaction.(discord.ComponentInteraction)
+	if !ok {
+		return ComponentCall{}, false
+	}
+	selectData, ok := comp.Data.(discord.StringSelectMenuInteractionData)
+	if !ok {
+		return ComponentCall{}, false
+	}
+	call := ComponentCall{
+		InteractionID: comp.ID(),
+		Token:         comp.Token(),
+		CustomID:      selectData.CustomID(),
+		Values:        slices.Clone(selectData.Values),
+		UserID:        comp.User().ID.String(),
+	}
+	if guild := comp.GuildID(); guild != nil {
+		call.GuildID = guild.String()
+	}
 	return call, true
 }
 

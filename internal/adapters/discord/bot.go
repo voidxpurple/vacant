@@ -14,6 +14,7 @@ import (
 
 	"vacant/internal/adapters/config"
 	"vacant/internal/app"
+	"vacant/internal/domain"
 )
 
 const (
@@ -27,15 +28,17 @@ const (
 var ErrReadApplication = errors.New("GET /applications/@me failed")
 
 type botSettings struct {
-	restOpts     []rest.ClientConfigOpt
-	create       gateway.CreateFunc
-	started      func(ctx context.Context, publisher app.Publisher, gone app.GonePoster)
-	onProbe      func(app.Probe)
-	search       app.SearchRepository
-	clock        app.Clock
-	pendingDMs   app.PendingDMStore
-	dmWait       Wait
-	onDMNotifier func(app.DMNotifier)
+	restOpts       []rest.ClientConfigOpt
+	create         gateway.CreateFunc
+	started        func(ctx context.Context, publisher app.Publisher, gone app.GonePoster)
+	onProbe        func(app.Probe)
+	search         app.SearchRepository
+	clock          app.Clock
+	pendingDMs     app.PendingDMStore
+	memberFilters  app.MemberFilterStore
+	languagePolicy domain.LanguagePolicy
+	dmWait         Wait
+	onDMNotifier   func(app.DMNotifier)
 }
 
 type BotOption func(*botSettings)
@@ -50,6 +53,14 @@ func WithClock(clock app.Clock) BotOption {
 
 func WithPendingDMStore(store app.PendingDMStore) BotOption {
 	return func(s *botSettings) { s.pendingDMs = store }
+}
+
+func WithMemberFilterStore(store app.MemberFilterStore) BotOption {
+	return func(s *botSettings) { s.memberFilters = store }
+}
+
+func WithLanguagePolicy(policy domain.LanguagePolicy) BotOption {
+	return func(s *botSettings) { s.languagePolicy = policy }
 }
 
 func WithDMWait(wait Wait) BotOption {
@@ -161,11 +172,26 @@ func NewBot(
 	if err != nil {
 		return nil, fmt.Errorf("roles setup: %w", err)
 	}
+	dmClient, err := NewDMClient(client, client)
+	if err != nil {
+		return nil, fmt.Errorf("DM client: %w", err)
+	}
 	rolesSetupCommand := RequireSetup(store, NewRolesSetupCommand(rolesSetup))
 	rolesDeleteCommand := RequireSetup(store, NewRolesDeleteCommand(app.NewRolesDelete(store, guildRoles)))
-	notify := app.NewNotify(store, guildRoles)
-	notifyCommands := NewNotifyCommands(notify)
-	allCommands := append([]Command{setup, preview, rolesSetupCommand, rolesDeleteCommand}, notifyCommands...)
+	allCommands := []Command{setup, preview, rolesSetupCommand, rolesDeleteCommand}
+	if settings.memberFilters != nil {
+		notify, err := app.NewNotify(settings.memberFilters, dmClient, bundles, settings.languagePolicy, log)
+		if err != nil {
+			return nil, fmt.Errorf("notify: %w", err)
+		}
+		notifyCommands, err := NewNotifyCommands(notify, bundles)
+		if err != nil {
+			return nil, fmt.Errorf("notify commands: %w", err)
+		}
+		for _, command := range notifyCommands {
+			allCommands = append(allCommands, RequireSetup(store, command))
+		}
+	}
 	if settings.search != nil {
 		searchCommand, err := NewSearchCommand(app.NewSearchJobs(settings.search), settings.clock, bundles)
 		if err != nil {
@@ -204,10 +230,6 @@ func NewBot(
 		wait := settings.dmWait
 		if wait == nil {
 			wait = Sleep
-		}
-		dmClient, err := NewDMClient(client, client)
-		if err != nil {
-			return nil, fmt.Errorf("DM client: %w", err)
 		}
 		deliver, err := app.NewDeliverDMs(
 			settings.pendingDMs, store, bundles, dmClient, settings.clock, app.DMWait(wait), log,
@@ -375,6 +397,16 @@ func (b *Bot) onEvent(eventType gateway.EventType, data gateway.EventData) {
 			defer b.inflight.Done()
 			if err := b.commands.HandleAutocomplete(b.runCtx, auto); err != nil {
 				b.log.ErrorContext(b.runCtx, "autocomplete failed", "command", auto.Subcommand, "error", err)
+			}
+		}()
+		return
+	}
+	if comp, ok := ComponentFromEvent(data); ok {
+		b.inflight.Add(1)
+		go func() {
+			defer b.inflight.Done()
+			if err := b.commands.HandleComponent(b.runCtx, comp); err != nil {
+				b.log.ErrorContext(b.runCtx, "component failed", "custom_id", comp.CustomID, "error", err)
 			}
 		}()
 	}

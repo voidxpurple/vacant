@@ -2,82 +2,286 @@ package app
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"log/slog"
+	"maps"
+	"slices"
+	"strings"
+
+	"vacant/internal/domain"
 )
 
-type NotifyAction string
+const MessageNotifyConfirmDM = "command.notify.confirm_dm"
+
+type NotifyDimension string
 
 const (
-	NotifyActionAdd    NotifyAction = "add"
-	NotifyActionRemove NotifyAction = "remove"
+	NotifyStacks        NotifyDimension = "stacks"
+	NotifyAreas         NotifyDimension = "areas"
+	NotifyLevels        NotifyDimension = "levels"
+	NotifyWorkModels    NotifyDimension = "work_models"
+	NotifyContractTypes NotifyDimension = "contract_types"
 )
 
-type NotifyRequest struct {
-	GuildID string
-	UserID  string
-	Action  NotifyAction
-	Area    string
-	Level   string
-}
-
-type MemberRoles interface {
-	AddMemberRole(ctx context.Context, guildID, userID, roleID string) error
-	RemoveMemberRole(ctx context.Context, guildID, userID, roleID string) error
+type NotifySetResult struct {
+	Filter    MemberFilter
+	Saved     bool
+	DMBlocked bool
 }
 
 type Notify struct {
-	store   RoleReader
-	members MemberRoles
+	store         MemberFilterStore
+	sender        DMSender
+	bundles       map[string]Messages
+	allowedStacks []domain.ProgrammingLanguage
+	logger        *slog.Logger
 }
 
-func NewNotify(store RoleReader, members MemberRoles) *Notify {
-	return &Notify{store: store, members: members}
+func NewNotify(
+	store MemberFilterStore,
+	sender DMSender,
+	bundles map[string]Messages,
+	policy domain.LanguagePolicy,
+	logger *slog.Logger,
+) (*Notify, error) {
+	switch {
+	case store == nil:
+		return nil, errors.New("notify needs a member filter store")
+	case sender == nil:
+		return nil, errors.New("notify needs a DM sender")
+	case len(bundles) == 0:
+		return nil, errors.New("notify needs at least one message bundle")
+	}
+	cloned := make(map[string]Messages, len(bundles))
+	for locale, messages := range bundles {
+		if strings.TrimSpace(messages[MessageNotifyConfirmDM]) == "" {
+			return nil, fmt.Errorf("locale %s: %w: %s", locale, ErrMissingMessage, MessageNotifyConfirmDM)
+		}
+		cloned[locale] = maps.Clone(messages)
+	}
+	return &Notify{
+		store:         store,
+		sender:        sender,
+		bundles:       cloned,
+		allowedStacks: policy.AllowedLanguages(),
+		logger:        logger,
+	}, nil
 }
 
-func (n *Notify) Run(ctx context.Context, request NotifyRequest) (bool, error) {
-	records, err := n.store.ListRoles(ctx)
+func (n *Notify) AllowedStacks() []domain.ProgrammingLanguage {
+	return slices.Clone(n.allowedStacks)
+}
+
+func (n *Notify) OpenSet(
+	ctx context.Context,
+	userID string,
+	includeNoStack *bool,
+	locale string,
+) (NotifySetResult, error) {
+	if err := ValidateUserID(userID); err != nil {
+		return NotifySetResult{}, fmt.Errorf("open notify set: %w", err)
+	}
+	current, found, err := n.store.ReadFilter(ctx, userID)
 	if err != nil {
-		return false, fmt.Errorf("read the role records: %w", err)
+		return NotifySetResult{}, fmt.Errorf("read member filter: %w", err)
 	}
-	wanted := wantedRoleRecords(request.Area, request.Level)
-	ids := make([]string, 0, len(wanted))
-	for _, role := range wanted {
-		id, found := roleID(records, role.Kind, role.Value)
+	if includeNoStack == nil {
 		if !found {
-			return true, nil
+			current = MemberFilter{UserID: userID, IncludeNoStack: true}
 		}
-		ids = append(ids, id)
+		return NotifySetResult{Filter: current}, nil
 	}
-	for _, id := range ids {
-		var opErr error
-		if request.Action == NotifyActionAdd {
-			opErr = n.members.AddMemberRole(ctx, request.GuildID, request.UserID, id)
-		} else {
-			opErr = n.members.RemoveMemberRole(ctx, request.GuildID, request.UserID, id)
-		}
-		if opErr != nil {
-			return false, fmt.Errorf("change the notification role %s: %w", id, opErr)
-		}
+	if err := n.store.SetIncludeNoStack(ctx, userID, *includeNoStack); err != nil {
+		return NotifySetResult{}, fmt.Errorf("set include_no_stack: %w", err)
 	}
-	return false, nil
+	updated, updatedFound, err := n.store.ReadFilter(ctx, userID)
+	if err != nil {
+		return NotifySetResult{}, fmt.Errorf("read updated member filter: %w", err)
+	}
+	if !updatedFound {
+		return NotifySetResult{}, errors.New("updated member filter missing after save")
+	}
+	dmBlocked := false
+	if !found {
+		dmBlocked = n.sendConfirmDM(ctx, locale, userID)
+	}
+	return NotifySetResult{
+		Filter:    updated,
+		Saved:     true,
+		DMBlocked: dmBlocked,
+	}, nil
 }
 
-func wantedRoleRecords(area, level string) []RoleRecord {
-	var records []RoleRecord
-	if area != "" {
-		records = append(records, RoleRecord{Kind: RoleKindArea, Value: area})
+func (n *Notify) SetDimension(
+	ctx context.Context,
+	userID string,
+	dimension NotifyDimension,
+	values []string,
+	locale string,
+) (NotifySetResult, error) {
+	if err := ValidateUserID(userID); err != nil {
+		return NotifySetResult{}, fmt.Errorf("set notify filter: %w", err)
 	}
-	if level != "" {
-		records = append(records, RoleRecord{Kind: RoleKindLevel, Value: level})
+	prior, existed, err := n.store.ReadFilter(ctx, userID)
+	if err != nil {
+		return NotifySetResult{}, fmt.Errorf("read member filter: %w", err)
 	}
-	return records
+	if !existed && len(values) == 0 && prior.IsEmpty() {
+		if err := n.validateEmptyDimension(dimension); err != nil {
+			return NotifySetResult{}, err
+		}
+		return NotifySetResult{Filter: MemberFilter{UserID: userID, IncludeNoStack: true}, Saved: true}, nil
+	}
+	if err := n.replaceDimension(ctx, userID, dimension, values); err != nil {
+		return NotifySetResult{}, err
+	}
+	updated, updatedFound, err := n.store.ReadFilter(ctx, userID)
+	if err != nil {
+		return NotifySetResult{}, fmt.Errorf("read updated member filter: %w", err)
+	}
+	if !updatedFound {
+		return NotifySetResult{}, errors.New("updated member filter missing after save")
+	}
+	dmBlocked := false
+	if !existed {
+		dmBlocked = n.sendConfirmDM(ctx, locale, userID)
+	}
+	return NotifySetResult{
+		Filter:    updated,
+		Saved:     true,
+		DMBlocked: dmBlocked,
+	}, nil
 }
 
-func roleID(records []RoleRecord, kind RoleKind, value string) (string, bool) {
-	for _, record := range records {
-		if record.Kind == kind && record.Value == value {
-			return record.ID, true
+func (n *Notify) validateEmptyDimension(dimension NotifyDimension) error {
+	switch dimension {
+	case NotifyStacks, NotifyAreas, NotifyLevels, NotifyWorkModels, NotifyContractTypes:
+		return nil
+	default:
+		return fmt.Errorf("%w: unknown dimension %q", ErrInvalidMemberFilter, dimension)
+	}
+}
+
+func (n *Notify) replaceDimension(
+	ctx context.Context,
+	userID string,
+	dimension NotifyDimension,
+	values []string,
+) error {
+	switch dimension {
+	case NotifyStacks:
+		langs, err := n.parseAllowedStacks(values)
+		if err != nil {
+			return err
+		}
+		if err := n.store.ReplaceStacks(ctx, userID, langs); err != nil {
+			return fmt.Errorf("replace stacks: %w", err)
+		}
+	case NotifyAreas:
+		areas, err := parseDimensionValues(values, domain.ParseArea)
+		if err != nil {
+			return err
+		}
+		if err := n.store.ReplaceAreas(ctx, userID, areas); err != nil {
+			return fmt.Errorf("replace areas: %w", err)
+		}
+	case NotifyLevels:
+		levels, err := parseDimensionValues(values, domain.ParseLevel)
+		if err != nil {
+			return err
+		}
+		if err := n.store.ReplaceLevels(ctx, userID, levels); err != nil {
+			return fmt.Errorf("replace levels: %w", err)
+		}
+	case NotifyWorkModels:
+		workModels, err := parseDimensionValues(values, domain.ParseWorkModel)
+		if err != nil {
+			return err
+		}
+		if err := n.store.ReplaceWorkModels(ctx, userID, workModels); err != nil {
+			return fmt.Errorf("replace work models: %w", err)
+		}
+	case NotifyContractTypes:
+		contractTypes, err := parseDimensionValues(values, domain.ParseContractType)
+		if err != nil {
+			return err
+		}
+		if err := n.store.ReplaceContractTypes(ctx, userID, contractTypes); err != nil {
+			return fmt.Errorf("replace contract types: %w", err)
+		}
+	default:
+		return fmt.Errorf("%w: unknown dimension %q", ErrInvalidMemberFilter, dimension)
+	}
+	return nil
+}
+
+func (n *Notify) parseAllowedStacks(values []string) ([]domain.ProgrammingLanguage, error) {
+	out := make([]domain.ProgrammingLanguage, 0, len(values))
+	for _, raw := range values {
+		lang, err := domain.ParseProgrammingLanguage(raw)
+		if err != nil || !slices.Contains(n.allowedStacks, lang) {
+			return nil, fmt.Errorf("%w: disallowed stack %q", ErrInvalidMemberFilter, raw)
+		}
+		if !slices.Contains(out, lang) {
+			out = append(out, lang)
 		}
 	}
-	return "", false
+	return out, nil
+}
+
+func parseDimensionValues[T comparable](values []string, parse func(string) (T, error)) ([]T, error) {
+	out := make([]T, 0, len(values))
+	for _, raw := range values {
+		parsed, err := parse(raw)
+		if err != nil {
+			return nil, fmt.Errorf("%w: %w", ErrInvalidMemberFilter, err)
+		}
+		if !slices.Contains(out, parsed) {
+			out = append(out, parsed)
+		}
+	}
+	return out, nil
+}
+
+func (n *Notify) Show(ctx context.Context, userID string) (MemberFilter, bool, error) {
+	if err := ValidateUserID(userID); err != nil {
+		return MemberFilter{}, false, fmt.Errorf("show notify filters: %w", err)
+	}
+	filter, found, err := n.store.ReadFilter(ctx, userID)
+	if err != nil {
+		return MemberFilter{}, false, fmt.Errorf("read member filter: %w", err)
+	}
+	if !found || filter.IsEmpty() {
+		return MemberFilter{}, false, nil
+	}
+	return filter, true, nil
+}
+
+func (n *Notify) Clear(ctx context.Context, userID string) error {
+	if err := ValidateUserID(userID); err != nil {
+		return fmt.Errorf("clear notify filters: %w", err)
+	}
+	if err := n.store.DeleteFilter(ctx, userID); err != nil {
+		return fmt.Errorf("delete member filter: %w", err)
+	}
+	return nil
+}
+
+func (n *Notify) sendConfirmDM(ctx context.Context, locale, userID string) bool {
+	messages, ok := n.bundles[locale]
+	if !ok {
+		return false
+	}
+	err := n.sender.SendDM(ctx, userID, messages[MessageNotifyConfirmDM])
+	if err == nil {
+		return false
+	}
+	if errors.Is(err, ErrDMBlocked) {
+		return true
+	}
+	if n.logger != nil {
+		n.logger.WarnContext(ctx, "confirmation DM failed", "error", err)
+	}
+	return false
 }
