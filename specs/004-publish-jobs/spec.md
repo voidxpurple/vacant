@@ -975,6 +975,134 @@ template and a small, stable set of tags. Milestone: M2.
   - Given Discord returns, after the overwrite, a command that the bot did
     not send, then the bot deletes it by its id.
 
+### R-042 — Pinned guide post
+
+- **Requirement:** The configured forum holds one guide post that explains
+  how Vacant works. The bot writes it, pins it and keeps its text. A post
+  of a forum is a thread, and its first message has the id of the thread
+  ([Discord, Threads](https://docs.discord.com/developers/topics/threads)).
+- **Content:** the title is the bundle key `guide.title`, at most 100 UTF-16
+  code units, and the body is the key `guide.body`, at most 2000, in the
+  recorded locale (R-018). The body explains, in this order:
+  1. How jobs are collected and posted: the bot reads its sources on a
+     schedule, keeps the jobs that pass the community policy and publishes
+     each one once.
+  2. The title of a post: posting language and scope, level, area, stack
+     languages and company (R-007).
+  3. The tags: area, work model and contract type (R-008).
+  4. The notification filters: the five filters, how they match, that the
+     alert is a direct message, that nothing is sent until a filter is
+     saved, and how to see and delete what is stored (R-037).
+  5. The commands of members: `/notify set`, `/notify show`,
+     `/notify clear` and `/jobs search`, each by its name in the recorded
+     locale. Administrative commands are not listed.
+- **Creation:** when the bot starts with a record of setup, after the tag
+  renames of R-008 and before the first collection, and at the end of every
+  `/vacant setup` that ends well. With no guide recorded for the configured
+  forum, the bot creates one with Start Thread in Forum or Media Channel
+  ([Discord](https://docs.discord.com/developers/resources/channel#start-thread-in-forum-or-media-channel))
+  and records its thread id with the record of setup. A forum set up before
+  this rule gets the guide at the first start, with no new setup. A stop
+  between the creation and the record may leave one extra post, which a
+  maintainer deletes.
+- **Silence:** the guide sets `allowed_mentions` to `{"parse": []}` and the
+  flags `SUPPRESS_EMBEDS` and `SUPPRESS_NOTIFICATIONS`
+  ([Discord, Forum Thread Message Params](https://docs.discord.com/developers/resources/channel#start-thread-in-forum-or-media-channel-forum-and-media-thread-message-params-object)).
+  An edit sets `allowed_mentions` to the same value.
+- **Pin:** the bot sets the `PINNED` flag (`1 << 1`) of the guide
+  ([Discord, Channel Flags](https://docs.discord.com/developers/resources/channel#channel-object-channel-flags)),
+  with the Manage Threads permission that R-040 already requires. At the
+  moments of "Creation", a recorded guide that is not pinned is pinned
+  again.
+- **Another pinned post:** the bot never unpins or changes a post that is
+  not its guide. When Discord refuses the pin with JSON error code `30047`
+  ([Discord, JSON Error Codes](https://docs.discord.com/developers/topics/opcodes-and-status-codes#json)),
+  the guide stays published and unpinned, the log says so at level warn,
+  and each later start or setup tries to pin it again. A maintainer frees
+  the pin by hand.
+- **Update:** the comparison does not read the message of the guide. After
+  the bot creates or edits the guide, it records a hash of the title and
+  body it sent with the record of setup. At the moments of "Creation", when
+  the hash of the title and body
+  of the bundle in the recorded locale differs from the recorded one, the
+  bot edits the post. A new text and a change of locale are both covered.
+  When the hashes are equal, nothing is edited. An archived guide is
+  unarchived before it is edited or pinned
+  ([Discord, Threads](https://docs.discord.com/developers/topics/threads)).
+- **Deleted guide or new forum:** when Discord answers that the recorded
+  guide does not exist (JSON error code `10003`), or setup chose another
+  forum, the bot creates a guide in the configured forum and records it. A
+  guide left in the former forum is not touched.
+- **Deleted starter message:** when an edit answers JSON error code `10008`
+  ([Discord, JSON Error Codes](https://docs.discord.com/developers/topics/opcodes-and-status-codes#json)),
+  the thread exists and its first message was deleted. The bot creates a
+  new guide.
+- **Optional read:** Read Message History is optional: setup does not
+  require it or report it as missing. When the bot has it on the forum, at
+  the moments of "Creation" it reads the message of the recorded guide with
+  Get Channel Message
+  ([Discord](https://docs.discord.com/developers/resources/message#get-channel-message)),
+  and when the answer is `10008`, it creates a new guide, also when the
+  hashes are equal. The read serves no other purpose: the hash still decides
+  the edits. Without the permission, the bot does not read the message,
+  nothing fails, and a deleted message is noticed only when an edit answers
+  `10008`.
+- **Former guide in the same forum:** before the bot replaces its own guide
+  in the same forum, it unpins the former one. When the unpin fails, the bot
+  creates no new guide, keeps the record and tries again at the next start
+  or setup.
+- **Not a job:** the guide has no tag and is not stored as a job. It queues
+  no direct message (R-037), gives no log entry (R-041), is not returned by
+  `/jobs search` and is never closed or deleted by R-040.
+- **Failure:** no failure of the guide stops the start, fails setup or
+  delays collection or publication. It is logged at level warn with the
+  Discord status and error code and no token, and the next start or setup
+  tries again. A forum that requires a tag on every post refuses the guide
+  with JSON error code `40067`; the bot does not change that setting.
+- **Acceptance:**
+  - Given a configured forum with no guide, when the bot starts, then it
+    creates one post with the title and body of the bundle, pins it and
+    records its thread id and the hash of its text.
+  - Given each locale, then the body explains the five subjects of
+    "Content" in order, names the member commands of that locale and no
+    administrative command, and both texts are inside their limits.
+  - Given no record of setup, then no guide is created. Given a setup that
+    ends well, then the guide exists when it returns, with no restart.
+  - Given a recorded guide whose message exists and whose hash matches the
+    bundle, when the bot restarts or setup runs again, then no post is
+    created or edited.
+  - Given a changed text or locale, then the same post is edited, keeps its
+    thread id and the new hash is recorded.
+  - Given the creation or the edit of the guide, then nobody is mentioned
+    or notified and no link has a preview.
+  - Given a forum with another pinned post, then that post keeps its pin,
+    the guide is published unpinned and the log names `30047`. Given that
+    the pin is later free, when the bot starts, then the guide is pinned.
+  - Given an archived guide with an outdated text, then it is unarchived,
+    edited and pinned.
+  - Given a recorded guide that was deleted, or a setup with another forum,
+    then one new guide is created in the configured forum and recorded.
+  - Given a changed text and a recorded guide whose starter message was
+    deleted, when the edit answers `10008`, then one new guide is created,
+    pinned and recorded.
+  - Given a bot with Read Message History on the forum and a recorded guide
+    whose message was deleted, with the text unchanged, when the bot starts
+    or setup runs, then the former guide is unpinned and one new guide is
+    created, pinned and recorded.
+  - Given a bot without Read Message History on the forum and the same
+    guide, when the bot starts or setup runs, then no message is read, no
+    post is created or edited, nothing fails and setup does not name the
+    permission as missing.
+  - Given a pinned guide that the bot replaces in the same forum, then the
+    former one is unpinned before the new one is created, and the new one is
+    pinned. Given that the unpin fails, then no new guide is created, the
+    record is unchanged and the next start tries again.
+  - Given the guide, then it has no tag, queues no direct message, gives no
+    log entry, is in no search result and no action of R-040 touches it.
+  - Given a Discord error on the guide, or a forum that requires a tag,
+    then setup still ends well, jobs are collected and published as before
+    and the next start tries again.
+
 ## 3. Decisions
 
 - Q4 (2026-11-30, changed 2026-12-15): repository text is English; the
@@ -1023,6 +1151,11 @@ template and a small, stable set of tags. Milestone: M2.
   it again; setup ends well when the channel cannot be created; the entries
   of one run of a source share messages; waiting and failed entries are not
   stored or sent again (R-041).
+- Decided by the maintainer (2026-12-22): the pinned guide post; a post
+  pinned by someone else is never unpinned, and the guide stays unpinned
+  until the pin is free; a deleted or unpinned guide is restored at the next
+  start or setup; a forum that requires a tag gets no guide; a forum already
+  in production gets the guide at the first start (R-042).
 
 ## 4. Decisions as ADRs
 
@@ -1048,6 +1181,8 @@ template and a small, stable set of tags. Milestone: M2.
   option, and the name of every choice, keyed by its value; they enter the
   bundles with the code that uses them. R-041 adds `log.channel.name`,
   `log.unknown`, `command.setup.log_missing`, `command.setup.log_refused`
-  and the labels and result words of an entry under `log.`.
+  and the labels and result words of an entry under `log.`. R-042 adds
+  `guide.title` and `guide.body`; they enter the bundles with the code that
+  uses them.
 - `contracts/tag-emoji.yaml`: the emoji of each forum tag, by bundle key, as
   an ASCII code point (R-008). It does not depend on the locale.
