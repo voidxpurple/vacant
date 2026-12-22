@@ -234,6 +234,24 @@ func TestForumPublisherAllowsNobodyWhenThePostHasNoRole(t *testing.T) {
 	}
 }
 
+func TestForumPublisherNeverPingsMentionsInPostBody(t *testing.T) {
+	h := newPublishHarnessWithTags(t)
+	post := forumPost()
+	post.Body = "Summary: @everyone @here <@777> <@&555>"
+
+	got, err := h.publisher.Publish(t.Context(), post)
+	if err != nil || got != threadID {
+		t.Fatalf("Publish = %q, %v, want thread %q", got, err, threadID)
+	}
+
+	allowed := allowedMentions(t, h.server.createdPosts()[0])
+	for _, key := range []string{"parse", "roles", "users"} {
+		if list, ok := allowed[key].([]any); !ok || len(list) != 0 {
+			t.Fatalf("%s = %v, want an empty list", key, allowed[key])
+		}
+	}
+}
+
 func newPublishHarnessWithTags(t *testing.T) *publisherHarness {
 	t.Helper()
 	return newPublisherHarness(t, &forumServer{tags: standardTags()}, defaultRetry())
