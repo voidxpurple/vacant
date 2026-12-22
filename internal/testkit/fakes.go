@@ -164,7 +164,7 @@ func (r *FakeRepository) PendingJobs(_ context.Context, source string) ([]app.Pe
 func (r *FakeRepository) hasBlockingRejection(job domain.Job) bool {
 	for _, rej := range r.rejections {
 		if rej.Raw.SourceName == job.SourceName() && rej.Raw.SourceURL == job.SourceURL() &&
-			(rej.Reason == "stale" || rej.Reason == domain.ReasonTooOld) {
+			(rej.Reason == domain.ReasonStale || rej.Reason == domain.ReasonTooOld) {
 			return true
 		}
 	}

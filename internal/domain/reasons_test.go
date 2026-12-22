@@ -41,6 +41,7 @@ func allReasons() []any {
 		domain.ReasonLanguageBanned,
 		domain.ReasonLanguageWarning,
 		domain.ReasonTooOld,
+		domain.ReasonStale,
 	}
 }
 

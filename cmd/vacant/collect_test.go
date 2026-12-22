@@ -884,7 +884,7 @@ func TestOpenBackendBRFromRunsCollectionAgainstLocalServer(t *testing.T) {
 	pub := &recordingPublisher{}
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	clock := &fixedClock{now: time.Date(2026, 12, 19, 12, 0, 0, 0, time.UTC)}
+	clock := &fixedClock{now: time.Date(2026, 11, 25, 12, 0, 0, 0, time.UTC)}
 	sleeps := 0
 	sleep := func(_ context.Context, d time.Duration) error {
 		clock.advance(d)
@@ -1018,7 +1018,7 @@ func TestOpenDevOpsBrasilFromRunsCollectionAgainstLocalServer(t *testing.T) {
 	pub := &recordingPublisher{}
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	clock := &fixedClock{now: time.Date(2026, 12, 19, 12, 0, 0, 0, time.UTC)}
+	clock := &fixedClock{now: time.Date(2026, 11, 25, 12, 0, 0, 0, time.UTC)}
 	sleeps := 0
 	sleep := func(_ context.Context, d time.Duration) error {
 		clock.advance(d)

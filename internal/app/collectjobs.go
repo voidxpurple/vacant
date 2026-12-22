@@ -11,7 +11,10 @@ import (
 	"vacant/internal/domain"
 )
 
-const maxPendingJobAge = 30 * 24 * time.Hour
+const (
+	maxJobAge  = 30 * 24 * time.Hour
+	staleLabel = "Stale"
+)
 
 type Extractor func(raw RawJob) (Candidate, error)
 
@@ -258,7 +261,7 @@ func (c *CollectJobs) collectPending(
 		if seen[fingerprint] || slices.Contains(closed, fingerprint) {
 			continue
 		}
-		if c.clock != nil && c.clock.Now().Sub(pending.Job.PublishedAt()) > maxPendingJobAge {
+		if c.isTooOld(pending.Job.PublishedAt()) {
 			if err := c.repository.SaveRejection(ctx, rawFromJob(pending.Job), domain.ReasonTooOld); err != nil {
 				report.Failed++
 				failures = append(failures, fmt.Errorf("record rejection of %s: %w", pending.Job.SourceURL(), err))
@@ -284,6 +287,10 @@ func (c *CollectJobs) evaluatePending(job domain.Job, frameworks []domain.Framew
 		return domain.LanguageEvaluation{}
 	}
 	return evaluation
+}
+
+func (c *CollectJobs) isTooOld(publishedAt time.Time) bool {
+	return c.clock != nil && c.clock.Now().Sub(publishedAt) > maxJobAge
 }
 
 func (c *CollectJobs) logPending(ctx context.Context, fingerprint domain.Fingerprint, source string) {
@@ -385,6 +392,14 @@ func (c *CollectJobs) process(
 	}
 	if c.publish != nil && c.publish.HasUnrecordedThread(job.Fingerprint()) {
 		return outcomeUnrecorded, queuedJob{}, nil
+	}
+	if slices.Contains(raw.Labels, staleLabel) {
+		result, rejectErr := c.reject(ctx, raw, domain.ReasonStale)
+		return result, queuedJob{}, rejectErr
+	}
+	if c.isTooOld(job.PublishedAt()) {
+		result, rejectErr := c.reject(ctx, raw, domain.ReasonTooOld)
+		return result, queuedJob{}, rejectErr
 	}
 	if err := c.repository.SavePending(ctx, job, candidate.Frameworks); err != nil {
 		return outcomeFailed, queuedJob{}, fmt.Errorf("save pending %s: %w", raw.SourceURL, err)
