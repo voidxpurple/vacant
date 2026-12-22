@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"strings"
 	"sync"
+	"sync/atomic"
 
 	"github.com/disgoorg/disgo/gateway"
 
@@ -29,6 +30,7 @@ type Session struct {
 	log       *slog.Logger
 	onEvent   func(gateway.EventType, gateway.EventData)
 	closeOnce sync.Once
+	held      atomic.Bool
 }
 
 type SessionOption func(*Session)
@@ -45,12 +47,18 @@ func NewSession(token config.Secret, log *slog.Logger, create gateway.CreateFunc
 	s.gateway = create(token.Reveal(), s.handle,
 		gateway.WithLogger(log),
 		gateway.WithAutoReconnect(true),
+		gateway.WithDialer(newGatewayDialer()),
 	)
 	return s
 }
 
 func (s *Session) Connect(ctx context.Context) error {
-	if err := s.gateway.Open(ctx); err != nil {
+	attempt, done := watchGatewayAttempt(ctx)
+	defer done(nil)
+	if err := s.gateway.Open(attempt); err != nil {
+		if cause := context.Cause(attempt); cause != nil && errors.Is(err, context.Canceled) {
+			err = cause
+		}
 		hidden := s.hideToken(err)
 		s.log.ErrorContext(ctx, "discord connect failed", "error", hidden)
 		return fmt.Errorf("connect to discord: %w", hidden)
@@ -68,7 +76,14 @@ func (s *Session) Close(ctx context.Context) {
 
 func (s *Session) Name() string { return probeName }
 
+func (s *Session) holdDown() { s.held.Store(true) }
+
+func (s *Session) release() { s.held.Store(false) }
+
 func (s *Session) Check(_ context.Context) error {
+	if s.held.Load() {
+		return fmt.Errorf("%w: waiting to try the start again", ErrNotReady)
+	}
 	status := s.gateway.Status()
 	if status == gateway.StatusReady {
 		return nil
