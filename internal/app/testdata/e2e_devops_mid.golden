@@ -17,5 +17,5 @@ Published: 12/01/2026
 
 Summary: Keep the delivery pipeline healthy.
 
-Apply link: https://jobs.example/devops
-Source: fake - https://jobs.example/devops
+[Apply link](https://jobs.example/devops)
+Source: [fake](https://jobs.example/devops)

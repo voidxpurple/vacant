@@ -563,18 +563,30 @@ func TestPostRendererShowsTheSourceURLWhenThereIsNoApplyLink(t *testing.T) {
 	t.Run("without", func(t *testing.T) {
 		job := jobWith(t, func(c *domain.JobCandidate) { c.ApplyLink = "" })
 		post := render(t, renderer, job, domain.LanguageEvaluation{})
-		if !strings.Contains(post.Body, "Apply link: https://jobs.example/jobs/1\n") &&
-			!strings.HasSuffix(post.Body, "Apply link: https://jobs.example/jobs/1") {
-			t.Fatalf("apply link field does not show the source URL:\n%s", post.Body)
+		if !strings.Contains(post.Body, "[Apply link](https://jobs.example/jobs/1)\n") &&
+			!strings.HasSuffix(post.Body, "[Apply link](https://jobs.example/jobs/1)") {
+			t.Fatalf("apply link field does not point to the source URL:\n%s", post.Body)
 		}
 	})
 	t.Run("with", func(t *testing.T) {
 		job := jobWith(t, func(c *domain.JobCandidate) { c.ApplyLink = "https://jobs.example/apply/9" })
 		post := render(t, renderer, job, domain.LanguageEvaluation{})
-		if !strings.Contains(post.Body, "Apply link: https://jobs.example/apply/9") {
+		if !strings.Contains(post.Body, "[Apply link](https://jobs.example/apply/9)") {
 			t.Fatalf("apply link field does not show the apply link:\n%s", post.Body)
 		}
 	})
+}
+
+func TestPostRendererFormatsTheSourceLinkWithTheSourceName(t *testing.T) {
+	renderer := rendererFor(t, englishMessages())
+	job := jobWith(t, func(c *domain.JobCandidate) {
+		c.SourceName = "tabnews"
+		c.SourceURL = "https://jobs.example/jobs/1"
+	})
+	post := render(t, renderer, job, domain.LanguageEvaluation{})
+	if !strings.Contains(post.Body, "Source: [tabnews](https://jobs.example/jobs/1)") {
+		t.Fatalf("source link field does not name the source:\n%s", post.Body)
+	}
 }
 
 func TestPostRendererShowsTheWarningAfterTheStackOnly(t *testing.T) {

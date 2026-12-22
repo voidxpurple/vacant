@@ -241,6 +241,10 @@ func (r PostRenderer) line(key, value string) string {
 	return r.messages[key] + ": " + value
 }
 
+func markdownLink(label, url string) string {
+	return "[" + label + "](" + url + ")"
+}
+
 func (r PostRenderer) assemble(job domain.Job, evaluation domain.LanguageEvaluation, stack, summaryLine string) string {
 	applyLink := job.ApplyLink()
 	if applyLink == "" {
@@ -276,8 +280,8 @@ func (r PostRenderer) assemble(job domain.Job, evaluation domain.LanguageEvaluat
 	block3 := strings.Join(block3Lines, "\n")
 
 	block5 := strings.Join([]string{
-		r.line(MessageApplyLink, applyLink),
-		r.line(MessageSource, job.SourceName()+" - "+job.SourceURL()),
+		markdownLink(r.messages[MessageApplyLink], applyLink),
+		r.line(MessageSource, markdownLink(job.SourceName(), job.SourceURL())),
 	}, "\n")
 
 	blocks := []string{block1, block2, block3}

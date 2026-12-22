@@ -107,7 +107,7 @@ func TestAMaintainerGetsOneEphemeralPreviewAndNothingElseHappens(t *testing.T) {
 	}
 
 	text := h.recorder.replyText(t)
-	for _, want := range []string{"Preview only.", "[PT · BR] L-senior · T-backend · Java, Go | Acme", "Tags: T-backend, T-remote, T-employee", "Apply link: https://jobs.example/sample/apply"} {
+	for _, want := range []string{"Preview only.", "[PT · BR] L-senior · T-backend · Java, Go | Acme", "Tags: T-backend, T-remote, T-employee", "[Apply link](https://jobs.example/sample/apply)"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("reply %q does not contain %q", text, want)
 		}

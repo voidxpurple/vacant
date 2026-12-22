@@ -386,8 +386,8 @@ func TestEveryLocaleRendersTheNewPostBodyLayout(t *testing.T) {
 					messages[app.MessageStack] + ": Go\n" +
 					messages[app.MessagePublished] + ": " + tc.date,
 				messages[app.MessageSummary] + ": Build APIs.",
-				messages[app.MessageApplyLink] + ": https://jobs.example/1/apply\n" +
-					messages[app.MessageSource] + ": fake - https://jobs.example/1",
+				"[" + messages[app.MessageApplyLink] + "](https://jobs.example/1/apply)\n" +
+					messages[app.MessageSource] + ": [fake](https://jobs.example/1)",
 			}, "\n\n")
 			if post.Body != wantBody {
 				t.Fatalf("body mismatch:\ngot:\n%s\n\nwant:\n%s", post.Body, wantBody)
