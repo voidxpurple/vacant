@@ -29,6 +29,7 @@ func RunMemberFilterContract(t *testing.T, open func(tb testing.TB) MemberFilter
 		mustNil(t, "ReplaceLevels", h.Filters.ReplaceLevels(ctx, "member-1", []domain.Level{domain.LevelMid, domain.LevelSenior}))
 		mustNil(t, "ReplaceWorkModels", h.Filters.ReplaceWorkModels(ctx, "member-1", []domain.WorkModel{domain.WorkModelRemote}))
 		mustNil(t, "ReplaceContractTypes", h.Filters.ReplaceContractTypes(ctx, "member-1", []domain.ContractType{domain.ContractEmployee}))
+		mustNil(t, "ReplaceLocations", h.Filters.ReplaceLocations(ctx, "member-1", []app.NotifyLocation{app.NotifyLocationBrazil}))
 
 		h = h.Reopen(t)
 		got, found, err := h.Filters.ReadFilter(ctx, "member-1")
@@ -39,38 +40,29 @@ func RunMemberFilterContract(t *testing.T, open func(tb testing.TB) MemberFilter
 		if !got.IncludeNoStack {
 			t.Fatal("expected IncludeNoStack to default to true")
 		}
-		if !slices.Equal(got.Stacks, []domain.ProgrammingLanguage{domain.LanguageJava, domain.LanguageGo}) {
-			t.Fatalf("Stacks = %v", got.Stacks)
-		}
-		if !slices.Equal(got.Areas, []domain.Area{domain.AreaBackend}) {
-			t.Fatalf("Areas = %v", got.Areas)
-		}
-		if !slices.Equal(got.Levels, []domain.Level{domain.LevelMid, domain.LevelSenior}) {
-			t.Fatalf("Levels = %v", got.Levels)
-		}
-		if !slices.Equal(got.WorkModels, []domain.WorkModel{domain.WorkModelRemote}) {
-			t.Fatalf("WorkModels = %v", got.WorkModels)
-		}
-		if !slices.Equal(got.ContractTypes, []domain.ContractType{domain.ContractEmployee}) {
-			t.Fatalf("ContractTypes = %v", got.ContractTypes)
-		}
+		assertEqualSlice(t, "Stacks", got.Stacks, []domain.ProgrammingLanguage{domain.LanguageJava, domain.LanguageGo})
+		assertEqualSlice(t, "Areas", got.Areas, []domain.Area{domain.AreaBackend})
+		assertEqualSlice(t, "Levels", got.Levels, []domain.Level{domain.LevelMid, domain.LevelSenior})
+		assertEqualSlice(t, "WorkModels", got.WorkModels, []domain.WorkModel{domain.WorkModelRemote})
+		assertEqualSlice(t, "ContractTypes", got.ContractTypes, []domain.ContractType{domain.ContractEmployee})
+		assertEqualSlice(t, "Locations", got.Locations, []app.NotifyLocation{app.NotifyLocationBrazil})
 
 		mustNil(t, "ReplaceAreas empty", h.Filters.ReplaceAreas(ctx, "member-1", nil))
 		mustNil(t, "SetIncludeNoStack false", h.Filters.SetIncludeNoStack(ctx, "member-1", false))
 
 		got, found, err = h.Filters.ReadFilter(ctx, "member-1")
 		mustNil(t, "ReadFilter after partial update", err)
-		if !found {
-			t.Fatal("expected filter record to exist")
+		if !found || got.IncludeNoStack || len(got.Areas) != 0 {
+			t.Fatalf("after partial update = (%+v, %v)", got, found)
 		}
-		if got.IncludeNoStack {
-			t.Fatal("expected IncludeNoStack to be false")
-		}
-		if len(got.Areas) != 0 {
-			t.Fatalf("expected Areas to be cleared, got %v", got.Areas)
-		}
-		if !slices.Equal(got.Stacks, []domain.ProgrammingLanguage{domain.LanguageJava, domain.LanguageGo}) {
-			t.Fatalf("expected Stacks unchanged, got %v", got.Stacks)
+		assertEqualSlice(t, "Stacks", got.Stacks, []domain.ProgrammingLanguage{domain.LanguageJava, domain.LanguageGo})
+		assertEqualSlice(t, "Locations", got.Locations, []app.NotifyLocation{app.NotifyLocationBrazil})
+
+		mustNil(t, "ReplaceLocations empty", h.Filters.ReplaceLocations(ctx, "member-1", nil))
+		got, found, err = h.Filters.ReadFilter(ctx, "member-1")
+		mustNil(t, "ReadFilter after clearing locations", err)
+		if !found || len(got.Locations) != 0 {
+			t.Fatalf("expected Locations cleared, got (%+v, %v)", got, found)
 		}
 	})
 
@@ -158,4 +150,11 @@ func RunMemberFilterContract(t *testing.T, open func(tb testing.TB) MemberFilter
 			t.Fatalf("expected expired DM to stay removed after reopen, got %+v", pending)
 		}
 	})
+}
+
+func assertEqualSlice[T comparable](t *testing.T, name string, got, want []T) {
+	t.Helper()
+	if !slices.Equal(got, want) {
+		t.Fatalf("%s = %v, want %v", name, got, want)
+	}
 }

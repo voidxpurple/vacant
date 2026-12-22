@@ -157,6 +157,7 @@ func TestNotifySetDimensionReplacesAndClearsEachDimensionIndependently(t *testin
 		{app.NotifyLevels, []string{"senior"}},
 		{app.NotifyWorkModels, []string{"remote"}},
 		{app.NotifyContractTypes, []string{"employee"}},
+		{app.NotifyLocations, []string{"brazil"}},
 	}
 	for _, tc := range cases {
 		res, err := notify.SetDimension(ctx, "user-1", tc.dim, tc.values, app.LocaleEnglish)
@@ -172,8 +173,17 @@ func TestNotifySetDimensionReplacesAndClearsEachDimensionIndependently(t *testin
 	if len(res.Filter.Areas) != 0 {
 		t.Fatalf("Areas = %v, want empty", res.Filter.Areas)
 	}
-	if len(res.Filter.Stacks) != 1 || len(res.Filter.Levels) != 1 || len(res.Filter.WorkModels) != 1 || len(res.Filter.ContractTypes) != 1 {
+	if len(res.Filter.Stacks) != 1 || len(res.Filter.Levels) != 1 || len(res.Filter.WorkModels) != 1 ||
+		len(res.Filter.ContractTypes) != 1 || len(res.Filter.Locations) != 1 {
 		t.Fatalf("other dimensions were cleared unexpectedly: %+v", res.Filter)
+	}
+
+	res, err = notify.SetDimension(ctx, "user-1", app.NotifyLocations, nil, app.LocaleEnglish)
+	if err != nil || len(res.Filter.Locations) != 0 {
+		t.Fatalf("clear locations: (%+v, %v)", res, err)
+	}
+	if len(res.Filter.Stacks) != 1 {
+		t.Fatalf("clearing locations affected stacks: %+v", res.Filter)
 	}
 }
 
@@ -263,6 +273,9 @@ func TestNotifyShowAndClearAndValidation(t *testing.T) {
 	}
 	if res, err := notify.SetDimension(ctx, "u1", app.NotifyAreas, []string{"space"}, app.LocaleEnglish); !errors.Is(err, app.ErrInvalidMemberFilter) || res.Saved {
 		t.Fatalf("unknown area = (%+v, %v), want ErrInvalidMemberFilter", res, err)
+	}
+	if res, err := notify.SetDimension(ctx, "u1", app.NotifyLocations, []string{"mars"}, app.LocaleEnglish); !errors.Is(err, app.ErrInvalidMemberFilter) || res.Saved {
+		t.Fatalf("unknown location = (%+v, %v), want ErrInvalidMemberFilter", res, err)
 	}
 	if res, err := notify.SetDimension(ctx, "u1", app.NotifyDimension("unknown"), nil, app.LocaleEnglish); !errors.Is(err, app.ErrInvalidMemberFilter) || res.Saved {
 		t.Fatalf("unknown dimension = (%+v, %v), want ErrInvalidMemberFilter", res, err)

@@ -75,6 +75,12 @@ func TestMemberFilterRepositoryEdgeCases(t *testing.T) {
 	if err := repo.ReplaceAreas(ctx, "m1", []domain.Area{"not-an-area"}); !errors.Is(err, app.ErrInvalidMemberFilter) {
 		t.Fatalf("ReplaceAreas(invalid) = %v, want ErrInvalidMemberFilter", err)
 	}
+	if err := repo.ReplaceLocations(ctx, "", nil); !errors.Is(err, app.ErrInvalidMemberFilter) {
+		t.Fatalf("ReplaceLocations('') = %v, want ErrInvalidMemberFilter", err)
+	}
+	if err := repo.ReplaceLocations(ctx, "m1", []app.NotifyLocation{"mars"}); !errors.Is(err, app.ErrInvalidMemberFilter) {
+		t.Fatalf("ReplaceLocations(invalid) = %v, want ErrInvalidMemberFilter", err)
+	}
 
 	if err := repo.ReplaceStacks(ctx, "m2", []domain.ProgrammingLanguage{domain.LanguageGo, domain.LanguageGo}); err != nil {
 		t.Fatalf("ReplaceStacks: %v", err)
