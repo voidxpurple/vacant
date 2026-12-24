@@ -203,6 +203,12 @@ log.field.work_model: Work model
 log.field.salary: Salary
 log.field.country: Country
 log.field.language: Posting language
+log.summary.title: Daily notification summary
+log.summary.day: Day (UTC)
+log.summary.members: Members with a saved filter
+log.summary.queued: Notifications queued
+log.summary.delivered: Notifications delivered
+log.summary.refused: Notifications refused (direct messages closed)
 log.reason.accepted: Passed the community policy
 log.reason.language-warning: Names a language outside the community policy
 log.reason.language-banned: Only uses languages banned by the community policy

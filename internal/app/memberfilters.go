@@ -173,4 +173,5 @@ type PendingDM struct {
 type PendingDMStore interface {
 	PendingDMs(ctx context.Context) ([]PendingDM, error)
 	RemovePendingDM(ctx context.Context, userID string, fingerprint domain.Fingerprint) error
+	SettlePendingDM(ctx context.Context, userID string, fingerprint domain.Fingerprint, outcome DMOutcome) error
 }

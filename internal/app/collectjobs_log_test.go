@@ -121,7 +121,7 @@ func TestCollectJobsHandsEachSourceItsOwnBatchWithItsNameAndIntro(t *testing.T) 
 		{"lever", secondURL},
 	} {
 		batch := h.resultLog.batches[i]
-		if batch.Source != want.source || batch.Intro != "Resultados de "+want.source {
+		if batch.Source != want.source || batch.Title != want.source || batch.Intro != "Resultados de "+want.source {
 			t.Fatalf("batch %d = %q with intro %q, want source %q", i, batch.Source, batch.Intro, want.source)
 		}
 		if len(batch.Entries) != 1 || !strings.Contains(batch.Entries[0], want.url) {

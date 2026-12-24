@@ -202,7 +202,25 @@ func newLogWriterHarness(t *testing.T, server *logServer, logForumID string) log
 }
 
 func logBatch(source string, entries ...string) app.ResultBatch {
-	return app.ResultBatch{Source: source, Intro: "Results of " + source, Entries: entries}
+	return app.ResultBatch{Source: source, Title: source, Intro: "Results of " + source, Entries: entries}
+}
+
+func TestLogWriterKeepsOnePostWhenOnlyItsTitleChanges(t *testing.T) {
+	srv := &logServer{}
+	h := newLogWriterHarness(t, srv, logForum)
+
+	english := logBatch("notification-summary", "one")
+	english.Title = "Daily summary"
+	writeBatch(t, h.writer, english)
+	portuguese := logBatch("notification-summary", "two")
+	portuguese.Title = "Resumo"
+	writeBatch(t, h.restart(), portuguese)
+
+	if posts := srv.created(); len(posts) != 1 || posts[0].name != "Daily summary" {
+		t.Fatalf("posts = %+v, want one post named by the first title", posts)
+	}
+	assertDelivered(t, srv, "6001 one", "6001 two")
+	assertPostOf(t, h, "notification-summary", "6001")
 }
 
 func writeBatch(t *testing.T, writer *discord.LogWriter, batch app.ResultBatch) {

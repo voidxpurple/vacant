@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"time"
 
 	"vacant/internal/app"
 	"vacant/internal/domain"
@@ -328,6 +329,13 @@ func queueMatchingDMs(ctx context.Context, tx *sql.Tx, row storedJob, now int64)
 			return 0, fmt.Errorf("record thread: count queued DMs: %w", err)
 		}
 		queued += int(inserted)
+	}
+	if queued == 0 {
+		return 0, nil
+	}
+	day := app.CountDay(time.Unix(now, 0))
+	if err := addToDay(ctx, tx, app.NotificationCounts{Day: day, Queued: queued}); err != nil {
+		return 0, fmt.Errorf("record thread: %w", err)
 	}
 	return queued, nil
 }

@@ -36,6 +36,12 @@ func (q *workerQueue) RemovePendingDM(_ context.Context, userID string, fingerpr
 	return nil
 }
 
+func (q *workerQueue) SettlePendingDM(
+	ctx context.Context, userID string, fingerprint domain.Fingerprint, _ app.DMOutcome,
+) error {
+	return q.RemovePendingDM(ctx, userID, fingerprint)
+}
+
 type workerSender struct {
 	mu        sync.Mutex
 	sent      []string

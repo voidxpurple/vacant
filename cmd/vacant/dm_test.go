@@ -422,6 +422,15 @@ func (s *notifyingPendingStore) RemovePendingDM(ctx context.Context, userID stri
 	if err := s.inner.RemovePendingDM(ctx, userID, fingerprint); err != nil {
 		return fmt.Errorf("remove pending DM: %w", err)
 	}
+	return nil
+}
+
+func (s *notifyingPendingStore) SettlePendingDM(
+	ctx context.Context, userID string, fingerprint domain.Fingerprint, outcome app.DMOutcome,
+) error {
+	if err := s.inner.SettlePendingDM(ctx, userID, fingerprint, outcome); err != nil {
+		return fmt.Errorf("settle pending DM: %w", err)
+	}
 	select {
 	case s.removed <- struct{}{}:
 	default:

@@ -35,6 +35,12 @@ func logEnglishMessages() app.Messages {
 	m[app.MessageLogFieldSalary] = "Salary"
 	m[app.MessageLogFieldCountry] = "Country"
 	m[app.MessageLogFieldLanguage] = "Posting language"
+	m[app.MessageLogSummaryTitle] = "Daily summary"
+	m[app.MessageLogSummaryDay] = "Day"
+	m[app.MessageLogSummaryMembers] = "Members"
+	m[app.MessageLogSummaryQueued] = "Queued"
+	m[app.MessageLogSummaryDelivered] = "Delivered"
+	m[app.MessageLogSummaryRefused] = "Refused"
 	m[app.LogReasonKey(app.LogReasonAccepted)] = "Passed the community policy"
 	for _, reason := range domain.RejectionReasons() {
 		m[app.LogReasonKey(string(reason))] = "Sentence for " + string(reason)
@@ -68,6 +74,12 @@ func logPortugueseMessages() app.Messages {
 	m[app.MessageLogFieldSalary] = "Sal\u00e1rio"
 	m[app.MessageLogFieldCountry] = "Pa\u00eds"
 	m[app.MessageLogFieldLanguage] = "Idioma da vaga"
+	m[app.MessageLogSummaryTitle] = "Resumo"
+	m[app.MessageLogSummaryDay] = "Dia"
+	m[app.MessageLogSummaryMembers] = "Membros"
+	m[app.MessageLogSummaryQueued] = "Na fila"
+	m[app.MessageLogSummaryDelivered] = "Entregues"
+	m[app.MessageLogSummaryRefused] = "Recusadas"
 	m[app.LogReasonKey(app.LogReasonAccepted)] = "Aprovada pela pol\u00edtica da comunidade"
 	for _, reason := range domain.RejectionReasons() {
 		m[app.LogReasonKey(string(reason))] = "Motivo de " + string(reason)

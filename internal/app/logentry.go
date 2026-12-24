@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"fmt"
 	"maps"
 	"slices"
@@ -33,7 +34,15 @@ const (
 	MessageLogFieldCountry       = "log.field.country"
 	MessageLogFieldLanguage      = "log.field.language"
 	MessageLogPostIntro          = "log.post.intro"
+	MessageLogSummaryTitle       = "log.summary.title"
+	MessageLogSummaryDay         = "log.summary.day"
+	MessageLogSummaryMembers     = "log.summary.members"
+	MessageLogSummaryQueued      = "log.summary.queued"
+	MessageLogSummaryDelivered   = "log.summary.delivered"
+	MessageLogSummaryRefused     = "log.summary.refused"
 )
+
+const NotificationSummarySource = "notification-summary"
 
 const (
 	LogReasonAccepted  = "accepted"
@@ -159,6 +168,12 @@ func LogMessageKeys() []string {
 		MessageLogFieldCountry,
 		MessageLogFieldLanguage,
 		MessageLogPostIntro,
+		MessageLogSummaryTitle,
+		MessageLogSummaryDay,
+		MessageLogSummaryMembers,
+		MessageLogSummaryQueued,
+		MessageLogSummaryDelivered,
+		MessageLogSummaryRefused,
 		MessageTitleWorldwide,
 		MessageLocale,
 		LogReasonKey(LogReasonAccepted),
@@ -208,9 +223,47 @@ func NewLogRenderer(messages Messages) (LogRenderer, error) {
 	}, nil
 }
 
+func recordedLogRenderer(
+	ctx context.Context, setup SetupReader, bundles map[string]Messages,
+) (LogRenderer, bool, error) {
+	record, found, err := setup.ReadSetup(ctx)
+	if err != nil {
+		return LogRenderer{}, false, fmt.Errorf("read setup for the log forum: %w", err)
+	}
+	if !found || record.LogForumID == "" {
+		return LogRenderer{}, false, nil
+	}
+	messages, ok := bundles[record.Locale]
+	if !ok {
+		return LogRenderer{}, false, fmt.Errorf("no message bundle for the locale %q", record.Locale)
+	}
+	renderer, err := NewLogRenderer(messages)
+	if err != nil {
+		return LogRenderer{}, false, err
+	}
+	return renderer, true, nil
+}
+
+func (r LogRenderer) RenderNotificationSummary(counts NotificationCounts) ResultBatch {
+	title := r.messages[MessageLogSummaryTitle]
+	return ResultBatch{
+		Source: NotificationSummarySource,
+		Title:  title,
+		Intro:  title,
+		Entries: []string{strings.Join([]string{
+			r.line(MessageLogSummaryDay, counts.Day),
+			r.line(MessageLogSummaryMembers, strconv.Itoa(counts.Members)),
+			r.line(MessageLogSummaryQueued, strconv.Itoa(counts.Queued)),
+			r.line(MessageLogSummaryDelivered, strconv.Itoa(counts.Delivered)),
+			r.line(MessageLogSummaryRefused, strconv.Itoa(counts.Refused)),
+		}, "\n")},
+	}
+}
+
 func (r LogRenderer) RenderBatch(source string, entries []LogEntry) ResultBatch {
 	return ResultBatch{
 		Source:  source,
+		Title:   source,
 		Intro:   strings.ReplaceAll(r.messages[MessageLogPostIntro], "{source}", r.escape(source)),
 		Entries: r.RenderMessages(entries),
 	}

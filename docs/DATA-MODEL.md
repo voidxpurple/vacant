@@ -54,6 +54,7 @@ ADR, the change is a proposal; no spec or ADR is edited here.
 | `member_filter_location`      | exists  | one location of a member filter      |
 | `pending_dm`                  | exists  | one queued DM delivery for a job     |
 | `log_post`                    | exists  | the log forum post of one source     |
+| `notification_day`            | exists  | the notification counts of one day   |
 
 A `source` table and a `company` table are not proposed (decision F).
 
@@ -403,10 +404,17 @@ erDiagram
         text source_name PK
         text thread_id "unique"
     }
+    NOTIFICATION_DAY {
+        text day PK
+        int queued
+        int delivered
+        int refused
+        int members "null while open"
+    }
 ```
 
-`REJECTION`, `SETUP`, `ROLE` and `LOG_POST` have no line to another table,
-on purpose.
+`REJECTION`, `SETUP`, `ROLE`, `LOG_POST` and `NOTIFICATION_DAY` have no line
+to another table, on purpose.
 
 - A rejected posting is never stored as a job, so `rejection` has nothing
   to refer to (005 R-010).
@@ -416,6 +424,8 @@ on purpose.
 - A source is an entry of the source list of the bot and is not a table
   (decision F). A source gets a `log_post` row at its first logged result,
   whether or not any of its jobs is stored.
+- `notification_day` holds counts only. A line to `member_filter` would store
+  who was notified, which 004 R-046 forbids.
 
 ### 2.13 Table log_post (exists, migration 0014)
 
@@ -426,7 +436,24 @@ on purpose.
 
 The forum is not stored in the row: `setup` holds the one log forum. When a
 forum is replaced, Discord answers that the recorded post does not exist and
-the bot records the new one in the same row.
+the bot records the new one in the same row. The post of the daily summary
+(004 R-046) has a row too, with the fixed `source_name`
+`notification-summary`, so a change of locale keeps the same post.
+
+### 2.14 Table notification_day (exists, migration 0018)
+
+| Attribute   | Type    | Null | Rule that gives it                      |
+| ----------- | ------- | ---- | --------------------------------------- |
+| `day`       | TEXT    | no   | 004 R-046: a UTC day, as `YYYY-MM-DD`   |
+| `queued`    | INTEGER | no   | 004 R-046: notifications queued         |
+| `delivered` | INTEGER | no   | 004 R-046: notifications delivered      |
+| `refused`   | INTEGER | no   | 004 R-046: refused with `50007`         |
+| `members`   | INTEGER | yes  | 004 R-046: members with a saved filter, |
+|             |         |      | taken when the day is closed            |
+
+A null `members` marks a day that is still open. Closing a day sets it once,
+before the summary is sent, so no summary is sent twice. Each count is added
+in the transaction that queues the entry in `pending_dm` or removes it.
 
 ## 3. Keys and dependencies
 
@@ -602,6 +629,13 @@ Candidate keys: `{source_name}` (004 R-041, one post for each source) and
 `source_name -> thread_id` and `thread_id -> source_name`, both only from the
 keys. No multivalued dependency. The table is in every form of 4.1, 6NF
 included.
+
+### 3.10 Table notification_day
+
+Candidate key: `{day}`. Functional dependency:
+`day -> queued, delivered, refused, members`, from the key alone. No
+multivalued dependency. The table is in every form of 4.1 except 6NF: it
+keeps four counts in one row, because they are always read together.
 
 ## 4. Normal forms
 
@@ -864,6 +898,8 @@ Done by migration 0001 or 0002 (the tables as 0002 leaves them):
   `guide_text_hash`, and `setup_one_row` enforcing at most one row.
 - `log_post` (migration 0014, 004 R-041): one non-empty `thread_id` for each
   non-empty `source_name`, and no thread for two sources.
+- `notification_day` (migration 0018, 004 R-046): one row for each `day`,
+  which has the shape `YYYY-MM-DD`, and no count below 0.
 - `member_filter`, its six child tables and `pending_dm` (migrations 0007
   and 0011, 004 R-037): non-empty `user_id`, `include_no_stack` in
   `(0, 1)`, catalog CHECKs on `area`, `level`, `work_model`,
@@ -1410,3 +1446,7 @@ form, because Read Message History is optional. So the migration sets
 post keeps the default 0. It rebuilds `job` and its direct child tables like
 migration 0012, keeping every row and index without changing keys or normal
 forms.
+
+Note, 2026-12-24: migration 0018 adds `notification_day` (004 R-046) and
+touches no other table, so every stored job and filter stays as it is. The
+counts start at zero on the day the migration runs.

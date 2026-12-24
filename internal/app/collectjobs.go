@@ -161,28 +161,11 @@ func (c *CollectJobs) emitResultLogs(ctx context.Context, sources []SourceReport
 	if !hasEntries {
 		return
 	}
-	record, found, err := c.setup.ReadSetup(ctx)
-	if err != nil {
-		if ctx.Err() == nil && c.logger != nil {
-			c.logger.WarnContext(ctx, "read setup for result log failed", "error", err)
-		}
-		return
+	renderer, ok, err := recordedLogRenderer(ctx, c.setup, c.bundles)
+	if err != nil && ctx.Err() == nil && c.logger != nil {
+		c.logger.WarnContext(ctx, "result log renderer failed", "error", err)
 	}
-	if !found || record.LogForumID == "" {
-		return
-	}
-	messages, ok := c.bundles[record.Locale]
 	if !ok {
-		if c.logger != nil {
-			c.logger.WarnContext(ctx, "no message bundle for result log", "locale", record.Locale)
-		}
-		return
-	}
-	renderer, err := NewLogRenderer(messages)
-	if err != nil {
-		if c.logger != nil {
-			c.logger.WarnContext(ctx, "result log renderer failed", "error", err)
-		}
 		return
 	}
 	for i, entries := range entriesBySource {
