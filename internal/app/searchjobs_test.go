@@ -568,7 +568,7 @@ func TestSearchJobsRejectsInvalidQueriesWithTypedError(t *testing.T) {
 		{"min salary without currency", app.Query{MinSalary: 1000, Period: domain.PeriodMonth, Page: 1}, "currency"},
 		{"min salary without period", app.Query{MinSalary: 1000, Currency: brl, Page: 1}, "period"},
 		{"unknown period", app.Query{Period: domain.Period("week"), Page: 1}, "period"},
-		{"unknown area", app.Query{Area: domain.Area("data"), Page: 1}, "area"},
+		{"unknown area", app.Query{Area: domain.Area("design"), Page: 1}, "area"},
 		{"unknown level", app.Query{Level: domain.Level("staff"), Page: 1}, "level"},
 		{"unknown work model", app.Query{WorkModel: domain.WorkModel("flex"), Page: 1}, "work_model"},
 		{"unknown contract", app.Query{ContractType: domain.ContractType("clt"), Page: 1}, "contract_type"},

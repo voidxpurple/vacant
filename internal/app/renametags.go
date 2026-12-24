@@ -33,6 +33,17 @@ func (e *ContractTagRenameError) Error() string {
 
 func (e *ContractTagRenameError) Unwrap() error { return e.Err }
 
+type OperationsTagRenameError struct {
+	Tag string
+	Err error
+}
+
+func (e *OperationsTagRenameError) Error() string {
+	return fmt.Sprintf("rename the tag %s: %v", e.Tag, e.Err)
+}
+
+func (e *OperationsTagRenameError) Unwrap() error { return e.Err }
+
 type legacyContractTag struct {
 	key string
 	old string
@@ -69,6 +80,25 @@ func RenameContractTags(ctx context.Context, forum TagForum, ptBR TagNames) erro
 			Tags: renameSourceNames(renames),
 			Err:  err,
 		}
+	}
+	return nil
+}
+
+func RenameOperationsTag(ctx context.Context, forum TagForum, names TagNames) error {
+	old, shared := names.messages[AreaTagKey(domain.AreaDevops)], names.messages[OperationsTagKey]
+	current, err := forum.Tags(ctx)
+	if err != nil {
+		return &OperationsTagRenameError{Tag: old, Err: fmt.Errorf("read forum tags: %w", err)}
+	}
+	renames, err := planRenamesFromPairs(current, []string{old}, []string{shared})
+	if err != nil {
+		return &OperationsTagRenameError{Tag: old, Err: err}
+	}
+	if len(renames) == 0 {
+		return nil
+	}
+	if err := forum.RenameTags(ctx, renames); err != nil {
+		return &OperationsTagRenameError{Tag: old, Err: err}
 	}
 	return nil
 }

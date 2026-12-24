@@ -115,8 +115,11 @@ These types complete the sketch:
 - **Data, AI and DBA:** `data` is for development jobs on data, `ai` for
   jobs on artificial intelligence and machine learning, and `dba` for
   database administration. Their texts are kept in `contracts/aliases.yaml`
-  and follow the rules of the other areas. The language policy treats the
-  three like any area that none of its rules names.
+  and follow the rules of the other areas, except that the three come only
+  from the category the source gives or from the title: a mention in the
+  body of a posting neither assigns one of them nor cancels another area.
+  The language policy treats the three like any area that none of its rules
+  names.
 - **Contract mapping:** CLT and PJ exist only in Brazil and stay as the
   Brazilian cases: the text "CLT" maps to `employee`, "PJ" maps to
   `contractor`, and "estagio" maps to `internship`. The English texts

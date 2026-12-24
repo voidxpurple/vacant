@@ -4,16 +4,21 @@ import (
 	"testing"
 
 	"vacant/internal/app"
+	"vacant/internal/domain"
 	"vacant/internal/testkit"
 )
 
-func TestTagMessagesHoldADisplayNameForEveryTagKey(t *testing.T) {
+func TestTagMessagesHoldADisplayNameForEveryTagKeyAndEveryArea(t *testing.T) {
 	messages := testkit.TagMessages()
 
-	if len(messages) != 20 {
-		t.Fatalf("%d messages, want 20", len(messages))
+	if len(messages) != 24 {
+		t.Fatalf("%d messages, want the 20 tags and the 4 areas that share one", len(messages))
 	}
-	for _, key := range app.TagMessageKeys() {
+	keys := app.TagMessageKeys()
+	for _, area := range domain.Areas() {
+		keys = append(keys, app.AreaTagKey(area))
+	}
+	for _, key := range keys {
 		if messages[key] == "" {
 			t.Errorf("no display name for %s", key)
 		}

@@ -2,6 +2,7 @@ package app
 
 import (
 	"errors"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -66,6 +67,18 @@ func (c *Classifier) ClassifyTitleArea(title string) domain.Area {
 	normalized := collapseSpaces(title)
 	lowered := foldAccents(strings.ToLower(normalized))
 	return firstArea(normalized, lowered, c.areas, domain.Areas())
+}
+
+func (c *Classifier) ClassifyBodyArea(body string) domain.Area {
+	normalized := collapseSpaces(body)
+	lowered := foldAccents(strings.ToLower(normalized))
+	return soleValue(normalized, lowered, c.areas, areasNamedByBodyText())
+}
+
+func areasNamedByBodyText() []domain.Area {
+	return slices.DeleteFunc(domain.Areas(), func(area domain.Area) bool {
+		return area == domain.AreaData || area == domain.AreaAI || area == domain.AreaDBA
+	})
 }
 
 func (c *Classifier) isFallbackArea(area domain.Area) bool {

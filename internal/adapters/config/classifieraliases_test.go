@@ -156,6 +156,42 @@ func TestClassifierAliasesFileNamesTheContractTypes(t *testing.T) {
 	}
 }
 
+func TestTheAliasesFileNamesTheDataAIAndDBAAreas(t *testing.T) {
+	classifier := classifierFrom(t, aliasesFile(t))
+	cases := []struct {
+		title string
+		want  domain.Area
+	}{
+		{"Data Engineer", domain.AreaData},
+		{"Senior Analytics Engineer", domain.AreaData},
+		{"Engenheira de Dados", domain.AreaData},
+		{"Desenvolvedor de Dados Pleno", domain.AreaData},
+		{"AI Engineer", domain.AreaAI},
+		{"Machine Learning Engineer", domain.AreaAI},
+		{"Senior AI/ML Developer", domain.AreaAI},
+		{"Engenheiro de IA", domain.AreaAI},
+		{"Engenheiro de Machine Learning", domain.AreaAI},
+		{"Database Administrator (DBA)", domain.AreaDBA},
+		{"DBA Oracle", domain.AreaDBA},
+		{"Administrador de Banco de Dados", domain.AreaDBA},
+		{"Software Engineer at an artificial intelligence company with AI/ML products", domain.AreaSoftwareEngineer},
+		{"Backend Engineer, Machine Learning Platform", domain.AreaBackend},
+		{"Backend Developer using AI tools", domain.AreaBackend},
+		{"Frontend Developer for a data product", domain.AreaFrontend},
+		{"Data Center Technician", ""},
+	}
+	for _, c := range cases {
+		t.Run(c.title, func(t *testing.T) {
+			if got := classifier.ClassifyTitleArea(c.title); got != c.want {
+				t.Fatalf("ClassifyTitleArea(%q) = %q, want %q", c.title, got, c.want)
+			}
+			if got := classifier.Classify(c.title).Area; got != c.want {
+				t.Fatalf("Classify(%q).Area = %q, want %q", c.title, got, c.want)
+			}
+		})
+	}
+}
+
 func TestClassifierAliasesAreDataAContributorCanExtend(t *testing.T) {
 	original := aliasesFile(t)
 	extended := strings.Replace(original, `names: ["trainee"]`, `names: ["trainee", "aprendiz"]`, 1)

@@ -13,7 +13,7 @@ import (
 func TestNewTagEmojiBuildsTheCharacterOfEachCodePoint(t *testing.T) {
 	table := testkit.TagCodePoints()
 	table["post.tag.area.backend"] = "U+1F529"
-	table["post.tag.area.cloud"] = "U+26C5"
+	table["post.tag.shared.operations"] = "U+26C5"
 
 	emoji, err := app.NewTagEmoji(table)
 	if err != nil {
@@ -23,8 +23,8 @@ func TestNewTagEmojiBuildsTheCharacterOfEachCodePoint(t *testing.T) {
 	if got := emoji.Of("post.tag.area.backend"); got != "\U0001F529" {
 		t.Fatalf("backend emoji = %q, want U+1F529", got)
 	}
-	if got := emoji.Of("post.tag.area.cloud"); got != "⛅" {
-		t.Fatalf("cloud emoji = %q, want U+26C5", got)
+	if got := emoji.Of("post.tag.shared.operations"); got != "⛅" {
+		t.Fatalf("operations emoji = %q, want U+26C5", got)
 	}
 }
 

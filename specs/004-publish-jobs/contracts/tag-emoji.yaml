@@ -3,9 +3,9 @@ post.tag.area.frontend: U+1F3A8
 post.tag.area.fullstack: U+1F95E
 post.tag.area.gamedev: U+1F3AE
 post.tag.area.mobile: U+1F4F1
-post.tag.area.devops: U+1F680
-post.tag.area.cloud: U+26C5
-post.tag.area.infra-sre: U+1F9F1
+post.tag.shared.operations: U+1F680
+post.tag.area.data: U+1F4CA
+post.tag.area.ai: U+1F916
 post.tag.area.security: U+1F512
 post.tag.area.qa: U+1F41B
 post.tag.area.low-level: U+1F50C

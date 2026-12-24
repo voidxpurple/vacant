@@ -36,6 +36,9 @@ const (
 	AreaCryptoWeb3       Area = "crypto-web3"
 	AreaArchitect        Area = "architect"
 	AreaSoftwareEngineer Area = "software-engineer"
+	AreaData             Area = "data"
+	AreaAI               Area = "ai"
+	AreaDBA              Area = "dba"
 )
 
 type Level string
@@ -91,6 +94,7 @@ func Areas() []Area {
 		AreaBackend, AreaFrontend, AreaFullstack, AreaGamedev, AreaMobile,
 		AreaDevops, AreaCloud, AreaInfraSRE, AreaSecurity, AreaQA,
 		AreaLowLevel, AreaCryptoWeb3, AreaArchitect, AreaSoftwareEngineer,
+		AreaData, AreaAI, AreaDBA,
 	}
 }
 

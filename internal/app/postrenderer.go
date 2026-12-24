@@ -61,9 +61,10 @@ var (
 type Messages map[string]string
 
 type Post struct {
-	Title string
-	Body  string
-	Tags  []string
+	Title   string
+	Body    string
+	Tags    []string
+	AreaTag string
 }
 
 type PostRenderer struct {
@@ -99,6 +100,12 @@ func NewPostRenderer(messages Messages) (PostRenderer, error) {
 	}
 	for _, level := range domain.Levels() {
 		key := RoleKey(RoleKindLevel, string(level))
+		if strings.TrimSpace(messages[key]) == "" {
+			return PostRenderer{}, fmt.Errorf("%w: %s", ErrMissingMessage, key)
+		}
+	}
+	for _, area := range domain.Areas() {
+		key := AreaTagKey(area)
 		if strings.TrimSpace(messages[key]) == "" {
 			return PostRenderer{}, fmt.Errorf("%w: %s", ErrMissingMessage, key)
 		}
@@ -172,7 +179,7 @@ func (r PostRenderer) renderPost(
 	if err != nil {
 		return Post{}, err
 	}
-	return Post{Title: title, Body: body, Tags: r.tags.Of(job)}, nil
+	return Post{Title: title, Body: body, Tags: r.tags.Of(job), AreaTag: r.tags.OfArea(job.Area())}, nil
 }
 
 func units(s string) int { return len(utf16.Encode([]rune(s))) }

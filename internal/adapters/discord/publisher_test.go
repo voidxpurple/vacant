@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"slices"
 	"strings"
@@ -157,11 +158,18 @@ func defaultRetry() discord.RetryPolicy {
 
 func newPublisherHarness(t *testing.T, server *forumServer, retry discord.RetryPolicy) *publisherHarness {
 	t.Helper()
+	return newPublisherHarnessLoggingTo(t, server, retry, slog.New(slog.DiscardHandler))
+}
+
+func newPublisherHarnessLoggingTo(
+	t *testing.T, server *forumServer, retry discord.RetryPolicy, log *slog.Logger,
+) *publisherHarness {
+	t.Helper()
 	server.t = t
 	srv := testkit.NewServer(t, server)
 	client := clientFor(srv.URL)
 	w := &waits{}
-	publisher, err := discord.NewForumPublisher(setupStore(t, app.LocaleEnglish), client, client, retry, w.wait)
+	publisher, err := discord.NewForumPublisher(setupStore(t, app.LocaleEnglish), client, client, retry, w.wait, log)
 	if err != nil {
 		t.Fatalf("NewForumPublisher: %v", err)
 	}
@@ -349,6 +357,42 @@ func TestForumPublisherStopsWaitingWhenTheContextEnds(t *testing.T) {
 	}
 }
 
+func TestForumPublisherPostsWithoutAnAreaTagTheForumLacksAndWarnsWithItsName(t *testing.T) {
+	tags := standardTags()
+	delete(tags, "backend")
+	logs := &syncBuffer{}
+	h := newPublisherHarnessLoggingTo(t, &forumServer{tags: tags}, defaultRetry(),
+		slog.New(slog.NewTextHandler(logs, nil)))
+	post := forumPost()
+	post.AreaTag = "backend"
+
+	got, err := h.publisher.Publish(t.Context(), post)
+	if err != nil || got != threadID {
+		t.Fatalf("Publish = %q, %v, want thread %q", got, err, threadID)
+	}
+
+	if applied := appliedTags(t, h.server.createdPosts()[0]); !slices.Equal(applied, []string{"12", "13"}) {
+		t.Fatalf("applied_tags = %v, want only the work model and contract tags", applied)
+	}
+	if out := logs.String(); !strings.Contains(out, "level=WARN") || !strings.Contains(out, "tag=backend") {
+		t.Fatalf("logs = %q, want a warning naming the tag", out)
+	}
+}
+
+func TestForumPublisherStillRejectsAnUnknownTagThatIsNotTheAreaTag(t *testing.T) {
+	tags := standardTags()
+	delete(tags, "remote")
+	h := newPublisherHarness(t, &forumServer{tags: tags}, defaultRetry())
+	post := forumPost()
+	post.AreaTag = "backend"
+
+	got, err := h.publisher.Publish(t.Context(), post)
+
+	if !errors.Is(err, discord.ErrUnknownTag) || got != "" || len(h.server.createdPosts()) != 0 {
+		t.Fatalf("Publish = %q, %v; want ErrUnknownTag and no thread", got, err)
+	}
+}
+
 func TestForumPublisherRejectsAnUnknownTagAndCreatesNothing(t *testing.T) {
 	tags := standardTags()
 	delete(tags, "remote")
@@ -406,7 +450,7 @@ func TestForumPublisherFailsWhenTheChannelIsNotAForum(t *testing.T) {
 		}
 	}))
 	client := clientFor(srv.URL)
-	publisher, err := discord.NewForumPublisher(setupStore(t, app.LocaleEnglish), client, client, defaultRetry(), (&waits{}).wait)
+	publisher, err := discord.NewForumPublisher(setupStore(t, app.LocaleEnglish), client, client, defaultRetry(), (&waits{}).wait, slog.New(slog.DiscardHandler))
 	if err != nil {
 		t.Fatalf("NewForumPublisher: %v", err)
 	}
@@ -437,7 +481,7 @@ func TestForumPublisherRefusesToPublishBeforeTheSetup(t *testing.T) {
 	server := &forumServer{t: t, tags: standardTags()}
 	srv := testkit.NewServer(t, server)
 	client := clientFor(srv.URL)
-	publisher, err := discord.NewForumPublisher(setupStore(t, ""), client, client, defaultRetry(), (&waits{}).wait)
+	publisher, err := discord.NewForumPublisher(setupStore(t, ""), client, client, defaultRetry(), (&waits{}).wait, slog.New(slog.DiscardHandler))
 	if err != nil {
 		t.Fatalf("NewForumPublisher: %v", err)
 	}
@@ -456,7 +500,7 @@ func TestForumPublisherReportsAFailureToReadTheRecord(t *testing.T) {
 	store := setupStore(t, app.LocaleEnglish)
 	store.FailWith(errBoom)
 	client := clientFor("http://127.0.0.1:1")
-	publisher, err := discord.NewForumPublisher(store, client, client, defaultRetry(), (&waits{}).wait)
+	publisher, err := discord.NewForumPublisher(store, client, client, defaultRetry(), (&waits{}).wait, slog.New(slog.DiscardHandler))
 	if err != nil {
 		t.Fatalf("NewForumPublisher: %v", err)
 	}
@@ -476,7 +520,7 @@ func TestForumPublisherRefusesAForumIdThatIsNotAnId(t *testing.T) {
 		t.Fatalf("WriteSetup: %v", err)
 	}
 	client := clientFor("http://127.0.0.1:1")
-	publisher, err := discord.NewForumPublisher(store, client, client, defaultRetry(), (&waits{}).wait)
+	publisher, err := discord.NewForumPublisher(store, client, client, defaultRetry(), (&waits{}).wait, slog.New(slog.DiscardHandler))
 	if err != nil {
 		t.Fatalf("NewForumPublisher: %v", err)
 	}
@@ -506,12 +550,19 @@ func TestNewForumPublisherRejectsAnInvalidSetup(t *testing.T) {
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
-			publisher, err := discord.NewForumPublisher(tc.setup, tc.channels, tc.threads, tc.retry, tc.wait)
+			publisher, err := discord.NewForumPublisher(
+				tc.setup, tc.channels, tc.threads, tc.retry, tc.wait, slog.New(slog.DiscardHandler))
 			if err == nil {
 				t.Fatalf("NewForumPublisher = %v, want an error", publisher)
 			}
 		})
 	}
+	t.Run("no logger", func(t *testing.T) {
+		publisher, err := discord.NewForumPublisher(store, client, client, defaultRetry(), wait, nil)
+		if err == nil {
+			t.Fatalf("NewForumPublisher = %v, want an error", publisher)
+		}
+	})
 }
 
 func TestSleepReturnsAtOnceForNoDelayAndStopsOnCancel(t *testing.T) {

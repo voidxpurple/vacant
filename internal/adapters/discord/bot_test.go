@@ -979,7 +979,85 @@ func TestStartLogsFailedContractTagRenameAndKeepsTagsUnchanged(t *testing.T) {
 	}
 }
 
-func TestStartDoesNotTouchTagsInEnglishLocale(t *testing.T) {
+func cloudJob(t *testing.T) domain.Job {
+	t.Helper()
+	language, err := domain.NewContentLanguage("en")
+	if err != nil {
+		t.Fatalf("NewContentLanguage: %v", err)
+	}
+	job, err := domain.NewJob(domain.JobCandidate{
+		Title: "Cloud Engineer", Company: "Acme", SourceName: "fixture",
+		SourceURL: "https://jobs.example/cloud", Area: domain.AreaCloud,
+		Language: language, PublishedAt: time.Date(2026, 12, 24, 0, 0, 0, 0, time.UTC),
+	})
+	if err != nil {
+		t.Fatalf("NewJob: %v", err)
+	}
+	return job
+}
+
+func TestStartRenamesTheDevOpsTagInPlaceAndACloudJobIsPublishedWithIt(t *testing.T) {
+	for _, locale := range []string{app.LocaleEnglish, app.LocalePortuguese} {
+		t.Run(locale, func(t *testing.T) {
+			forum := &forumStartRecorder{
+				discordRecorder: &discordRecorder{t: t},
+				tags: []forumTagRecord{
+					{ID: "1", Name: "DevOps", EmojiName: "\U0001F680"},
+					{ID: "2", Name: "Cloud", EmojiName: "\u26C5"},
+				},
+			}
+			bot, logs := newForumBotHarness(t, locale, forum)
+
+			if err := bot.Start(t.Context()); err != nil {
+				t.Fatalf("Start: %v", err)
+			}
+
+			want := []forumTagRecord{
+				{ID: "1", Name: "DevOps / Cloud / SRE", EmojiName: "\U0001F680"},
+				{ID: "2", Name: "Cloud", EmojiName: "\u26C5"},
+			}
+			if !slices.Equal(forum.tags, want) {
+				t.Fatalf("forum tags = %+v, want %+v (logs %s)", forum.tags, want, logs.String())
+			}
+			renderer, err := app.NewPostRenderer(bundles(t)[locale])
+			if err != nil {
+				t.Fatalf("NewPostRenderer: %v", err)
+			}
+			post, err := renderer.Render(cloudJob(t), domain.LanguageEvaluation{})
+			if err != nil {
+				t.Fatalf("Render: %v", err)
+			}
+			if postID, err := bot.Publisher().Publish(t.Context(), post); err != nil || postID != "2001" {
+				t.Fatalf("Publish = %q, %v; want the post 2001", postID, err)
+			}
+			if !slices.Equal(forum.postedTags, []string{"1"}) {
+				t.Fatalf("postedTags = %v, want the renamed tag [1]", forum.postedTags)
+			}
+		})
+	}
+}
+
+func TestStartLogsAFailedDevOpsTagRenameAndKeepsTheTags(t *testing.T) {
+	forum := &forumStartRecorder{
+		discordRecorder: &discordRecorder{t: t},
+		failPatch:       true,
+		tags:            []forumTagRecord{{ID: "1", Name: "DevOps", EmojiName: "\U0001F680"}},
+	}
+	bot, logs := newForumBotHarness(t, app.LocaleEnglish, forum)
+
+	if err := bot.Start(t.Context()); err != nil {
+		t.Fatalf("Start: %v", err)
+	}
+
+	if out := logs.String(); !strings.Contains(out, "DevOps") || !strings.Contains(out, "boom") {
+		t.Fatalf("logs = %q, want the tag DevOps and the error", out)
+	}
+	if len(forum.tags) != 1 || forum.tags[0].Name != "DevOps" {
+		t.Fatalf("forum tags = %+v, want unchanged", forum.tags)
+	}
+}
+
+func TestStartDoesNotRenameContractTagsInEnglishLocale(t *testing.T) {
 	forum := &forumStartRecorder{
 		discordRecorder: &discordRecorder{t: t},
 		tags: []forumTagRecord{
@@ -995,8 +1073,8 @@ func TestStartDoesNotTouchTagsInEnglishLocale(t *testing.T) {
 		t.Fatalf("unexpected rename error in logs: %s", logs.String())
 	}
 
-	if forum.getCalls != 0 || forum.patchCalls != 0 {
-		t.Fatalf("getCalls = %d, patchCalls = %d, want 0 and 0", forum.getCalls, forum.patchCalls)
+	if forum.patchCalls != 0 {
+		t.Fatalf("patchCalls = %d, want 0", forum.patchCalls)
 	}
 }
 
@@ -1361,7 +1439,10 @@ func TestBotStartCreatesAndPinsGuideAfterTagRenamesAndBeforeCollection(t *testin
 	}
 	order.add("collection")
 
-	want := []string{"open", "rename-tags-read", "rename-tags-read", "rename-tags-write", "guide-create", "guide-pin", "collection"}
+	want := []string{
+		"open", "rename-tags-read", "rename-tags-read", "rename-tags-write", "rename-tags-read",
+		"guide-create", "guide-pin", "collection",
+	}
 	if got := order.all(); !slices.Equal(got, want) {
 		t.Fatalf("order = %v, want %v", got, want)
 	}

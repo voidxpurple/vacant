@@ -38,6 +38,10 @@ post.tag.area.low-level: Baixo nível
 post.tag.area.crypto-web3: Cripto / Web3
 post.tag.area.architect: Arquitetura
 post.tag.area.software-engineer: Eng. de software
+post.tag.area.data: Dados
+post.tag.area.ai: IA
+post.tag.area.dba: DBA
+post.tag.shared.operations: DevOps / Cloud / SRE
 post.tag.work_model.remote: Remoto
 post.tag.work_model.hybrid: Híbrido
 post.tag.work_model.onsite: Presencial
@@ -158,6 +162,9 @@ command.choice.jobs.search.area.low-level: Baixo nível
 command.choice.jobs.search.area.crypto-web3: Cripto / Web3
 command.choice.jobs.search.area.architect: Arquitetura
 command.choice.jobs.search.area.software-engineer: Eng. de software
+command.choice.jobs.search.area.data: Dados
+command.choice.jobs.search.area.ai: IA
+command.choice.jobs.search.area.dba: DBA
 command.choice.jobs.search.level.intern: Estagiário
 command.choice.jobs.search.level.trainee: Trainee
 command.choice.jobs.search.level.junior: Júnior

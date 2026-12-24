@@ -94,6 +94,12 @@ areas:
   software-engineer:
     names: ["software engineer", "software developer", "software engineering", "engenheiro de software", "engenheira de software", "desenvolvedor de software", "desenvolvedora de software", "swe"]
     fallback: true
+  data:
+    names: ["data engineer", "data engineering", "data developer", "analytics engineer", "engenheiro de dados", "engenheira de dados", "engenharia de dados", "desenvolvedor de dados", "desenvolvedora de dados"]
+  ai:
+    names: ["ai engineer", "ai developer", "ai engineering", "ai software engineer", "ai/ml engineer", "ai/ml developer", "ml engineer", "machine learning engineer", "machine learning developer", "artificial intelligence engineer", "engenheiro de ia", "engenheira de ia", "desenvolvedor de ia", "desenvolvedora de ia", "engenheiro de inteligencia artificial", "engenheira de inteligencia artificial", "engenheiro de machine learning", "engenheira de machine learning"]
+  dba:
+    names: ["dba", "database administrator", "database administration", "administrador de banco de dados", "administradora de banco de dados", "administracao de banco de dados"]
 levels:
   intern:
     names: ["intern", "internship", "estagio", "estagiario", "estagiaria"]

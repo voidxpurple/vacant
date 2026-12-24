@@ -557,8 +557,12 @@ func TestPostRendererGivesAtMostFourTags(t *testing.T) {
 		t.Run(g.name, func(t *testing.T) {
 			job := jobWith(t, func(c *domain.JobCandidate) { g.mutate(t, c) })
 			post := render(t, renderer, job, g.evaluation)
+			areaTag := testkit.TagName(string(job.Area()))
+			if job.Area() == domain.AreaDevops {
+				areaTag = testkit.TagName("operations")
+			}
 			want := []string{
-				testkit.TagName(string(job.Area())),
+				areaTag,
 				testkit.TagName(string(job.WorkModel())),
 				testkit.TagName(string(job.ContractType())),
 			}

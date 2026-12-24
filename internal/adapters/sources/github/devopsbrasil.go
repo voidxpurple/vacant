@@ -113,7 +113,7 @@ func (e *DevOpsBrasilExtractor) resolveArea(
 		return domain.AreaSoftwareEngineer
 	}
 	if description != "" {
-		return e.classifier.Classify(description).Area
+		return e.classifier.ClassifyBodyArea(description)
 	}
 	return ""
 }
