@@ -32,6 +32,9 @@ func TestFakeMemberFilterStorePersistsAndClearsFilters(t *testing.T) {
 	if err := store.ReplaceLocations(ctx, "u1", []app.NotifyLocation{app.NotifyLocationBrazil}); err != nil {
 		t.Fatalf("ReplaceLocations: %v", err)
 	}
+	if err := store.ReplaceMutedSources(ctx, "u1", []string{"lever"}); err != nil {
+		t.Fatalf("ReplaceMutedSources: %v", err)
+	}
 
 	got, found, err := store.ReadFilter(ctx, "u1")
 	if err != nil || !found || !got.IncludeNoStack {
@@ -42,6 +45,9 @@ func TestFakeMemberFilterStorePersistsAndClearsFilters(t *testing.T) {
 	}
 	if !slices.Equal(got.Locations, []app.NotifyLocation{app.NotifyLocationBrazil}) {
 		t.Fatalf("Locations = %v", got.Locations)
+	}
+	if !slices.Equal(got.MutedSources, []string{"lever"}) {
+		t.Fatalf("MutedSources = %v", got.MutedSources)
 	}
 
 	if err := store.SetIncludeNoStack(ctx, "u1", false); err != nil {

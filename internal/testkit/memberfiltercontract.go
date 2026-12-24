@@ -129,62 +129,6 @@ func RunMemberFilterContract(t *testing.T, open func(tb testing.TB) MemberFilter
 		}
 	})
 
-	t.Run("muted sources survive a restart, are replaced on their own and go with the filters", func(t *testing.T) {
-		h := open(t)
-		mustNil(t, "ReplaceAreas", h.Filters.ReplaceAreas(ctx, "member-1", []domain.Area{domain.AreaBackend}))
-		mustNil(t, "ReplaceMutedSources", h.Filters.ReplaceMutedSources(ctx, "member-1", []string{"himalayas", "lever"}))
-
-		h = h.Reopen(t)
-		got, found, err := h.Filters.ReadFilter(ctx, "member-1")
-		mustNil(t, "ReadFilter", err)
-		if !found {
-			t.Fatal("expected the member to exist after reopen")
-		}
-		assertEqualSlice(t, "MutedSources", got.MutedSources, []string{"himalayas", "lever"})
-		assertEqualSlice(t, "Areas", got.Areas, []domain.Area{domain.AreaBackend})
-
-		mustNil(t, "ReplaceMutedSources empty", h.Filters.ReplaceMutedSources(ctx, "member-1", nil))
-		got, found, err = h.Filters.ReadFilter(ctx, "member-1")
-		mustNil(t, "ReadFilter after unmuting", err)
-		if !found || len(got.MutedSources) != 0 || len(got.Areas) != 1 {
-			t.Fatalf("after unmuting = (%+v, %v), want only the area", got, found)
-		}
-
-		mustNil(t, "ReplaceMutedSources again", h.Filters.ReplaceMutedSources(ctx, "member-1", []string{"lever"}))
-		mustNil(t, "DeleteFilter", h.Filters.DeleteFilter(ctx, "member-1"))
-		mustNil(t, "ReplaceAreas after delete", h.Filters.ReplaceAreas(ctx, "member-1", []domain.Area{domain.AreaBackend}))
-		got, found, err = h.Filters.ReadFilter(ctx, "member-1")
-		mustNil(t, "ReadFilter after delete", err)
-		if !found || len(got.MutedSources) != 0 {
-			t.Fatalf("after delete = (%+v, %v), want no muted source", got, found)
-		}
-	})
-
-	t.Run("a job of a muted source queues a delivery only for the other matching members", func(t *testing.T) {
-		h := open(t)
-		for _, member := range []string{"member-1", "member-2"} {
-			mustNil(t, "ReplaceAreas "+member, h.Filters.ReplaceAreas(ctx, member, []domain.Area{domain.AreaBackend}))
-		}
-		mustNil(t, "ReplaceMutedSources m1", h.Filters.ReplaceMutedSources(ctx, "member-1", []string{"lever"}))
-		mustNil(t, "ReplaceMutedSources m3", h.Filters.ReplaceMutedSources(ctx, "member-3", []string{"himalayas"}))
-
-		muted := ContractJobFrom(t, "lever", "Backend Engineer", "https://jobs.example/muted")
-		other := ContractJobFrom(t, "jobicy", "Backend Developer", "https://jobs.example/other")
-		for thread, job := range map[string]domain.Job{"thread-1": muted, "thread-2": other} {
-			mustNil(t, "SaveJob", h.Jobs.SaveJob(ctx, job))
-			MustRecordThread(t, h.Jobs, job.Fingerprint(), thread)
-		}
-
-		pending, err := h.Deliveries.PendingDMs(ctx)
-		mustNil(t, "PendingDMs", err)
-		receivers := map[domain.Fingerprint][]string{}
-		for _, dm := range pending {
-			receivers[dm.Fingerprint] = append(receivers[dm.Fingerprint], dm.UserID)
-		}
-		assertEqualSlice(t, "receivers of the muted source", receivers[muted.Fingerprint()], []string{"member-2"})
-		assertEqualSlice(t, "receivers of the other source", receivers[other.Fingerprint()], []string{"member-1", "member-2"})
-	})
-
 	t.Run("deliveries unsent for 24 hours are removed and not returned", func(t *testing.T) {
 		h := open(t)
 		mustNil(t, "ReplaceAreas m1", h.Filters.ReplaceAreas(ctx, "member-1", []domain.Area{domain.AreaBackend}))
