@@ -90,10 +90,6 @@ func completeCandidate(t *testing.T) domain.JobCandidate {
 	if err != nil {
 		t.Fatalf("NewCountry: %v", err)
 	}
-	scope, err := domain.CountriesScope(country)
-	if err != nil {
-		t.Fatalf("CountriesScope: %v", err)
-	}
 	language, err := domain.NewContentLanguage("pt-BR")
 	if err != nil {
 		t.Fatalf("NewContentLanguage: %v", err)
@@ -104,11 +100,11 @@ func completeCandidate(t *testing.T) domain.JobCandidate {
 		SourceName:     "fake",
 		SourceURL:      "https://jobs.example/1",
 		ContractType:   domain.ContractEmployee,
-		WorkModel:      domain.WorkModelRemote,
+		WorkModel:      domain.WorkModelOnsite,
 		Area:           domain.AreaBackend,
 		Level:          domain.LevelSenior,
 		Salary:         salary,
-		Location:       domain.RemoteLocation(scope),
+		Location:       domain.CountryLocation(country),
 		Language:       language,
 		StackLanguages: []domain.ProgrammingLanguage{domain.LanguageGo},
 		PublishedAt:    time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC),
@@ -170,7 +166,10 @@ func TestJobFieldsAreDerivedFromTheJobType(t *testing.T) {
 	if !slices.Equal(all, wantAll) {
 		t.Fatalf("fields = %v, want %v", all, wantAll)
 	}
-	optional := []string{"apply_link", "expires_at", "salary", "stack_languages", "summary"}
+	optional := []string{
+		"apply_link", "contract_type", "expires_at", "level",
+		"location", "salary", "stack_languages", "summary", "work_model",
+	}
 	for _, name := range optional {
 		if slices.Contains(required, name) {
 			t.Fatalf("required = %v: %s is optional (R-001, R-003, R-005)", required, name)

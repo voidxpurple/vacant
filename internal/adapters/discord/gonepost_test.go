@@ -126,6 +126,7 @@ func goneMessages() app.Messages {
 		app.MessageLanguageWarning:        "Warning: {languages}",
 		app.MessageAbroadWarning:          "Outside Brazil: confirm visa or relocation.",
 		app.MessageTitleWorldwide:         "Worldwide",
+		app.MessagePostUnknown:            "Not informed",
 		app.MessageSalaryNone:             "Not informed",
 		app.MessageTitleClosed:            "[Closed]",
 		app.MessageNoticeGone:             "This job is no longer available.",

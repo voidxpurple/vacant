@@ -150,6 +150,7 @@ func TestLeverReportPrintsOneLinePerCompanyAndOneTotalLine(t *testing.T) {
 				leverPosting(1, "remote", "BR", "Remote - Brazil"),
 				leverPosting(2, "remote", "US", "Remote - United States"),
 				leverPosting(3, "unspecified", "BR", "Sao Paulo"),
+				leverPosting(5, "on-site", "ZZ", "Unknownland"),
 			))
 			return
 		}
@@ -158,9 +159,9 @@ func TestLeverReportPrintsOneLinePerCompanyAndOneTotalLine(t *testing.T) {
 
 	stdout, stderr, code := rig.run(t)
 
-	want := "site=alpha instance=global read=3 kept=1 dropped=2 remote-not-open-to-brazil=1 work-model-missing=1\n" +
+	want := "site=alpha instance=global read=4 kept=2 dropped=2 country-unknown=1 remote-not-open-to-brazil=1\n" +
 		"site=beta instance=eu read=1 kept=1 dropped=0\n" +
-		"total companies=2 failed=0 read=4 kept=2 dropped=2 remote-not-open-to-brazil=1 work-model-missing=1\n"
+		"total companies=2 failed=0 read=5 kept=3 dropped=2 country-unknown=1 remote-not-open-to-brazil=1\n"
 	if code != 0 || stdout != want || stderr != "" {
 		t.Fatalf("code = %d, stderr = %q, stdout:\n%s\nwant:\n%s", code, stderr, stdout, want)
 	}
@@ -209,21 +210,21 @@ func TestLeverReportWithLocationsShowsUpToFiveDistinctTextsForEachReasonWithThei
 	add("remote", "FR", "Remote - France", 1)
 	add("remote", "ES", "Remote - Spain", 1)
 	add("remote", "IT", "Remote - Italy", 1)
-	add("unspecified", "BR", "Sao Paulo", 1)
+	add("on-site", "ZZ", "Unknownland", 1)
 	add("remote", "BR", "Remote - Brazil", 1)
 	rig := newLeverReportRig(t, "companies:\n  - product: lever\n    site: alpha\n    instance: global\n",
 		func(w http.ResponseWriter, _ *http.Request) { writeBoard(t, w, leverBoard(items...)) })
 
 	stdout := rig.runClean(t, "-locations")
 
-	want := "locations of remote-not-open-to-brazil:\n" +
+	want := "locations of country-unknown:\n" +
+		"  1 \"Unknownland\"\n" +
+		"locations of remote-not-open-to-brazil:\n" +
 		"  3 \"Remote - United States\"\n" +
 		"  2 \"Remote - Canada\"\n" +
 		"  1 \"Remote - France\"\n" +
 		"  1 \"Remote - Germany\"\n" +
-		"  1 \"Remote - Italy\"\n" +
-		"locations of work-model-missing:\n" +
-		"  1 \"Sao Paulo\"\n"
+		"  1 \"Remote - Italy\"\n"
 	if !strings.HasSuffix(stdout, want) {
 		t.Fatalf("stdout does not end with the location lines:\n%s\nwant suffix:\n%s", stdout, want)
 	}

@@ -227,6 +227,9 @@ func (c *CollectJobs) publishInOrder(
 	ctx context.Context, report *CollectReport, queue []queuedJob, entriesBySource [][]LogEntry,
 ) error {
 	slices.SortStableFunc(queue, func(a, b queuedJob) int {
+		if missing := a.job.MissingFields() - b.job.MissingFields(); missing != 0 {
+			return missing
+		}
 		return SalaryKindRank(a.job.Salary().Kind()) - SalaryKindRank(b.job.Salary().Kind())
 	})
 	publishFailures := make([][]error, len(report.Sources))

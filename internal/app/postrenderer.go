@@ -35,6 +35,7 @@ const (
 	MessageLanguageWarning = "post.warning.language"
 	MessageAbroadWarning   = "post.warning.abroad"
 	MessageTitleWorldwide  = "post.title.worldwide"
+	MessagePostUnknown     = "post.unknown"
 	MessageSalaryNone      = "post.salary.none"
 	MessageTitleClosed     = "post.title.closed"
 	MessageNoticeGone      = "post.notice.gone"
@@ -80,7 +81,7 @@ func PostMessageKeys() []string {
 		MessageRole, MessageCompany, MessageLevel, MessageArea, MessageContract,
 		MessageWorkModel, MessageSalary, MessageLocation, MessageLanguage, MessageStack,
 		MessagePublished, MessageApplyLink, MessageSource, MessageSummary,
-		MessageLanguageWarning, MessageAbroadWarning, MessageTitleWorldwide, MessageSalaryNone,
+		MessageLanguageWarning, MessageAbroadWarning, MessageTitleWorldwide, MessagePostUnknown, MessageSalaryNone,
 		MessageTitleClosed, MessageNoticeGone, MessageDateFormat, MessageLocale,
 	}
 	for _, period := range domain.Periods() {
@@ -214,7 +215,7 @@ func scopeTokenText(messages Messages, location domain.Location) string {
 		return messages[MessageTitleWorldwide]
 	case domain.ScopeRegion:
 		return strings.ToUpper(string(scope.Region()))
-	default:
+	case domain.ScopeCountries:
 		countries := scope.Countries()
 		shown := countries[:min(len(countries), maxScopeCountries)]
 		codes := make([]string, len(shown))
@@ -226,6 +227,8 @@ func scopeTokenText(messages Messages, location domain.Location) string {
 			token += "+" + strconv.Itoa(left)
 		}
 		return token
+	default:
+		return ""
 	}
 }
 
@@ -235,12 +238,19 @@ func (r PostRenderer) scopeToken(location domain.Location) string {
 
 func (r PostRenderer) renderTitle(job domain.Job, marker string) (string, error) {
 	names := languageNames(job.StackLanguages())
-	head := marker + "[" + strings.ToUpper(job.Language().Primary()) + " · " + r.scopeToken(job.Location()) + "] "
-	head += r.messages[RoleKey(RoleKindLevel, string(job.Level()))] + " · " + r.messages[AreaTagKey(job.Area())]
-	if len(names) > 0 {
-		head += " · " + strings.Join(names[:min(len(names), maxTitleLanguages)], ", ")
+	prefix := strings.ToUpper(job.Language().Primary())
+	if scope := r.scopeToken(job.Location()); scope != "" {
+		prefix += " · " + scope
 	}
-	head += " | "
+	parts := make([]string, 0, 3)
+	if job.Level() != "" {
+		parts = append(parts, r.messages[RoleKey(RoleKindLevel, string(job.Level()))])
+	}
+	parts = append(parts, r.messages[AreaTagKey(job.Area())])
+	if len(names) > 0 {
+		parts = append(parts, strings.Join(names[:min(len(names), maxTitleLanguages)], ", "))
+	}
+	head := marker + "[" + prefix + "] " + strings.Join(parts, " · ") + " | "
 	title := head + truncateTo(job.Company(), maxPostTitleUnits-units(head))
 	if units(title) > maxPostTitleUnits {
 		return "", fmt.Errorf("title of %s: %w", job.Fingerprint(), ErrPostTooLong)
@@ -268,16 +278,33 @@ func (r PostRenderer) assemble(job domain.Job, evaluation domain.LanguageEvaluat
 		r.line(MessageCompany, job.Company()),
 	}, "\n")
 
+	level := r.messages[MessagePostUnknown]
+	if job.Level() != "" {
+		level = r.messages[RoleKey(RoleKindLevel, string(job.Level()))]
+	}
+	contract := r.messages[MessagePostUnknown]
+	if job.ContractType() != "" {
+		contract = r.messages[ContractTagKey(job.ContractType())]
+	}
+	workModel := r.messages[MessagePostUnknown]
+	if job.WorkModel() != "" {
+		workModel = r.messages[WorkModelTagKey(job.WorkModel())]
+	}
+
 	block2 := strings.Join([]string{
-		r.line(MessageLevel, r.messages[RoleKey(RoleKindLevel, string(job.Level()))]),
+		r.line(MessageLevel, level),
 		r.line(MessageArea, r.messages[AreaTagKey(job.Area())]),
-		r.line(MessageContract, r.messages[ContractTagKey(job.ContractType())]),
-		r.line(MessageWorkModel, r.messages[WorkModelTagKey(job.WorkModel())]),
+		r.line(MessageContract, contract),
+		r.line(MessageWorkModel, workModel),
 		r.line(MessageSalary, r.salaryText(job.Salary())),
 	}, "\n")
 
+	location := r.locationText(job.Location())
+	if location == "" {
+		location = r.messages[MessagePostUnknown]
+	}
 	block3Lines := []string{
-		r.line(MessageLocation, r.locationText(job.Location())),
+		r.line(MessageLocation, location),
 	}
 	if needsAbroadWarning(job) {
 		block3Lines = append(block3Lines, r.messages[MessageAbroadWarning])

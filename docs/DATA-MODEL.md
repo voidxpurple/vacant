@@ -77,19 +77,23 @@ injected clock (ADR-006, "How it is used"). A Discord id is `TEXT`, as in
 |                    |         |      | ASCII; the empty text means none     |
 | `summary`          | TEXT    | no   | 003 R-001: optional, at most 300     |
 |                    |         |      | units; the empty text means none     |
-| `contract_type`    | TEXT    | no   | 003 R-002: catalog of 3              |
-| `work_model`       | TEXT    | no   | 003 R-002: catalog of 3              |
+| `contract_type`    | TEXT    | yes  | exists, migration 0012. 003 R-002:   |
+|                    |         |      | catalog of 3; null when not informed |
+| `work_model`       | TEXT    | yes  | exists, migration 0012. 003 R-002:   |
+|                    |         |      | catalog of 3; null when not informed |
 | `area`             | TEXT    | no   | 003 R-002: catalog of 14             |
-| `level`            | TEXT    | no   | 003 R-002: catalog of 6              |
+| `level`            | TEXT    | yes  | exists, migration 0012. 003 R-002:   |
+|                    |         |      | catalog of 6; null when not informed |
 | `salary_kind`      | TEXT    | no   | 003 R-003: `fixed`, `range`, `none`  |
 | `salary_currency`  | TEXT    | yes  | 003 R-003: ISO 4217, null for `none` |
 | `salary_min`       | INTEGER | yes  | 003 R-003: minor units               |
 | `salary_max`       | INTEGER | yes  | 003 R-003: minor units               |
 | `salary_period`    | TEXT    | yes  | 003 R-003: `hour`, `month`, `year`   |
 | `country`          | TEXT    | yes  | 003 R-004: ISO 3166-1 alpha-2, for   |
-|                    |         |      | an onsite or hybrid job              |
+|                    |         |      | an onsite, hybrid or unknown-model   |
+|                    |         |      | job; null when remote or omitted     |
 | `remote_scope`     | TEXT    | yes  | 003 R-004: `worldwide`, `region`,    |
-|                    |         |      | `countries`; null when not remote    |
+|                    |         |      | `countries`; null if not remote/set  |
 | `remote_region`    | TEXT    | yes  | 003 R-004: a region catalog value    |
 | `language`         | TEXT    | no   | 003 R-004: BCP 47 primary tag        |
 | `published_at`     | INTEGER | no   | 003 R-001: the published date        |
@@ -251,7 +255,7 @@ deliveries too (004 R-037).
 
 ### 2.11 What the search needs
 
-006 R-014 filters on nine fields, leaves out gone jobs and sorts by three
+006 R-014 filters on nine fields, leaves out gone jobs and sorts by four
 keys. Every one is answered by the tables above; no table is added for it.
 
 | Need                          | Answered by                             |
@@ -269,8 +273,10 @@ keys. Every one is answered by the tables above; no table is added for it.
 | gone jobs left out            | `gone_at` is null                       |
 | key 1: priority language      | `stack_language` against the priority   |
 |                               | list, passed to the query (see below)   |
-| key 2: salary kind            | `salary_kind`                           |
-| key 3: newest first           | `published_at` (see AS-10)              |
+| key 2: missing fields count   | null count of `contract_type`, `level`, |
+|                               | `work_model`, location and `salary_kind`|
+| key 3: salary kind            | `salary_kind`                           |
+| key 4: newest first           | `published_at` (see AS-10)              |
 | link to the forum post        | `thread_id`; a pending job has none     |
 
 The priority list is data of `language-policy.yaml` (003 R-005). It is not
@@ -305,10 +311,10 @@ erDiagram
         text source_url
         text apply_link
         text summary
-        text contract_type
-        text work_model
+        text contract_type "null"
+        text work_model "null"
         text area
-        text level
+        text level "null"
         text salary_kind
         text salary_currency "null"
         int salary_min "null"
@@ -799,10 +805,11 @@ Done by migration 0001 or 0002 (the tables as 0002 leaves them):
 - The salary shape (003 R-003): `none` has no figure; `fixed` has the
   currency, the period and `min = max`; `range` has them and `min < max`.
   A salary figure is above zero (AS-14).
-- The location shape (003 R-004): a country alone, or the scope
-  `worldwide`, or the scope `region` with its region, or the scope
-  `countries` with no region. The work model fits the location (AS-11):
-  `remote` has no country and any other model has one.
+- The location shape (003 R-004, migration 0012): none (`country`,
+  `remote_scope` and `remote_region` all null), or a country alone (when
+  `work_model` is null, `onsite` or `hybrid`), or `worldwide`, `region`
+  with its region, or `countries` with no region (only when `work_model`
+  is `remote`).
 - `state` against `thread_id` (003 R-009).
 - The length nets of 5.3 (`title`, `company`, `source_name`, `summary`) and
   the exact bound of the two links, which are ASCII.
@@ -1336,3 +1343,12 @@ child-table pattern as the other five filter dimensions, CHECK
 `location IN ('brazil', 'international')`, FK to `member_filter` with
 `ON DELETE CASCADE` and `ON UPDATE CASCADE`), preserving all existing
 stored member filters and pending DM deliveries with `locations` empty.
+
+Note, 2026-12-24: migration 0012 makes `contract_type`, `work_model` and
+`level` nullable in `job` and relaxes the location CHECKs so a job without
+location or work model is stored with nulls (`work_model = 'remote'` still
+forbids a `country`, and `remote_scope` requires `work_model = 'remote'`).
+It rebuilds `job` and its direct child tables (`stack_language`,
+`remote_country`, `job_framework`, `pending_dm`) in one transaction under
+`foreign_keys(1)`, keeping every stored job, child row, filter and index
+intact without changing keys, dependencies or normal forms.

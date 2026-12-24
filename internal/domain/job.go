@@ -194,11 +194,7 @@ func checkRequired(c JobCandidate) error {
 		{blank(c.Company), ReasonCompanyMissing},
 		{blank(c.SourceName), ReasonSourceNameMissing},
 		{blank(c.SourceURL), ReasonSourceURLMissing},
-		{c.ContractType == "", ReasonContractTypeMissing},
-		{c.WorkModel == "", ReasonWorkModelMissing},
 		{c.Area == "", ReasonAreaMissing},
-		{c.Level == "", ReasonLevelMissing},
-		{c.Location.IsZero(), ReasonCountryMissing},
 		{c.Language == ContentLanguage{}, ReasonLanguageMissing},
 		{c.PublishedAt.IsZero(), ReasonPublishedDateMissing},
 	}
@@ -212,10 +208,16 @@ func checkRequired(c JobCandidate) error {
 
 func checkCatalogs(c JobCandidate) error {
 	checks := []error{
-		inCatalog("contract type", ContractTypes(), c.ContractType),
-		inCatalog("work model", WorkModels(), c.WorkModel),
 		inCatalog("area", Areas(), c.Area),
-		inCatalog("level", Levels(), c.Level),
+	}
+	if c.ContractType != "" {
+		checks = append(checks, inCatalog("contract type", ContractTypes(), c.ContractType))
+	}
+	if c.WorkModel != "" {
+		checks = append(checks, inCatalog("work model", WorkModels(), c.WorkModel))
+	}
+	if c.Level != "" {
+		checks = append(checks, inCatalog("level", Levels(), c.Level))
 	}
 	known := ProgrammingLanguages()
 	for _, l := range c.StackLanguages {
@@ -268,3 +270,23 @@ func (j Job) StackLanguages() []ProgrammingLanguage {
 func (j Job) PublishedAt() time.Time { return j.publishedAt }
 
 func (j Job) Fingerprint() Fingerprint { return j.fingerprint }
+
+func (j Job) MissingFields() int {
+	count := 0
+	if j.contractType == "" {
+		count++
+	}
+	if j.level == "" {
+		count++
+	}
+	if j.workModel == "" {
+		count++
+	}
+	if j.location.IsZero() {
+		count++
+	}
+	if j.salary.Kind() == SalaryNone {
+		count++
+	}
+	return count
+}

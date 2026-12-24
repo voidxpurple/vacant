@@ -104,7 +104,7 @@ func TestCollectJobsLogsPublishedAndNewlyRejectedJobs(t *testing.T) {
 	pub.ApplyLink = "https://apply.example/pub"
 	warn := candidateFor(t, warnURL, domain.LanguageJava, domain.LanguagePHP)
 	rej := candidateFor(t, rejURL, domain.LanguageGo)
-	rej.Level = ""
+	rej.Area = ""
 
 	source := testkit.NewFakeSource("fake", []app.RawJob{rawAt(pubURL), rawAt(warnURL), rawAt(rejURL)}, nil)
 	h := newLogCollectHarness(t, map[string]app.Candidate{
@@ -127,8 +127,8 @@ func TestCollectJobsLogsPublishedAndNewlyRejectedJobs(t *testing.T) {
 	}
 	if !strings.Contains(entries[0], "Job link: "+rejURL) ||
 		!strings.Contains(entries[0], "Result: rejected") ||
-		!strings.Contains(entries[0], "Reason: level-missing") ||
-		!strings.Contains(entries[0], "Level: Unknown") {
+		!strings.Contains(entries[0], "Reason: area-missing") ||
+		!strings.Contains(entries[0], "Area: Unknown") {
 		t.Fatalf("unexpected rejected entry:\n%s", entries[0])
 	}
 	if !strings.Contains(entries[1], "Job link: "+pubURL) ||
@@ -146,11 +146,11 @@ func TestCollectJobsLogsPublishedAndNewlyRejectedJobs(t *testing.T) {
 
 func TestCollectJobsDoesNotLogRepeatedRejectionForSameReasonAndLogsNewReason(t *testing.T) {
 	rejURL := "https://jobs.example/rej"
-	missingLevel := candidateFor(t, rejURL, domain.LanguageGo)
-	missingLevel.Level = ""
+	missingArea := candidateFor(t, rejURL, domain.LanguageGo)
+	missingArea.Area = ""
 	bannedLang := candidateFor(t, rejURL, domain.LanguagePHP)
 
-	candidates := map[string]app.Candidate{rejURL: missingLevel}
+	candidates := map[string]app.Candidate{rejURL: missingArea}
 	source := testkit.NewFakeSource("fake", []app.RawJob{rawAt(rejURL)}, nil)
 	h := newLogCollectHarness(t, candidates, "9900", app.LocaleEnglish, source)
 

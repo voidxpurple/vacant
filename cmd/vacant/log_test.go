@@ -169,7 +169,7 @@ func TestCompositionRootWiresResultLogAndSendsApartFromRun(t *testing.T) {
 	accepted := sampleGoneCandidate(t, "fake")
 	rejected := sampleGoneCandidate(t, "fake")
 	rejected.SourceURL = "https://jobs.example/bad"
-	rejected.Level = ""
+	rejected.Area = ""
 
 	source := &fakeStatusGoneSource{
 		name: "fake",
@@ -299,7 +299,7 @@ func TestCompositionRootWiresResultLogAndSendsApartFromRun(t *testing.T) {
 	if len(msgs) != 1 {
 		t.Fatalf("logMessages = %+v, want 1 grouped message", msgs)
 	}
-	if !strings.Contains(msgs[0].content, "Result: rejected\nReason: level-missing") ||
+	if !strings.Contains(msgs[0].content, "Result: rejected\nReason: area-missing") ||
 		!strings.Contains(msgs[0].content, "Result: published\nReason: accepted") {
 		t.Fatalf("unexpected log content:\n%s", msgs[0].content)
 	}

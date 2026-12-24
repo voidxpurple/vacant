@@ -452,11 +452,101 @@ func TestChainRejectsARemoteJobWhoseCountriesExcludeBrazil(t *testing.T) {
 	}
 }
 
-func TestChainRejectsWhenNoLocationCanBeDetermined(t *testing.T) {
+func TestChainRejectsRemoteJobForForeignRegionsUnlessBrazilLatamOrWorldwide(t *testing.T) {
+	for _, location := range []string{
+		"Europe",
+		"Europa",
+		"EMEA",
+		"APAC",
+		"Asia",
+		"Africa",
+		"Oceania",
+		"North America",
+		"Remote, Europe and US",
+	} {
+		t.Run("reject/"+location, func(t *testing.T) {
+			raw := chainRaw()
+			raw.Body = "We are looking for a backend developer to join our team."
+			raw.WorkModel = "remote"
+			raw.Location = location
+			raw.Country = ""
+
+			mustReject(t, raw, domain.ReasonRemoteNotOpenToBrazil)
+		})
+	}
+
+	for _, location := range []string{
+		"Remote, Europe and Brazil",
+		"Remote, Europe and LATAM",
+		"Remote, APAC or Worldwide",
+	} {
+		t.Run("accept/"+location, func(t *testing.T) {
+			raw := chainRaw()
+			raw.WorkModel = "remote"
+			raw.Location = location
+			raw.Country = ""
+
+			mustAccept(t, raw)
+		})
+	}
+
+	for _, location := range []string{"Americas", "Remote, Americas"} {
+		t.Run("americas/"+location, func(t *testing.T) {
+			raw := chainRaw()
+			raw.WorkModel = "remote"
+			raw.Location = location
+			raw.Country = ""
+
+			job := mustAccept(t, raw).job
+			if !job.Location().IsZero() {
+				t.Fatalf("location = %+v, want zero", job.Location())
+			}
+		})
+	}
+}
+
+func TestChainAcceptsWhenNoLocationCanBeDetermined(t *testing.T) {
 	raw := chainRaw()
 	raw.Location = ""
 
-	mustReject(t, raw, domain.ReasonCountryMissing)
+	job := mustAccept(t, raw).job
+	if !job.Location().IsZero() {
+		t.Fatalf("location = %+v, want zero", job.Location())
+	}
+}
+
+func TestChainAcceptsMinimalPostingWithoutOptionalFieldsAndClearsConflicts(t *testing.T) {
+	raw := app.RawJob{
+		SourceName:  "fake",
+		SourceURL:   "https://jobs.example/minimal",
+		Title:       "Backend Developer",
+		Company:     "Acme",
+		Body:        "We are looking for you to join our team and work with our backend services.",
+		PublishedAt: time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC),
+	}
+	job := mustAccept(t, raw).job
+	if job.ContractType() != "" || job.WorkModel() != "" || job.Level() != "" || !job.Location().IsZero() {
+		t.Fatalf("got optional fields = (%q, %q, %q, %+v), want all empty",
+			job.ContractType(), job.WorkModel(), job.Level(), job.Location())
+	}
+	if job.MissingFields() != 5 {
+		t.Fatalf("MissingFields = %d, want 5", job.MissingFields())
+	}
+
+	conflict := raw
+	conflict.Title = "Junior or Senior Backend Developer"
+	conflictJob := mustAccept(t, conflict).job
+	if conflictJob.Level() != "" {
+		t.Fatalf("conflicting level = %q, want empty", conflictJob.Level())
+	}
+
+	withPortugal := raw
+	withPortugal.Location = "Lisbon, Portugal"
+	ptJob := mustAccept(t, withPortugal).job
+	country, ok := ptJob.Location().Country()
+	if !ok || country.Code() != "PT" || ptJob.WorkModel() != "" {
+		t.Fatalf("withPortugal = (%+v, %q), want PT and empty work model", ptJob.Location(), ptJob.WorkModel())
+	}
 }
 
 func TestChainUsesRemoteCountryFieldWhenLocationTextNamesNoScope(t *testing.T) {
@@ -491,7 +581,10 @@ func TestChainUsesRemoteCountryFieldWhenLocationTextNamesNoScope(t *testing.T) {
 	rawMissing := chainRaw()
 	rawMissing.Location = "Remoto"
 	rawMissing.Country = ""
-	mustReject(t, rawMissing, domain.ReasonCountryMissing)
+	missingJob := mustAccept(t, rawMissing).job
+	if !missingJob.Location().IsZero() {
+		t.Fatalf("location = %+v, want zero", missingJob.Location())
+	}
 
 	rawStructuredModel := chainRaw()
 	rawStructuredModel.Body = englishBody
@@ -547,7 +640,7 @@ func TestChainUsesStructuredCountryForOnsiteAndHybridWhenLocationTextNamesNoCoun
 			workModel: "onsite",
 			location:  "Sao Paulo",
 			country:   "",
-			wantErr:   domain.ReasonCountryMissing,
+			wantCode:  "",
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -562,6 +655,12 @@ func TestChainUsesStructuredCountryForOnsiteAndHybridWhenLocationTextNamesNoCoun
 				return
 			}
 			job := mustAccept(t, raw).job
+			if tc.wantCode == "" {
+				if !job.Location().IsZero() {
+					t.Fatalf("location = %+v, want zero", job.Location())
+				}
+				return
+			}
 			country, ok := job.Location().Country()
 			if !ok || country.Code() != tc.wantCode {
 				t.Fatalf("location = %+v, want country %s", job.Location(), tc.wantCode)

@@ -234,6 +234,64 @@ func TestCollectJobsPublishesByKindOfSalaryAndKeepsTheOrderInsideAKind(t *testin
 	}
 }
 
+func TestCollectJobsPublishesByMissingFieldsCountThenSalaryKind(t *testing.T) {
+	fixed := candidateFor(t, "unused", domain.LanguageGo).Salary
+	none := domain.Salary{}
+
+	fixedTwoMissing := candidateFor(t, "https://jobs.example/fixed-2-missing", domain.LanguageGo)
+	fixedTwoMissing.Salary = fixed
+	fixedTwoMissing.Level = ""
+	fixedTwoMissing.ContractType = ""
+
+	fixedOneMissing := candidateFor(t, "https://jobs.example/fixed-1-missing", domain.LanguageGo)
+	fixedOneMissing.Salary = fixed
+	fixedOneMissing.Level = ""
+
+	noneZeroOtherMissing := candidateFor(t, "https://jobs.example/none-1-missing", domain.LanguageGo)
+	noneZeroOtherMissing.Salary = none
+
+	complete := candidateFor(t, "https://jobs.example/complete", domain.LanguageGo)
+	complete.Salary = fixed
+
+	allFourMissing := candidateFor(t, "https://jobs.example/five-missing", domain.LanguageGo)
+	allFourMissing.Salary = none
+	allFourMissing.Level = ""
+	allFourMissing.ContractType = ""
+	allFourMissing.WorkModel = ""
+	allFourMissing.Location = domain.Location{}
+
+	candidates := map[string]app.Candidate{
+		fixedTwoMissing.SourceURL:      fixedTwoMissing,
+		noneZeroOtherMissing.SourceURL: noneZeroOtherMissing,
+		fixedOneMissing.SourceURL:      fixedOneMissing,
+		allFourMissing.SourceURL:       allFourMissing,
+		complete.SourceURL:             complete,
+	}
+	raws := []app.RawJob{
+		rawAt(allFourMissing.SourceURL),
+		rawAt(fixedTwoMissing.SourceURL),
+		rawAt(noneZeroOtherMissing.SourceURL),
+		rawAt(fixedOneMissing.SourceURL),
+		rawAt(complete.SourceURL),
+	}
+	h := newHarness(t, candidates, testkit.NewFakeSource("a", raws, nil))
+
+	report := run(t, h)
+	if report.Sources[0].Published != 5 {
+		t.Fatalf("published = %d, want 5", report.Sources[0].Published)
+	}
+	want := []string{
+		complete.SourceURL,
+		fixedOneMissing.SourceURL,
+		noneZeroOtherMissing.SourceURL,
+		fixedTwoMissing.SourceURL,
+		allFourMissing.SourceURL,
+	}
+	if got := publishedOrder(h, want...); !slices.Equal(got, want) {
+		t.Fatalf("published order = %v, want %v", got, want)
+	}
+}
+
 func TestCollectJobsOrdersTheJobsOfSeveralSourcesTogether(t *testing.T) {
 	first, second := "https://jobs.example/none", "https://jobs.example/fixed"
 	candidates := map[string]app.Candidate{
@@ -329,12 +387,12 @@ func TestCollectJobsPublishesTheSameJobOnce(t *testing.T) {
 }
 
 func TestCollectJobsRecordsTheReasonOfARejectedCandidate(t *testing.T) {
-	missing := "https://jobs.example/missing-country"
+	missing := "https://jobs.example/missing-area"
 	banned := "https://jobs.example/banned"
-	missingCountry := candidateFor(t, missing, domain.LanguageGo)
-	missingCountry.Location = domain.Location{}
+	missingArea := candidateFor(t, missing, domain.LanguageGo)
+	missingArea.Area = ""
 	candidates := map[string]app.Candidate{
-		missing: missingCountry,
+		missing: missingArea,
 		banned:  candidateFor(t, banned, domain.LanguagePython),
 	}
 	source := testkit.NewFakeSource("a", []app.RawJob{rawAt(missing), rawAt(banned)}, nil)
@@ -346,7 +404,7 @@ func TestCollectJobsRecordsTheReasonOfARejectedCandidate(t *testing.T) {
 	if len(rejections) != 2 {
 		t.Fatalf("rejections = %+v, want 2", rejections)
 	}
-	if rejections[0].Raw.SourceURL != missing || rejections[0].Reason != domain.ReasonCountryMissing {
+	if rejections[0].Raw.SourceURL != missing || rejections[0].Reason != domain.ReasonAreaMissing {
 		t.Fatalf("first rejection = %+v", rejections[0])
 	}
 	if rejections[1].Raw.SourceURL != banned || rejections[1].Reason != domain.ReasonLanguageBanned {

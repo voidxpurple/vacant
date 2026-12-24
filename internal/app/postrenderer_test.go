@@ -52,6 +52,7 @@ func postMessages() app.Messages {
 		app.MessageLanguageWarning:        "Warning: the job also names languages outside the community policy: {languages}",
 		app.MessageAbroadWarning:          abroadWarning,
 		app.MessageTitleWorldwide:         "Worldwide",
+		app.MessagePostUnknown:            "Not informed",
 		app.MessageSalaryNone:             "Not informed",
 		app.MessageTitleClosed:            "[Closed]",
 		app.MessageNoticeGone:             "This job is no longer available.",
@@ -814,8 +815,8 @@ func TestNewPostRendererRequiresEveryMessage(t *testing.T) {
 
 func TestPostMessageKeysAreDistinctAndPrefixed(t *testing.T) {
 	keys := app.PostMessageKeys()
-	if len(keys) != 25 {
-		t.Fatalf("%d keys, want 25", len(keys))
+	if len(keys) != 26 {
+		t.Fatalf("%d keys, want 26", len(keys))
 	}
 	seen := map[string]bool{}
 	for _, key := range keys {
@@ -875,6 +876,75 @@ func TestPostRendererRendersRegionScopeInLocationLine(t *testing.T) {
 	if !strings.Contains(post.Body, "Location: LATAM\n") {
 		t.Fatalf("body missing LATAM location:\n%s", post.Body)
 	}
+}
+
+func TestPostRendererOmitsMissingTitlePartsAndShowsUnknownInBody(t *testing.T) {
+	messages := englishMessages()
+	messages[app.AreaTagKey(domain.AreaBackend)] = "Backend"
+	messages[app.MessagePostUnknown] = "Not informed"
+	renderer := rendererFor(t, messages)
+
+	t.Run("no contract, level, work model, location, or stack", func(t *testing.T) {
+		job := jobWith(t, func(c *domain.JobCandidate) {
+			c.Language = languageOf(t, "en")
+			c.Area = domain.AreaBackend
+			c.Company = "Acme"
+			c.ContractType = ""
+			c.Level = ""
+			c.WorkModel = ""
+			c.Location = domain.Location{}
+			c.StackLanguages = nil
+			c.Summary = "Build APIs."
+		})
+		post := render(t, renderer, job, domain.LanguageEvaluation{})
+		if want := "[EN] Backend | Acme"; post.Title != want {
+			t.Fatalf("title = %q, want %q", post.Title, want)
+		}
+		if wantTags := []string{"Backend"}; !slices.Equal(post.Tags, wantTags) {
+			t.Fatalf("tags = %v, want %v", post.Tags, wantTags)
+		}
+		for _, wantLine := range []string{
+			"Level: Not informed",
+			"Contract: Not informed",
+			"Work model: Not informed",
+			"Location: Not informed",
+		} {
+			if !slices.Contains(strings.Split(post.Body, "\n"), wantLine) {
+				t.Fatalf("body lacks %q:\n%s", wantLine, post.Body)
+			}
+		}
+		if strings.Contains(post.Body, abroadWarning) {
+			t.Fatalf("unexpected abroad warning:\n%s", post.Body)
+		}
+		if blocks := strings.Split(post.Body, "\n\n"); len(blocks) != 5 {
+			t.Fatalf("got %d blocks, want 5:\n%s", len(blocks), post.Body)
+		}
+	})
+
+	t.Run("with level and stack, without location", func(t *testing.T) {
+		job := jobWith(t, func(c *domain.JobCandidate) {
+			c.Language = languageOf(t, "en")
+			c.Location = domain.Location{}
+			c.WorkModel = domain.WorkModelRemote
+			c.StackLanguages = []domain.ProgrammingLanguage{domain.LanguageGo}
+		})
+		post := render(t, renderer, job, domain.LanguageEvaluation{})
+		if want := "[EN] L-senior · Backend · Go | Acme"; post.Title != want {
+			t.Fatalf("title = %q, want %q", post.Title, want)
+		}
+	})
+
+	t.Run("with location, without level or stack", func(t *testing.T) {
+		job := jobWith(t, func(c *domain.JobCandidate) {
+			c.Language = languageOf(t, "en")
+			c.Level = ""
+			c.StackLanguages = nil
+		})
+		post := render(t, renderer, job, domain.LanguageEvaluation{})
+		if want := "[EN · BR] Backend | Acme"; post.Title != want {
+			t.Fatalf("title = %q, want %q", post.Title, want)
+		}
+	})
 }
 
 func TestNewPostRendererRejectsInvalidLocale(t *testing.T) {

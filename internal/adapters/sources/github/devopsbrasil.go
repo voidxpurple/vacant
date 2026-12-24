@@ -179,6 +179,7 @@ func isExplicitForeignRegion(locationText string) bool {
 	folded := foldAccentsASCII(strings.ToLower(locationText))
 	for _, region := range []string{
 		"europa", "europe", "european union", "uniao europeia",
+		"emea", "apac",
 		"asia", "africa", "oceania", "north america", "america do norte",
 	} {
 		if containsPhrase(folded, region) {

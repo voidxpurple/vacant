@@ -272,6 +272,18 @@ func TestMemberFilterMatchesSpecCases(t *testing.T) {
 		if onsiteIntl.Matches(onsiteBR) || onsiteIntl.Matches(hybridPT) || onsiteIntl.Matches(remoteWorldwide) {
 			t.Fatal("expected only onsite jobs abroad to match")
 		}
+
+		noLocation := buildWithLocation(domain.WorkModelOnsite, domain.Location{})
+		if got := app.JobNotifyLocation(noLocation); got != "" {
+			t.Fatalf("JobNotifyLocation(zero) = %q, want empty", got)
+		}
+		if onlyBrazil.Matches(noLocation) || onlyIntl.Matches(noLocation) || bothLocations.Matches(noLocation) {
+			t.Fatal("job with no location must not match a locations filter")
+		}
+		noModelBR := buildWithLocation("", domain.CountryLocation(country("BR")))
+		if got := app.JobNotifyLocation(noModelBR); got != app.NotifyLocationBrazil {
+			t.Fatalf("JobNotifyLocation(no model BR) = %q, want brazil", got)
+		}
 	})
 }
 
