@@ -52,6 +52,7 @@ ADR, the change is a proposal; no spec or ADR is edited here.
 | `member_filter_work_model`    | exists  | one work model of a member filter    |
 | `member_filter_contract_type` | exists  | one contract type of a member filter |
 | `member_filter_location`      | exists  | one location of a member filter      |
+| `member_filter_muted_source`  | exists  | one source that a member muted       |
 | `pending_dm`                  | exists  | one queued DM delivery for a job     |
 | `log_post`                    | exists  | the log forum post of one source     |
 | `notification_day`            | exists  | the notification counts of one day   |
@@ -226,11 +227,11 @@ is a function of `kind`, `value` and the locale of `setup`.
 No other personal data (such as username or display name) is stored (004
 R-037).
 
-### 2.9 Child tables of member_filter (exists, migrations 0007 and 0011)
+### 2.9 Child tables of member_filter (exists, migrations 0007, 0011 and 0019)
 
-Each of the six filter dimensions of 004 R-037 is a separate child table
-referencing `member_filter (user_id)` with `ON DELETE CASCADE` and
-`ON UPDATE CASCADE`:
+Each of the six filter dimensions of 004 R-037, and the set of muted
+sources, has its own child table referencing `member_filter (user_id)` with
+`ON DELETE CASCADE` and `ON UPDATE CASCADE`:
 
 | Table                         | Attribute       | Type | Null | Rule        |
 | ----------------------------- | --------------- | ---- | ---- | ----------- |
@@ -246,6 +247,14 @@ referencing `member_filter (user_id)` with `ON DELETE CASCADE` and
 |                               | `contract_type` | TEXT | no   | 003 R-002   |
 | `member_filter_location`      | `user_id`       | TEXT | no   | FK          |
 |                               | `location`      | TEXT | no   | 004 R-037   |
+| `member_filter_muted_source`  | `user_id`       | TEXT | no   | FK          |
+|                               | `source_name`   | TEXT | no   | 004 R-037   |
+
+A muted source is not a filter: a member with rows only in
+`member_filter_muted_source` has no saved filter and receives nothing. The
+table holds the muted sources, not the wanted ones, so a source added later
+reaches every member. `source_name` is the value of `job.source_name` and
+not a foreign key, because a source is not a table (decision F).
 
 ### 2.10 Table pending_dm (exists, migration 0007)
 
@@ -308,6 +317,7 @@ erDiagram
     MEMBER_FILTER ||--o{ MEMBER_FILTER_LEVEL : filters
     MEMBER_FILTER ||--o{ MEMBER_FILTER_WORK_MODEL : filters
     MEMBER_FILTER ||--o{ MEMBER_FILTER_CONTRACT_TYPE : filters
+    MEMBER_FILTER ||--o{ MEMBER_FILTER_MUTED_SOURCE : mutes
     MEMBER_FILTER ||--o{ PENDING_DM : receives
     JOB {
         text fingerprint PK
@@ -394,6 +404,10 @@ erDiagram
     MEMBER_FILTER_CONTRACT_TYPE {
         text user_id PK, FK
         text contract_type PK
+    }
+    MEMBER_FILTER_MUTED_SOURCE {
+        text user_id PK, FK
+        text source_name PK
     }
     PENDING_DM {
         text user_id PK, FK
@@ -599,14 +613,14 @@ dependency.
 Candidate key of `member_filter`: `{user_id}`, with the single functional
 dependency `user_id -> include_no_stack`. No multivalued dependency.
 
-Candidate key of each of the six child tables: all of its columns
+Candidate key of each of the seven child tables: all of its columns
 (`{user_id, language}`, `{user_id, area}`, `{user_id, level}`,
 `{user_id, work_model}`, `{user_id, contract_type}`,
-`{user_id, location}`). Each filter dimension is a set without duplicates,
-so there are no dependencies beyond the key and only trivial multivalued
-dependencies. Splitting the six dimensions into six tables avoids the 4NF
-violation of storing independent multivalued attributes together
-(decision A).
+`{user_id, location}`, `{user_id, source_name}`). Each filter dimension and
+the muted sources are a set without duplicates, so there are no dependencies
+beyond the key and only trivial multivalued dependencies. Splitting the
+seven sets into seven tables avoids the 4NF violation of storing independent
+multivalued attributes together (decision A).
 
 ### 3.7 Table pending_dm
 
@@ -685,7 +699,7 @@ not in BCNF is not in that form either.
 "Stack" is `stack_language` and "remote" is `remote_country`. They differ
 only in DKNF: the rule of the scope `countries` (decision A) concerns
 `remote_country` alone. "Mf" is `member_filter` and "mf child" covers its
-six child tables. "Job now" is `job` of migration 0001. "Job next"
+seven child tables. "Job now" is `job` of migration 0001. "Job next"
 is `job` as migration 0002 leaves it (decision A done, decision B kept as
 recommended), and with the gone columns of migration 0004. Its failures are
 the
@@ -780,18 +794,18 @@ figure CHECKs of 0002 are domain constraints and do not change that.
   across two columns.
 - 6NF: yes. A key and one attribute (`role_id`).
 
-**Member filter (`member_filter` and its six child tables).**
+**Member filter (`member_filter` and its seven child tables).**
 
 - 1NF, 2NF: yes. Atomic values, single-column key `{user_id}` on
   `member_filter` and composite keys on the child tables.
 - 3NF, EKNF, BCNF: yes. Every non-trivial dependency starts at the key.
 - 4NF, ETNF, 5NF (PJNF): yes. Only trivial multivalued dependencies; each
-  dimension has its own child table, and no join dependency exists beyond
-  the keys.
+  dimension and the muted sources have their own child table, and no join
+  dependency exists beyond the keys.
 - DKNF: yes. Every constraint is a key constraint, a single-column domain
   CHECK (`user_id <> ''`, `include_no_stack IN (0, 1)`, `language <> ''`,
-  catalog CHECKs on `area`, `level`, `work_model`, `contract_type`,
-  `location`), or a foreign key to `member_filter`.
+  `source_name <> ''`, catalog CHECKs on `area`, `level`, `work_model`,
+  `contract_type`, `location`), or a foreign key to `member_filter`.
 - 6NF: yes. `member_filter` has a key and one attribute (`include_no_stack`),
   and each child table is all key.
 
@@ -900,12 +914,12 @@ Done by migration 0001 or 0002 (the tables as 0002 leaves them):
   non-empty `source_name`, and no thread for two sources.
 - `notification_day` (migration 0018, 004 R-046): one row for each `day`,
   which has the shape `YYYY-MM-DD`, and no count below 0.
-- `member_filter`, its six child tables and `pending_dm` (migrations 0007
-  and 0011, 004 R-037): non-empty `user_id`, `include_no_stack` in
+- `member_filter`, its seven child tables and `pending_dm` (migrations 0007,
+  0011 and 0019, 004 R-037): non-empty `user_id`, `include_no_stack` in
   `(0, 1)`, catalog CHECKs on `area`, `level`, `work_model`,
-  `contract_type` and `location`, non-empty `language`, unique
-  `{user_id, fingerprint}` in `pending_dm`, and `ON DELETE CASCADE` from
-  `member_filter` and `job`.
+  `contract_type` and `location`, non-empty `language` and `source_name`,
+  unique `{user_id, fingerprint}` in `pending_dm`, and `ON DELETE CASCADE`
+  from `member_filter` and `job`.
 
 Done by migration 0004 (005 R-039, 004 R-040): `action_state` in its list
 and set if and only if `gone_at` and `thread_id` are set (F7),
