@@ -76,12 +76,7 @@ func newWorkerHarness(t *testing.T, queue *workerQueue, sender *workerSender, wa
 	t.Helper()
 	setup := setupStore(t, app.LocaleEnglish)
 	clock := testkit.NewFakeClock(time.Date(2026, 12, 22, 12, 0, 0, 0, time.UTC))
-	b := map[string]app.Messages{
-		app.LocaleEnglish: {
-			app.MessageDMJobAlert: "New job: {title}\n{link}",
-		},
-	}
-	deliver, err := app.NewDeliverDMs(queue, setup, b, sender, clock, app.DMWait(wait), slog.New(slog.NewTextHandler(io.Discard, nil)))
+	deliver, err := app.NewDeliverDMs(queue, setup, bundles(t), sender, clock, app.DMWait(wait), slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if err != nil {
 		t.Fatalf("NewDeliverDMs: %v", err)
 	}

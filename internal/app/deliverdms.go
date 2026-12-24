@@ -98,12 +98,15 @@ func NewDeliverDMs(
 	}
 	cloned := make(map[string]Messages, len(bundles))
 	for locale, messages := range bundles {
-		text := messages[MessageDMJobAlert]
-		if strings.TrimSpace(text) == "" {
-			return nil, fmt.Errorf("locale %s: %w: %s", locale, ErrMissingMessage, MessageDMJobAlert)
+		for _, key := range DMMessageKeys() {
+			if strings.TrimSpace(messages[key]) == "" {
+				return nil, fmt.Errorf("locale %s: %w: %s", locale, ErrMissingMessage, key)
+			}
 		}
-		if !strings.Contains(text, "{title}") || !strings.Contains(text, "{link}") {
-			return nil, fmt.Errorf("locale %s: %s must include {title} and {link}", locale, MessageDMJobAlert)
+		for _, token := range []string{"{title}", "{filters}", "{link}"} {
+			if !strings.Contains(messages[MessageDMJobAlert], token) {
+				return nil, fmt.Errorf("locale %s: %s must include %s", locale, MessageDMJobAlert, token)
+			}
 		}
 		cloned[locale] = maps.Clone(messages)
 	}
@@ -129,8 +132,8 @@ func ForumPostLink(guildID, threadID string) string {
 	return "https://discord.com/channels/" + guildID + "/" + threadID
 }
 
-func formatDMAlert(template, title, link string) string {
-	return strings.NewReplacer("{title}", title, "{link}", link).Replace(template)
+func formatDMAlert(template, title, filters, link string) string {
+	return strings.NewReplacer("{title}", title, "{filters}", filters, "{link}", link).Replace(template)
 }
 
 func (d *DeliverDMs) DeliverPending(ctx context.Context) error {
@@ -185,7 +188,7 @@ func (d *DeliverDMs) DeliverPending(ctx context.Context) error {
 		if dm.Listed {
 			link = markdownLink(dm.SourceName, dm.SourceURL)
 		}
-		text := formatDMAlert(template, dm.Title, link)
+		text := formatDMAlert(template, dm.Title, matchedFilterLines(messages, dm.Matched), link)
 		stop, err := d.deliverOne(ctx, dm, text)
 		if err != nil {
 			failures = append(failures, err)

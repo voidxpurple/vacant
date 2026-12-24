@@ -185,7 +185,7 @@ command.choice.jobs.search.period.year: Ano
 command.jobs.invalid_option: "O valor da opção {option} não é válido."
 command.jobs.missing_option: "Informe a opção {option} ao filtrar por salário mínimo."
 command.jobs.cooldown: "Aguarde {seconds}s antes de buscar de novo."
-dm.job_alert: "Nova vaga para os seus filtros: **{title}**\n{link}"
+dm.job_alert: "Nova vaga para os seus filtros: **{title}**\n{filters}{link}"
 log.post.intro: "Resultados das vagas coletadas em {source}: por que cada uma foi publicada, listada ou rejeitada."
 log.unknown: Desconhecido
 log.result.published: Publicada

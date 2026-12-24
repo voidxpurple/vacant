@@ -540,9 +540,14 @@ func TestMessageBundlesCoverDMJobAlert(t *testing.T) {
 			t.Errorf("%s lacks %q (R-037)", locale, "dm.job_alert")
 			continue
 		}
-		for _, token := range []string{"{title}", "{link}"} {
+		for _, token := range []string{"{title}", "{filters}", "{link}"} {
 			if !strings.Contains(text, token) {
 				t.Errorf("%s: dm.job_alert lacks %s", locale, token)
+			}
+		}
+		for _, key := range app.DMMessageKeys() {
+			if strings.TrimSpace(bundle[key]) == "" {
+				t.Errorf("%s lacks %q (R-037)", locale, key)
 			}
 		}
 	}
