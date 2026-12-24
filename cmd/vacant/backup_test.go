@@ -91,14 +91,18 @@ func TestBackupDirIsBackupsNextToTheDatabase(t *testing.T) {
 	}
 }
 
-func TestRunBackupsWritesOneSnapshotPerIntervalAfterTheFirstWait(t *testing.T) {
+func TestRunBackupsWritesSnapshotAtStartupAndPerInterval(t *testing.T) {
 	rig := newBackupRig(t, 2)
 
 	if err := runBackups(rig.ctx, rig.deps); !errors.Is(err, context.Canceled) {
 		t.Fatalf("runBackups: %v", err)
 	}
 
-	want := []string{"vacant-20261202T030000Z.db", "vacant-20261203T030000Z.db"}
+	want := []string{
+		"vacant-20261201T030000Z.db",
+		"vacant-20261202T030000Z.db",
+		"vacant-20261203T030000Z.db",
+	}
 	if got := backupNames(t, rig.deps.Dir); !reflect.DeepEqual(got, want) {
 		t.Fatalf("snapshots = %v, want %v", got, want)
 	}
@@ -111,20 +115,21 @@ func TestRunBackupsWritesOneSnapshotPerIntervalAfterTheFirstWait(t *testing.T) {
 	}
 }
 
-func TestRunBackupsWritesNothingBeforeTheFirstInterval(t *testing.T) {
+func TestRunBackupsWritesASnapshotAtStartup(t *testing.T) {
 	rig := newBackupRig(t, 0)
 
 	if err := runBackups(rig.ctx, rig.deps); !errors.Is(err, context.Canceled) {
 		t.Fatalf("runBackups: %v", err)
 	}
 
-	if got := backupNames(t, rig.deps.Dir); len(got) != 0 {
-		t.Fatalf("snapshots = %v, want none", got)
+	want := []string{"vacant-20261201T030000Z.db"}
+	if got := backupNames(t, rig.deps.Dir); !reflect.DeepEqual(got, want) {
+		t.Fatalf("snapshots = %v, want %v", got, want)
 	}
 }
 
 func TestRunBackupsKeepsSevenAndNeverDeletesOtherFiles(t *testing.T) {
-	rig := newBackupRig(t, 9)
+	rig := newBackupRig(t, 8)
 	if err := os.MkdirAll(rig.deps.Dir, 0o700); err != nil {
 		t.Fatalf("mkdir: %v", err)
 	}
@@ -137,7 +142,7 @@ func TestRunBackupsKeepsSevenAndNeverDeletesOtherFiles(t *testing.T) {
 	}
 
 	var want []string
-	for day := 4; day <= 10; day++ {
+	for day := 3; day <= 9; day++ {
 		want = append(want, fmt.Sprintf("vacant-202612%02dT030000Z.db", day))
 	}
 	want = append([]string{"notes.txt"}, want...)
@@ -167,11 +172,51 @@ func TestRunBackupsLogsAFailureKeepsRunningAndDeletesNothing(t *testing.T) {
 	if got := backupNames(t, rig.deps.Dir); !reflect.DeepEqual(got, []string{old}) {
 		t.Fatalf("folder = %v, want only %s", got, old)
 	}
-	if got := strings.Count(rig.logs.String(), "backup failed"); got != 2 {
-		t.Fatalf("failure logs = %d, want 2; logs: %s", got, rig.logs)
+	if got := strings.Count(rig.logs.String(), "backup failed"); got != 3 {
+		t.Fatalf("failure logs = %d, want 3; logs: %s", got, rig.logs)
 	}
 	if len(rig.sleeps) != 2 {
 		t.Fatalf("sleeps = %d, want 2: the loop stopped", len(rig.sleeps))
+	}
+}
+
+func TestRunBackupsUploadsEachNewSnapshot(t *testing.T) {
+	rig := newBackupRig(t, 1)
+	var uploaded []string
+	rig.deps.Upload = func(_ context.Context, path string) error {
+		uploaded = append(uploaded, filepath.Base(path))
+		return nil
+	}
+
+	if err := runBackups(rig.ctx, rig.deps); !errors.Is(err, context.Canceled) {
+		t.Fatalf("runBackups: %v", err)
+	}
+
+	want := []string{"vacant-20261201T030000Z.db", "vacant-20261202T030000Z.db"}
+	if !reflect.DeepEqual(uploaded, want) {
+		t.Fatalf("uploaded = %v, want %v", uploaded, want)
+	}
+	if !strings.Contains(rig.logs.String(), "backup uploaded") {
+		t.Fatalf("logs = %s, want backup uploaded", rig.logs)
+	}
+}
+
+func TestRunBackupsLogsUploadFailureKeepsSnapshotAndKeepsRunning(t *testing.T) {
+	rig := newBackupRig(t, 1)
+	rig.deps.Upload = func(context.Context, string) error {
+		return errors.New("upload failed")
+	}
+
+	if err := runBackups(rig.ctx, rig.deps); !errors.Is(err, context.Canceled) {
+		t.Fatalf("runBackups: %v", err)
+	}
+
+	want := []string{"vacant-20261201T030000Z.db", "vacant-20261202T030000Z.db"}
+	if got := backupNames(t, rig.deps.Dir); !reflect.DeepEqual(got, want) {
+		t.Fatalf("snapshots = %v, want %v kept locally", got, want)
+	}
+	if got := strings.Count(rig.logs.String(), "backup upload failed"); got != 2 {
+		t.Fatalf("upload failure logs = %d, want 2; logs: %s", got, rig.logs)
 	}
 }
 

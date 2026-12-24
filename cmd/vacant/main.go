@@ -7,6 +7,7 @@ import (
 	"io"
 	"log/slog"
 	"math/rand/v2"
+	"net/http"
 	"os"
 	"os/signal"
 	"sync"
@@ -71,7 +72,11 @@ func runWithSignals(
 }
 
 func newLogger(w io.Writer, level slog.Leveler, cfg config.Config) *slog.Logger {
-	return logging.New(w, level, cfg.DiscordToken.Reveal())
+	return logging.New(w, level,
+		cfg.DiscordToken.Reveal(),
+		cfg.B2KeyID.Reveal(),
+		cfg.B2ApplicationKey.Reveal(),
+	)
 }
 
 func run(
@@ -85,13 +90,15 @@ func run(
 }
 
 type collectionRuntime struct {
-	Entries    []sourceEntry
-	Clock      app.Clock
-	Sleep      scheduler.Sleep
-	Random     scheduler.Random
-	Starter    func(context.Context, collectionDeps) error
-	HealthAddr string
-	HTTPServe  func(context.Context, string, *app.Health, *slog.Logger) error
+	Entries     []sourceEntry
+	Clock       app.Clock
+	Sleep       scheduler.Sleep
+	Random      scheduler.Random
+	Starter     func(context.Context, collectionDeps) error
+	HealthAddr  string
+	HTTPServe   func(context.Context, string, *app.Health, *slog.Logger) error
+	B2AuthURL   string
+	B2Transport http.RoundTripper
 }
 
 func defaultCollectionRuntime() collectionRuntime {
@@ -206,6 +213,20 @@ func runWith(
 		}
 	})
 
+	var uploadBackup func(context.Context, string) error
+	if cfg.B2Bucket == "" {
+		log.WarnContext(ctx, "off-host backups disabled; B2 variables are not set")
+	} else {
+		uploader := storage.NewB2Uploader(storage.B2Config{
+			KeyID:          cfg.B2KeyID.Reveal(),
+			ApplicationKey: cfg.B2ApplicationKey.Reveal(),
+			Bucket:         cfg.B2Bucket,
+			AuthURL:        runtime.B2AuthURL,
+			Transport:      runtime.B2Transport,
+		})
+		uploadBackup = uploader.Upload
+	}
+
 	backups := backupDeps{
 		DB:       db,
 		Dir:      backupDir(cfg.DatabasePath),
@@ -214,6 +235,7 @@ func runWith(
 		Clock:    systemClock{},
 		Sleep:    scheduler.SleepContext,
 		Log:      log,
+		Upload:   uploadBackup,
 	}
 	stopBackups := scheduler.Background(ctx, func(ctx context.Context) error {
 		return runBackups(ctx, backups)

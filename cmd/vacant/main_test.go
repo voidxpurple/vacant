@@ -101,8 +101,57 @@ func TestRunInvalidGoneAfterMissedRunsStopsTheStartAndNamesIt(t *testing.T) {
 	}
 }
 
+func localB2Server(t *testing.T, bucketName string, uploaded chan<- string) *httptest.Server {
+	t.Helper()
+	var srv *httptest.Server
+	srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/b2api/v4/b2_authorize_account":
+			if err := json.NewEncoder(w).Encode(map[string]any{
+				"authorizationToken": "acct-token",
+				"apiInfo": map[string]any{
+					"storageApi": map[string]any{
+						"apiUrl": srv.URL,
+						"allowed": map[string]any{
+							"buckets": []map[string]string{{"id": "b-1", "name": bucketName}},
+						},
+					},
+				},
+			}); err != nil {
+				t.Errorf("encode authorize: %v", err)
+			}
+		case "/b2api/v4/b2_get_upload_url":
+			if err := json.NewEncoder(w).Encode(map[string]string{
+				"uploadUrl":          srv.URL + "/upload",
+				"authorizationToken": "up-token",
+			}); err != nil {
+				t.Errorf("encode upload url: %v", err)
+			}
+		case "/upload":
+			if uploaded != nil {
+				select {
+				case uploaded <- r.Header.Get("X-Bz-File-Name"):
+				default:
+				}
+			}
+			if err := json.NewEncoder(w).Encode(map[string]string{"fileId": "f-1"}); err != nil {
+				t.Errorf("encode upload: %v", err)
+			}
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	t.Cleanup(srv.Close)
+	return srv
+}
+
 func TestRunWithRemovedVariablesWarnsOnceNamingThemAndNoValue(t *testing.T) {
 	const value = "value-that-must-not-leak"
+	srv := localB2Server(t, "vacant-backups", nil)
+	rt := defaultCollectionRuntime()
+	rt.B2AuthURL = srv.URL + "/b2api/v4/b2_authorize_account"
+	rt.B2Transport = srv.Client().Transport
 	fake := &serveCall{}
 	var out bytes.Buffer
 	env := validEnv(t, map[string]string{
@@ -110,9 +159,12 @@ func TestRunWithRemovedVariablesWarnsOnceNamingThemAndNoValue(t *testing.T) {
 		"DISCORD_APPLICATION_ID":   value,
 		"MESSAGE_LOCALE":           "fr",
 		"DISCORD_NOTIFY_ROLES":     value,
+		"B2_KEY_ID":                "b2-key-id",
+		"B2_APPLICATION_KEY":       "b2-app-key",
+		"B2_BUCKET":                "vacant-backups",
 	})
 
-	code := run(context.Background(), nil, lookupFrom(env), &out, fake.serve)
+	code := runWith(context.Background(), nil, lookupFrom(env), &out, fake.serve, rt)
 
 	if code != 0 || fake.calls != 1 {
 		t.Fatalf("code = %d, calls = %d, output %q; want the start", code, fake.calls, out.String())
@@ -131,13 +183,82 @@ func TestRunWithRemovedVariablesWarnsOnceNamingThemAndNoValue(t *testing.T) {
 	}
 }
 
-func TestRunWithOnlyTheTokenDoesNotWarn(t *testing.T) {
+func TestRunWithB2UnsetWarnsOnceAtStart(t *testing.T) {
 	var out bytes.Buffer
 
 	code := run(context.Background(), nil, lookupFrom(validEnv(t, nil)), &out, (&serveCall{}).serve)
 
+	if code != 0 {
+		t.Fatalf("code = %d, output %q; want 0", code, out.String())
+	}
+	if n := strings.Count(out.String(), `"level":"WARN"`); n != 1 {
+		t.Fatalf("output has %d warnings, want 1:\n%s", n, out.String())
+	}
+}
+
+func TestRunWithB2ConfiguredDoesNotWarnAndUploadsStartupSnapshot(t *testing.T) {
+	uploaded := make(chan string, 1)
+	srv := localB2Server(t, "vacant-backups", uploaded)
+	rt := defaultCollectionRuntime()
+	rt.B2AuthURL = srv.URL + "/b2api/v4/b2_authorize_account"
+	rt.B2Transport = srv.Client().Transport
+	var out bytes.Buffer
+	env := validEnv(t, map[string]string{
+		"B2_KEY_ID":          "b2-key-id",
+		"B2_APPLICATION_KEY": "b2-app-key",
+		"B2_BUCKET":          "vacant-backups",
+	})
+	serve := func(
+		ctx context.Context,
+		cfg config.Config,
+		store app.RecordStore,
+		bundles map[string]app.Messages,
+		emoji app.TagEmoji,
+		log *slog.Logger,
+		opts ...discord.BotOption,
+	) error {
+		select {
+		case name := <-uploaded:
+			if !strings.HasPrefix(name, "vacant-") {
+				t.Errorf("uploaded file = %q, want vacant-*", name)
+			}
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+		return (&serveCall{}).serve(ctx, cfg, store, bundles, emoji, log, opts...)
+	}
+
+	code := runWith(context.Background(), nil, lookupFrom(env), &out, serve, rt)
+
 	if code != 0 || strings.Contains(out.String(), `"level":"WARN"`) {
 		t.Fatalf("code = %d, output %q; want no warning", code, out.String())
+	}
+	for _, secret := range []string{"b2-key-id", "b2-app-key"} {
+		if strings.Contains(out.String(), secret) {
+			t.Errorf("output leaks %q", secret)
+		}
+	}
+}
+
+func TestRunWithPartlySetB2StopsStartAndRedactsValues(t *testing.T) {
+	const canaryKey = "canary-b2-key-id"
+	fake := &serveCall{}
+	var out bytes.Buffer
+	env := validEnv(t, map[string]string{"B2_KEY_ID": canaryKey})
+
+	code := run(context.Background(), nil, lookupFrom(env), &out, fake.serve)
+
+	if code == 0 || fake.calls != 0 {
+		t.Fatalf("code = %d, calls = %d, output %q; want failure before Discord", code, fake.calls, out.String())
+	}
+	got := out.String()
+	for _, want := range []string{"B2_APPLICATION_KEY", "B2_BUCKET"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("output %q does not name %s", got, want)
+		}
+	}
+	if strings.Contains(got, canaryKey) {
+		t.Errorf("output %q leaks B2_KEY_ID", got)
 	}
 }
 
@@ -222,19 +343,27 @@ func TestRunReportsAFailureOfTheDiscordSideWithoutTheSecret(t *testing.T) {
 	}
 }
 
-func TestNewLoggerRedactsToken(t *testing.T) {
+func TestNewLoggerRedactsTokenAndB2Credentials(t *testing.T) {
 	const canary = "canary-token-0123456789"
-	cfg := config.Config{DiscordToken: config.NewSecret(canary)}
+	const b2KeyID = "canary-b2-key-id-123"
+	const b2AppKey = "canary-b2-app-key-456"
+	cfg := config.Config{
+		DiscordToken:     config.NewSecret(canary),
+		B2KeyID:          config.NewSecret(b2KeyID),
+		B2ApplicationKey: config.NewSecret(b2AppKey),
+	}
 	var out bytes.Buffer
 	log := newLogger(&out, slog.LevelInfo, cfg)
 
-	log.Info(canary)
-	log.Info("plain attr", "value", canary)
-	log.Info("error attr", "err", errors.New("failed with "+canary))
+	log.Info(canary + " " + b2KeyID + " " + b2AppKey)
+	log.Info("plain attr", "value", canary, "id", b2KeyID, "app", b2AppKey)
+	log.Info("error attr", "err", errors.New("failed with "+canary+" "+b2KeyID+" "+b2AppKey))
 
 	got := out.String()
-	if strings.Contains(got, canary) {
-		t.Errorf("output leaks the token: %q", got)
+	for _, secret := range []string{canary, b2KeyID, b2AppKey} {
+		if strings.Contains(got, secret) {
+			t.Errorf("output leaks %q: %q", secret, got)
+		}
 	}
 	if !strings.Contains(got, "[REDACTED]") {
 		t.Errorf("output has no [REDACTED] marker: %q", got)

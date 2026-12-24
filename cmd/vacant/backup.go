@@ -29,6 +29,7 @@ type backupDeps struct {
 	Clock    app.Clock
 	Sleep    scheduler.Sleep
 	Log      *slog.Logger
+	Upload   func(context.Context, string) error
 }
 
 func backupDir(databasePath string) string {
@@ -39,6 +40,10 @@ func runBackups(ctx context.Context, deps backupDeps) error {
 	if err := os.MkdirAll(deps.Dir, 0o700); err != nil {
 		return fmt.Errorf("backup folder: %w", err)
 	}
+	if err := ctx.Err(); err != nil {
+		return fmt.Errorf("backup wait: %w", err)
+	}
+	backupOnce(ctx, deps)
 	for {
 		if err := deps.Sleep(ctx, deps.Interval); err != nil {
 			return fmt.Errorf("backup wait: %w", err)
@@ -61,6 +66,13 @@ func backupOnce(ctx context.Context, deps backupDeps) {
 		return
 	}
 	deps.Log.InfoContext(ctx, "backup written", "file", filepath.Base(path))
+	if deps.Upload != nil {
+		if err := deps.Upload(ctx, path); err != nil {
+			deps.Log.ErrorContext(ctx, "backup upload failed", "file", filepath.Base(path), "error", err)
+		} else {
+			deps.Log.InfoContext(ctx, "backup uploaded", "file", filepath.Base(path))
+		}
+	}
 	if err := storage.PruneBackups(deps.Dir, deps.Keep); err != nil {
 		deps.Log.ErrorContext(ctx, "backup pruning failed", "error", err)
 	}
