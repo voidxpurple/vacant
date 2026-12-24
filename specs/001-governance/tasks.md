@@ -225,3 +225,6 @@ numbers are filled in when the issues are created on GitHub.
 - #502
   A failed test step names the failing tests
   Size S. Milestone M5. Blocked by: none.
+- #533
+  Open contributions to people outside the Void community
+  Size XS. Milestone v0.2.0. Blocked by: none.

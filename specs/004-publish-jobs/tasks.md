@@ -214,3 +214,6 @@ numbers are filled in when the issues are created on GitHub.
 - #538
   Members can mute sources in their notifications
   Size S. Milestone v0.2.0. Blocked by: #520, #529, #530.
+- #522
+  Review the pt-BR text of the pinned guide post
+  Size XS. Milestone v0.2.0. Blocked by: none.

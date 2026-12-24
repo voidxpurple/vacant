@@ -187,3 +187,24 @@ numbers are filled in when the issues are created on GitHub.
 - #443
   At most 15 posts per run and per source, newest first
   Size S. Milestone M5. Blocked by: #442, #441.
+- #506
+  Keep a copy of the database outside the host
+  Size M. Milestone v0.2.0. Blocked by: none.
+- #519
+  Check the stored Jobicy jobs and switch the source on again
+  Size M. Milestone v0.2.0. Blocked by: #101.
+- #521
+  Read Himalayas through a path that robots.txt allows
+  Size S. Milestone v0.2.0. Blocked by: none.
+- #528
+  A Lever request that times out does not lose the company
+  Size S. Milestone v0.2.0. Blocked by: none.
+- #534
+  ADR-021: accept sources whose terms are silent
+  Size S. Milestone v0.2.0. Blocked by: none.
+- #535
+  Review ADR-010: more GitHub job repositories
+  Size S. Milestone v0.2.0. Blocked by: none.
+- #537
+  Add Lever companies from the career page list
+  Size XS. Milestone v0.2.0. Blocked by: none.
