@@ -67,6 +67,12 @@ type MemberFilter struct {
 	ContractTypes  []domain.ContractType
 	Locations      []NotifyLocation
 	IncludeNoStack bool
+
+	IncludeMissingData bool
+}
+
+func NewMemberFilter(userID string) MemberFilter {
+	return MemberFilter{UserID: userID, IncludeNoStack: true, IncludeMissingData: true}
 }
 
 func (f MemberFilter) IsEmpty() bool {
@@ -82,28 +88,23 @@ func (f MemberFilter) Matches(job domain.Job) bool {
 	if f.IsEmpty() {
 		return false
 	}
+	if !f.IncludeMissingData && job.HasMissingData() {
+		return false
+	}
 	if !matchesStacks(f.Stacks, f.IncludeNoStack, job.StackLanguages()) {
 		return false
 	}
 	if len(f.Areas) > 0 && !slices.Contains(f.Areas, job.Area()) {
 		return false
 	}
-	if len(f.Levels) > 0 && !slices.Contains(f.Levels, job.Level()) {
-		return false
-	}
-	if len(f.WorkModels) > 0 && !slices.Contains(f.WorkModels, job.WorkModel()) {
-		return false
-	}
-	if len(f.ContractTypes) > 0 && !slices.Contains(f.ContractTypes, job.ContractType()) {
-		return false
-	}
-	if len(f.Locations) > 0 {
-		loc := JobNotifyLocation(job)
-		if loc == "" || !slices.Contains(f.Locations, loc) {
-			return false
-		}
-	}
-	return true
+	return matchesInformed(f.Levels, job.Level()) &&
+		matchesInformed(f.WorkModels, job.WorkModel()) &&
+		matchesInformed(f.ContractTypes, job.ContractType()) &&
+		matchesInformed(f.Locations, JobNotifyLocation(job))
+}
+
+func matchesInformed[T ~string](allowed []T, value T) bool {
+	return len(allowed) == 0 || value == "" || slices.Contains(allowed, value)
 }
 
 func matchesStacks(
@@ -147,6 +148,7 @@ type MemberFilterStore interface {
 	ReadFilter(ctx context.Context, userID string) (MemberFilter, bool, error)
 	ListFilters(ctx context.Context) ([]MemberFilter, error)
 	SetIncludeNoStack(ctx context.Context, userID string, include bool) error
+	SetIncludeMissingData(ctx context.Context, userID string, include bool) error
 	ReplaceStacks(ctx context.Context, userID string, stacks []domain.ProgrammingLanguage) error
 	ReplaceAreas(ctx context.Context, userID string, areas []domain.Area) error
 	ReplaceLevels(ctx context.Context, userID string, levels []domain.Level) error
@@ -163,6 +165,9 @@ type PendingDM struct {
 	ThreadID      string
 	CreatedAt     time.Time
 	MissingFields int
+	Listed        bool
+	SourceName    string
+	SourceURL     string
 }
 
 type PendingDMStore interface {

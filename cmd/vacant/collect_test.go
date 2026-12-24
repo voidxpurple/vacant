@@ -103,8 +103,11 @@ func (f fakeSetup) ReadSetup(context.Context) (app.SetupRecord, bool, error) {
 
 type noRepository struct{}
 
-func (noRepository) IsPublished(context.Context, domain.Fingerprint) (bool, error) {
+func (noRepository) IsDuplicate(context.Context, domain.Fingerprint) (bool, error) {
 	return false, nil
+}
+func (noRepository) RecordListed(context.Context, domain.Fingerprint) (int, error) {
+	return 0, nil
 }
 func (noRepository) SaveJob(context.Context, domain.Job) error { return nil }
 func (noRepository) SavePending(context.Context, domain.Job, []domain.Framework) error {
@@ -815,11 +818,15 @@ func newRecordingRepository() *recordingRepository {
 	}
 }
 
-func (r *recordingRepository) IsPublished(_ context.Context, fp domain.Fingerprint) (bool, error) {
+func (r *recordingRepository) IsDuplicate(_ context.Context, fp domain.Fingerprint) (bool, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	_, ok := r.threads[fp]
 	return ok, nil
+}
+
+func (r *recordingRepository) RecordListed(context.Context, domain.Fingerprint) (int, error) {
+	return 0, nil
 }
 
 func (r *recordingRepository) SaveJob(ctx context.Context, job domain.Job) error {

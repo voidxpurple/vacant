@@ -32,6 +32,8 @@ const (
 	SearchOptionKeyword   = "keyword"
 	SearchOptionPage      = "page"
 
+	SearchOptionIncludeMissingData = "include_missing_data"
+
 	MessageSearchInvalidOption = "command.jobs.invalid_option"
 	MessageSearchMissingOption = "command.jobs.missing_option"
 	MessageSearchCooldown      = "command.jobs.cooldown"
@@ -68,6 +70,7 @@ func NewSearchCommand(
 		{Name: SearchOptionMinSalary, Kind: discord.ApplicationCommandOptionTypeInt, MinValue: &minOne},
 		{Name: SearchOptionPeriod, Choices: stringCatalog(domain.Periods())},
 		{Name: SearchOptionKeyword, Kind: discord.ApplicationCommandOptionTypeString},
+		{Name: SearchOptionIncludeMissingData, Kind: discord.ApplicationCommandOptionTypeBool},
 		{Name: SearchOptionPage, Kind: discord.ApplicationCommandOptionTypeInt, MinValue: &minOne},
 	}
 	return Command{
@@ -151,7 +154,7 @@ func runSearchCommand(
 	if err != nil {
 		return Reply{}, fmt.Errorf("render search results: %w", err)
 	}
-	return Reply{Text: text}, nil
+	return Reply{Text: text, Layout: true}, nil
 }
 
 func parseSearchQuery(options map[string]string) (app.Query, *app.QueryError) {
@@ -193,6 +196,11 @@ func parseSearchQuery(options map[string]string) (app.Query, *app.QueryError) {
 		}
 		query.Page = page
 	}
+	include, err := boolOption(options, SearchOptionIncludeMissingData)
+	if err != nil {
+		return app.Query{}, &app.QueryError{Field: SearchOptionIncludeMissingData, Reason: "unknown-value"}
+	}
+	query.ExcludeMissingData = include != nil && !*include
 	if qErr := parseSearchMinSalary(options[SearchOptionMinSalary], &query); qErr != nil {
 		return app.Query{}, qErr
 	}
@@ -268,6 +276,8 @@ func searchOptionForField(field string) (string, bool) {
 		"minimum_salary": SearchOptionMinSalary,
 		"period":         SearchOptionPeriod,
 		"page":           SearchOptionPage,
+
+		SearchOptionIncludeMissingData: SearchOptionIncludeMissingData,
 	}[field]
 	return option, ok
 }

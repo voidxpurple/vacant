@@ -746,7 +746,7 @@ func assertSearchHits(tb testing.TB, got app.SearchResult, wantTotal, wantPage i
 		if got.Hits[i].Job.Fingerprint() != wantFP {
 			tb.Fatalf("hit[%d] fingerprint = %s, want %s", i, got.Hits[i].Job.Fingerprint(), wantFP)
 		}
-		if got.Hits[i].ThreadID == "" {
+		if got.Hits[i].ThreadID == "" && !got.Hits[i].Listed {
 			tb.Fatalf("hit[%d] has empty thread id", i)
 		}
 	}

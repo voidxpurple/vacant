@@ -34,16 +34,19 @@ func (r *MemberFilterRepository) ReadFilter(ctx context.Context, userID string) 
 	if err != nil {
 		return app.MemberFilter{}, false, fmt.Errorf("read member filter: begin: %w", err)
 	}
-	var includeNoStack int
+	var includeNoStack, includeMissingData bool
 	err = tx.QueryRowContext(ctx,
-		"SELECT include_no_stack FROM member_filter WHERE user_id = ?", userID).Scan(&includeNoStack)
+		"SELECT include_no_stack, include_missing_data FROM member_filter WHERE user_id = ?", userID).
+		Scan(&includeNoStack, &includeMissingData)
 	if errors.Is(err, sql.ErrNoRows) {
 		return app.MemberFilter{}, false, rollback(tx)
 	}
 	if err != nil {
 		return app.MemberFilter{}, false, errors.Join(fmt.Errorf("read member filter: %w", err), rollback(tx))
 	}
-	filter, err := loadMemberFilter(ctx, tx, userID, includeNoStack != 0)
+	filter, err := loadMemberFilter(ctx, tx, app.MemberFilter{
+		UserID: userID, IncludeNoStack: includeNoStack, IncludeMissingData: includeMissingData,
+	})
 	if err != nil {
 		return app.MemberFilter{}, false, errors.Join(err, rollback(tx))
 	}
@@ -81,6 +84,19 @@ func (r *MemberFilterRepository) SetIncludeNoStack(ctx context.Context, userID s
 		ON CONFLICT (user_id) DO UPDATE SET include_no_stack = excluded.include_no_stack`,
 		userID, val)); err != nil {
 		return fmt.Errorf("set include_no_stack: %w", err)
+	}
+	return nil
+}
+
+func (r *MemberFilterRepository) SetIncludeMissingData(ctx context.Context, userID string, include bool) error {
+	if err := app.ValidateUserID(userID); err != nil {
+		return fmt.Errorf("set include_missing_data: %w", err)
+	}
+	if err := insertOne(r.db.ExecContext(ctx, `INSERT INTO member_filter (user_id, include_missing_data)
+		VALUES (?, ?)
+		ON CONFLICT (user_id) DO UPDATE SET include_missing_data = excluded.include_missing_data`,
+		userID, include)); err != nil {
+		return fmt.Errorf("set include_missing_data: %w", err)
 	}
 	return nil
 }
@@ -128,7 +144,8 @@ func (r *MemberFilterRepository) PendingDMs(ctx context.Context) ([]app.PendingD
 	if err := execOnly(tx.ExecContext(ctx, "DELETE FROM pending_dm WHERE created_at <= ?", cutoff)); err != nil {
 		return nil, errors.Join(fmt.Errorf("prune expired pending DMs: %w", err), rollback(tx))
 	}
-	rows, err := tx.QueryContext(ctx, `SELECT d.user_id, d.fingerprint, j.title, j.thread_id, d.created_at,
+	rows, err := tx.QueryContext(ctx, `SELECT d.user_id, d.fingerprint, j.title, COALESCE(j.thread_id, ''),
+		j.state = 'listed', j.source_name, j.source_url, d.created_at,
 		((j.contract_type IS NULL) +
 		 (j.level IS NULL) +
 		 (j.work_model IS NULL) +
@@ -136,7 +153,7 @@ func (r *MemberFilterRepository) PendingDMs(ctx context.Context) ([]app.PendingD
 		 (j.salary_kind = 'none')) AS missing_fields
 		FROM pending_dm d
 		JOIN job j ON j.fingerprint = d.fingerprint
-		WHERE j.thread_id IS NOT NULL
+		WHERE j.state IN ('published', 'listed')
 		ORDER BY missing_fields ASC, d.created_at ASC, d.user_id ASC, d.fingerprint ASC`)
 	if err != nil {
 		return nil, errors.Join(fmt.Errorf("list pending DMs: %w", err), rollback(tx))
@@ -144,24 +161,15 @@ func (r *MemberFilterRepository) PendingDMs(ctx context.Context) ([]app.PendingD
 	var out []app.PendingDM
 	for rows.Next() {
 		var (
-			userID        string
-			fingerprint   string
-			title         string
-			threadID      string
-			createdAt     int64
-			missingFields int
+			dm        app.PendingDM
+			createdAt int64
 		)
-		if err := rows.Scan(&userID, &fingerprint, &title, &threadID, &createdAt, &missingFields); err != nil {
+		if err := rows.Scan(&dm.UserID, &dm.Fingerprint, &dm.Title, &dm.ThreadID,
+			&dm.Listed, &dm.SourceName, &dm.SourceURL, &createdAt, &dm.MissingFields); err != nil {
 			return nil, errors.Join(fmt.Errorf("list pending DMs: scan: %w", err), rows.Close(), rollback(tx))
 		}
-		out = append(out, app.PendingDM{
-			UserID:        userID,
-			Fingerprint:   domain.Fingerprint(fingerprint),
-			Title:         title,
-			ThreadID:      threadID,
-			CreatedAt:     time.Unix(createdAt, 0).UTC(),
-			MissingFields: missingFields,
-		})
+		dm.CreatedAt = time.Unix(createdAt, 0).UTC()
+		out = append(out, dm)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, errors.Join(fmt.Errorf("list pending DMs: rows: %w", err), rows.Close(), rollback(tx))
@@ -233,24 +241,18 @@ func replaceDimension[T ~string](
 }
 
 func listFiltersTx(ctx context.Context, q querier) ([]app.MemberFilter, error) {
-	rows, err := q.QueryContext(ctx, "SELECT user_id, include_no_stack FROM member_filter ORDER BY user_id")
+	rows, err := q.QueryContext(ctx,
+		"SELECT user_id, include_no_stack, include_missing_data FROM member_filter ORDER BY user_id")
 	if err != nil {
 		return nil, fmt.Errorf("list member filters: %w", err)
 	}
-	type memberRow struct {
-		userID         string
-		includeNoStack bool
-	}
-	var members []memberRow
+	var members []app.MemberFilter
 	for rows.Next() {
-		var (
-			userID string
-			flag   int
-		)
-		if err := rows.Scan(&userID, &flag); err != nil {
+		var member app.MemberFilter
+		if err := rows.Scan(&member.UserID, &member.IncludeNoStack, &member.IncludeMissingData); err != nil {
 			return nil, errors.Join(fmt.Errorf("list member filters: scan: %w", err), rows.Close())
 		}
-		members = append(members, memberRow{userID: userID, includeNoStack: flag != 0})
+		members = append(members, member)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, errors.Join(fmt.Errorf("list member filters: rows: %w", err), rows.Close())
@@ -260,7 +262,7 @@ func listFiltersTx(ctx context.Context, q querier) ([]app.MemberFilter, error) {
 	}
 	out := make([]app.MemberFilter, 0, len(members))
 	for _, m := range members {
-		filter, err := loadMemberFilter(ctx, q, m.userID, m.includeNoStack)
+		filter, err := loadMemberFilter(ctx, q, m)
 		if err != nil {
 			if errors.Is(err, domain.ErrUnknownCatalogValue) {
 				continue
@@ -272,11 +274,8 @@ func listFiltersTx(ctx context.Context, q querier) ([]app.MemberFilter, error) {
 	return out, nil
 }
 
-func loadMemberFilter(ctx context.Context, q querier, userID string, includeNoStack bool) (app.MemberFilter, error) {
-	filter := app.MemberFilter{
-		UserID:         userID,
-		IncludeNoStack: includeNoStack,
-	}
+func loadMemberFilter(ctx context.Context, q querier, filter app.MemberFilter) (app.MemberFilter, error) {
+	userID := filter.UserID
 	var err error
 	if filter.Stacks, err = loadDimension(ctx, q,
 		"SELECT language FROM member_filter_stack WHERE user_id = ? ORDER BY language",

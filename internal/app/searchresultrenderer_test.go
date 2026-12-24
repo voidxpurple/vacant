@@ -301,23 +301,23 @@ func TestSearchResultRendererFailsWhenOutputExceedsLimit(t *testing.T) {
 		result app.SearchResult
 	}{
 		{
-			name: "results page over 2000 units",
+			name: "results page over 4000 units",
 			mutate: func(m app.Messages) {
-				m[app.MessageSearchPage] = strings.Repeat("x", maxBodyUnits)
+				m[app.MessageSearchPage] = strings.Repeat("x", 4000)
 			},
 			result: app.SearchResult{Hits: []app.SearchHit{hit}, Total: 1, Page: 1},
 		},
 		{
 			name: "surrogate pairs count as two UTF-16 units",
 			mutate: func(m app.Messages) {
-				m[app.MessageSearchNone] = strings.Repeat(emoji, 1001)
+				m[app.MessageSearchNone] = strings.Repeat(emoji, 2001)
 			},
 			result: app.SearchResult{Total: 0, Page: 1},
 		},
 		{
-			name: "out-of-range message over 2000 units",
+			name: "out-of-range message over 4000 units",
 			mutate: func(m app.Messages) {
-				m[app.MessageSearchPageOutOfRange] = strings.Repeat("x", maxBodyUnits+1)
+				m[app.MessageSearchPageOutOfRange] = strings.Repeat("x", 4001)
 			},
 			result: app.SearchResult{Total: 10, Page: 2},
 		},

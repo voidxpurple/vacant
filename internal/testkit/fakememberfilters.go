@@ -73,6 +73,12 @@ func (s *FakeMemberFilterStore) SetIncludeNoStack(_ context.Context, userID stri
 	return nil
 }
 
+func (s *FakeMemberFilterStore) SetIncludeMissingData(_ context.Context, userID string, include bool) error {
+	return s.update(userID, func(f *app.MemberFilter) {
+		f.IncludeMissingData = include
+	})
+}
+
 func (s *FakeMemberFilterStore) ReplaceStacks(_ context.Context, userID string, stacks []domain.ProgrammingLanguage) error {
 	return s.update(userID, func(f *app.MemberFilter) {
 		f.Stacks = domain.OrderLanguages(slices.Clone(stacks))
@@ -140,7 +146,7 @@ func (s *FakeMemberFilterStore) update(userID string, fn func(*app.MemberFilter)
 func (s *FakeMemberFilterStore) ensureLocked(userID string) app.MemberFilter {
 	filter, ok := s.filters[userID]
 	if !ok {
-		return app.MemberFilter{UserID: userID, IncludeNoStack: true}
+		return app.NewMemberFilter(userID)
 	}
 	return filter
 }

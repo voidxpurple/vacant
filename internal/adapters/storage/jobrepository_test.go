@@ -132,7 +132,7 @@ func TestJobRepositoryFailsOnAClosedDatabase(t *testing.T) {
 		t.Fatalf("close: %v", err)
 	}
 	job := testkit.ContractJob(t, "Backend Developer", "https://jobs.example/1")
-	if published, err := repo.IsPublished(ctx, job.Fingerprint()); err == nil || published {
+	if published, err := repo.IsDuplicate(ctx, job.Fingerprint()); err == nil || published {
 		t.Fatalf("IsPublished = %v, %v, want an error", published, err)
 	}
 	if err := repo.SaveJob(ctx, job); err == nil {

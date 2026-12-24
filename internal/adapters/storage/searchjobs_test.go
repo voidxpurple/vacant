@@ -52,55 +52,55 @@ func TestSearchQueriesUseIndexes(t *testing.T) {
 	}{
 		{
 			name:      "open published browse",
-			query:     "SELECT j.fingerprint FROM job j WHERE j.state = 'published' AND j.gone_at IS NULL ORDER BY j.published_at DESC, j.fingerprint ASC LIMIT 10",
+			query:     "SELECT j.fingerprint FROM job j WHERE j.state IN ('published', 'listed') AND j.gone_at IS NULL ORDER BY j.published_at DESC, j.fingerprint ASC LIMIT 10",
 			wantIndex: "job_search_published_open",
 		},
 		{
 			name:      "area filter",
-			query:     "SELECT COUNT(*) FROM job j WHERE j.state = 'published' AND j.gone_at IS NULL AND j.area = ?",
+			query:     "SELECT COUNT(*) FROM job j WHERE j.state IN ('published', 'listed') AND j.gone_at IS NULL AND j.area = ?",
 			args:      []any{"backend"},
 			wantIndex: "job_search_area",
 		},
 		{
 			name:      "level filter",
-			query:     "SELECT COUNT(*) FROM job j WHERE j.state = 'published' AND j.gone_at IS NULL AND j.level = ?",
+			query:     "SELECT COUNT(*) FROM job j WHERE j.state IN ('published', 'listed') AND j.gone_at IS NULL AND j.level = ?",
 			args:      []any{"senior"},
 			wantIndex: "job_search_level",
 		},
 		{
 			name:      "work model filter",
-			query:     "SELECT COUNT(*) FROM job j WHERE j.state = 'published' AND j.gone_at IS NULL AND j.work_model = ?",
+			query:     "SELECT COUNT(*) FROM job j WHERE j.state IN ('published', 'listed') AND j.gone_at IS NULL AND j.work_model = ?",
 			args:      []any{"remote"},
 			wantIndex: "job_search_work_model",
 		},
 		{
 			name:      "contract type filter",
-			query:     "SELECT COUNT(*) FROM job j WHERE j.state = 'published' AND j.gone_at IS NULL AND j.contract_type = ?",
+			query:     "SELECT COUNT(*) FROM job j WHERE j.state IN ('published', 'listed') AND j.gone_at IS NULL AND j.contract_type = ?",
 			args:      []any{"employee"},
 			wantIndex: "job_search_contract_type",
 		},
 		{
 			name: "salary filter",
-			query: "SELECT COUNT(*) FROM job j WHERE j.state = 'published' AND j.gone_at IS NULL AND " +
+			query: "SELECT COUNT(*) FROM job j WHERE j.state IN ('published', 'listed') AND j.gone_at IS NULL AND " +
 				"j.salary_kind <> 'none' AND j.salary_currency = ? AND j.salary_period = ? AND j.salary_max >= ?",
 			args:      []any{"BRL", "month", 800000},
 			wantIndex: "job_search_salary",
 		},
 		{
 			name:      "country index",
-			query:     "SELECT COUNT(*) FROM job j WHERE j.state = 'published' AND j.gone_at IS NULL AND j.country IS NOT NULL AND j.country = ?",
+			query:     "SELECT COUNT(*) FROM job j WHERE j.state IN ('published', 'listed') AND j.gone_at IS NULL AND j.country IS NOT NULL AND j.country = ?",
 			args:      []any{"BR"},
 			wantIndex: "job_search_country",
 		},
 		{
 			name:      "remote scope index",
-			query:     "SELECT COUNT(*) FROM job j WHERE j.state = 'published' AND j.gone_at IS NULL AND j.remote_scope = 'region' AND j.remote_region = ?",
+			query:     "SELECT COUNT(*) FROM job j WHERE j.state IN ('published', 'listed') AND j.gone_at IS NULL AND j.remote_scope = 'region' AND j.remote_region = ?",
 			args:      []any{"latam"},
 			wantIndex: "job_search_remote_scope",
 		},
 		{
 			name: "country filter",
-			query: "SELECT COUNT(*) FROM job j WHERE j.state = 'published' AND j.gone_at IS NULL AND (" +
+			query: "SELECT COUNT(*) FROM job j WHERE j.state IN ('published', 'listed') AND j.gone_at IS NULL AND (" +
 				"(j.country IS NOT NULL AND j.country = ?) OR " +
 				"j.remote_scope = 'worldwide' OR " +
 				"(j.remote_scope = 'countries' AND j.fingerprint IN (SELECT rc.fingerprint FROM remote_country rc WHERE rc.country = ?)) OR " +
@@ -110,7 +110,7 @@ func TestSearchQueriesUseIndexes(t *testing.T) {
 		},
 		{
 			name: "language filter",
-			query: "SELECT COUNT(*) FROM job j WHERE j.state = 'published' AND j.gone_at IS NULL AND " +
+			query: "SELECT COUNT(*) FROM job j WHERE j.state IN ('published', 'listed') AND j.gone_at IS NULL AND " +
 				"EXISTS (SELECT 1 FROM stack_language sl WHERE sl.fingerprint = j.fingerprint AND sl.language = ?)",
 			args:      []any{"Go"},
 			wantIndex: "stack_language_by_language",

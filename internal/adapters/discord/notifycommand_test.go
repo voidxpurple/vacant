@@ -98,9 +98,11 @@ func TestNotifyCommandsDeclareSetShowClearPublicWithIncludeNoStackBoolOption(t *
 			t.Fatalf("%s must be public", cmd.Name)
 		}
 	}
-	if len(cmds[0].Options) != 1 || cmds[0].Options[0].Name != adapter.NotifyOptionIncludeNoStack ||
-		cmds[0].Options[0].Kind != disgo.ApplicationCommandOptionTypeBool {
-		t.Fatalf("set options = %+v, want optional bool include_no_stack", cmds[0].Options)
+	if len(cmds[0].Options) != 2 || cmds[0].Options[0].Name != adapter.NotifyOptionIncludeNoStack ||
+		cmds[0].Options[0].Kind != disgo.ApplicationCommandOptionTypeBool ||
+		cmds[0].Options[1].Name != adapter.NotifyOptionIncludeMissingData ||
+		cmds[0].Options[1].Kind != disgo.ApplicationCommandOptionTypeBool {
+		t.Fatalf("set options = %+v, want bools include_no_stack and include_missing_data", cmds[0].Options)
 	}
 	if cmds[0].ComponentPrefix != adapter.NotifySetComponentPrefix || cmds[0].ComponentHandler == nil {
 		t.Fatalf("set command lacks component handler: %+v", cmds[0])
@@ -150,7 +152,7 @@ func TestNotifyCommandsRegisterInEnglishAndPortugueseWithoutAdminPermissions(t *
 				}
 			}
 			setOpts := subs[0].(map[string]any)["options"].([]any)
-			if len(setOpts) != 1 || setOpts[0].(map[string]any)["name"] != tc.opt ||
+			if len(setOpts) != 2 || setOpts[0].(map[string]any)["name"] != tc.opt ||
 				setOpts[0].(map[string]any)["type"] != float64(disgo.ApplicationCommandOptionTypeBool) {
 				t.Fatalf("set options = %v, want bool %q", setOpts, tc.opt)
 			}

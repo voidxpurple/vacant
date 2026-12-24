@@ -23,7 +23,8 @@ const (
 	NotifyShowName  = "show"
 	NotifyClearName = "clear"
 
-	NotifyOptionIncludeNoStack = "include_no_stack"
+	NotifyOptionIncludeNoStack     = "include_no_stack"
+	NotifyOptionIncludeMissingData = "include_missing_data"
 
 	NotifySetComponentPrefix = "notify:set:"
 	NotifySetStacksID        = NotifySetComponentPrefix + string(app.NotifyStacks)
@@ -71,6 +72,7 @@ func NewNotifyCommands(notify *app.Notify, bundles map[string]app.Messages) ([]C
 			Name: NotifySetName,
 			Options: []Option{
 				{Name: NotifyOptionIncludeNoStack, Kind: discord.ApplicationCommandOptionTypeBool},
+				{Name: NotifyOptionIncludeMissingData, Kind: discord.ApplicationCommandOptionTypeBool},
 			},
 			Public:           true,
 			ComponentPrefix:  NotifySetComponentPrefix,
@@ -128,6 +130,7 @@ func validateNotifyBundles(bundles map[string]app.Messages) (map[string]app.Mess
 	}
 	showTokens := []string{
 		"{stacks}", "{areas}", "{levels}", "{work_models}", "{contract_types}", "{locations}", "{include_no_stack}",
+		"{include_missing_data}",
 	}
 	cloned := make(map[string]app.Messages, len(bundles))
 	for locale, messages := range bundles {
@@ -159,19 +162,19 @@ func notifyBundleFor(bundles map[string]app.Messages, locale string) (app.Messag
 
 func handleNotifySet(notify *app.Notify, bundles map[string]app.Messages) Handler {
 	return func(ctx context.Context, call Call) (Reply, error) {
-		var includeNoStack *bool
-		if raw, ok := call.Options[NotifyOptionIncludeNoStack]; ok {
-			parsed, err := strconv.ParseBool(raw)
-			if err != nil {
-				return Reply{}, fmt.Errorf("parse %s: %w", NotifyOptionIncludeNoStack, err)
-			}
-			includeNoStack = &parsed
+		includeNoStack, err := boolOption(call.Options, NotifyOptionIncludeNoStack)
+		if err != nil {
+			return Reply{}, err
+		}
+		includeMissingData, err := boolOption(call.Options, NotifyOptionIncludeMissingData)
+		if err != nil {
+			return Reply{}, err
 		}
 		messages, err := notifyBundleFor(bundles, call.Locale)
 		if err != nil {
 			return Reply{}, err
 		}
-		result, err := notify.OpenSet(ctx, call.UserID, includeNoStack, call.Locale)
+		result, err := notify.OpenSet(ctx, call.UserID, includeNoStack, includeMissingData, call.Locale)
 		if err != nil {
 			return Reply{}, fmt.Errorf("notify set: %w", err)
 		}
@@ -344,9 +347,11 @@ func buildMenu[T ~string](
 }
 
 func formatNotifyFilterValues(filter app.MemberFilter, messages app.Messages) map[string]string {
-	includeText := messages[MessageNotifyNo]
-	if filter.IncludeNoStack {
-		includeText = messages[MessageNotifyYes]
+	yesNo := func(value bool) string {
+		if value {
+			return messages[MessageNotifyYes]
+		}
+		return messages[MessageNotifyNo]
 	}
 	return map[string]string{
 		"stacks": formatDimensionList(filter.Stacks, messages[MessageNotifyAny], func(l domain.ProgrammingLanguage) string {
@@ -367,8 +372,21 @@ func formatNotifyFilterValues(filter app.MemberFilter, messages app.Messages) ma
 		"locations": formatDimensionList(filter.Locations, messages[MessageNotifyAny], func(l app.NotifyLocation) string {
 			return notifyLocationLabel(l, messages)
 		}),
-		"include_no_stack": includeText,
+		"include_no_stack":     yesNo(filter.IncludeNoStack),
+		"include_missing_data": yesNo(filter.IncludeMissingData),
 	}
+}
+
+func boolOption(options map[string]string, name string) (*bool, error) {
+	raw, ok := options[name]
+	if !ok {
+		return nil, nil
+	}
+	parsed, err := strconv.ParseBool(raw)
+	if err != nil {
+		return nil, fmt.Errorf("parse %s: %w", name, err)
+	}
+	return &parsed, nil
 }
 
 func formatDimensionList[T any](items []T, fallback string, label func(T) string) string {

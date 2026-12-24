@@ -56,6 +56,7 @@ type Reply struct {
 	Components []discord.LayoutComponent
 	Extra      []Reply
 	Followups  []Reply
+	Layout     bool
 }
 
 type Handler func(ctx context.Context, call Call) (Reply, error)
@@ -540,6 +541,9 @@ func (c *Commands) Handle(ctx context.Context, call Call) error {
 	if err != nil {
 		return c.failed(ctx, call.InteractionID, call.Token, messages, fmt.Errorf("command %s: %w", name, err))
 	}
+	if reply.Layout {
+		return c.replaceWithLayout(ctx, call.InteractionID, call.Token, text)
+	}
 	if err := c.replace(ctx, call.InteractionID, call.Token, text, reply.Components); err != nil {
 		return err
 	}
@@ -693,6 +697,16 @@ func (c *Commands) replace(
 	if components != nil {
 		update.Components = &components
 	}
+	return c.update(ctx, id, token, update)
+}
+
+func (c *Commands) replaceWithLayout(ctx context.Context, id snowflake.ID, token, text string) error {
+	flags := discord.MessageFlagIsComponentsV2
+	components := []discord.LayoutComponent{discord.NewTextDisplay(text)}
+	return c.update(ctx, id, token, discord.MessageUpdate{Components: &components, Flags: &flags})
+}
+
+func (c *Commands) update(ctx context.Context, id snowflake.ID, token string, update discord.MessageUpdate) error {
 	message, err := c.responder.UpdateInteractionResponse(c.applicationID, token, update, rest.WithCtx(ctx))
 	if err != nil {
 		return fmt.Errorf("replace the response to interaction %s: %w", id, err)

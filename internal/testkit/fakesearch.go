@@ -26,15 +26,15 @@ func (r *FakeRepository) SearchJobs(ctx context.Context, query app.Query) (app.S
 	keyword := app.NormalizeSearchText(query.Keyword)
 	var matches []app.SearchHit
 	for fp, job := range r.jobs {
-		threadID, published := r.threads[fp]
-		if !published || threadID == "" {
+		threadID := r.threads[fp]
+		if threadID == "" && !r.listed[fp] {
 			continue
 		}
 		if _, gone := r.gone[fp]; gone {
 			continue
 		}
 		if matchesQuery(job, query, keyword) {
-			matches = append(matches, app.SearchHit{Job: job, ThreadID: threadID})
+			matches = append(matches, app.SearchHit{Job: job, ThreadID: threadID, Listed: threadID == ""})
 		}
 	}
 	slices.SortFunc(matches, compareSearchHits)
@@ -55,13 +55,16 @@ func matchesQuery(job domain.Job, query app.Query, keyword string) bool {
 	if query.Area != "" && job.Area() != query.Area {
 		return false
 	}
-	if query.Level != "" && job.Level() != query.Level {
+	if query.ExcludeMissingData && job.HasMissingData() {
 		return false
 	}
-	if query.WorkModel != "" && job.WorkModel() != query.WorkModel {
+	if query.Level != "" && job.Level() != "" && job.Level() != query.Level {
 		return false
 	}
-	if query.ContractType != "" && job.ContractType() != query.ContractType {
+	if query.WorkModel != "" && job.WorkModel() != "" && job.WorkModel() != query.WorkModel {
+		return false
+	}
+	if query.ContractType != "" && job.ContractType() != "" && job.ContractType() != query.ContractType {
 		return false
 	}
 	if query.Language != "" && !slices.Contains(job.StackLanguages(), query.Language) {
@@ -70,7 +73,7 @@ func matchesQuery(job domain.Job, query app.Query, keyword string) bool {
 	if !matchesSalary(job.Salary(), query) {
 		return false
 	}
-	if query.Country != (domain.Country{}) && !matchesCountry(job.Location(), query.Country) {
+	if query.Country != (domain.Country{}) && !job.Location().IsZero() && !matchesCountry(job.Location(), query.Country) {
 		return false
 	}
 	if keyword != "" && !matchesKeyword(job, keyword) {

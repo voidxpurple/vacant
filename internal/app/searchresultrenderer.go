@@ -5,6 +5,8 @@ import (
 	"maps"
 	"strconv"
 	"strings"
+
+	"vacant/internal/domain"
 )
 
 const (
@@ -12,6 +14,8 @@ const (
 	MessageSearchNone           = "search.none"
 	MessageSearchPageOutOfRange = "search.page_out_of_range"
 )
+
+const maxSearchUnits = 4000
 
 type SearchResultRenderer struct {
 	messages Messages
@@ -40,7 +44,7 @@ func (r SearchResultRenderer) Render(result SearchResult) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if units(text) > maxPostBodyUnits {
+	if units(text) > maxSearchUnits {
 		return "", fmt.Errorf("search results page %d: %w", result.Page, ErrPostTooLong)
 	}
 	return text, nil
@@ -77,22 +81,42 @@ func (r SearchResultRenderer) renderText(result SearchResult) (string, error) {
 		return "", fmt.Errorf("%w: total %d is below hits up to page %d", ErrInvalidQuery, result.Total, result.Page)
 	}
 
-	start := (result.Page - 1) * SearchPageSize
-	lines := make([]string, 0, len(result.Hits)+1)
-	for i, hit := range result.Hits {
-		if strings.TrimSpace(hit.ThreadID) == "" {
+	for _, hit := range result.Hits {
+		if !hit.Listed && strings.TrimSpace(hit.ThreadID) == "" {
 			return "", fmt.Errorf("%w: search hit %s has no thread id", ErrInvalidQuery, hit.Job.Fingerprint())
 		}
-		line := fmt.Sprintf("%d. <#%s> · %s", start+i+1, hit.ThreadID, salaryText(r.messages, hit.Job.Salary()))
-		lines = append(lines, line)
 	}
-	lines = append(lines, fillSearchTokens(
+	indicator := fillSearchTokens(
 		r.messages[MessageSearchPage],
 		"{page}", strconv.Itoa(result.Page),
 		"{pages}", strconv.Itoa(pages),
 		"{total}", strconv.Itoa(result.Total),
-	))
-	return strings.Join(lines, "\n"), nil
+	)
+	text := ""
+	for limit := domain.MaxTitleLength * 2; limit > 1; limit-- {
+		text = r.renderPage(result, indicator, limit)
+		if units(text) <= maxSearchUnits {
+			break
+		}
+	}
+	return text, nil
+}
+
+func (r SearchResultRenderer) renderPage(result SearchResult, indicator string, titleLimit int) string {
+	start := (result.Page - 1) * SearchPageSize
+	escaper := markdownEscaper()
+	lines := make([]string, 0, len(result.Hits)+1)
+	for i, hit := range result.Hits {
+		salary := salaryText(r.messages, hit.Job.Salary())
+		if !hit.Listed {
+			lines = append(lines, fmt.Sprintf("%d. <#%s> · %s", start+i+1, hit.ThreadID, salary))
+			continue
+		}
+		title := truncateMarkdown(escaper.Replace, hit.Job.Title(), titleLimit)
+		lines = append(lines, fmt.Sprintf("%d. %s · %s · %s",
+			start+i+1, markdownLink(title, hit.Job.SourceURL()), hit.Job.SourceName(), salary))
+	}
+	return strings.Join(append(lines, indicator), "\n")
 }
 
 func fillSearchTokens(template string, pairs ...string) string {

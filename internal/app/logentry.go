@@ -17,6 +17,7 @@ const (
 	MessageLogUnknown            = "log.unknown"
 	MessageLogResultPublished    = "log.result.published"
 	MessageLogResultRejected     = "log.result.rejected"
+	MessageLogResultListed       = "log.result.listed"
 	MessageLogFieldRole          = "log.field.role"
 	MessageLogFieldJobLink       = "log.field.job_link"
 	MessageLogFieldApplyLink     = "log.field.apply_link"
@@ -43,6 +44,7 @@ type LogResult string
 const (
 	LogResultPublished LogResult = "published"
 	LogResultRejected  LogResult = "rejected"
+	LogResultListed    LogResult = "listed"
 )
 
 type LogEntry struct {
@@ -140,6 +142,7 @@ func LogMessageKeys() []string {
 		MessageLogUnknown,
 		MessageLogResultPublished,
 		MessageLogResultRejected,
+		MessageLogResultListed,
 		MessageLogFieldRole,
 		MessageLogFieldJobLink,
 		MessageLogFieldApplyLink,
@@ -196,17 +199,7 @@ func NewLogRenderer(messages Messages) (LogRenderer, error) {
 	return LogRenderer{
 		messages:  maps.Clone(messages),
 		languages: display.Languages(localeTag),
-		escaper: strings.NewReplacer(
-			`\`, `\\`,
-			`*`, `\*`,
-			`_`, `\_`,
-			`~`, `\~`,
-			"`", "\\`",
-			`|`, `\|`,
-			`>`, `\>`,
-			`[`, `\[`,
-			`]`, `\]`,
-		),
+		escaper:   markdownEscaper(),
 	}, nil
 }
 
@@ -241,7 +234,7 @@ func (r LogRenderer) RenderEntry(entry LogEntry) string {
 		r.line(MessageLogFieldResult, r.resultText(entry.Result)),
 		r.line(MessageLogFieldReason, r.reasonText(entry.Reason)),
 	}
-	if entry.Result == LogResultPublished {
+	if entry.Result != LogResultRejected {
 		block4Lines = append(block4Lines, r.line(MessageLogFieldNotifications, r.notificationsText(entry)))
 	}
 	block4 := strings.Join(block4Lines, "\n")
@@ -272,20 +265,38 @@ func (r LogRenderer) renderTitle(entry LogEntry) string {
 }
 
 func (r LogRenderer) truncateEscaped(raw string, limit int) string {
+	return truncateMarkdown(r.escape, raw, limit)
+}
+
+func markdownEscaper() *strings.Replacer {
+	return strings.NewReplacer(
+		`\`, `\\`,
+		`*`, `\*`,
+		`_`, `\_`,
+		`~`, `\~`,
+		"`", "\\`",
+		`|`, `\|`,
+		`>`, `\>`,
+		`[`, `\[`,
+		`]`, `\]`,
+	)
+}
+
+func truncateMarkdown(escape func(string) string, raw string, limit int) string {
 	limit = max(limit, 2)
-	escaped := r.escape(raw)
+	escaped := escape(raw)
 	if units(escaped) <= limit {
 		return escaped
 	}
 	var kept strings.Builder
 	for _, ch := range raw {
 		next := kept.String() + string(ch)
-		if units(r.escape(next))+units(ellipsis) > limit {
+		if units(escape(next))+units(ellipsis) > limit {
 			break
 		}
 		kept.WriteRune(ch)
 	}
-	return r.escape(kept.String()) + ellipsis
+	return escape(kept.String()) + ellipsis
 }
 
 func (r LogRenderer) line(key, value string) string {
@@ -301,10 +312,14 @@ func (r LogRenderer) formatURL(raw string, maxUnits int) string {
 }
 
 func (r LogRenderer) resultText(result LogResult) string {
-	if result == LogResultPublished {
+	switch result {
+	case LogResultPublished:
 		return r.messages[MessageLogResultPublished]
+	case LogResultListed:
+		return r.messages[MessageLogResultListed]
+	default:
+		return r.messages[MessageLogResultRejected]
 	}
-	return r.messages[MessageLogResultRejected]
 }
 
 func (r LogRenderer) reasonText(raw string) string {

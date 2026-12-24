@@ -127,7 +127,7 @@ func TestRecordThreadCommitsThreadWhenDMQueuingFails(t *testing.T) {
 		t.Fatalf("RecordThread = %v, want ErrDMsNotQueued", err)
 	}
 
-	published, err := jobs.IsPublished(ctx, job.Fingerprint())
+	published, err := jobs.IsDuplicate(ctx, job.Fingerprint())
 	if err != nil || !published {
 		t.Fatalf("IsPublished = (%v, %v), want (true, nil)", published, err)
 	}
@@ -162,7 +162,7 @@ func TestRecordThreadDoesNotWrapErrDMsNotQueuedWhenCommitFails(t *testing.T) {
 		t.Fatalf("RecordThread = %v, must not wrap ErrDMsNotQueued when commit fails", err)
 	}
 
-	published, err := jobs.IsPublished(ctx, job.Fingerprint())
+	published, err := jobs.IsDuplicate(ctx, job.Fingerprint())
 	if err != nil || published {
 		t.Fatalf("IsPublished = (%v, %v), want (false, nil)", published, err)
 	}

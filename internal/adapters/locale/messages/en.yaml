@@ -90,6 +90,8 @@ command.name.notify.set: set
 command.description.notify.set: Set your job notification filters
 command.name.notify.set.include_no_stack: include_no_stack
 command.description.notify.set.include_no_stack: Include jobs without a detected stack when filtering by stack
+command.name.notify.set.include_missing_data: include_missing_data
+command.description.notify.set.include_missing_data: Receive jobs with no contract, level, work model or location
 command.name.notify.show: show
 command.description.notify.show: Show your saved notification filters
 command.name.notify.clear: clear
@@ -109,7 +111,7 @@ command.notify.dm_blocked: Filters saved, but the bot could not send you a direc
 command.notify.confirm_dm: Your job notification filters are active. You will receive a direct message here when a new matching job is published.
 command.notify.empty: You have no notification filters saved. Use /notify set to configure them.
 command.notify.cleared: Your notification filters and pending deliveries were cleared.
-command.notify.show: "Your saved notification filters:\n- **Stacks:** {stacks}\n- **Areas:** {areas}\n- **Levels:** {levels}\n- **Work models:** {work_models}\n- **Contract types:** {contract_types}\n- **Locations:** {locations}\n- **Include jobs without stack:** {include_no_stack}"
+command.notify.show: "Your saved notification filters:\n- **Stacks:** {stacks}\n- **Areas:** {areas}\n- **Levels:** {levels}\n- **Work models:** {work_models}\n- **Contract types:** {contract_types}\n- **Locations:** {locations}\n- **Include jobs without stack:** {include_no_stack}\n- **Include jobs with missing data:** {include_missing_data}"
 command.notify.any: Any
 command.notify.yes: "Yes"
 command.notify.no: "No"
@@ -140,6 +142,8 @@ command.name.jobs.search.period: period
 command.description.jobs.search.period: Salary period for minimum salary (defaults to month)
 command.name.jobs.search.keyword: keyword
 command.description.jobs.search.keyword: Search in job title, company or summary
+command.name.jobs.search.include_missing_data: include_missing_data
+command.description.jobs.search.include_missing_data: Show jobs with no contract, level, work model or location
 command.name.jobs.search.page: page
 command.description.jobs.search.page: Result page number (10 results per page)
 command.choice.jobs.search.area.backend: Backend
@@ -178,6 +182,7 @@ dm.job_alert: "New job matching your filters: **{title}**\n{link}"
 log.unknown: Unknown
 log.result.published: Published
 log.result.rejected: Rejected
+log.result.listed: Listed
 log.field.role: Role
 log.field.job_link: Job link
 log.field.apply_link: Apply link
@@ -226,4 +231,4 @@ log.reason.language-unknown: Unknown posting language
 log.reason.too-old: Job is older than 30 days
 log.reason.stale: Job marked as stale by the source
 guide.title: How Vacant works
-guide.body: "**How jobs are collected and posted**\nVacant reads its job sources on a schedule, keeps the jobs that pass the community policy, and publishes each one once.\n\n**Post title**\nEach post title shows `[language · scope] level · area · stack languages | company` (stack languages are omitted when none are detected).\n\n**Forum tags**\nPosts are tagged with their area, work model, and contract type.\n\n**Notification filters**\nYou can receive job alerts by direct message using six filters: stacks, areas, levels, work models, contract types, and locations (Brazil covers onsite or hybrid jobs in BR and remote jobs open only to BR; International covers jobs abroad, worldwide, regional, or remote for other countries). Values inside a filter match with OR, and all non-empty filters match together with AND. Nothing is sent until you save at least one filter. You can view or delete your stored filters and pending deliveries at any time.\n\n**Commands**\n- `/notify set` — set or update your notification filters\n- `/notify show` — view your saved filters\n- `/notify clear` — delete your saved filters and pending deliveries\n- `/jobs search` — search published jobs by area, level, work model, contract, language, salary, country, or keyword"
+guide.body: "**How jobs are collected and posted**\nVacant reads its job sources on a schedule, keeps the jobs that pass the community policy, and publishes each one once.\n\n**Post title**\nEach post title shows `[language · scope] level · area · stack languages | company` (stack languages are omitted when none are detected).\n\n**Forum tags**\nPosts are tagged with their area, work model, and contract type.\n\n**Notification filters**\nYou can receive job alerts by direct message using six filters: stacks, areas, levels, work models, contract types, and locations (Brazil covers onsite or hybrid jobs in BR and remote jobs open only to BR; International covers jobs abroad, worldwide, regional, or remote for other countries). Values inside a filter match with OR, and all non-empty filters match together with AND. Nothing is sent until you save at least one filter. The `include_missing_data` option, on by default, says whether you receive jobs with no contract type, level, work model or location. A job with little data has no post and arrives with its source link. You can view or delete your stored filters and pending deliveries at any time.\n\n**Commands**\n- `/notify set` — set or update your notification filters\n- `/notify show` — view your saved filters\n- `/notify clear` — delete your saved filters and pending deliveries\n- `/jobs search` — search published jobs by area, level, work model, contract, language, salary, country, or keyword"

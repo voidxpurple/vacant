@@ -77,6 +77,7 @@ type FakeRepository struct {
 	jobs          map[domain.Fingerprint]domain.Job
 	frameworks    map[domain.Fingerprint][]domain.Framework
 	threads       map[domain.Fingerprint]string
+	listed        map[domain.Fingerprint]bool
 	rejections    []StoredRejection
 	clock         app.Clock
 	memberFilters app.MemberFilterStore
@@ -93,6 +94,7 @@ func NewFakeRepository() *FakeRepository {
 		jobs:       map[domain.Fingerprint]domain.Job{},
 		frameworks: map[domain.Fingerprint][]domain.Framework{},
 		threads:    map[domain.Fingerprint]string{},
+		listed:     map[domain.Fingerprint]bool{},
 		gone:       map[domain.Fingerprint]goneRecord{},
 		missed:     map[domain.Fingerprint]int{},
 	}
@@ -110,12 +112,12 @@ func (r *FakeRepository) FailRecordThreadWith(err error) { r.recordThread = err 
 
 func (r *FakeRepository) WithMemberFilters(store app.MemberFilterStore) { r.memberFilters = store }
 
-func (r *FakeRepository) IsPublished(_ context.Context, fingerprint domain.Fingerprint) (bool, error) {
+func (r *FakeRepository) IsDuplicate(_ context.Context, fingerprint domain.Fingerprint) (bool, error) {
 	if r.err != nil {
 		return false, r.err
 	}
 	_, found := r.threads[fingerprint]
-	return found, nil
+	return found || r.listed[fingerprint], nil
 }
 
 func (r *FakeRepository) SaveJob(ctx context.Context, job domain.Job) error {
@@ -142,7 +144,7 @@ func (r *FakeRepository) PendingJobs(_ context.Context, source string) ([]app.Pe
 		if job.SourceName() != source {
 			continue
 		}
-		if _, published := r.threads[fp]; published {
+		if _, published := r.threads[fp]; published || r.listed[fp] {
 			continue
 		}
 		if _, gone := r.gone[fp]; gone {
@@ -206,7 +208,25 @@ func (r *FakeRepository) RecordThread(ctx context.Context, fingerprint domain.Fi
 	}
 	_, already := r.threads[fingerprint]
 	r.threads[fingerprint] = threadID
-	if already || r.memberFilters == nil {
+	if already {
+		return 0, nil
+	}
+	return r.matchingMembers(ctx, fingerprint)
+}
+
+func (r *FakeRepository) RecordListed(ctx context.Context, fingerprint domain.Fingerprint) (int, error) {
+	if r.err != nil {
+		return 0, r.err
+	}
+	if _, published := r.threads[fingerprint]; published || r.listed[fingerprint] {
+		return 0, nil
+	}
+	r.listed[fingerprint] = true
+	return r.matchingMembers(ctx, fingerprint)
+}
+
+func (r *FakeRepository) matchingMembers(ctx context.Context, fingerprint domain.Fingerprint) (int, error) {
+	if r.memberFilters == nil {
 		return 0, nil
 	}
 	job, ok := r.jobs[fingerprint]

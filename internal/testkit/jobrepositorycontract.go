@@ -179,6 +179,7 @@ func RunJobRepositoryContract(t *testing.T, open func(tb testing.TB) RepositoryH
 	runGoneContract(t, open)
 	runPendingJobsContract(t, open)
 	runSearchContract(t, open)
+	runListedContract(t, open)
 }
 
 func runGoneContract(t *testing.T, open func(tb testing.TB) RepositoryHarness) {
@@ -435,7 +436,7 @@ func mustNil(tb testing.TB, what string, err error) {
 
 func assertPublished(tb testing.TB, repo app.JobRepository, fp domain.Fingerprint, want bool) {
 	tb.Helper()
-	got, err := repo.IsPublished(context.Background(), fp)
+	got, err := repo.IsDuplicate(context.Background(), fp)
 	if err != nil {
 		tb.Fatalf("IsPublished: %v", err)
 	}

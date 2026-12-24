@@ -394,7 +394,7 @@ func logRun(ctx context.Context, log *slog.Logger, name string, report app.Colle
 			log.WarnContext(ctx, "gone jobs failed", "source", source.Source, "error", source.GoneErr)
 		}
 		log.InfoContext(ctx, "source collected",
-			"source", source.Source, "fetched", source.Fetched, "published", source.Published,
+			"source", source.Source, "fetched", source.Fetched, "published", source.Published, "listed", source.Listed,
 			"duplicates", source.Duplicates, "rejected", source.Rejected)
 	}
 }

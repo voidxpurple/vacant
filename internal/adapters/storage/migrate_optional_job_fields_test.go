@@ -95,7 +95,7 @@ func TestMigrateOptionalJobFieldsPreservesStoredJobsFiltersAndDMs(t *testing.T) 
 	jobs := NewJobRepository(db, clock)
 	filters := NewMemberFilterRepository(db, clock)
 
-	published, err := jobs.IsPublished(ctx, "fp-pub")
+	published, err := jobs.IsDuplicate(ctx, "fp-pub")
 	if err != nil || !published {
 		t.Fatalf("IsPublished(fp-pub) = (%v, %v), want (true, nil)", published, err)
 	}

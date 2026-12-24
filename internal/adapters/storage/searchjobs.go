@@ -58,7 +58,7 @@ func searchJobsTx(ctx context.Context, tx *sql.Tx, query app.Query) (app.SearchR
 		if err != nil {
 			return app.SearchResult{}, fmt.Errorf("search jobs: rebuild %s: %w", row.fingerprint, err)
 		}
-		hits = append(hits, app.SearchHit{Job: job, ThreadID: row.threadID.String})
+		hits = append(hits, app.SearchHit{Job: job, ThreadID: row.threadID.String, Listed: !row.threadID.Valid})
 	}
 	return app.SearchResult{Hits: hits, Total: total, Page: query.Page}, nil
 }
@@ -111,8 +111,13 @@ func buildSearchSelect(where string, whereArgs []any, offset int) (string, []any
 }
 
 func buildSearchWhere(query app.Query) (string, []any) {
-	clauses := []string{"j.state = 'published'", "j.gone_at IS NULL"}
+	clauses := []string{"j.state IN ('published', 'listed')", "j.gone_at IS NULL"}
 	var args []any
+	if query.ExcludeMissingData {
+		clauses = append(clauses,
+			"j.contract_type IS NOT NULL AND j.level IS NOT NULL AND j.work_model IS NOT NULL "+
+				"AND (j.country IS NOT NULL OR j.remote_scope IS NOT NULL)")
+	}
 
 	for _, eq := range []struct {
 		column string
@@ -124,7 +129,11 @@ func buildSearchWhere(query app.Query) (string, []any) {
 		{"j.contract_type", string(query.ContractType)},
 	} {
 		if eq.value != "" {
-			clauses = append(clauses, eq.column+" = ?")
+			if eq.column == "j.area" {
+				clauses = append(clauses, eq.column+" = ?")
+			} else {
+				clauses = append(clauses, "("+eq.column+" = ? OR "+eq.column+" IS NULL)")
+			}
 			args = append(args, eq.value)
 		}
 	}
@@ -166,6 +175,7 @@ func appendCountryFilter(clauses []string, args []any, country domain.Country) (
 	}
 	code := country.Code()
 	branches := []string{
+		"(j.country IS NULL AND j.remote_scope IS NULL)",
 		"(j.country IS NOT NULL AND j.country = ?)",
 		"j.remote_scope = 'worldwide'",
 		"(j.remote_scope = 'countries' AND j.fingerprint IN (SELECT rc.fingerprint FROM remote_country rc WHERE rc.country = ?))",
