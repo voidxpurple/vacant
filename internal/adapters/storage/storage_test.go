@@ -335,7 +335,15 @@ func TestJobTableEnforcesTheShapeOfAJob(t *testing.T) {
 		{"range with the minimum over the maximum", func(r map[string]any) {
 			r["salary_kind"], r["salary_min"], r["salary_max"] = "range", 1200000, 900000
 		}, false},
-		{"no location", func(r map[string]any) { r["country"] = nil }, false},
+		{"no location on onsite job", func(r map[string]any) { r["country"] = nil }, true},
+		{"no location on remote job", func(r map[string]any) { r["work_model"], r["country"] = "remote", nil }, true},
+		{"no contract, level, work model or location", func(r map[string]any) {
+			r["contract_type"], r["work_model"], r["level"], r["country"] = nil, nil, nil, nil
+		}, true},
+		{"no work model with a country", func(r map[string]any) { r["work_model"] = nil }, true},
+		{"no work model with a remote scope", func(r map[string]any) {
+			r["work_model"], r["country"], r["remote_scope"] = nil, nil, "worldwide"
+		}, false},
 		{"a country and a remote scope", func(r map[string]any) { r["remote_scope"] = "worldwide" }, false},
 		{"unknown remote scope", func(r map[string]any) { r["country"], r["remote_scope"] = nil, "galaxy" }, false},
 		{"region scope without a region", func(r map[string]any) { r["country"], r["remote_scope"] = nil, "region" }, false},

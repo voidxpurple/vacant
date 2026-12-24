@@ -161,8 +161,9 @@ func insertJob(ctx context.Context, tx *sql.Tx, job domain.Job, frameworks []dom
 	) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending')
 	ON CONFLICT (fingerprint) DO NOTHING`,
 		fingerprint, job.Title(), job.Company(), job.SourceName(), job.SourceURL(),
-		job.ApplyLink(), job.Summary(), string(job.ContractType()), string(job.WorkModel()),
-		string(job.Area()), string(job.Level()), string(salary.Kind()), currency,
+		job.ApplyLink(), job.Summary(),
+		stringOrNull(string(job.ContractType())), stringOrNull(string(job.WorkModel())),
+		string(job.Area()), stringOrNull(string(job.Level())), string(salary.Kind()), currency,
 		lower, upper, period, country, scopeKind, region,
 		job.Language().Primary(), job.PublishedAt().Unix(), unixOrNull(job.ExpiresAt()))
 	if err != nil {

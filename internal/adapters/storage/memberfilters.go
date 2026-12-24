@@ -128,32 +128,39 @@ func (r *MemberFilterRepository) PendingDMs(ctx context.Context) ([]app.PendingD
 	if err := execOnly(tx.ExecContext(ctx, "DELETE FROM pending_dm WHERE created_at <= ?", cutoff)); err != nil {
 		return nil, errors.Join(fmt.Errorf("prune expired pending DMs: %w", err), rollback(tx))
 	}
-	rows, err := tx.QueryContext(ctx, `SELECT d.user_id, d.fingerprint, j.title, j.thread_id, d.created_at
+	rows, err := tx.QueryContext(ctx, `SELECT d.user_id, d.fingerprint, j.title, j.thread_id, d.created_at,
+		((j.contract_type IS NULL) +
+		 (j.level IS NULL) +
+		 (j.work_model IS NULL) +
+		 (j.country IS NULL AND j.remote_scope IS NULL) +
+		 (j.salary_kind = 'none')) AS missing_fields
 		FROM pending_dm d
 		JOIN job j ON j.fingerprint = d.fingerprint
 		WHERE j.thread_id IS NOT NULL
-		ORDER BY d.created_at ASC, d.user_id ASC, d.fingerprint ASC`)
+		ORDER BY missing_fields ASC, d.created_at ASC, d.user_id ASC, d.fingerprint ASC`)
 	if err != nil {
 		return nil, errors.Join(fmt.Errorf("list pending DMs: %w", err), rollback(tx))
 	}
 	var out []app.PendingDM
 	for rows.Next() {
 		var (
-			userID      string
-			fingerprint string
-			title       string
-			threadID    string
-			createdAt   int64
+			userID        string
+			fingerprint   string
+			title         string
+			threadID      string
+			createdAt     int64
+			missingFields int
 		)
-		if err := rows.Scan(&userID, &fingerprint, &title, &threadID, &createdAt); err != nil {
+		if err := rows.Scan(&userID, &fingerprint, &title, &threadID, &createdAt, &missingFields); err != nil {
 			return nil, errors.Join(fmt.Errorf("list pending DMs: scan: %w", err), rows.Close(), rollback(tx))
 		}
 		out = append(out, app.PendingDM{
-			UserID:      userID,
-			Fingerprint: domain.Fingerprint(fingerprint),
-			Title:       title,
-			ThreadID:    threadID,
-			CreatedAt:   time.Unix(createdAt, 0).UTC(),
+			UserID:        userID,
+			Fingerprint:   domain.Fingerprint(fingerprint),
+			Title:         title,
+			ThreadID:      threadID,
+			CreatedAt:     time.Unix(createdAt, 0).UTC(),
+			MissingFields: missingFields,
 		})
 	}
 	if err := rows.Err(); err != nil {

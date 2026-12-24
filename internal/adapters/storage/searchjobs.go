@@ -92,6 +92,11 @@ func buildSearchSelect(where string, whereArgs []any, offset int) (string, []any
 			SELECT 1 FROM stack_language pl
 			WHERE pl.fingerprint = j.fingerprint AND pl.language IN (` + placeholders(len(priority)) + `)
 		) THEN 0 ELSE 1 END,
+		((j.contract_type IS NULL) +
+		 (j.level IS NULL) +
+		 (j.work_model IS NULL) +
+		 (j.country IS NULL AND j.remote_scope IS NULL) +
+		 (j.salary_kind = 'none')),
 		CASE j.salary_kind WHEN 'fixed' THEN 0 WHEN 'range' THEN 1 ELSE 2 END,
 		j.published_at DESC,
 		j.fingerprint ASC

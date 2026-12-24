@@ -57,6 +57,10 @@ func unixOrNull(at time.Time) sql.NullInt64 {
 	return sql.NullInt64{Int64: at.Unix(), Valid: !at.IsZero()}
 }
 
+func stringOrNull(s string) sql.NullString {
+	return sql.NullString{String: s, Valid: s != ""}
+}
+
 func (r *JobRepository) RecordExpiry(ctx context.Context, job domain.Job) error {
 	if err := exec(r.db.ExecContext(ctx, `UPDATE job SET expires_at = ?
 		WHERE fingerprint = ? AND source_name = ? AND gone_at IS NULL`,
@@ -180,7 +184,8 @@ const storedJobColumns = `fingerprint, title, company, source_name, source_url,
 
 type storedJob struct {
 	fingerprint, title, company, sourceName, sourceURL, applyLink, summary string
-	contractType, workModel, area, level, salaryKind, language             string
+	area, salaryKind, language                                             string
+	contractType, workModel, level                                         sql.NullString
 	threadID, salaryCurrency, salaryPeriod, country, remoteScope           sql.NullString
 	remoteRegion                                                           sql.NullString
 	salaryMin, salaryMax, expiresAt                                        sql.NullInt64
@@ -259,10 +264,10 @@ func rebuildJob(ctx context.Context, q querier, s storedJob) (domain.Job, error)
 		SourceURL:      s.sourceURL,
 		ApplyLink:      s.applyLink,
 		Summary:        s.summary,
-		ContractType:   domain.ContractType(s.contractType),
-		WorkModel:      domain.WorkModel(s.workModel),
+		ContractType:   domain.ContractType(s.contractType.String),
+		WorkModel:      domain.WorkModel(s.workModel.String),
 		Area:           domain.Area(s.area),
-		Level:          domain.Level(s.level),
+		Level:          domain.Level(s.level.String),
 		Salary:         salary,
 		Location:       location,
 		Language:       language,
@@ -306,6 +311,9 @@ func rebuildLocation(ctx context.Context, q querier, s storedJob) (domain.Locati
 			return domain.Location{}, fmt.Errorf("country: %w", err)
 		}
 		return domain.CountryLocation(country), nil
+	}
+	if !s.remoteScope.Valid {
+		return domain.Location{}, nil
 	}
 	var scope domain.RemoteScope
 	switch domain.ScopeKind(s.remoteScope.String) {
