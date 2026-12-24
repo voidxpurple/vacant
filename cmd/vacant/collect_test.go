@@ -1719,7 +1719,7 @@ func TestOpenLeverFromExtractsCandidatesAndUsesChainAndPolicy(t *testing.T) {
 		len(scope.Countries()) != 1 || scope.Countries()[0].Code() != "BR" {
 		t.Fatalf("first location = %+v, want scope [BR]", first.Location)
 	}
-	if job, err := domain.NewJob(first.JobCandidate); err != nil || kit.Policy.Evaluate(job.Area(), job.StackLanguages(), first.Frameworks).Rejected() {
+	if job, err := domain.NewJob(first.JobCandidate); err != nil || kit.Policy.Evaluate(job.Title(), job.Area(), job.StackLanguages(), first.Frameworks).Rejected() {
 		t.Fatalf("first job = %+v, err = %v", job, err)
 	}
 
@@ -1770,7 +1770,7 @@ func TestOpenLeverFromExtractsCandidatesAndUsesChainAndPolicy(t *testing.T) {
 	if fifth.Level != "" || fifth.Salary.Kind() != domain.SalaryNone || fifth.Area != domain.AreaBackend {
 		t.Fatalf("fifth candidate = %+v, want no level, no salary, and backend area", fifth)
 	}
-	if eval := kit.Policy.Evaluate(fifth.Area, fifth.StackLanguages, fifth.Frameworks); !eval.Rejected() || eval.Reason != domain.ReasonLanguageBanned {
+	if eval := kit.Policy.Evaluate(fifth.Title, fifth.Area, fifth.StackLanguages, fifth.Frameworks); !eval.Rejected() || eval.Reason != domain.ReasonLanguageBanned {
 		t.Fatalf("fifth policy evaluation = %+v, want rejected with language-banned", eval)
 	}
 }
@@ -1870,7 +1870,7 @@ func TestOpenLeverFromExtractsListsAndDescriptionBodyAndRejectsPHPInLists(t *tes
 	if phpCandidate.Area != domain.AreaBackend || len(phpCandidate.StackLanguages) != 1 || phpCandidate.StackLanguages[0] != domain.LanguagePHP {
 		t.Fatalf("php candidate = %+v, want backend area and [PHP] from lists", phpCandidate)
 	}
-	if eval := kit.Policy.Evaluate(phpCandidate.Area, phpCandidate.StackLanguages, phpCandidate.Frameworks); !eval.Rejected() || eval.Reason != domain.ReasonLanguageBanned {
+	if eval := kit.Policy.Evaluate(phpCandidate.Title, phpCandidate.Area, phpCandidate.StackLanguages, phpCandidate.Frameworks); !eval.Rejected() || eval.Reason != domain.ReasonLanguageBanned {
 		t.Fatalf("php policy evaluation = %+v, want rejected with language-banned", eval)
 	}
 
@@ -1887,7 +1887,7 @@ func TestOpenLeverFromExtractsListsAndDescriptionBodyAndRejectsPHPInLists(t *tes
 	}
 	if job, err := domain.NewJob(goCandidate.JobCandidate); err != nil {
 		t.Fatalf("NewJob: %v", err)
-	} else if eval := kit.Policy.Evaluate(job.Area(), job.StackLanguages(), goCandidate.Frameworks); eval.Rejected() {
+	} else if eval := kit.Policy.Evaluate(job.Title(), job.Area(), job.StackLanguages(), goCandidate.Frameworks); eval.Rejected() {
 		t.Fatalf("go policy evaluation = %+v, want allowed", eval)
 	}
 }

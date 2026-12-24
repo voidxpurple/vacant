@@ -137,8 +137,8 @@ func TestDevOpsBrasilExtractorBuildsCandidateAndAllowsSalaryWithoutPeriodFromFix
 	if job.Salary().Kind() != domain.SalaryNone || job.Salary() != (domain.Salary{}) {
 		t.Errorf("salary = %+v, want SalaryNone when period is missing", job.Salary())
 	}
-	if !slices.Equal(job.StackLanguages(), []domain.ProgrammingLanguage{domain.LanguageSQL, domain.LanguageGo}) {
-		t.Errorf("stack = %v, want [SQL Go]", job.StackLanguages())
+	if !slices.Equal(job.StackLanguages(), []domain.ProgrammingLanguage{domain.LanguageGo, domain.LanguageSQL}) {
+		t.Errorf("stack = %v, want [Go SQL]", job.StackLanguages())
 	}
 	if job.ApplyLink() != "https://apply.example/vagas/alfa-sre" {
 		t.Errorf("apply link = %q, want https://apply.example/vagas/alfa-sre", job.ApplyLink())
@@ -149,7 +149,7 @@ func TestDevOpsBrasilExtractorBuildsCandidateAndAllowsSalaryWithoutPeriodFromFix
 	if strings.Contains(job.Summary(), "Esta \u00e9 uma vaga real") {
 		t.Errorf("summary = %q, must not include confirmation checklist", job.Summary())
 	}
-	if eval := policy.Evaluate(job.Area(), job.StackLanguages(), candidate.Frameworks); eval.Reason != "" {
+	if eval := policy.Evaluate(job.Title(), job.Area(), job.StackLanguages(), candidate.Frameworks); eval.Reason != "" {
 		t.Errorf("policy evaluation = %+v, want clean", eval)
 	}
 }

@@ -196,8 +196,8 @@ func TestBackendBRExtractorBuildsCompleteCandidateFromPortugueseFormFixture(t *t
 		job.Salary().Period() != domain.PeriodMonth {
 		t.Errorf("salary = %+v, want BRL 9000.00..12000.00 / month", job.Salary())
 	}
-	if !slices.Equal(job.StackLanguages(), []domain.ProgrammingLanguage{domain.LanguageSQL, domain.LanguageGo}) {
-		t.Errorf("stack = %v, want [SQL Go]", job.StackLanguages())
+	if !slices.Equal(job.StackLanguages(), []domain.ProgrammingLanguage{domain.LanguageGo, domain.LanguageSQL}) {
+		t.Errorf("stack = %v, want [Go SQL]", job.StackLanguages())
 	}
 	if job.ApplyLink() != "https://apply.example/vagas/alfa-go" {
 		t.Errorf("apply link = %q, want https://apply.example/vagas/alfa-go", job.ApplyLink())
@@ -205,7 +205,7 @@ func TestBackendBRExtractorBuildsCompleteCandidateFromPortugueseFormFixture(t *t
 	if !strings.Contains(job.Summary(), "Buscamos uma pessoa desenvolvedora") {
 		t.Errorf("summary = %q, want job description text", job.Summary())
 	}
-	if eval := policy.Evaluate(job.Area(), job.StackLanguages(), candidate.Frameworks); eval.Reason != "" {
+	if eval := policy.Evaluate(job.Title(), job.Area(), job.StackLanguages(), candidate.Frameworks); eval.Reason != "" {
 		t.Errorf("policy evaluation = %+v, want clean", eval)
 	}
 }
@@ -282,7 +282,7 @@ func TestBackendBRExtractorDropsContactDataBeforeCandidateExists(t *testing.T) {
 	if !slices.Equal(candidate.Frameworks, []domain.Framework{domain.FrameworkNestJS}) {
 		t.Errorf("frameworks = %v, want [Nest.js]", candidate.Frameworks)
 	}
-	if eval := policy.Evaluate(job.Area(), job.StackLanguages(), candidate.Frameworks); eval.Reason != "" {
+	if eval := policy.Evaluate(job.Title(), job.Area(), job.StackLanguages(), candidate.Frameworks); eval.Reason != "" {
 		t.Errorf("policy evaluation = %+v, want clean with NestJS", eval)
 	}
 	if job.Salary().Kind() != domain.SalaryFixed || job.Salary().Min().Amount() != 10000 || job.Salary().Period() != domain.PeriodHour {

@@ -366,20 +366,31 @@ func (c *CollectJobs) collectPending(
 		if seen[fingerprint] || slices.Contains(closed, fingerprint) {
 			continue
 		}
+		var rejectReason domain.RejectionReason
+		var evaluation domain.LanguageEvaluation
 		if c.isTooOld(pending.Job.PublishedAt()) {
-			inserted, err := c.repository.SaveRejection(ctx, rawFromJob(pending.Job), domain.ReasonTooOld)
+			rejectReason = domain.ReasonTooOld
+		} else {
+			evaluation = c.policy.Evaluate(
+				pending.Job.Title(), pending.Job.Area(), pending.Job.StackLanguages(), pending.Frameworks,
+			)
+			if evaluation.Rejected() {
+				rejectReason = evaluation.Reason
+			}
+		}
+		if rejectReason != "" {
+			entry, err := c.recordJobRejection(ctx, rawFromJob(pending.Job), pending.Job, rejectReason)
 			if err != nil {
 				report.Failed++
-				failures = append(failures, fmt.Errorf("record rejection of %s: %w", pending.Job.SourceURL(), err))
+				failures = append(failures, err)
 				continue
 			}
 			report.Rejected++
-			if inserted {
-				entries = append(entries, RejectedJobLogEntry(pending.Job, domain.ReasonTooOld))
+			if entry != nil {
+				entries = append(entries, *entry)
 			}
 			continue
 		}
-		evaluation := c.evaluatePending(pending.Job, pending.Frameworks)
 		seen[fingerprint] = true
 		queued = append(queued, queuedJob{
 			url:        pending.Job.SourceURL(),
@@ -423,14 +434,6 @@ func capQueued(queued []queuedJob, limit int) []queuedJob {
 		}
 	}
 	return result
-}
-
-func (c *CollectJobs) evaluatePending(job domain.Job, frameworks []domain.Framework) domain.LanguageEvaluation {
-	evaluation := c.policy.Evaluate(job.Area(), job.StackLanguages(), frameworks)
-	if evaluation.Rejected() {
-		return domain.LanguageEvaluation{}
-	}
-	return evaluation
 }
 
 func (c *CollectJobs) isTooOld(publishedAt time.Time) bool {
@@ -558,7 +561,7 @@ func (c *CollectJobs) process(
 	if err := c.recordExpiry(ctx, job); err != nil {
 		return outcomeFailed, queuedJob{}, nil, err
 	}
-	evaluation := c.policy.Evaluate(job.Area(), job.StackLanguages(), candidate.Frameworks)
+	evaluation := c.policy.Evaluate(job.Title(), job.Area(), job.StackLanguages(), candidate.Frameworks)
 	if evaluation.Rejected() {
 		result, entry, rejectErr := c.rejectJob(ctx, raw, job, evaluation.Reason)
 		return result, queuedJob{}, entry, rejectErr
@@ -608,13 +611,23 @@ func (c *CollectJobs) rejectCandidate(
 func (c *CollectJobs) rejectJob(
 	ctx context.Context, raw RawJob, job domain.Job, reason domain.RejectionReason,
 ) (outcome, *LogEntry, error) {
+	entry, err := c.recordJobRejection(ctx, raw, job, reason)
+	if err != nil {
+		return outcomeFailed, nil, err
+	}
+	return outcomeRejected, entry, nil
+}
+
+func (c *CollectJobs) recordJobRejection(
+	ctx context.Context, raw RawJob, job domain.Job, reason domain.RejectionReason,
+) (*LogEntry, error) {
 	inserted, err := c.repository.SaveRejection(ctx, raw, reason)
 	if err != nil {
-		return outcomeFailed, nil, fmt.Errorf("record rejection of %s: %w", raw.SourceURL, err)
+		return nil, fmt.Errorf("record rejection of %s: %w", raw.SourceURL, err)
 	}
 	if !inserted {
-		return outcomeRejected, nil, nil
+		return nil, nil
 	}
 	entry := RejectedJobLogEntry(job, reason)
-	return outcomeRejected, &entry, nil
+	return &entry, nil
 }

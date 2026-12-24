@@ -8,7 +8,6 @@ import (
 type ProgrammingLanguage string
 
 const (
-	LanguageSQL        ProgrammingLanguage = "SQL"
 	LanguageRust       ProgrammingLanguage = "Rust"
 	LanguageC          ProgrammingLanguage = "C"
 	LanguageCPP        ProgrammingLanguage = "C++"
@@ -18,6 +17,7 @@ const (
 	LanguageGo         ProgrammingLanguage = "Go"
 	LanguageElixir     ProgrammingLanguage = "Elixir"
 	LanguageLua        ProgrammingLanguage = "Lua"
+	LanguageSQL        ProgrammingLanguage = "SQL"
 	LanguagePython     ProgrammingLanguage = "Python"
 	LanguageTypeScript ProgrammingLanguage = "TypeScript"
 	LanguageJavaScript ProgrammingLanguage = "JavaScript"
@@ -36,10 +36,10 @@ const (
 
 func ProgrammingLanguages() []ProgrammingLanguage {
 	return []ProgrammingLanguage{
-		LanguageSQL, LanguageRust, LanguageC, LanguageCPP, LanguageCSharp,
+		LanguageRust, LanguageC, LanguageCPP, LanguageCSharp,
 		LanguageJava, LanguageKotlin, LanguageGo, LanguageElixir, LanguageLua,
-		LanguagePython, LanguageTypeScript, LanguageJavaScript, LanguagePHP,
-		LanguageRuby,
+		LanguageSQL, LanguagePython, LanguageTypeScript, LanguageJavaScript,
+		LanguagePHP, LanguageRuby,
 	}
 }
 

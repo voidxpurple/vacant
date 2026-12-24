@@ -53,7 +53,7 @@ func acceptedJob(t *testing.T, languages ...domain.ProgrammingLanguage) (domain.
 	if err != nil {
 		t.Fatalf("NewJob: %v", err)
 	}
-	return job, newPolicy(t).Evaluate(job.Area(), job.StackLanguages(), candidate.Frameworks)
+	return job, newPolicy(t).Evaluate(job.Title(), job.Area(), job.StackLanguages(), candidate.Frameworks)
 }
 
 func TestPublishJobPublishesTheRenderedPostAndStoresTheThread(t *testing.T) {

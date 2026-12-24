@@ -807,8 +807,8 @@ func TestSearchCommandLanguageAutocompleteSuggestsLanguages(t *testing.T) {
 			locale: app.LocaleEnglish, root: "jobs", sub: "search", option: "language", clientLocale: "pt-BR",
 			query: "",
 			want: []string{
-				"SQL", "Rust", "C", "C++", "C#", "Java", "Kotlin", "Go",
-				"Elixir", "Lua", "Python", "TypeScript", "JavaScript", "PHP", "Ruby",
+				"Rust", "C", "C++", "C#", "Java", "Kotlin", "Go",
+				"Elixir", "Lua", "SQL", "Python", "TypeScript", "JavaScript", "PHP", "Ruby",
 			},
 		},
 		{
