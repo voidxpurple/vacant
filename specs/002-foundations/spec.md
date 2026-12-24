@@ -88,6 +88,16 @@ release. Milestones: M1 and M5.
   used. The bot creates the file when it does not exist. A path that
   cannot be opened or written stops the start with an error that names
   the variable. The path is not a secret.
+  `B2_KEY_ID`, `B2_APPLICATION_KEY` and `B2_BUCKET` are optional together
+  and configure the off-host backup copy to a private Backblaze B2 bucket
+  (R-013 of `specs/005-collect-jobs/spec.md`, ADR-022). `B2_APPLICATION_KEY`
+  is a secret; `B2_KEY_ID` and `B2_BUCKET` are non-empty strings. No log
+  line or error ever prints `B2_KEY_ID` or `B2_APPLICATION_KEY`. When all
+  three are missing or empty, configuration loads with off-host backups
+  disabled and the bot logs one warning at level warn at start. When one
+  or two of the three are non-empty and another is missing or empty, the
+  process fails at start with an error that names the missing variables
+  and never prints any value.
   A missing or invalid variable stops the start with an error that names
   it.
 - **Acceptance:**
@@ -113,6 +123,14 @@ release. Milestones: M1 and M5.
     the bot creates it.
   - Given a `DATABASE_PATH` that cannot be opened or written, then the
     process exits non-zero with a message that names `DATABASE_PATH`.
+  - Given `B2_KEY_ID`, `B2_APPLICATION_KEY` and `B2_BUCKET` all unset or
+    empty, then the configuration loads with off-host backups disabled and
+    logs one warning at start.
+  - Given one or two of `B2_KEY_ID`, `B2_APPLICATION_KEY` and `B2_BUCKET`
+    set and another missing or empty, then the process exits non-zero
+    naming each missing variable and never printing any value.
+  - Given all three B2 variables set, then the configuration loads and
+    redacts `B2_APPLICATION_KEY` and `B2_KEY_ID`.
 
 ### R-017 — Health check
 
@@ -178,6 +196,7 @@ release. Milestones: M1 and M5.
 - ADR-017: where the bot runs (Discloud, Platinum plan since 2026-12-21,
   deployed as a zip, with a gateway connection for now). It shapes the
   Dockerfile and the release.
+- ADR-022: off-host backup destination (private Backblaze B2 bucket).
 
 ## 6. Contracts
 

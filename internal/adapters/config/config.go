@@ -3,12 +3,16 @@ package config
 import (
 	"fmt"
 	"strconv"
+	"strings"
 )
 
 const (
 	envDiscordToken        = "DISCORD_TOKEN"
 	envGoneAfterMissedRuns = "GONE_AFTER_MISSED_RUNS"
 	envDatabasePath        = "DATABASE_PATH"
+	envB2KeyID             = "B2_KEY_ID"
+	envB2App               = "B2_APPLICATION_KEY"
+	envB2Bucket            = "B2_BUCKET"
 
 	defaultGoneAfterMissedRuns = 3
 	defaultDatabasePath        = "vacant.db"
@@ -18,6 +22,9 @@ type Config struct {
 	DiscordToken        Secret
 	DatabasePath        string
 	GoneAfterMissedRuns int
+	B2KeyID             Secret
+	B2ApplicationKey    Secret
+	B2Bucket            string
 }
 
 type VariableError struct {
@@ -71,9 +78,48 @@ func Load(lookup func(string) (string, bool)) (Config, error) {
 	if raw, ok := lookup(envDatabasePath); ok && raw != "" {
 		path = raw
 	}
+	b2KeyID, b2AppKey, b2Bucket, err := loadB2(lookup)
+	if err != nil {
+		return Config{}, err
+	}
 	return Config{
 		DiscordToken:        NewSecret(token),
 		DatabasePath:        path,
 		GoneAfterMissedRuns: runs,
+		B2KeyID:             b2KeyID,
+		B2ApplicationKey:    b2AppKey,
+		B2Bucket:            b2Bucket,
 	}, nil
+}
+
+func loadB2(lookup func(string) (string, bool)) (Secret, Secret, string, error) {
+	fields := []struct {
+		name  string
+		value string
+	}{
+		{name: envB2KeyID},
+		{name: envB2App},
+		{name: envB2Bucket},
+	}
+	var setCount int
+	var missing []string
+	for i := range fields {
+		v, ok := lookup(fields[i].name)
+		if ok && v != "" {
+			fields[i].value = v
+			setCount++
+		} else {
+			missing = append(missing, fields[i].name)
+		}
+	}
+	if setCount == 0 {
+		return Secret{}, Secret{}, "", nil
+	}
+	if len(missing) > 0 {
+		return Secret{}, Secret{}, "", &VariableError{
+			Name:   strings.Join(missing, ", "),
+			Reason: "required when B2 backup is configured",
+		}
+	}
+	return NewSecret(fields[0].value), NewSecret(fields[1].value), fields[2].value, nil
 }

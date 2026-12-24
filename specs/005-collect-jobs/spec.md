@@ -226,9 +226,33 @@ pending, posts it and records the thread id, which makes it published.
   `specs/003-job-model/spec.md`): a shorter posting is held whole, and the
   rest of a longer one is not stored. No other copy of the posting is kept.
   The storage technology is decided in ADR-006.
+- **Backups:** While running, the bot writes a consistent SQLite snapshot
+  with `VACUUM INTO` at startup and then once every 24 hours, keeping the
+  newest seven snapshots in `backups/` next to the database. When
+  `B2_KEY_ID`, `B2_APPLICATION_KEY` and `B2_BUCKET` are set (R-016 of
+  `specs/002-foundations/spec.md`), after each snapshot is written the bot
+  uploads a copy to the root of that private Backblaze B2 bucket under its
+  local file name (`vacant-<UTC time>.db`) over the B2 Native API using the
+  Go standard library (ADR-022). A bucket lifecycle rule on the prefix
+  `vacant-` removes copies older than 30 days; the bot never deletes objects
+  from the bucket. An upload failure is logged at level error without
+  credentials, Discord user ids or job data, leaves the local snapshot in
+  place and never stops the bot. When all three B2 variables are unset, the
+  bot writes only local snapshots and logs one warning at level warn at
+  start.
 - **Acceptance:** Given a restart, then published and listed jobs are not
   published or listed again. Given a posting longer than the bound of the
   summary, then no field holds its full text.
+  - Given a start, then a local snapshot is written at startup and again
+    every 24 hours, keeping the newest seven.
+  - Given a new snapshot and B2 configured, then a copy is uploaded to the
+    root of the bucket under its local name (`vacant-<UTC time>.db`) over
+    the B2 Native API (tested against a local test server, R-020).
+  - Given an upload failure, then an error is logged without credentials,
+    Discord user ids or job data, the local snapshot stays and the bot keeps
+    running.
+  - Given B2 unset at start, then local snapshots still run and one warning
+    is logged at start.
 
 ### R-039 — Jobs that are gone
 
@@ -386,6 +410,7 @@ adapter and no interval.
 - ADR-006: storage. ADR-007: scraping and source policy.
 - ADR-009 to ADR-014: TabNews, GitHub, GitLab, LinkedIn, APInfo, others.
 - ADR-015: scheduler.
+- ADR-022: off-host backup destination.
 
 ## 6. Contracts
 

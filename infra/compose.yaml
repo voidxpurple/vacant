@@ -13,6 +13,9 @@ services:
       DISCORD_TOKEN: ${DISCORD_TOKEN:-}
       GONE_AFTER_MISSED_RUNS: ${GONE_AFTER_MISSED_RUNS:-}
       DATABASE_PATH: ${DATABASE_PATH:-/data/vacant.db}
+      B2_KEY_ID: ${B2_KEY_ID:-}
+      B2_APPLICATION_KEY: ${B2_APPLICATION_KEY:-}
+      B2_BUCKET: ${B2_BUCKET:-}
     volumes:
       - data:/data
     tmpfs:

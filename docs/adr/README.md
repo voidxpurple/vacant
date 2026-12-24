@@ -52,3 +52,4 @@ What gets easier, what gets harder, what to watch.
 - ADR-015: scheduler (005-collect-jobs).
 - ADR-016: company career pages (005-collect-jobs, milestone M6).
 - ADR-017: where the bot runs (002-foundations, milestone M2).
+- ADR-022: off-host backup destination (005-collect-jobs).

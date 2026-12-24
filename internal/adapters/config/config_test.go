@@ -150,17 +150,113 @@ func TestLoadRejectsAnInvalidGoneAfterMissedRunsWithoutEchoingIt(t *testing.T) {
 }
 
 func TestConfigIsRedacted(t *testing.T) {
-	cfg := Config{DiscordToken: NewSecret(testSecret)}
+	cfg := Config{
+		DiscordToken:     NewSecret(testSecret),
+		B2KeyID:          NewSecret("b2-key-id-secret"),
+		B2ApplicationKey: NewSecret("b2-app-key-secret"),
+	}
 	for _, verb := range []string{"%v", "%+v", "%#v"} {
 		for name, v := range map[string]any{"value": cfg, "pointer": &cfg} {
 			out := fmt.Sprintf(verb, v)
-			if strings.Contains(out, testSecret) {
-				t.Errorf("%s with %s leaks the secret: %q", name, verb, out)
+			for _, secret := range []string{testSecret, "b2-key-id-secret", "b2-app-key-secret"} {
+				if strings.Contains(out, secret) {
+					t.Errorf("%s with %s leaks the secret: %q", name, verb, out)
+				}
 			}
 			if !strings.Contains(out, redacted) {
 				t.Errorf("%s with %s = %q, want it redacted", name, verb, out)
 			}
 		}
+	}
+}
+
+func TestLoadB2AllUnsetLoadsWithOffHostDisabled(t *testing.T) {
+	for name, extra := range map[string]map[string]string{
+		"missing": nil,
+		"empty": {
+			"B2_KEY_ID":          "",
+			"B2_APPLICATION_KEY": "",
+			"B2_BUCKET":          "",
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			cfg, err := Load(lookupFrom(tokenEnv(extra)))
+			if err != nil {
+				t.Fatalf("Load: %v", err)
+			}
+			if cfg.B2Bucket != "" || cfg.B2KeyID.Reveal() != "" || cfg.B2ApplicationKey.Reveal() != "" {
+				t.Errorf("B2 config = %+v, want empty", cfg)
+			}
+		})
+	}
+}
+
+func TestLoadB2AllSetLoadsValues(t *testing.T) {
+	cfg, err := Load(lookupFrom(tokenEnv(map[string]string{
+		"B2_KEY_ID":          "key-id-123",
+		"B2_APPLICATION_KEY": "app-key-456",
+		"B2_BUCKET":          "vacant-backups",
+	})))
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if cfg.B2KeyID.Reveal() != "key-id-123" || cfg.B2ApplicationKey.Reveal() != "app-key-456" || cfg.B2Bucket != "vacant-backups" {
+		t.Errorf("B2 config mismatch: bucket=%q", cfg.B2Bucket)
+	}
+}
+
+func TestLoadB2PartlySetFailsNamingMissingVariablesAndNeverEchoesValues(t *testing.T) {
+	const idVal = "sample-id-value"
+	const appVal = "sample-app-value"
+	const bucketVal = "sample-bucket-value"
+	cases := map[string]struct {
+		env     map[string]string
+		missing []string
+	}{
+		"only key id": {
+			env:     map[string]string{"B2_KEY_ID": idVal},
+			missing: []string{"B2_APPLICATION_KEY", "B2_BUCKET"},
+		},
+		"only app key": {
+			env:     map[string]string{"B2_APPLICATION_KEY": appVal},
+			missing: []string{"B2_KEY_ID", "B2_BUCKET"},
+		},
+		"only bucket": {
+			env:     map[string]string{"B2_BUCKET": bucketVal},
+			missing: []string{"B2_KEY_ID", "B2_APPLICATION_KEY"},
+		},
+		"missing bucket": {
+			env:     map[string]string{"B2_KEY_ID": idVal, "B2_APPLICATION_KEY": appVal, "B2_BUCKET": ""},
+			missing: []string{"B2_BUCKET"},
+		},
+		"missing app key": {
+			env:     map[string]string{"B2_KEY_ID": idVal, "B2_BUCKET": bucketVal},
+			missing: []string{"B2_APPLICATION_KEY"},
+		},
+		"missing key id": {
+			env:     map[string]string{"B2_APPLICATION_KEY": appVal, "B2_BUCKET": bucketVal},
+			missing: []string{"B2_KEY_ID"},
+		},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			cfg, err := Load(lookupFrom(tokenEnv(tc.env)))
+			var verr *VariableError
+			if !errors.As(err, &verr) || cfg != (Config{}) {
+				t.Fatalf("Load = %+v, %v; want VariableError and zero config", cfg, err)
+			}
+			text := err.Error()
+			for _, miss := range tc.missing {
+				if !strings.Contains(text, miss) {
+					t.Errorf("error %q does not name missing variable %s", text, miss)
+				}
+			}
+			for _, raw := range []string{idVal, appVal, bucketVal} {
+				if strings.Contains(text, raw) {
+					t.Errorf("error %q leaks raw value %q", text, raw)
+				}
+			}
+		})
 	}
 }
 

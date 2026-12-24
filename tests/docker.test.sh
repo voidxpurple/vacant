@@ -110,13 +110,14 @@ compose_passes_every_variable_the_bot_reads() {
       printf '  compose.yaml does not pass %s\n' "$name" >&2
       return 1
     }
-  done < <(grep -E '^[[:space:]]+env[A-Za-z]+ +=' \
+  done < <(grep -E '^[[:space:]]+env[A-Za-z0-9]+ +=' \
     "$root/internal/adapters/config/config.go" | sed -E 's/.*"([^"]+)".*/\1/')
-  ((count == 3))
+  ((count == 6))
 }
 
 compose_holds_no_secret() {
-  if grep -Eq 'DISCORD_TOKEN: [^$[:space:]]' "$root/infra/compose.yaml"; then
+  if grep -Eq '(DISCORD_TOKEN|B2_KEY_ID|B2_APPLICATION_KEY): [^$[:space:]]' \
+    "$root/infra/compose.yaml"; then
     return 1
   fi
 }
