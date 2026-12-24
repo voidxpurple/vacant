@@ -348,8 +348,10 @@ started as in section 6.
   shows a sample post in Portuguese, and running `/vacant configurar` with
   `idioma` set to `English` (`en`) restores the `en` tags, guide and
   commands.
-- [ ] After `/vacant setup`, the text channel `vacant-log` exists, and a
-  member without the Administrator permission does not see it.
+- [ ] After `/vacant setup`, the forum `🧾｜logs-jobs` exists, and a member
+  without the Administrator permission does not see it.
+- [ ] After a collection run with results, the log forum holds one post for
+  each source, with one comment for each job.
 - [ ] After `/vacant setup`, the forum holds one pinned post titled
   `How Vacant works`; a second setup does not add another.
 - [ ] A member runs `/notify set`, picks an area in the menu and receives
