@@ -25,12 +25,13 @@ func regionPhrases() map[string]domain.Region {
 func scopeFillerWords() []string {
 	return []string{
 		"only", "somente", "apenas", "solo", "remote", "remoto", "remota", "remotely",
-		"in", "em", "from", "within", "for", "para", "open", "to",
+		"in", "em", "from", "within", "for", "para", "open", "to", "the",
 	}
 }
 
 func ExtractRemoteScope(location string) (domain.RemoteScope, bool) {
 	worldwide := false
+	foreign := false
 	var regions []domain.Region
 	var countries []domain.Country
 	for _, phrase := range scopePhrases(location) {
@@ -42,6 +43,8 @@ func ExtractRemoteScope(location string) (domain.RemoteScope, bool) {
 		switch {
 		case regionPhrases()[phrase] != "":
 			regions = append(regions, regionPhrases()[phrase])
+		case isForeignRegionPhrase(phrase):
+			foreign = true
 		default:
 			if code, ok := countryCodeByName(phrase); ok {
 				country, err := domain.NewCountry(code)
@@ -57,6 +60,9 @@ func ExtractRemoteScope(location string) (domain.RemoteScope, bool) {
 		if found {
 			kinds++
 		}
+	}
+	if kinds == 0 && foreign {
+		return domain.ForeignScope(), true
 	}
 	if kinds != 1 {
 		return domain.RemoteScope{}, false
@@ -75,7 +81,15 @@ func ExtractRemoteScope(location string) (domain.RemoteScope, bool) {
 
 func scopePhrases(location string) []string {
 	folded := foldAccents(strings.ToLower(location))
-	joined := strings.NewReplacer(" and ", ",", " e ", ",", " y ", ",", " or ", ",", " ou ", ",").Replace(folded)
+	joined := strings.NewReplacer(
+		" and ", ",",
+		" e ", ",",
+		" y ", ",",
+		" or ", ",",
+		" ou ", ",",
+		" & ", ",",
+		" + ", ",",
+	).Replace(folded)
 	var phrases []string
 	for _, segment := range strings.FieldsFunc(joined, isLocationSeparator) {
 		words := trimScopeFiller(strings.Fields(segment))
@@ -111,6 +125,26 @@ func stripAnywhereIn(phrase string) string {
 
 func isWorldwidePhrase(phrase string) bool {
 	return containsWord(worldwidePhrases(), phrase)
+}
+
+func isForeignRegionPhrase(phrase string) bool {
+	return containsWord(foreignRegionPhrases(), phrase)
+}
+
+func foreignRegionPhrases() []string {
+	return []string{
+		"europe", "europa", "european union", "uniao europeia", "eu",
+		"eea", "european economic area", "espaco economico europeu",
+		"emea", "apac",
+		"asia", "asia pacific", "southeast asia", "sudeste asiatico",
+		"east asia", "south asia", "central asia",
+		"middle east", "oriente medio", "mena",
+		"africa", "saharan africa", "north africa",
+		"oceania", "anz",
+		"north america", "america do norte", "northern america",
+		"central america", "america central",
+		"caribbean", "caribe",
+	}
 }
 
 func containsWord(list []string, word string) bool {

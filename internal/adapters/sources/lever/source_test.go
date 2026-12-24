@@ -414,6 +414,38 @@ func TestFilterRulesForWorkplaceTypes(t *testing.T) {
 			postingJSON(1, "remote", "US", "Remote - United States, Canada", ""),
 			false, domain.ReasonRemoteNotOpenToBrazil,
 		},
+		"remote in Europe with no country": {
+			postingJSON(22, "remote", "", "Remote - Europe", ""),
+			false, domain.ReasonRemoteNotOpenToBrazil,
+		},
+		"remote in EMEA with no country": {
+			postingJSON(23, "remote", "", "EMEA", ""),
+			false, domain.ReasonRemoteNotOpenToBrazil,
+		},
+		"remote in APAC with no country": {
+			postingJSON(24, "remote", "", "APAC", ""),
+			false, domain.ReasonRemoteNotOpenToBrazil,
+		},
+		"remote in North America with no country": {
+			postingJSON(25, "remote", "", "North America", ""),
+			false, domain.ReasonRemoteNotOpenToBrazil,
+		},
+		"remote in Europe and Brazil with no country": {
+			postingJSON(26, "remote", "", "Remote - Europe, Brazil", ""),
+			true, "",
+		},
+		"remote in Europe and LATAM with no country": {
+			postingJSON(27, "remote", "", "Remote - Europe, LATAM", ""),
+			true, "",
+		},
+		"remote in Europe or Worldwide with no country": {
+			postingJSON(28, "remote", "", "Remote - Europe, Worldwide", ""),
+			true, "",
+		},
+		"remote in Americas with no country": {
+			postingJSON(29, "remote", "", "Remote - Americas", ""),
+			true, "",
+		},
 		"remote without scope": {
 			postingJSON(2, "remote", "", "Remote", ""),
 			true, "",

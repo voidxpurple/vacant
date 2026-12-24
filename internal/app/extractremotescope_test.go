@@ -126,6 +126,56 @@ func TestExtractRemoteScopeKeepsBrazilOutOfAListThatDoesNotNameIt(t *testing.T) 
 	}
 }
 
+func TestExtractRemoteScopeForeignRegionsExcludeBrazil(t *testing.T) {
+	cases := []string{
+		"Remote, Europe only",
+		"Anywhere in Europe",
+		"Europa",
+		"EMEA",
+		"APAC",
+		"Asia",
+		"Africa",
+		"Oceania",
+		"North America",
+		"America do Norte",
+		"European Union",
+		"Remote (EMEA & APAC)",
+		"Remote, Europe and US",
+		"Remote, EU only",
+	}
+	for _, text := range cases {
+		t.Run(text, func(t *testing.T) {
+			scope, ok := app.ExtractRemoteScope(text)
+			if !ok {
+				t.Fatalf("ExtractRemoteScope(%q) found no scope", text)
+			}
+			if scope.OpenToBrazil() {
+				t.Fatalf("ExtractRemoteScope(%q) is open to Brazil", text)
+			}
+		})
+	}
+}
+
+func TestExtractRemoteScopeForeignRegionWithBrazilLatamOrWorldwideIsOpen(t *testing.T) {
+	cases := []string{
+		"Remote, Europe and Brazil",
+		"Remote, EMEA or Brazil",
+		"Remote, Europe and LATAM",
+		"Remote, APAC or Worldwide",
+	}
+	for _, text := range cases {
+		t.Run(text, func(t *testing.T) {
+			scope, ok := app.ExtractRemoteScope(text)
+			if !ok {
+				t.Fatalf("ExtractRemoteScope(%q) found no scope", text)
+			}
+			if !scope.OpenToBrazil() {
+				t.Fatalf("ExtractRemoteScope(%q) is not open to Brazil", text)
+			}
+		})
+	}
+}
+
 func TestExtractRemoteScopeFindsNoScopeWhenNothingIsClear(t *testing.T) {
 	cases := []string{
 		"",
@@ -134,8 +184,9 @@ func TestExtractRemoteScopeFindsNoScopeWhenNothingIsClear(t *testing.T) {
 		"Hybrid",
 		"Sao Paulo",
 		"Remote, any timezone",
-		"Remote, Europe only",
-		"Anywhere in Europe",
+		"Americas",
+		"Remote, Americas",
+		"Anywhere in the Americas",
 		"Remote, worldwide or Brazil",
 		"Remote, LATAM or Portugal",
 		"Anywhere in Latin America or Portugal",

@@ -452,6 +452,59 @@ func TestChainRejectsARemoteJobWhoseCountriesExcludeBrazil(t *testing.T) {
 	}
 }
 
+func TestChainRejectsRemoteJobForForeignRegionsUnlessBrazilLatamOrWorldwide(t *testing.T) {
+	for _, location := range []string{
+		"Europe",
+		"Europa",
+		"EMEA",
+		"APAC",
+		"Asia",
+		"Africa",
+		"Oceania",
+		"North America",
+		"Remote, Europe and US",
+	} {
+		t.Run("reject/"+location, func(t *testing.T) {
+			raw := chainRaw()
+			raw.Body = "We are looking for a backend developer to join our team."
+			raw.WorkModel = "remote"
+			raw.Location = location
+			raw.Country = ""
+
+			mustReject(t, raw, domain.ReasonRemoteNotOpenToBrazil)
+		})
+	}
+
+	for _, location := range []string{
+		"Remote, Europe and Brazil",
+		"Remote, Europe and LATAM",
+		"Remote, APAC or Worldwide",
+	} {
+		t.Run("accept/"+location, func(t *testing.T) {
+			raw := chainRaw()
+			raw.WorkModel = "remote"
+			raw.Location = location
+			raw.Country = ""
+
+			mustAccept(t, raw)
+		})
+	}
+
+	for _, location := range []string{"Americas", "Remote, Americas"} {
+		t.Run("americas/"+location, func(t *testing.T) {
+			raw := chainRaw()
+			raw.WorkModel = "remote"
+			raw.Location = location
+			raw.Country = ""
+
+			job := mustAccept(t, raw).job
+			if !job.Location().IsZero() {
+				t.Fatalf("location = %+v, want zero", job.Location())
+			}
+		})
+	}
+}
+
 func TestChainAcceptsWhenNoLocationCanBeDetermined(t *testing.T) {
 	raw := chainRaw()
 	raw.Location = ""

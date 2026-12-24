@@ -594,8 +594,15 @@ func TestDevOpsBrasilExtractorCoversAreaCurrencyAndFallbackBranches(t *testing.T
 		"### Cargo\n\nEngenheiro DevOps\n\n### Empresa\n\nEmpresa Lambda\n\n### Localiza\u00e7\u00e3o\n\nEuropa\n\n### Descri\u00e7\u00e3o da Vaga\n\nAtuar em nossa equipe com infraestrutura.",
 		"Pleno", "PJ", "Remoto", "SP", "DevOps",
 	)
-	if loc := extractDevOpsJob(t, extractor, europeWithStrayUF).Location(); !loc.IsZero() {
-		t.Fatalf("europeWithStrayUF location = %+v, want zero", loc)
+	rejectDevOpsReason(t, extractor, europeWithStrayUF, domain.ReasonRemoteNotOpenToBrazil)
+
+	onsiteEuropeWithStrayUF := devOpsBrasilRaw(
+		"[Engenheiro DevOps] Empresa Lambda - Europa",
+		"### Cargo\n\nEngenheiro DevOps\n\n### Empresa\n\nEmpresa Lambda\n\n### Localiza\u00e7\u00e3o\n\nEuropa\n\n### Descri\u00e7\u00e3o da Vaga\n\nAtuar em nossa equipe com infraestrutura.",
+		"Pleno", "PJ", "Presencial", "SP", "DevOps",
+	)
+	if loc := extractDevOpsJob(t, extractor, onsiteEuropeWithStrayUF).Location(); !loc.IsZero() {
+		t.Fatalf("onsiteEuropeWithStrayUF location = %+v, want zero", loc)
 	}
 
 	noArea := devOpsBrasilRaw(

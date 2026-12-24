@@ -215,7 +215,7 @@ func scopeTokenText(messages Messages, location domain.Location) string {
 		return messages[MessageTitleWorldwide]
 	case domain.ScopeRegion:
 		return strings.ToUpper(string(scope.Region()))
-	default:
+	case domain.ScopeCountries:
 		countries := scope.Countries()
 		shown := countries[:min(len(countries), maxScopeCountries)]
 		codes := make([]string, len(shown))
@@ -227,6 +227,8 @@ func scopeTokenText(messages Messages, location domain.Location) string {
 			token += "+" + strconv.Itoa(left)
 		}
 		return token
+	default:
+		return ""
 	}
 }
 

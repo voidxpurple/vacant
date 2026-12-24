@@ -12,6 +12,7 @@ const (
 	ScopeWorldwide ScopeKind = "worldwide"
 	ScopeRegion    ScopeKind = "region"
 	ScopeCountries ScopeKind = "countries"
+	ScopeForeign   ScopeKind = "foreign"
 )
 
 type RemoteScope struct {
@@ -22,6 +23,10 @@ type RemoteScope struct {
 
 func WorldwideScope() RemoteScope {
 	return RemoteScope{kind: ScopeWorldwide}
+}
+
+func ForeignScope() RemoteScope {
+	return RemoteScope{kind: ScopeForeign}
 }
 
 func RegionScope(region Region) (RemoteScope, error) {
