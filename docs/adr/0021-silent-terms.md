@@ -1,6 +1,6 @@
 # ADR-021: sources whose terms are silent
 
-Status: proposed
+Status: accepted
 Date: 2026-12-24
 
 ## Question
@@ -121,8 +121,10 @@ has no sentence about robots or reuse. Public path, in the
 `GET https://api.inhire.app/job-posts/public/pages` with the header
 `X-Tenant`, and one job at `/job-posts/public/pages/{jobId}`
 ([reference](https://docs.inhire.com.br/api/obter-uma-pagina-de-divulgacao)).
-The documentation lists a 401 among the answers, yet the list answered 200
-with no token for the board of InHire. The list showed an id, a name, a
+The reference lists a 401 among the answers. The
+[guide](https://docs.inhire.com.br/guides/guias/pagina-de-divulgacao/listar/)
+says the endpoint is public and needs no token, and the list answered 200 with
+no token for the board of InHire. The list showed an id, a name, a
 status, a work place type and a location. The single job was not called, so
 whether it gives a description, a date and a salary is not known.
 
