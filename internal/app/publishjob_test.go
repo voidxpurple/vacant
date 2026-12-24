@@ -142,7 +142,7 @@ func TestPublishJobKeepsTheJobPendingWhenThePublisherFails(t *testing.T) {
 	if h.repository.JobCount() != 1 || len(h.repository.Threads()) != 0 {
 		t.Fatalf("jobs = %d, threads = %v, want one pending job", h.repository.JobCount(), h.repository.Threads())
 	}
-	published, err := h.repository.IsPublished(t.Context(), job.Fingerprint())
+	published, err := h.repository.IsDuplicate(t.Context(), job.Fingerprint())
 	if err != nil || published {
 		t.Fatalf("IsPublished = %v, %v, want false", published, err)
 	}
@@ -200,7 +200,7 @@ func TestPublishJobNamesTheThreadWhenItCannotRecordIt(t *testing.T) {
 	if !strings.Contains(h.logs.String(), "thread-1") {
 		t.Fatalf("log = %q, want it to name thread-1", h.logs.String())
 	}
-	published, err := h.repository.IsPublished(t.Context(), job.Fingerprint())
+	published, err := h.repository.IsDuplicate(t.Context(), job.Fingerprint())
 	if err != nil || published {
 		t.Fatalf("IsPublished = %v, %v, want a pending job", published, err)
 	}

@@ -23,15 +23,15 @@ func NewJobRepository(db *sql.DB, clock app.Clock) *JobRepository {
 	return &JobRepository{db: db, clock: clock}
 }
 
-func (r *JobRepository) IsPublished(ctx context.Context, fingerprint domain.Fingerprint) (bool, error) {
-	var published bool
+func (r *JobRepository) IsDuplicate(ctx context.Context, fingerprint domain.Fingerprint) (bool, error) {
+	var duplicate bool
 	err := r.db.QueryRowContext(ctx,
-		"SELECT EXISTS (SELECT 1 FROM job WHERE fingerprint = ? AND state = 'published')",
-		string(fingerprint)).Scan(&published)
+		"SELECT EXISTS (SELECT 1 FROM job WHERE fingerprint = ? AND state IN ('published', 'listed'))",
+		string(fingerprint)).Scan(&duplicate)
 	if err != nil {
-		return false, fmt.Errorf("check published job: %w", err)
+		return false, fmt.Errorf("check duplicate job: %w", err)
 	}
-	return published, nil
+	return duplicate, nil
 }
 
 func (r *JobRepository) SaveJob(ctx context.Context, job domain.Job) error {

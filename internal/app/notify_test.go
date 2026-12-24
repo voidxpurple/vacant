@@ -104,7 +104,7 @@ func TestNotifyFirstSaveSendsOneConfirmationDMAndDefaultsIncludeNoStackToTrue(t 
 	notify := newTestNotify(t, store, sender, nil)
 	ctx := t.Context()
 
-	opened, err := notify.OpenSet(ctx, "user-1", nil, app.LocaleEnglish)
+	opened, err := notify.OpenSet(ctx, "user-1", nil, nil, app.LocaleEnglish)
 	if err != nil {
 		t.Fatalf("OpenSet: %v", err)
 	}
@@ -194,7 +194,7 @@ func TestNotifyIncludeNoStackPreservedWhenOmittedAndUpdatedWhenGiven(t *testing.
 	ctx := t.Context()
 
 	off := false
-	res, err := notify.OpenSet(ctx, "user-1", &off, app.LocalePortuguese)
+	res, err := notify.OpenSet(ctx, "user-1", &off, nil, app.LocalePortuguese)
 	if err != nil {
 		t.Fatalf("OpenSet false: %v", err)
 	}
@@ -211,7 +211,7 @@ func TestNotifyIncludeNoStackPreservedWhenOmittedAndUpdatedWhenGiven(t *testing.
 		t.Fatal("IncludeNoStack should stay false after dimension update")
 	}
 
-	opened, err := notify.OpenSet(ctx, "user-1", nil, app.LocalePortuguese)
+	opened, err := notify.OpenSet(ctx, "user-1", nil, nil, app.LocalePortuguese)
 	if err != nil {
 		t.Fatalf("OpenSet omitted: %v", err)
 	}
@@ -220,7 +220,7 @@ func TestNotifyIncludeNoStackPreservedWhenOmittedAndUpdatedWhenGiven(t *testing.
 	}
 
 	on := true
-	res3, err := notify.OpenSet(ctx, "user-1", &on, app.LocalePortuguese)
+	res3, err := notify.OpenSet(ctx, "user-1", &on, nil, app.LocalePortuguese)
 	if err != nil {
 		t.Fatalf("OpenSet true: %v", err)
 	}

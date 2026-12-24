@@ -253,22 +253,20 @@ func TestCollectJobsPublishesByMissingFieldsCountThenSalaryKind(t *testing.T) {
 	complete := candidateFor(t, "https://jobs.example/complete", domain.LanguageGo)
 	complete.Salary = fixed
 
-	allFourMissing := candidateFor(t, "https://jobs.example/five-missing", domain.LanguageGo)
-	allFourMissing.Salary = none
-	allFourMissing.Level = ""
-	allFourMissing.ContractType = ""
-	allFourMissing.WorkModel = ""
-	allFourMissing.Location = domain.Location{}
+	threeMissing := candidateFor(t, "https://jobs.example/three-missing", domain.LanguageGo)
+	threeMissing.Salary = none
+	threeMissing.Level = ""
+	threeMissing.ContractType = ""
 
 	candidates := map[string]app.Candidate{
 		fixedTwoMissing.SourceURL:      fixedTwoMissing,
 		noneZeroOtherMissing.SourceURL: noneZeroOtherMissing,
 		fixedOneMissing.SourceURL:      fixedOneMissing,
-		allFourMissing.SourceURL:       allFourMissing,
+		threeMissing.SourceURL:         threeMissing,
 		complete.SourceURL:             complete,
 	}
 	raws := []app.RawJob{
-		rawAt(allFourMissing.SourceURL),
+		rawAt(threeMissing.SourceURL),
 		rawAt(fixedTwoMissing.SourceURL),
 		rawAt(noneZeroOtherMissing.SourceURL),
 		rawAt(fixedOneMissing.SourceURL),
@@ -285,7 +283,7 @@ func TestCollectJobsPublishesByMissingFieldsCountThenSalaryKind(t *testing.T) {
 		fixedOneMissing.SourceURL,
 		noneZeroOtherMissing.SourceURL,
 		fixedTwoMissing.SourceURL,
-		allFourMissing.SourceURL,
+		threeMissing.SourceURL,
 	}
 	if got := publishedOrder(h, want...); !slices.Equal(got, want) {
 		t.Fatalf("published order = %v, want %v", got, want)

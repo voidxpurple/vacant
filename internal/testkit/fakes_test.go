@@ -113,14 +113,14 @@ func TestFakeRepositoryRemembersJobsAndThreads(t *testing.T) {
 	job := newJob(t)
 	fp := job.Fingerprint()
 
-	published, err := repo.IsPublished(ctx, fp)
+	published, err := repo.IsDuplicate(ctx, fp)
 	if err != nil || published {
 		t.Fatalf("IsPublished before save = %v, %v", published, err)
 	}
 	if err := repo.SaveJob(ctx, job); err != nil {
 		t.Fatalf("SaveJob: %v", err)
 	}
-	published, err = repo.IsPublished(ctx, fp)
+	published, err = repo.IsDuplicate(ctx, fp)
 	if err != nil || published {
 		t.Fatalf("IsPublished of a pending job = %v, %v", published, err)
 	}
@@ -128,7 +128,7 @@ func TestFakeRepositoryRemembersJobsAndThreads(t *testing.T) {
 		t.Fatalf("SaveJob of a pending job: %v", err)
 	}
 	testkit.MustRecordThread(t, repo, fp, "thread-9")
-	published, err = repo.IsPublished(ctx, fp)
+	published, err = repo.IsDuplicate(ctx, fp)
 	if err != nil || !published {
 		t.Fatalf("IsPublished after RecordThread = %v, %v", published, err)
 	}
@@ -166,7 +166,7 @@ func TestFakeRepositoryFailsOnDemand(t *testing.T) {
 	repo.FailWith(errBoom)
 	job := newJob(t)
 	fp := job.Fingerprint()
-	published, err := repo.IsPublished(ctx, fp)
+	published, err := repo.IsDuplicate(ctx, fp)
 	if !errors.Is(err, errBoom) || published {
 		t.Fatalf("IsPublished = %v, %v", published, err)
 	}

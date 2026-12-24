@@ -90,6 +90,8 @@ command.name.notify.set: definir
 command.description.notify.set: Definir seus filtros de notificação de vagas
 command.name.notify.set.include_no_stack: incluir_sem_stack
 command.description.notify.set.include_no_stack: Receber vagas sem stack detectada ao filtrar por stack
+command.name.notify.set.include_missing_data: incluir_dados_ausentes
+command.description.notify.set.include_missing_data: Receber vagas sem contrato, nível, modelo de trabalho ou local
 command.name.notify.show: ver
 command.description.notify.show: Ver seus filtros de notificação salvos
 command.name.notify.clear: limpar
@@ -109,7 +111,7 @@ command.notify.dm_blocked: Filtros salvos, mas o bot não conseguiu enviar uma m
 command.notify.confirm_dm: Seus filtros de notificação de vagas estão ativos. Você receberá uma mensagem direta aqui quando uma nova vaga compatível for publicada.
 command.notify.empty: Você não tem filtros de notificação salvos. Use /notificar definir para configurá-los.
 command.notify.cleared: Seus filtros de notificação e entregas pendentes foram removidos.
-command.notify.show: "Seus filtros de notificação salvos:\n- **Stacks:** {stacks}\n- **Áreas:** {areas}\n- **Níveis:** {levels}\n- **Modelos de trabalho:** {work_models}\n- **Tipos de contrato:** {contract_types}\n- **Localizações:** {locations}\n- **Incluir vagas sem stack:** {include_no_stack}"
+command.notify.show: "Seus filtros de notificação salvos:\n- **Stacks:** {stacks}\n- **Áreas:** {areas}\n- **Níveis:** {levels}\n- **Modelos de trabalho:** {work_models}\n- **Tipos de contrato:** {contract_types}\n- **Localizações:** {locations}\n- **Incluir vagas sem stack:** {include_no_stack}\n- **Incluir vagas com dados ausentes:** {include_missing_data}"
 command.notify.any: Qualquer
 command.notify.yes: Sim
 command.notify.no: Não
@@ -140,6 +142,8 @@ command.name.jobs.search.period: periodo
 command.description.jobs.search.period: Período do salário mínimo (padrão é mês)
 command.name.jobs.search.keyword: palavra_chave
 command.description.jobs.search.keyword: Buscar no título, empresa ou resumo da vaga
+command.name.jobs.search.include_missing_data: incluir_dados_ausentes
+command.description.jobs.search.include_missing_data: Mostrar vagas sem contrato, nível, modelo de trabalho ou local
 command.name.jobs.search.page: pagina
 command.description.jobs.search.page: Número da página de resultados (10 por página)
 command.choice.jobs.search.area.backend: Backend
@@ -178,6 +182,7 @@ dm.job_alert: "Nova vaga para os seus filtros: **{title}**\n{link}"
 log.unknown: Desconhecido
 log.result.published: Publicada
 log.result.rejected: Rejeitada
+log.result.listed: Listada
 log.field.role: Cargo
 log.field.job_link: Link da vaga
 log.field.apply_link: Link para se candidatar
@@ -226,4 +231,4 @@ log.reason.language-unknown: Idioma da vaga desconhecido
 log.reason.too-old: Vaga com mais de 30 dias
 log.reason.stale: Vaga marcada como obsoleta pela fonte
 guide.title: Como o Vacant funciona
-guide.body: "**Como as vagas são coletadas e publicadas**\nO Vacant lê suas fontes periodicamente, mantém as vagas que passam pela política da comunidade e publica cada uma uma única vez.\n\n**Título dos posts**\nO título de cada post mostra `[idioma · alcance] nível · área · linguagens da stack | empresa` (as linguagens da stack são omitidas quando nenhuma é detectada).\n\n**Tags do fórum**\nCada post recebe tags de área, modelo de trabalho e tipo de contrato.\n\n**Filtros de notificação**\nVocê pode receber alertas de vagas por mensagem direta usando seis filtros: stacks, áreas, níveis, modelos de trabalho, tipos de contrato e localizações (Brasil cobre vagas presenciais ou híbridas no BR e remotas exclusivas para o BR; Internacional cobre vagas no exterior, globais, regionais ou remotas para outros países). Valores dentro do mesmo filtro combinam com OU, e todos os filtros preenchidos combinam entre si com E. Nada é enviado até você salvar algum filtro. Você pode ver ou apagar seus filtros salvos e entregas pendentes a qualquer momento.\n\n**Comandos**\n- `/notificar definir` — escolher ou atualizar seus filtros de notificação\n- `/notificar ver` — ver seus filtros salvos\n- `/notificar limpar` — apagar seus filtros salvos e entregas pendentes\n- `/vagas buscar` — buscar vagas publicadas por área, nível, modelo de trabalho, contrato, linguagem, salário, país ou palavra-chave"
+guide.body: "**Como as vagas são coletadas e publicadas**\nO Vacant lê suas fontes periodicamente, mantém as vagas que passam pela política da comunidade e publica cada uma uma única vez.\n\n**Título dos posts**\nO título de cada post mostra `[idioma · alcance] nível · área · linguagens da stack | empresa` (as linguagens da stack são omitidas quando nenhuma é detectada).\n\n**Tags do fórum**\nCada post recebe tags de área, modelo de trabalho e tipo de contrato.\n\n**Filtros de notificação**\nVocê pode receber alertas de vagas por mensagem direta usando seis filtros: stacks, áreas, níveis, modelos de trabalho, tipos de contrato e localizações (Brasil cobre vagas presenciais ou híbridas no BR e remotas exclusivas para o BR; Internacional cobre vagas no exterior, globais, regionais ou remotas para outros países). Valores dentro do mesmo filtro combinam com OU, e todos os filtros preenchidos combinam entre si com E. Nada é enviado até você salvar algum filtro. A opção `incluir_dados_ausentes`, ligada por padrão, diz se você recebe vagas sem tipo de contrato, nível, modelo de trabalho ou local. Uma vaga com poucos dados não ganha post e chega com o link da fonte.Você pode ver ou apagar seus filtros salvos e entregas pendentes a qualquer momento.\n\n**Comandos**\n- `/notificar definir` — escolher ou atualizar seus filtros de notificação\n- `/notificar ver` — ver seus filtros salvos\n- `/notificar limpar` — apagar seus filtros salvos e entregas pendentes\n- `/vagas buscar` — buscar vagas publicadas por área, nível, modelo de trabalho, contrato, linguagem, salário, país ou palavra-chave"

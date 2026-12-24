@@ -78,6 +78,7 @@ func (n *Notify) OpenSet(
 	ctx context.Context,
 	userID string,
 	includeNoStack *bool,
+	includeMissingData *bool,
 	locale string,
 ) (NotifySetResult, error) {
 	if err := ValidateUserID(userID); err != nil {
@@ -87,14 +88,21 @@ func (n *Notify) OpenSet(
 	if err != nil {
 		return NotifySetResult{}, fmt.Errorf("read member filter: %w", err)
 	}
-	if includeNoStack == nil {
+	if includeNoStack == nil && includeMissingData == nil {
 		if !found {
-			current = MemberFilter{UserID: userID, IncludeNoStack: true}
+			current = NewMemberFilter(userID)
 		}
 		return NotifySetResult{Filter: current}, nil
 	}
-	if err := n.store.SetIncludeNoStack(ctx, userID, *includeNoStack); err != nil {
-		return NotifySetResult{}, fmt.Errorf("set include_no_stack: %w", err)
+	if includeNoStack != nil {
+		if err := n.store.SetIncludeNoStack(ctx, userID, *includeNoStack); err != nil {
+			return NotifySetResult{}, fmt.Errorf("set include_no_stack: %w", err)
+		}
+	}
+	if includeMissingData != nil {
+		if err := n.store.SetIncludeMissingData(ctx, userID, *includeMissingData); err != nil {
+			return NotifySetResult{}, fmt.Errorf("set include_missing_data: %w", err)
+		}
 	}
 	updated, updatedFound, err := n.store.ReadFilter(ctx, userID)
 	if err != nil {
@@ -132,7 +140,7 @@ func (n *Notify) SetDimension(
 		if err := n.validateEmptyDimension(dimension); err != nil {
 			return NotifySetResult{}, err
 		}
-		return NotifySetResult{Filter: MemberFilter{UserID: userID, IncludeNoStack: true}, Saved: true}, nil
+		return NotifySetResult{Filter: NewMemberFilter(userID), Saved: true}, nil
 	}
 	if err := n.replaceDimension(ctx, userID, dimension, values); err != nil {
 		return NotifySetResult{}, err

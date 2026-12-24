@@ -54,6 +54,7 @@ func NewPublishJob(
 
 type publishResult struct {
 	created        bool
+	listed         bool
 	queuedDMs      int
 	queuedDMsKnown bool
 }
@@ -66,16 +67,19 @@ func (p *PublishJob) run(
 	ctx context.Context, job domain.Job, evaluation domain.LanguageEvaluation, result *publishResult,
 ) error {
 	fingerprint := job.Fingerprint()
-	published, err := p.repository.IsPublished(ctx, fingerprint)
+	duplicate, err := p.repository.IsDuplicate(ctx, fingerprint)
 	if err != nil {
 		return fmt.Errorf("check %s: %w", fingerprint, err)
 	}
-	if published {
+	if duplicate {
 		p.clearUnrecorded(fingerprint)
 		return nil
 	}
 	if threadID, ok := p.unrecordedThread(fingerprint); ok {
 		return p.recordThread(ctx, fingerprint, job.SourceName(), threadID, result)
+	}
+	if !job.MeetsForumMinimum() {
+		return p.list(ctx, job, result)
 	}
 	renderer, err := p.renderers(ctx)
 	if err != nil {
@@ -94,6 +98,30 @@ func (p *PublishJob) run(
 	}
 	result.created = true
 	return p.recordThread(ctx, fingerprint, job.SourceName(), threadID, result)
+}
+
+func (p *PublishJob) list(ctx context.Context, job domain.Job, result *publishResult) error {
+	fingerprint := job.Fingerprint()
+	if err := p.repository.SaveJob(ctx, job); err != nil {
+		return fmt.Errorf("save %s: %w", fingerprint, err)
+	}
+	queued, err := p.repository.RecordListed(ctx, fingerprint)
+	if errors.Is(err, ErrDMsNotQueued) {
+		if p.logger != nil {
+			p.logger.ErrorContext(ctx, "job listed, but DMs were not queued", "fingerprint", fingerprint, "error", err)
+		}
+		result.listed = true
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("list %s: %w", fingerprint, err)
+	}
+	if p.notifier != nil {
+		p.notifier.NotifyPendingDMs()
+	}
+	result.listed = true
+	result.queuedDMs, result.queuedDMsKnown = queued, true
+	return nil
 }
 
 func (p *PublishJob) HasUnrecordedThread(fingerprint domain.Fingerprint) bool {

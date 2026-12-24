@@ -37,6 +37,8 @@ type Query struct {
 	Period       domain.Period
 	Keyword      string
 	Page         int
+
+	ExcludeMissingData bool
 }
 
 func (q Query) Validate() error {
@@ -77,6 +79,7 @@ func checkQueryCatalog[T ~string](field string, valid []T, value T) error {
 type SearchHit struct {
 	Job      domain.Job
 	ThreadID string
+	Listed   bool
 }
 
 type SearchResult struct {

@@ -24,6 +24,7 @@ type SourceReport struct {
 	Source     string
 	Fetched    int
 	Published  int
+	Listed     int
 	Duplicates int
 	Rejected   int
 	Failed     int
@@ -240,16 +241,21 @@ func (c *CollectJobs) publishInOrder(
 		sourceReport := &report.Sources[queued.source]
 		var res publishResult
 		err := c.publish.run(ctx, queued.job, queued.evaluation, &res)
-		if res.created {
-			entriesBySource[queued.source] = append(
-				entriesBySource[queued.source],
-				PublishedLogEntry(queued.job, queued.evaluation, res.queuedDMs, res.queuedDMsKnown),
-			)
+		if res.created || res.listed {
+			entry := PublishedLogEntry(queued.job, queued.evaluation, res.queuedDMs, res.queuedDMsKnown)
+			if res.listed {
+				entry.Result = LogResultListed
+			}
+			entriesBySource[queued.source] = append(entriesBySource[queued.source], entry)
 		}
 		if err != nil {
 			sourceReport.PublishFailed++
 			publishFailures[queued.source] = append(
 				publishFailures[queued.source], fmt.Errorf("publish %s: %w", queued.url, err))
+			continue
+		}
+		if res.listed {
+			sourceReport.Listed++
 			continue
 		}
 		sourceReport.Published++
@@ -573,11 +579,11 @@ func (c *CollectJobs) process(
 	if seen[job.Fingerprint()] {
 		return outcomeDuplicate, queuedJob{}, nil, nil
 	}
-	published, err := c.repository.IsPublished(ctx, job.Fingerprint())
+	duplicate, err := c.repository.IsDuplicate(ctx, job.Fingerprint())
 	if err != nil {
 		return outcomeFailed, queuedJob{}, nil, fmt.Errorf("check %s: %w", raw.SourceURL, err)
 	}
-	if published {
+	if duplicate {
 		return outcomeDuplicate, queuedJob{}, nil, nil
 	}
 	if c.publish != nil && c.publish.HasUnrecordedThread(job.Fingerprint()) {

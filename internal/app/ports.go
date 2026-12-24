@@ -146,12 +146,13 @@ type PendingJob struct {
 }
 
 type JobRepository interface {
-	IsPublished(ctx context.Context, fingerprint domain.Fingerprint) (bool, error)
+	IsDuplicate(ctx context.Context, fingerprint domain.Fingerprint) (bool, error)
 	SaveJob(ctx context.Context, job domain.Job) error
 	SavePending(ctx context.Context, job domain.Job, frameworks []domain.Framework) error
 	PendingJobs(ctx context.Context, source string) ([]PendingJob, error)
 	SaveRejection(ctx context.Context, raw RawJob, reason domain.RejectionReason) (bool, error)
 	RecordThread(ctx context.Context, fingerprint domain.Fingerprint, threadID string) (int, error)
+	RecordListed(ctx context.Context, fingerprint domain.Fingerprint) (int, error)
 }
 
 type SearchRepository interface {

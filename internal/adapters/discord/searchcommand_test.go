@@ -372,8 +372,8 @@ func TestSearchCommandDeclaresOptionsCatalogChoicesAndAutocompleteInRecordedLoca
 			if sub.Name != tc.sub || sub.Description != bundle["command.description.jobs.search"] {
 				t.Fatalf("subcommand = (%q, %q), want (%q, %q)", sub.Name, sub.Description, tc.sub, bundle["command.description.jobs.search"])
 			}
-			if len(sub.Options) != 11 || len(sub.Options) > 25 {
-				t.Fatalf("options count = %d, want 11 (<= 25)", len(sub.Options))
+			if len(sub.Options) != 12 || len(sub.Options) > 25 {
+				t.Fatalf("options count = %d, want 12 (<= 25)", len(sub.Options))
 			}
 			if chars := commandCharacterCount(slash); chars > 8000 {
 				t.Fatalf("character count = %d, want <= 8000", chars)

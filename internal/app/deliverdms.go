@@ -171,7 +171,7 @@ func (d *DeliverDMs) DeliverPending(ctx context.Context) error {
 			}
 			continue
 		}
-		if dm.ThreadID == "" {
+		if !dm.Listed && dm.ThreadID == "" {
 			continue
 		}
 		if sentAttempted && d.pace > 0 {
@@ -182,6 +182,9 @@ func (d *DeliverDMs) DeliverPending(ctx context.Context) error {
 		}
 		sentAttempted = true
 		link := ForumPostLink(record.GuildID, dm.ThreadID)
+		if dm.Listed {
+			link = markdownLink(dm.SourceName, dm.SourceURL)
+		}
 		text := formatDMAlert(template, dm.Title, link)
 		stop, err := d.deliverOne(ctx, dm, text)
 		if err != nil {
