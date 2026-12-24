@@ -1,0 +1,42 @@
+[
+  {
+    "number": 5001,
+    "html_url": "https://jobs.example/issues/5001",
+    "title": "[S\u00e3o Paulo] Front-End Developer na Empresa Alfa",
+    "body": "<!--\nPOR FAVOR, S\u00d3 POSTE SE A VAGA FOR PARA FRONT-END!\n-->\n\n## Nossa empresa\n\nA Empresa Alfa cria lojas virtuais para o varejo.\n\n## Descri\u00e7\u00e3o da vaga\n\nBuscamos uma pessoa desenvolvedora para construir a interface da nossa loja com React em nossa equipe de produto.\n\n## Local\n\nEscrit\u00f3rio, SP, S\u00e3o Paulo, Pinheiros\n\n## Requisitos\n\n**Obrigat\u00f3rios:**\n- Experi\u00eancia com TypeScript\n\n**Desej\u00e1veis:**\n- Conhecimento de testes de interface\n\n## Benef\u00edcios\n\n- Plano de sa\u00fade\n\n## Contrata\u00e7\u00e3o\n\nCLT\n\n## Como se candidatar\n\nEnvie o curr\u00edculo para vagas@alfa.example ou acesse [nosso portal](https://apply.example/vagas/alfa-front)\n\n## Tempo m\u00e9dio de feedbacks\n\nCostumamos enviar feedbacks em at\u00e9 10 dias. Contato: feedbacks@alfa.example\n\n## Labels\n<!-- retire os labels que n\u00e3o fazem sentido \u00e0 vaga -->\n\n#### Aloca\u00e7\u00e3o\n- Alocado\n- Remoto\n- H\u00edbrido\n\n#### Regime\n- CLT\n- PJ\n\n#### N\u00edvel\n- J\u00fanior\n- Pleno\n- S\u00eanior\n",
+    "created_at": "2026-11-20T10:30:00Z",
+    "labels": [{"name": "Alocado"}, {"name": "CLT"}, {"name": "Pleno"}]
+  },
+  {
+    "number": 5002,
+    "html_url": "https://jobs.example/issues/5002",
+    "title": "Procuramos pessoas para o nosso time",
+    "body": "Texto livre, sem nenhuma se\u00e7\u00e3o do modelo de vaga.",
+    "created_at": "2026-11-20T11:00:00Z",
+    "labels": []
+  },
+  {
+    "number": 5003,
+    "html_url": "https://jobs.example/issues/5003",
+    "title": "[Campinas/SP] Front-End Developer na Consultoria Beta",
+    "body": "## Descri\u00e7\u00e3o da vaga\n\nBuscamos uma pessoa para manter o painel de clientes da empresa com Vue e TypeScript.\n\n## Contrata\u00e7\u00e3o\n\nPJ\n\n## Como se candidatar\n\nhttps://apply.example/vagas/beta-front",
+    "created_at": "2026-11-20T12:00:00Z",
+    "labels": [{"name": "H\u00edbrido"}, {"name": "PJ"}, {"name": "S\u00eanior"}]
+  },
+  {
+    "number": 5004,
+    "html_url": "https://jobs.example/issues/5004",
+    "title": "[Remoto] Front-End Developer na Empresa Gama",
+    "body": "## **Descri\u00e7\u00e3o da vaga:**\n\nBuscamos uma pessoa para evoluir o nosso sistema de design com Angular e TypeScript.\n\n## Requirements\n\n- TypeScript\n\n## Local: \n\n100% remoto, Brasil.\n\n## Contrata\u00e7\u00e3o\n\nPJ\n\n## Como se candidatar: \n\nhttps://apply.example/vagas/gama-front",
+    "created_at": "2026-11-20T13:00:00Z",
+    "labels": [{"name": "Remoto"}, {"name": "PJ"}, {"name": "J\u00fanior"}]
+  },
+  {
+    "number": 5005,
+    "html_url": "https://jobs.example/issues/5005",
+    "title": "[Remoto] Front-End Developer na Empresa Delta",
+    "body": "## Descri\u00e7\u00e3o da vaga\n\nBuscamos uma pessoa para construir a interface do nosso portal com React e TypeScript.\n\n## Local\n\nRemoto, Brasil\n\n## Contrata\u00e7\u00e3o\n\nCLT\n\n## Como se candidatar\n\nhttps://apply.example/vagas/delta-front",
+    "created_at": "2026-11-20T14:00:00Z",
+    "labels": [{"name": "Remoto"}, {"name": "CLT"}, {"name": "Pleno"}, {"name": "Stale"}]
+  }
+]
