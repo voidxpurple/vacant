@@ -200,6 +200,53 @@ func TestFakeRepositoryCanFailOnlyTheThreadRecord(t *testing.T) {
 	}
 }
 
+func TestFakeRepositoryCountsMatchingMembersOnTheFirstThreadRecord(t *testing.T) {
+	ctx := context.Background()
+	repo := testkit.NewFakeRepository()
+	filters := testkit.NewFakeMemberFilterStore()
+	repo.WithMemberFilters(filters)
+	job := newJob(t)
+	for _, member := range []string{"member-1", "member-2"} {
+		if err := filters.ReplaceAreas(ctx, member, []domain.Area{job.Area()}); err != nil {
+			t.Fatalf("ReplaceAreas %s: %v", member, err)
+		}
+	}
+	if err := repo.SaveJob(ctx, job); err != nil {
+		t.Fatalf("SaveJob: %v", err)
+	}
+
+	if queued := testkit.MustRecordThread(t, repo, job.Fingerprint(), "thread-1"); queued != 2 {
+		t.Fatalf("first RecordThread queued = %d, want 2", queued)
+	}
+	if queued := testkit.MustRecordThread(t, repo, job.Fingerprint(), "thread-1"); queued != 0 {
+		t.Fatalf("second RecordThread queued = %d, want 0", queued)
+	}
+}
+
+func TestFakeRepositoryKeepsTheThreadWhenDMsAreNotQueued(t *testing.T) {
+	ctx := context.Background()
+	job := newJob(t)
+	failingFilters := testkit.NewFakeMemberFilterStore()
+	failingFilters.FailWith(errBoom)
+	unlisted := testkit.NewFakeRepository()
+	unlisted.WithMemberFilters(failingFilters)
+	refused := testkit.NewFakeRepository()
+	refused.FailRecordThreadWith(app.ErrDMsNotQueued)
+
+	for name, repo := range map[string]*testkit.FakeRepository{"list failure": unlisted, "refused": refused} {
+		if err := repo.SaveJob(ctx, job); err != nil {
+			t.Fatalf("%s: SaveJob: %v", name, err)
+		}
+		queued, err := repo.RecordThread(ctx, job.Fingerprint(), "thread-1")
+		if !errors.Is(err, app.ErrDMsNotQueued) || queued != 0 {
+			t.Fatalf("%s: RecordThread = %d, %v; want 0, ErrDMsNotQueued", name, queued, err)
+		}
+		if got := repo.Threads()[job.Fingerprint()]; got != "thread-1" {
+			t.Fatalf("%s: thread = %q, want thread-1", name, got)
+		}
+	}
+}
+
 func TestFakePublisherRecordsAndNumbersThreads(t *testing.T) {
 	ctx := context.Background()
 	publisher := testkit.NewFakePublisher()
