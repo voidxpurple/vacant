@@ -1281,14 +1281,8 @@ func TestOpenHimalayasFromExtractsCandidatesAndKeepsApplicationLinkUnchanged(t *
 			}
 		]
 	}`
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		body := `{"jobs":[]}`
-		if r.URL.Query().Get("page") == "1" {
-			body = feed
-		}
-		if written, err := w.Write([]byte(body)); err != nil || written != len(body) {
-			t.Errorf("write body: %d of %d bytes: %v", written, len(body), err)
-		}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		writeBody(t, w, feed)
 	}))
 	defer server.Close()
 
