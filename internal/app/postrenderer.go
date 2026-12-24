@@ -457,7 +457,7 @@ func (r PostRenderer) renderBody(job domain.Job, evaluation domain.LanguageEvalu
 		prefix := r.line(MessageSummary, "")
 		room := maxPostBodyUnits - units(withoutSummary) - 2 - units(prefix)
 		if room >= 2 {
-			cut := assemble(stackValue, prefix+truncateTo(summary, room))
+			cut := assemble(stackValue, prefix+cutAtWord(strings.Split(summary, "\n"), room))
 			if fits(cut) {
 				return cut, nil
 			}

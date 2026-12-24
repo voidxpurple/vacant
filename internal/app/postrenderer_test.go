@@ -675,7 +675,7 @@ func maximumJob(t *testing.T) (domain.Job, domain.LanguageEvaluation) {
 		c.SourceName = strings.Repeat("S", domain.MaxSourceNameLength)
 		c.SourceURL = link("https://jobs.example/", domain.MaxSourceURLLength)
 		c.ApplyLink = link("https://jobs.example/apply/", domain.MaxApplyLinkLength)
-		c.Summary = strings.Repeat("M", domain.MaxSummaryLength)
+		c.Summary = strings.Repeat("Mmmm ", domain.MaxSummaryLength/5-1) + "Mmmmm"
 		c.Level, c.Area = domain.LevelSpecialist, domain.AreaSoftwareEngineer
 		c.ContractType, c.WorkModel = domain.ContractEmployee, domain.WorkModelHybrid
 		c.Location = countryLocation(t, "BR")
@@ -735,8 +735,9 @@ func TestPostRendererCutsOnlyTheSummaryFirst(t *testing.T) {
 	if !strings.HasSuffix(summaryLine, "…") {
 		t.Fatalf("summary line = %q, want a cut summary ending with an ellipsis", summaryLine)
 	}
-	if len(summaryLine) >= len(strings.Repeat("x", 28)+": "+job.Summary()) {
-		t.Fatal("the summary was not shortened")
+	kept := strings.TrimSuffix(strings.TrimPrefix(summaryLine, strings.Repeat("x", 28)+": "), "…")
+	if !strings.HasPrefix(job.Summary(), kept+" ") {
+		t.Fatalf("kept summary = %q, want it to end at a word boundary", kept)
 	}
 	if !strings.Contains(post.Body, job.ApplyLink()) || !strings.Contains(post.Body, job.SourceURL()) {
 		t.Fatal("the apply link or source link is not whole")
@@ -752,7 +753,7 @@ func TestPostRendererCutsTheStackWhenTheSummaryIsNotEnough(t *testing.T) {
 	if got := units(post.Body); got > maxBodyUnits {
 		t.Fatalf("body has %d units", got)
 	}
-	if strings.Contains(post.Body, "MMMM") {
+	if strings.Contains(post.Body, "Mmmm") {
 		t.Fatal("the summary is still in the body")
 	}
 	if !strings.Contains(post.Body, job.ApplyLink()) || !strings.Contains(post.Body, job.SourceURL()) {
@@ -1063,7 +1064,7 @@ func TestPostRendererKeepsAbroadWarningWholeAtBodyLimit(t *testing.T) {
 		if got := units(post.Body); got > maxBodyUnits {
 			t.Fatalf("body has %d units, want at most %d", got, maxBodyUnits)
 		}
-		if strings.Contains(post.Body, "MMMM") {
+		if strings.Contains(post.Body, "Mmmm") {
 			t.Fatal("the summary is still in the body")
 		}
 		if !strings.Contains(post.Body, ", …") {

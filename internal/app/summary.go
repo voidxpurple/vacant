@@ -34,7 +34,11 @@ func ShortenSummary(body string) string {
 	if utf16Units(text) <= domain.MaxSummaryLength {
 		return text
 	}
-	return truncateSummaryLines(lines, domain.MaxSummaryLength-utf16Units(summaryEllipsis)) + summaryEllipsis
+	return cutAtWord(lines, domain.MaxSummaryLength)
+}
+
+func cutAtWord(lines []string, limit int) string {
+	return truncateSummaryLines(lines, limit-utf16Units(summaryEllipsis)) + summaryEllipsis
 }
 
 func utf16Units(s string) int { return len(utf16.Encode([]rune(s))) }
