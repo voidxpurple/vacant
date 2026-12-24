@@ -1,6 +1,6 @@
 # ADR-016: company career pages as a source
 
-Status: proposed
+Status: accepted
 Date: 2026-12-24
 
 ## Question
