@@ -177,6 +177,7 @@ type Publisher interface {
 
 type ResultBatch struct {
 	Source  string
+	Title   string
 	Intro   string
 	Entries []string
 }

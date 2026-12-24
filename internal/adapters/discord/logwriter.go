@@ -139,7 +139,7 @@ func (w *LogWriter) recordedPost(ctx context.Context, source string) (snowflake.
 
 func (w *LogWriter) openPost(ctx context.Context, forumID snowflake.ID, batch app.ResultBatch) (snowflake.ID, error) {
 	create := discord.ThreadChannelPostCreate{
-		Name:    batch.Source,
+		Name:    batch.Title,
 		Message: silentMessage(batch.Intro),
 	}
 	var post *discord.ThreadChannelPost

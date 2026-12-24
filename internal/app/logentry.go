@@ -211,6 +211,7 @@ func NewLogRenderer(messages Messages) (LogRenderer, error) {
 func (r LogRenderer) RenderBatch(source string, entries []LogEntry) ResultBatch {
 	return ResultBatch{
 		Source:  source,
+		Title:   source,
 		Intro:   strings.ReplaceAll(r.messages[MessageLogPostIntro], "{source}", r.escape(source)),
 		Entries: r.RenderMessages(entries),
 	}
