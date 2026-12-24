@@ -261,6 +261,38 @@ func resolveLevel(
 	)
 }
 
+func resolveAreaWithoutStack(
+	classifier *app.Classifier,
+	role string,
+	titleTag string,
+	labels labelClassification,
+	description string,
+) domain.Area {
+	roleArea := classifier.ClassifyTitleArea(role)
+	if roleArea != "" && roleArea != domain.AreaSoftwareEngineer {
+		return roleArea
+	}
+	if titleTag != "" && titleTag != role {
+		titleArea := classifier.ClassifyTitleArea(titleTag)
+		if titleArea != "" && titleArea != domain.AreaSoftwareEngineer {
+			return titleArea
+		}
+	}
+	if labels.area != "" {
+		return labels.area
+	}
+	if roleArea == domain.AreaSoftwareEngineer {
+		return domain.AreaSoftwareEngineer
+	}
+	if !labels.areaConflict && labels.areaFallback == domain.AreaSoftwareEngineer {
+		return domain.AreaSoftwareEngineer
+	}
+	if description != "" {
+		return classifier.ClassifyBodyArea(description)
+	}
+	return ""
+}
+
 func parseSections(body string, match headingMatcher) (map[sectionKey]string, bool) {
 	normalized := strings.ReplaceAll(body, "\r\n", "\n")
 	normalized = strings.ReplaceAll(normalized, "\r", "\n")
