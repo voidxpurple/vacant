@@ -3,6 +3,11 @@
 Status: accepted
 Date: 2026-12-12
 
+Note, 2026-12-23: the maintainer raised the short summary from 300 to 1500
+UTF-16 units (R-001 of `specs/003-job-model/spec.md`). A posting of up to
+that length is therefore held whole as the summary, and the rest of a longer
+one is not stored. Section 7, the checklist and the consequences say so.
+
 ## Question
 
 What rules must every source follow? The policy covers robots.txt, the
@@ -201,14 +206,17 @@ Stored per job, and nothing else of the posting:
 | Pay and place | Salary (minor units and currency), country |
 | Language | Posting language, stack languages |
 | Time | Published date, collection time |
-| Summary | Short summary, at most 300 UTF-16 units, cut by the extractor |
+| Summary | Short summary, at most 1500 UTF-16 units, cut by the extractor |
 | Bookkeeping | Fingerprint, state, forum thread id, rejection reason code |
 
 - The fields and bounds are those of R-001 of
   `specs/003-job-model/spec.md`. This ADR adds no field.
-- The full text of a posting, its HTML, a screenshot, the company logo and
-  any other copy of the page are not stored, not logged and not kept in a
-  fixture of real data (ER-009, R-013).
+- A posting of up to 1500 UTF-16 units is stored whole, as the summary. Of a
+  longer one, only the summary is stored and the rest is dropped (R-013).
+- No other copy of the posting is kept: its full text beyond the summary,
+  its HTML, a screenshot, the company logo and any other copy of the page are
+  not stored, not logged and not kept in a fixture of real data (ER-009,
+  R-013).
 - Personal data is not stored: no name, e-mail, phone or profile link of a
   recruiter, a poster or a candidate. An extractor that meets one drops it
   before it builds the candidate.
@@ -250,7 +258,7 @@ A source is accepted only when all of these are true. One "no" rejects it.
    `Vacant`, or the host has none.
 3. The access method needs no login, no bypass and no CAPTCHA.
 4. The data is public job information, and the adapter can build the fields
-   of section 7 without storing the full text.
+   of section 7 keeping no more of the posting than the summary.
 5. The default limits of section 4 are enough, and a full collection fits
    in the interval at that rate.
 6. A maintainer can describe a way to stop the source quickly (section 8).
@@ -283,7 +291,7 @@ Collection
 [ ] Responses fit the 2 MiB limit, or the ADR raises it with evidence
     and one sentence of justification: <size, source of the size>
 [ ] Responses give ETag or Last-Modified: <yes/no>
-[ ] Fields of section 7 can be filled without storing the full text
+[ ] Fields of section 7 can be filled, keeping at most 1500 units of text
 [ ] No personal data is read, or it is dropped by the extractor
 [ ] Fixture is hand-written, with no personal data
 
@@ -307,10 +315,11 @@ person who asks about the same source (R-012).
   evidence in its ADR, but a politeness limit never rises without that
   permission. A 5xx, 429, 401 or 403 on robots.txt blocks a host until the
   next good fetch, which can pause a source on a site outage.
-- **Stored data.** The 300 unit summary and the link are all that remain of
-  a posting, so a job whose source later disappears still shows the link
-  and nothing more. Deleting a source's data on request is possible because
-  every row carries the source name.
+- **Stored data.** The summary of at most 1500 units and the link are all
+  that remain of the text of a posting. A posting up to that length is
+  therefore kept whole, and of a longer one a job whose source later
+  disappears shows only the beginning. Deleting a source's data on request is
+  possible because every row carries the source name.
 - **To watch.** `Crawl-delay` is outside RFC 9309, so it is honored as a
   courtesy and its handling may differ between sites. The numbers (5 s,
   15 s, 2 MiB, 1 h) are choices of this project, not standards. The
