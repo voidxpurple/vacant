@@ -284,6 +284,15 @@ dropped as `remote-not-open-to-brazil` otherwise. A location text that
 names a scope keeps priority; when neither text nor `country` gives a
 scope, it stays `country-missing`. No default country is assumed.
 
+Note, 2026-12-24: the maintainer replaces the evidence requirement of rule 2
+under "Rule for adding and removing a company". A company with no public
+evidence that it hires in Brazil, in Latin America or worldwide may be
+added. Its entry is marked, and the adapter then takes only the jobs whose
+own location names one of the three. A company with the evidence follows the
+normal filters. The rest of rule 2 stands. The Lever adapter does not read
+the mark yet, so no company without the evidence is added until it does.
+See ADR-016.
+
 The rules below apply to Lever. Greenhouse would follow the same rules, with
 the extra cost given under Requests per run, if a maintainer accepts it.
 
