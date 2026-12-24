@@ -793,8 +793,12 @@ func TestCollectJobsKeepsFrameworksAndPreMigrationPendingSafety(t *testing.T) {
 	if err != nil {
 		t.Fatalf("second Run: %v", err)
 	}
-	if report.Sources[0].Published != 3 || len(publisher.Published()) != 3 {
-		t.Fatalf("report = %+v, published = %d; want 3 published", report.Sources[0], len(publisher.Published()))
+	if report.Sources[0].Published != 2 || report.Sources[0].Rejected != 1 || len(publisher.Published()) != 2 {
+		t.Fatalf("report = %+v, published = %d; want 2 published and 1 rejected", report.Sources[0], len(publisher.Published()))
+	}
+	rejections := repository.Rejections()
+	if len(rejections) != 1 || rejections[0].Raw.SourceURL != legacyNoWarnURL || rejections[0].Reason != domain.ReasonLanguageBanned {
+		t.Fatalf("rejections = %+v, want %s rejected with language-banned", rejections, legacyNoWarnURL)
 	}
 
 	warningPrefix := strings.TrimSuffix(englishMessages()[app.MessageLanguageWarning], "{languages}")
@@ -802,13 +806,36 @@ func TestCollectJobsKeepsFrameworksAndPreMigrationPendingSafety(t *testing.T) {
 		if strings.Contains(pub.Post.Body, nestURL) && strings.Contains(pub.Post.Body, warningPrefix) {
 			t.Fatalf("nest job got false warning: %s", pub.Post.Body)
 		}
-		if strings.Contains(pub.Post.Body, legacyNoWarnURL) && strings.Contains(pub.Post.Body, warningPrefix) {
-			t.Fatalf("legacy ts job got false warning: %s", pub.Post.Body)
-		}
 		if strings.Contains(pub.Post.Body, legacyWarnURL) &&
 			(!strings.Contains(pub.Post.Body, warningPrefix) || !strings.Contains(pub.Post.Body, "Python")) {
 			t.Fatalf("legacy warn job lost warning: %s", pub.Post.Body)
 		}
+	}
+}
+
+func TestCollectJobsRejectsPendingBackendJobWithPHPAndSQL(t *testing.T) {
+	url := "https://jobs.example/pending-php-sql"
+	candidate := candidateFor(t, url, domain.LanguagePHP, domain.LanguageSQL)
+	candidate.SourceName = "a"
+	job, err := domain.NewJob(candidate.JobCandidate)
+	if err != nil {
+		t.Fatalf("NewJob: %v", err)
+	}
+
+	source := testkit.NewFakeSource("a", nil, nil)
+	h := newHarness(t, nil, source)
+	if err := h.repository.SavePending(t.Context(), job, nil); err != nil {
+		t.Fatalf("SavePending: %v", err)
+	}
+
+	report := run(t, h).Sources[0]
+
+	if report.Published != 0 || report.Rejected != 1 || len(h.publisher.Published()) != 0 {
+		t.Fatalf("report = %+v, published = %d; want 0 published and 1 rejected", report, len(h.publisher.Published()))
+	}
+	rejections := h.repository.Rejections()
+	if len(rejections) != 1 || rejections[0].Raw.SourceURL != url || rejections[0].Reason != domain.ReasonLanguageBanned {
+		t.Fatalf("rejections = %+v, want %s rejected with language-banned", rejections, url)
 	}
 }
 

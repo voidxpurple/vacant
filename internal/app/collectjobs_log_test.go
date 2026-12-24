@@ -340,6 +340,36 @@ func TestCollectJobsLogsPendingTooOldOnceAndSkipsOverCapAndFailedPublish(t *test
 	}
 }
 
+func TestCollectJobsLogsPendingRejectedByLanguagePolicy(t *testing.T) {
+	url := "https://jobs.example/pending-php-sql"
+	candidate := candidateFor(t, url, domain.LanguagePHP, domain.LanguageSQL)
+	candidate.SourceName = "fake"
+	job, err := domain.NewJob(candidate.JobCandidate)
+	if err != nil {
+		t.Fatalf("NewJob: %v", err)
+	}
+
+	source := testkit.NewFakeSource("fake", nil, nil)
+	h := newLogCollectHarness(t, nil, "9900", app.LocaleEnglish, source)
+	if err := h.repository.SavePending(t.Context(), job, nil); err != nil {
+		t.Fatalf("SavePending: %v", err)
+	}
+
+	report, err := h.useCase.Run(t.Context())
+	if err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	if report.Sources[0].Published != 0 || report.Sources[0].Rejected != 1 {
+		t.Fatalf("report = %+v, want 0 published and 1 rejected", report.Sources[0])
+	}
+	entries := h.entries()
+	if len(entries) != 1 ||
+		!strings.Contains(entries[0], "Job link: "+url) ||
+		!strings.Contains(entries[0], "Reason: language-banned") {
+		t.Fatalf("entries = %+v, want one language-banned entry for %s", entries, url)
+	}
+}
+
 func TestCollectJobsUsesPortugueseBundleWhenSetupLocaleIsPortuguese(t *testing.T) {
 	url := "https://jobs.example/pt"
 	source := testkit.NewFakeSource("fake", []app.RawJob{rawAt(url)}, nil)
