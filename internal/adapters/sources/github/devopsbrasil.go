@@ -43,7 +43,7 @@ func (e *DevOpsBrasilExtractor) Extract(raw app.RawJob) (app.Candidate, error) {
 		sections[sectionStack] + "\n" + sections[sectionDescription] + "\n" + sections[sectionRequirements]
 	stack := e.stack.Detect(stackText)
 
-	area := e.resolveArea(role, parsed.leadingTag, labels, sections[sectionDescription])
+	area := resolveAreaWithoutStack(e.classifier, role, parsed.leadingTag, labels, sections[sectionDescription])
 
 	summary := app.ShortenSummary(firstSectionText(sections, sectionDescription, sectionRequirements, sectionStack))
 	location := resolveDevOpsBrasilLocation(sections[sectionLocation], raw.Labels, workModel)
@@ -85,37 +85,6 @@ func resolveDevOpsRole(sections map[sectionKey]string, parsed titleDetails) stri
 		return parsed.leadingTag
 	}
 	return parsed.role
-}
-
-func (e *DevOpsBrasilExtractor) resolveArea(
-	role string,
-	titleTag string,
-	labels labelClassification,
-	description string,
-) domain.Area {
-	roleArea := e.classifier.ClassifyTitleArea(role)
-	if roleArea != "" && roleArea != domain.AreaSoftwareEngineer {
-		return roleArea
-	}
-	if titleTag != "" && titleTag != role {
-		titleArea := e.classifier.ClassifyTitleArea(titleTag)
-		if titleArea != "" && titleArea != domain.AreaSoftwareEngineer {
-			return titleArea
-		}
-	}
-	if labels.area != "" {
-		return labels.area
-	}
-	if roleArea == domain.AreaSoftwareEngineer {
-		return domain.AreaSoftwareEngineer
-	}
-	if !labels.areaConflict && labels.areaFallback == domain.AreaSoftwareEngineer {
-		return domain.AreaSoftwareEngineer
-	}
-	if description != "" {
-		return e.classifier.ClassifyBodyArea(description)
-	}
-	return ""
 }
 
 func matchDevOpsBrasilHeading(heading string) (sectionKey, bool, bool) {

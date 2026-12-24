@@ -47,6 +47,7 @@ func approvedSources() []sourceEntry {
 	return []sourceEntry{
 		{Name: "github:backend-br/vagas", Enabled: true, Open: openBackendBR},
 		{Name: "github:DevOps-Brasil/Vagas", Enabled: true, Open: openDevOpsBrasil},
+		{Name: "github:frontendbr/vagas", Enabled: true, Open: openFrontendBR},
 		{Name: "jobicy", Enabled: true, Open: openJobicy},
 		{Name: "himalayas", Enabled: true, Open: openHimalayas},
 		{Name: "weworkremotely", Enabled: true, Open: openWeWorkRemotely},
@@ -98,6 +99,29 @@ func openDevOpsBrasilFrom(
 			extractor, err := github.NewDevOpsBrasilExtractor(stack, classifier)
 			if err != nil {
 				return nil, fmt.Errorf("devops-brasil extractor: %w", err)
+			}
+			return extractor.Extract, nil
+		},
+	)
+}
+
+func openFrontendBR(client *etiquette.Client) (sourceKit, error) {
+	return openFrontendBRFrom(client, githubBaseURL, classifierAliasesPath, languagePolicyPath, systemClock{})
+}
+
+func openFrontendBRFrom(
+	client *etiquette.Client,
+	baseURL string,
+	aliasesPath string,
+	policyPath string,
+	clock app.Clock,
+) (sourceKit, error) {
+	return openGitHubFrom(
+		client, baseURL, "frontendbr", "vagas", aliasesPath, policyPath, clock,
+		func(stack *app.StackDetector, classifier *app.Classifier) (app.Extractor, error) {
+			extractor, err := github.NewFrontendBRExtractor(stack, classifier)
+			if err != nil {
+				return nil, fmt.Errorf("frontendbr extractor: %w", err)
 			}
 			return extractor.Extract, nil
 		},
