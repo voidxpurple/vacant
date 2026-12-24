@@ -18,7 +18,10 @@ import (
 
 const (
 	maxTitleUnits = 100
-	maxBodyUnits  = 2000
+	maxBodyUnits  = 4000
+
+	maxClassicBodyUnits = 2000
+
 	abroadWarning = "Outside Brazil: confirm that the company sponsors a visa or relocation before you apply."
 )
 
@@ -675,7 +678,7 @@ func maximumJob(t *testing.T) (domain.Job, domain.LanguageEvaluation) {
 		c.SourceName = strings.Repeat("S", domain.MaxSourceNameLength)
 		c.SourceURL = link("https://jobs.example/", domain.MaxSourceURLLength)
 		c.ApplyLink = link("https://jobs.example/apply/", domain.MaxApplyLinkLength)
-		c.Summary = strings.Repeat("M", domain.MaxSummaryLength)
+		c.Summary = strings.Repeat("Mmmm ", domain.MaxSummaryLength/5-1) + "Mmmmm"
 		c.Level, c.Area = domain.LevelSpecialist, domain.AreaSoftwareEngineer
 		c.ContractType, c.WorkModel = domain.ContractEmployee, domain.WorkModelHybrid
 		c.Location = countryLocation(t, "BR")
@@ -722,21 +725,23 @@ func TestPostRendererFitsTheLargestJobWithTheLongestLabels(t *testing.T) {
 
 func TestPostRendererCutsOnlyTheSummaryFirst(t *testing.T) {
 	job, evaluation := maximumJob(t)
-	post := render(t, rendererFor(t, messagesWithLabelsOf(28)), job, evaluation)
+	label := strings.Repeat("x", 100)
+	post := render(t, rendererFor(t, messagesWithLabelsOf(len(label))), job, evaluation)
 	if got := units(post.Body); got > maxBodyUnits {
 		t.Fatalf("body has %d units", got)
 	}
 	var summaryLine string
 	for _, line := range strings.Split(post.Body, "\n") {
-		if strings.HasPrefix(line, strings.Repeat("x", 28)+": M") {
+		if strings.HasPrefix(line, label+": M") {
 			summaryLine = line
 		}
 	}
 	if !strings.HasSuffix(summaryLine, "…") {
 		t.Fatalf("summary line = %q, want a cut summary ending with an ellipsis", summaryLine)
 	}
-	if len(summaryLine) >= len(strings.Repeat("x", 28)+": "+job.Summary()) {
-		t.Fatal("the summary was not shortened")
+	kept := strings.TrimSuffix(strings.TrimPrefix(summaryLine, label+": "), "…")
+	if !strings.HasPrefix(job.Summary(), kept+" ") {
+		t.Fatalf("kept summary = %q, want it to end at a word boundary", kept)
 	}
 	if !strings.Contains(post.Body, job.ApplyLink()) || !strings.Contains(post.Body, job.SourceURL()) {
 		t.Fatal("the apply link or source link is not whole")
@@ -748,11 +753,12 @@ func TestPostRendererCutsOnlyTheSummaryFirst(t *testing.T) {
 
 func TestPostRendererCutsTheStackWhenTheSummaryIsNotEnough(t *testing.T) {
 	job, evaluation := maximumJob(t)
-	post := render(t, rendererFor(t, messagesWithLabelsOf(55)), job, evaluation)
+	label := strings.Repeat("x", 208)
+	post := render(t, rendererFor(t, messagesWithLabelsOf(len(label))), job, evaluation)
 	if got := units(post.Body); got > maxBodyUnits {
 		t.Fatalf("body has %d units", got)
 	}
-	if strings.Contains(post.Body, "MMMM") {
+	if strings.Contains(post.Body, "Mmmm") {
 		t.Fatal("the summary is still in the body")
 	}
 	if !strings.Contains(post.Body, job.ApplyLink()) || !strings.Contains(post.Body, job.SourceURL()) {
@@ -760,14 +766,14 @@ func TestPostRendererCutsTheStackWhenTheSummaryIsNotEnough(t *testing.T) {
 	}
 	var stackLine string
 	for _, line := range strings.Split(post.Body, "\n") {
-		if strings.HasPrefix(line, strings.Repeat("x", 55)+": "+string(domain.ProgrammingLanguages()[0])) {
+		if strings.HasPrefix(line, label+": "+string(domain.ProgrammingLanguages()[0])) {
 			stackLine = line
 		}
 	}
 	if !strings.HasSuffix(stackLine, ", …") {
 		t.Fatalf("stack line = %q, want a list cut after a whole item", stackLine)
 	}
-	items := strings.Split(strings.TrimPrefix(stackLine, strings.Repeat("x", 55)+": "), ", ")
+	items := strings.Split(strings.TrimPrefix(stackLine, label+": "), ", ")
 	kept := items[:len(items)-1]
 	if !slices.Equal(kept, stackNames(domain.ProgrammingLanguages()[:len(kept)])) {
 		t.Fatalf("kept items = %v are not a prefix of the catalog", kept)
@@ -784,7 +790,7 @@ func stackNames(languages []domain.ProgrammingLanguage) []string {
 
 func TestPostRendererFailsWhenNothingLeftToCutFits(t *testing.T) {
 	job, evaluation := maximumJob(t)
-	renderer := rendererFor(t, messagesWithLabelsOf(200))
+	renderer := rendererFor(t, messagesWithLabelsOf(300))
 	post, err := renderer.Render(job, evaluation)
 	if !errors.Is(err, app.ErrPostTooLong) {
 		t.Fatalf("Render error = %v, want ErrPostTooLong", err)
@@ -1043,7 +1049,7 @@ func TestPostRendererKeepsAbroadWarningWholeAtBodyLimit(t *testing.T) {
 	})
 
 	t.Run("summary cut keeps five blocks and abroad warning whole", func(t *testing.T) {
-		post := render(t, rendererFor(t, messagesWithLabelsOf(28)), deJob, evaluation)
+		post := render(t, rendererFor(t, messagesWithLabelsOf(100)), deJob, evaluation)
 		if got := units(post.Body); got > maxBodyUnits {
 			t.Fatalf("body has %d units, want at most %d", got, maxBodyUnits)
 		}
@@ -1059,11 +1065,11 @@ func TestPostRendererKeepsAbroadWarningWholeAtBodyLimit(t *testing.T) {
 	})
 
 	t.Run("stack cut keeps abroad warning whole", func(t *testing.T) {
-		post := render(t, rendererFor(t, messagesWithLabelsOf(48)), deJob, evaluation)
+		post := render(t, rendererFor(t, messagesWithLabelsOf(201)), deJob, evaluation)
 		if got := units(post.Body); got > maxBodyUnits {
 			t.Fatalf("body has %d units, want at most %d", got, maxBodyUnits)
 		}
-		if strings.Contains(post.Body, "MMMM") {
+		if strings.Contains(post.Body, "Mmmm") {
 			t.Fatal("the summary is still in the body")
 		}
 		if !strings.Contains(post.Body, ", …") {

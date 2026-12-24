@@ -158,7 +158,9 @@ func (g *GoneJobs) act(ctx context.Context, declaration GoneDeclaration, source 
 		fingerprint := gone.Job.Fingerprint()
 		attempts := gone.Attempts + 1
 		state := GoneActionDone
-		applyErr := g.poster.Apply(ctx, GonePost{Job: gone.Job, ThreadID: gone.ThreadID, Action: declaration.Action})
+		applyErr := g.poster.Apply(ctx, GonePost{
+			Job: gone.Job, ThreadID: gone.ThreadID, ClassicPost: gone.ClassicPost, Action: declaration.Action,
+		})
 		if applyErr != nil {
 			failed++
 			state = GoneActionPending

@@ -393,7 +393,7 @@ func TestDevOpsBrasilExtractorResolvesLocationFromFormAndStateLabels(t *testing.
 func TestDevOpsBrasilExtractorHandlesSectionsConflictsAndSummaryBounds(t *testing.T) {
 	extractor, policy := newTestDevOpsBrasilExtractorWithPolicy(t)
 
-	longDesc := strings.Repeat("\U0001F600 ", 120) + "Buscamos pessoa engenheira para atuar em nossa equipe."
+	longDesc := strings.Repeat("\U0001F600 ", 600) + "Buscamos pessoa engenheira para atuar em nossa equipe."
 	body := strings.Join([]string{
 		"<!-- template comment -->",
 		"### \U0001F3AF Cargo",

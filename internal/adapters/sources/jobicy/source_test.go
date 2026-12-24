@@ -197,13 +197,15 @@ func TestFetchReturnsTheThreeJobsOfTheFixtureWithTheFieldsOfTheADR(t *testing.T)
 	}
 }
 
-func TestFetchCutsTheExcerptToThreeHundredUnits(t *testing.T) {
+func TestFetchKeepsALongExcerptWhole(t *testing.T) {
 	r := newRig(t, serveFixtureWithStatuses(t, nil))
 
 	jobs := r.fetch(t)
 
-	if got := len([]rune(jobs[0].Body)); got != 300 {
-		t.Errorf("long excerpt = %d units, want 300", got)
+	const start = "alpha bravo charlie delta echo foxtrot golf hotel india juliet kilo lima mike november oscar papa quebec"
+	const alphabet = start + " romeo sierra tango uniform victor whiskey xray yankee zulu "
+	if want := strings.Repeat(alphabet, 3) + start; jobs[0].Body != want {
+		t.Errorf("long excerpt = %q, want %q", jobs[0].Body, want)
 	}
 	if jobs[1].Body != "Short summary." {
 		t.Errorf("short excerpt = %q, want it unchanged", jobs[1].Body)

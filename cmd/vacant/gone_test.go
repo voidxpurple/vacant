@@ -401,8 +401,13 @@ func TestCompositionRootClosesPostWhenStatusGoneSourceReportsJobClosed(t *testin
 	if calls[1].method != http.MethodPatch || !strings.HasSuffix(calls[1].path, "/channels/5555/messages/5555") {
 		t.Fatalf("step 2 = %+v, want PATCH /channels/5555/messages/5555", calls[1])
 	}
-	if content, _ := calls[1].body["content"].(string); !strings.HasPrefix(content, "This job is no longer available.\n") {
-		t.Fatalf("step 2 body = %q, want gone notice first", content)
+	components, _ := calls[1].body["components"].([]any)
+	if len(components) != 1 {
+		t.Fatalf("step 2 components = %v, want one", calls[1].body["components"])
+	}
+	display, _ := components[0].(map[string]any)
+	if text, _ := display["content"].(string); !strings.HasPrefix(text, "This job is no longer available.\n") {
+		t.Fatalf("step 2 text = %q, want gone notice first", text)
 	}
 	allowed, ok := calls[1].body["allowed_mentions"].(map[string]any)
 	if !ok {

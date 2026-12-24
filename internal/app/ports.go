@@ -107,15 +107,17 @@ type OpenJob struct {
 }
 
 type GoneJob struct {
-	Job      domain.Job
-	ThreadID string
-	Attempts int
+	Job         domain.Job
+	ThreadID    string
+	ClassicPost bool
+	Attempts    int
 }
 
 type GonePost struct {
-	Job      domain.Job
-	ThreadID string
-	Action   GoneAction
+	Job         domain.Job
+	ThreadID    string
+	ClassicPost bool
+	Action      GoneAction
 }
 
 type GonePostError struct {

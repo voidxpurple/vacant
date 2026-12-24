@@ -203,6 +203,32 @@ func allowedMentions(t *testing.T, body map[string]any) map[string]any {
 	return allowed
 }
 
+func layoutPostText(t *testing.T, message map[string]any) string {
+	t.Helper()
+	for _, field := range []string{"content", "embeds"} {
+		if value, found := message[field]; found {
+			t.Fatalf("%s = %v, want none in a Components V2 message", field, value)
+		}
+	}
+	want := disgodiscord.MessageFlagIsComponentsV2 | disgodiscord.MessageFlagSuppressEmbeds
+	if message["flags"] != float64(want) {
+		t.Fatalf("flags = %v, want %d: Components V2 and no link preview", message["flags"], want)
+	}
+	components, ok := message["components"].([]any)
+	if !ok || len(components) != 1 {
+		t.Fatalf("components = %v, want one", message["components"])
+	}
+	display, ok := components[0].(map[string]any)
+	if !ok || display["type"] != float64(disgodiscord.ComponentTypeTextDisplay) {
+		t.Fatalf("component = %v, want a Text Display", components[0])
+	}
+	text, ok := display["content"].(string)
+	if !ok {
+		t.Fatalf("component = %v, want a text", display)
+	}
+	return text
+}
+
 func TestForumPublisherAllowsNobody(t *testing.T) {
 	h := newPublishHarnessWithTags(t)
 
@@ -265,11 +291,8 @@ func TestForumPublisherCreatesOneThreadWithTheAppliedTags(t *testing.T) {
 	if !ok {
 		t.Fatalf("message = %v, want an object", created[0]["message"])
 	}
-	if message["content"] != post.Body {
-		t.Fatalf("body = %v, want %q", message["content"], post.Body)
-	}
-	if flags, ok := message["flags"].(float64); !ok || disgodiscord.MessageFlags(flags) != disgodiscord.MessageFlagSuppressEmbeds {
-		t.Fatalf("flags = %v, want %d", message["flags"], disgodiscord.MessageFlagSuppressEmbeds)
+	if text := layoutPostText(t, message); text != post.Body {
+		t.Fatalf("body = %q, want %q", text, post.Body)
 	}
 	want := []string{"11", "12", "13"}
 	if applied := appliedTags(t, created[0]); !slices.Equal(applied, want) {

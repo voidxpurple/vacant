@@ -77,6 +77,18 @@ records another locale (R-018 of `specs/004-publish-jobs/spec.md`), instead
 of defaulting to `pt-BR`. The UTF-16 count and the rest of this decision
 stand.
 
+Note, 2026-12-24: the first message of a post is now a Components V2 message
+(R-007 of `specs/004-publish-jobs/spec.md`), so its body is the text of the
+components and not `content`, with a limit of 4000 instead of 2000. The
+message of a forum post accepts the flag `IS_COMPONENTS_V2` together with
+`SUPPRESS_EMBEDS`
+([Discord, Forum and Media Thread Message Params](https://docs.discord.com/developers/resources/channel#start-thread-in-forum-or-media-channel-forum-and-media-thread-message-params-object)),
+so the post still shows no link preview. The short summary is at most 1500
+units instead of 300. A test renders the largest job, every field at its
+bound, and the body fits with nothing cut. A post created before this change
+stays a classic message, and closing it keeps the limit of 2000, because the
+flag cannot be removed from a message once it is set.
+
 ## Question
 
 What are the exact Discord limits for forum channels and posts, does the

@@ -23,7 +23,6 @@ const (
 	sourceName      = "jobicy"
 	feedQuery       = "count=100&geo=latam"
 	maxFeedRequests = 3
-	maxExcerptUnits = 300
 	statusBatchSize = 100
 	statusClosed    = "closed"
 	listSeparator   = ", "
@@ -237,7 +236,7 @@ func (l listing) toRawJob() (app.RawJob, error) {
 		SourceURL:      l.URL,
 		Title:          l.Title,
 		Company:        l.Company,
-		Body:           cutExcerpt(l.Excerpt),
+		Body:           l.Excerpt,
 		PublishedAt:    published.UTC(),
 		Location:       l.Geo,
 		WorkModel:      "remote",
@@ -263,14 +262,6 @@ func salaryPeriod(period string) string {
 	default:
 		return ""
 	}
-}
-
-func cutExcerpt(text string) string {
-	units := []rune(text)
-	if len(units) <= maxExcerptUnits {
-		return text
-	}
-	return string(units[:maxExcerptUnits])
 }
 
 func jobID(jobURL string) (string, bool) {

@@ -316,12 +316,12 @@ func utf16Units(s string) int { return len(utf16.Encode([]rune(s))) }
 
 func TestChainShortensALongSummaryAtAWordBoundary(t *testing.T) {
 	raw := chainRaw()
-	raw.Body = strings.Repeat("platform ", 80) + englishBody + " Work model: remote."
+	raw.Body = strings.Repeat("platform ", 660) + englishBody + " Work model: remote."
 
 	summary := mustAccept(t, raw).job.Summary()
 
-	if utf16Units(summary) > domain.MaxSummaryLength {
-		t.Fatalf("summary has %d units, want at most %d", utf16Units(summary), domain.MaxSummaryLength)
+	if utf16Units(summary) > 1500 {
+		t.Fatalf("summary has %d units, want at most 1500", utf16Units(summary))
 	}
 	cut, found := strings.CutSuffix(summary, "…")
 	if !found {
@@ -343,9 +343,21 @@ func TestChainKeepsAShortSummaryAsItIs(t *testing.T) {
 	}
 }
 
+func TestChainKeepsAPostingOfNineHundredUnitsWhole(t *testing.T) {
+	raw := chainRaw()
+	ending := englishBody + " Work model: remote."
+	raw.Body = strings.Repeat("a", 900-1-utf16Units(ending)) + " " + ending
+
+	summary := mustAccept(t, raw).job.Summary()
+
+	if summary != raw.Body || utf16Units(summary) != 900 {
+		t.Fatalf("summary has %d units, want the whole posting of 900: %q", utf16Units(summary), summary)
+	}
+}
+
 func TestChainCountsTheSummaryBoundInUTF16Units(t *testing.T) {
 	raw := chainRaw()
-	raw.Body = strings.Repeat("\U0001F600 ", 200) + englishBody + " Work model: remote."
+	raw.Body = strings.Repeat("\U0001F600 ", 700) + englishBody + " Work model: remote."
 
 	summary := mustAccept(t, raw).job.Summary()
 
@@ -381,8 +393,8 @@ func TestChainStripsMarkdownNoiseFromSummary(t *testing.T) {
 func TestChainShortensMultilineSummaryCountingLineBreaks(t *testing.T) {
 	raw := chainRaw()
 	raw.Body = englishBody + " Work model: remote.\n\n" +
-		"- " + strings.Repeat("backend ", 11) + "backend\n" +
-		"- " + strings.Repeat("platform ", 11) + "platform"
+		"- " + strings.Repeat("backend ", 80) + "backend\n" +
+		"- " + strings.Repeat("platform ", 120) + "platform"
 
 	summary := mustAccept(t, raw).job.Summary()
 

@@ -100,10 +100,34 @@ func TestRenderClosedKeepsTheBodyInsideTheLimitAndTheApplyLinkWhole(t *testing.T
 	}
 
 	if units(post.Body) > maxBodyUnits || units(post.Title) > maxTitleUnits {
+		t.Fatalf("title %d units and body %d units, want at most 100 and 4000", units(post.Title), units(post.Body))
+	}
+	for _, whole := range []string{job.ApplyLink(), job.SourceURL(), job.Summary()} {
+		if !strings.Contains(post.Body, whole) {
+			t.Fatalf("body = %q, want %q whole", post.Body, whole)
+		}
+	}
+}
+
+func TestRenderClosedClassicKeepsTheBodyInsideTheClassicLimitAndTheLinksWhole(t *testing.T) {
+	renderer := rendererFor(t, longestLabels())
+	job, evaluation := maximumJob(t)
+
+	post, err := renderer.RenderClosedClassic(job, evaluation)
+	if err != nil {
+		t.Fatalf("RenderClosedClassic: %v", err)
+	}
+
+	if units(post.Body) > maxClassicBodyUnits || units(post.Title) > maxTitleUnits {
 		t.Fatalf("title %d units and body %d units, want at most 100 and 2000", units(post.Title), units(post.Body))
 	}
-	if !strings.Contains(post.Body, job.ApplyLink()) {
-		t.Fatalf("body = %q, want the whole apply link", post.Body)
+	if !strings.HasPrefix(post.Title, "[Closed] ") || !strings.HasPrefix(post.Body, "This job is no longer available.\n") {
+		t.Fatalf("post = %+v, want the marker and the notice first", post)
+	}
+	for _, whole := range []string{job.ApplyLink(), job.SourceURL(), strings.Repeat("w", 69) + "PHP, Ruby"} {
+		if !strings.Contains(post.Body, whole) {
+			t.Fatalf("body = %q, want %q whole", post.Body, whole)
+		}
 	}
 }
 

@@ -5,6 +5,8 @@ import (
 	"strings"
 	"testing"
 
+	disgodiscord "github.com/disgoorg/disgo/discord"
+
 	"vacant/internal/adapters/discord"
 	"vacant/internal/app"
 	"vacant/internal/domain"
@@ -116,6 +118,10 @@ func TestAMaintainerGetsOneEphemeralPreviewAndNothingElseHappens(t *testing.T) {
 	}
 	if flags := h.recorder.replies()[0]["data"].(map[string]any)["flags"]; flags != float64(64) {
 		t.Fatalf("flags = %v, want ephemeral (64)", flags)
+	}
+	shown := h.recorder.edited()[0]
+	if _, found := shown["content"]; found || shown["flags"] != float64(disgodiscord.MessageFlagIsComponentsV2) {
+		t.Fatalf("preview = %v, want a Components V2 message like the forum post", shown)
 	}
 }
 
