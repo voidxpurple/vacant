@@ -7,8 +7,8 @@ so the rules below are strict on purpose and enforced by machine.
 
 By taking part you agree to the [Code of Conduct](CODE_OF_CONDUCT.md).
 
-For now, contributions come only from members of the Void community (see
-"License of contributions" below).
+Contributions are open to everyone. You do not need to be a member of the
+Void community.
 
 ## Two ways to help
 
@@ -23,7 +23,8 @@ For now, contributions come only from members of the Void community (see
   Ready means:
   the spec is complete (`sdd: ready`) and no blocker is open.
 - Newcomers: filter by `good first issue`. Each one has hints and a mentor.
-- External contributors: take only issues labeled `help wanted`.
+- External contributors: take only issues labeled `good first issue` or
+  `help wanted`, and none that needs a protected file.
 - Issues labeled `maintainers only` or `touches: protected files` are for
   the team (see "Protected files" below).
 - Pick by **Priority**, then by the lowest issue number.
@@ -187,9 +188,7 @@ Vacant is licensed under the Apache License, Version 2.0 (Apache-2.0).
 Contributions are licensed under the same terms. By submitting a change
 for inclusion, you license it under Apache-2.0 and confirm that you wrote
 it or have the right to submit it under those terms. No separate CLA and
-no sign-off trailer are required. For now, contributions come only from
-members of the Void community; maintainers close pull requests from
-others with a short note. See `LICENSE` and ADR-002.
+no sign-off trailer are required. See `LICENSE` and ADR-002.
 
 ## Questions
 

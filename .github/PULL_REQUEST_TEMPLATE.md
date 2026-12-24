@@ -45,7 +45,8 @@ Tick one and delete the section that does not apply.
 - [ ] I commented on the issue and a maintainer assigned it to me
 - [ ] I read `CONTRIBUTING.md`
 - [ ] I agree that my contribution uses the project license
-- [ ] The issue was labeled `help wanted`
+- [ ] The issue was labeled `good first issue` or `help wanted`, and it
+      needs no protected file
 
 ## Credits
 
