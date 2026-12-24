@@ -121,9 +121,7 @@ func searchJobSeed(
 		t.Fatalf("SaveJob: %v", err)
 	}
 	if threadID != "" {
-		if err := repo.RecordThread(t.Context(), job.Fingerprint(), threadID); err != nil {
-			t.Fatalf("RecordThread: %v", err)
-		}
+		testkit.MustRecordThread(t, repo, job.Fingerprint(), threadID)
 	}
 	return job
 }

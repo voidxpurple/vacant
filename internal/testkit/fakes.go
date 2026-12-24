@@ -3,6 +3,7 @@ package testkit
 import (
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"maps"
 	"slices"
@@ -73,13 +74,14 @@ type StoredRejection struct {
 }
 
 type FakeRepository struct {
-	jobs         map[domain.Fingerprint]domain.Job
-	frameworks   map[domain.Fingerprint][]domain.Framework
-	threads      map[domain.Fingerprint]string
-	rejections   []StoredRejection
-	clock        app.Clock
-	err          error
-	recordThread error
+	jobs          map[domain.Fingerprint]domain.Job
+	frameworks    map[domain.Fingerprint][]domain.Framework
+	threads       map[domain.Fingerprint]string
+	rejections    []StoredRejection
+	clock         app.Clock
+	memberFilters app.MemberFilterStore
+	err           error
+	recordThread  error
 
 	gone    map[domain.Fingerprint]goneRecord
 	missed  map[domain.Fingerprint]int
@@ -105,6 +107,8 @@ func NewFakeRepositoryWithClock(clock app.Clock) *FakeRepository {
 func (r *FakeRepository) FailWith(err error) { r.err = err }
 
 func (r *FakeRepository) FailRecordThreadWith(err error) { r.recordThread = err }
+
+func (r *FakeRepository) WithMemberFilters(store app.MemberFilterStore) { r.memberFilters = store }
 
 func (r *FakeRepository) IsPublished(_ context.Context, fingerprint domain.Fingerprint) (bool, error) {
 	if r.err != nil {
@@ -190,15 +194,30 @@ func (r *FakeRepository) SaveRejection(_ context.Context, raw app.RawJob, reason
 	return true, nil
 }
 
-func (r *FakeRepository) RecordThread(_ context.Context, fingerprint domain.Fingerprint, threadID string) error {
+func (r *FakeRepository) RecordThread(ctx context.Context, fingerprint domain.Fingerprint, threadID string) (int, error) {
 	if r.err != nil {
-		return r.err
+		return 0, r.err
 	}
 	if r.recordThread != nil {
-		return r.recordThread
+		if errors.Is(r.recordThread, app.ErrDMsNotQueued) {
+			r.threads[fingerprint] = threadID
+		}
+		return 0, r.recordThread
 	}
+	_, already := r.threads[fingerprint]
 	r.threads[fingerprint] = threadID
-	return nil
+	if already || r.memberFilters == nil {
+		return 0, nil
+	}
+	job, ok := r.jobs[fingerprint]
+	if !ok {
+		return 0, nil
+	}
+	filters, err := r.memberFilters.ListFilters(ctx)
+	if err != nil {
+		return 0, fmt.Errorf("%w: %w", app.ErrDMsNotQueued, err)
+	}
+	return len(app.MatchingMembers(job, filters)), nil
 }
 
 func (r *FakeRepository) JobCount() int { return len(r.jobs) }

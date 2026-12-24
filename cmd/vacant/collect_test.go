@@ -116,7 +116,9 @@ func (noRepository) PendingJobs(context.Context, string) ([]app.PendingJob, erro
 func (noRepository) SaveRejection(context.Context, app.RawJob, domain.RejectionReason) (bool, error) {
 	return false, nil
 }
-func (noRepository) RecordThread(context.Context, domain.Fingerprint, string) error { return nil }
+func (noRepository) RecordThread(context.Context, domain.Fingerprint, string) (int, error) {
+	return 0, nil
+}
 
 type noPublisher struct{}
 
@@ -842,11 +844,11 @@ func (r *recordingRepository) SaveRejection(_ context.Context, _ app.RawJob, rea
 	return true, nil
 }
 
-func (r *recordingRepository) RecordThread(_ context.Context, fp domain.Fingerprint, threadID string) error {
+func (r *recordingRepository) RecordThread(_ context.Context, fp domain.Fingerprint, threadID string) (int, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.threads[fp] = threadID
-	return nil
+	return 0, nil
 }
 
 func (r *recordingRepository) stats() (int, int) {

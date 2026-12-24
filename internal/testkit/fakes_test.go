@@ -127,9 +127,7 @@ func TestFakeRepositoryRemembersJobsAndThreads(t *testing.T) {
 	if err := repo.SaveJob(ctx, job); err != nil {
 		t.Fatalf("SaveJob of a pending job: %v", err)
 	}
-	if err := repo.RecordThread(ctx, fp, "thread-9"); err != nil {
-		t.Fatalf("RecordThread: %v", err)
-	}
+	testkit.MustRecordThread(t, repo, fp, "thread-9")
 	published, err = repo.IsPublished(ctx, fp)
 	if err != nil || !published {
 		t.Fatalf("IsPublished after RecordThread = %v, %v", published, err)
@@ -178,7 +176,7 @@ func TestFakeRepositoryFailsOnDemand(t *testing.T) {
 	if inserted, err := repo.SaveRejection(ctx, app.RawJob{}, domain.ReasonLanguageBanned); !errors.Is(err, errBoom) || inserted {
 		t.Fatalf("SaveRejection = %v, %v; want false, errBoom", inserted, err)
 	}
-	if err := repo.RecordThread(ctx, fp, "t"); !errors.Is(err, errBoom) {
+	if queued, err := repo.RecordThread(ctx, fp, "t"); !errors.Is(err, errBoom) || queued != 0 {
 		t.Fatalf("RecordThread error = %v", err)
 	}
 	if repo.JobCount() != 0 {
@@ -194,11 +192,58 @@ func TestFakeRepositoryCanFailOnlyTheThreadRecord(t *testing.T) {
 	if err := repo.SaveJob(ctx, job); err != nil {
 		t.Fatalf("SaveJob: %v", err)
 	}
-	if err := repo.RecordThread(ctx, job.Fingerprint(), "t"); !errors.Is(err, errBoom) {
+	if queued, err := repo.RecordThread(ctx, job.Fingerprint(), "t"); !errors.Is(err, errBoom) || queued != 0 {
 		t.Fatalf("RecordThread error = %v", err)
 	}
 	if len(repo.Threads()) != 0 {
 		t.Fatal("a failed RecordThread stored a thread")
+	}
+}
+
+func TestFakeRepositoryCountsMatchingMembersOnTheFirstThreadRecord(t *testing.T) {
+	ctx := context.Background()
+	repo := testkit.NewFakeRepository()
+	filters := testkit.NewFakeMemberFilterStore()
+	repo.WithMemberFilters(filters)
+	job := newJob(t)
+	for _, member := range []string{"member-1", "member-2"} {
+		if err := filters.ReplaceAreas(ctx, member, []domain.Area{job.Area()}); err != nil {
+			t.Fatalf("ReplaceAreas %s: %v", member, err)
+		}
+	}
+	if err := repo.SaveJob(ctx, job); err != nil {
+		t.Fatalf("SaveJob: %v", err)
+	}
+
+	if queued := testkit.MustRecordThread(t, repo, job.Fingerprint(), "thread-1"); queued != 2 {
+		t.Fatalf("first RecordThread queued = %d, want 2", queued)
+	}
+	if queued := testkit.MustRecordThread(t, repo, job.Fingerprint(), "thread-1"); queued != 0 {
+		t.Fatalf("second RecordThread queued = %d, want 0", queued)
+	}
+}
+
+func TestFakeRepositoryKeepsTheThreadWhenDMsAreNotQueued(t *testing.T) {
+	ctx := context.Background()
+	job := newJob(t)
+	failingFilters := testkit.NewFakeMemberFilterStore()
+	failingFilters.FailWith(errBoom)
+	unlisted := testkit.NewFakeRepository()
+	unlisted.WithMemberFilters(failingFilters)
+	refused := testkit.NewFakeRepository()
+	refused.FailRecordThreadWith(app.ErrDMsNotQueued)
+
+	for name, repo := range map[string]*testkit.FakeRepository{"list failure": unlisted, "refused": refused} {
+		if err := repo.SaveJob(ctx, job); err != nil {
+			t.Fatalf("%s: SaveJob: %v", name, err)
+		}
+		queued, err := repo.RecordThread(ctx, job.Fingerprint(), "thread-1")
+		if !errors.Is(err, app.ErrDMsNotQueued) || queued != 0 {
+			t.Fatalf("%s: RecordThread = %d, %v; want 0, ErrDMsNotQueued", name, queued, err)
+		}
+		if got := repo.Threads()[job.Fingerprint()]; got != "thread-1" {
+			t.Fatalf("%s: thread = %q, want thread-1", name, got)
+		}
 	}
 }
 

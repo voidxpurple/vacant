@@ -62,7 +62,7 @@ func runSearchContract(t *testing.T, open func(tb testing.TB) RepositoryHarness)
 			for _, repo := range []ContractRepository{h.Repository, fake} {
 				mustNil(t, "SaveJob", repo.SaveJob(ctx, job))
 				if item.threadID != "" {
-					mustNil(t, "RecordThread", repo.RecordThread(ctx, job.Fingerprint(), item.threadID))
+					MustRecordThread(t, repo, job.Fingerprint(), item.threadID)
 				}
 				if item.gone {
 					mustNil(t, "MarkGone", repo.MarkGone(ctx, job.Fingerprint(), time.Date(2026, 12, 18, 0, 0, 0, 0, time.UTC)))
@@ -469,7 +469,7 @@ func seedSearchFixture(
 	job := buildSearchJob(tb, spec)
 	mustNil(tb, "SaveJob", repo.SaveJob(ctx, job))
 	if threadID != "" {
-		mustNil(tb, "RecordThread", repo.RecordThread(ctx, job.Fingerprint(), threadID))
+		MustRecordThread(tb, repo, job.Fingerprint(), threadID)
 	}
 	if gone {
 		mustNil(tb, "MarkGone", repo.MarkGone(ctx, job.Fingerprint(), time.Date(2026, 12, 18, 0, 0, 0, 0, time.UTC)))

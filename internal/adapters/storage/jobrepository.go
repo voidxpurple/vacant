@@ -251,72 +251,83 @@ func (r *JobRepository) SaveRejection(ctx context.Context, raw app.RawJob, reaso
 	return inserted == 1, nil
 }
 
-func (r *JobRepository) RecordThread(ctx context.Context, fingerprint domain.Fingerprint, threadID string) error {
+func (r *JobRepository) RecordThread(ctx context.Context, fingerprint domain.Fingerprint, threadID string) (int, error) {
 	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
-		return fmt.Errorf("record thread: begin: %w", err)
+		return 0, fmt.Errorf("record thread: begin: %w", err)
 	}
 	var row storedJob
 	err = tx.QueryRowContext(ctx,
 		`SELECT `+storedJobColumns+` FROM job WHERE fingerprint = ?`,
 		string(fingerprint)).Scan(row.scanColumns()...)
 	if errors.Is(err, sql.ErrNoRows) {
-		return errors.Join(fmt.Errorf("record thread: %w: %s", ErrJobNotFound, fingerprint), rollback(tx))
+		return 0, errors.Join(fmt.Errorf("record thread: %w: %s", ErrJobNotFound, fingerprint), rollback(tx))
 	}
 	if err != nil {
-		return errors.Join(fmt.Errorf("record thread: read: %w", err), rollback(tx))
+		return 0, errors.Join(fmt.Errorf("record thread: read: %w", err), rollback(tx))
 	}
 	if err := insertOne(tx.ExecContext(ctx,
 		"UPDATE job SET state = 'published', thread_id = ? WHERE fingerprint = ?",
 		threadID, string(fingerprint))); err != nil {
-		return errors.Join(fmt.Errorf("record thread: %w", err), rollback(tx))
+		return 0, errors.Join(fmt.Errorf("record thread: %w", err), rollback(tx))
 	}
+	queued := 0
 	if !row.threadID.Valid {
-		if queueErr := queueWithSavepoint(ctx, tx, row, r.clock.Now().Unix()); queueErr != nil {
+		var queueErr error
+		queued, queueErr = queueWithSavepoint(ctx, tx, row, r.clock.Now().Unix())
+		if queueErr != nil {
 			if commitErr := tx.Commit(); commitErr != nil {
-				return fmt.Errorf("record thread: commit (%s): %w", queueErr.Error(), commitErr)
+				return 0, fmt.Errorf("record thread: commit (%s): %w", queueErr.Error(), commitErr)
 			}
-			return queueErr
+			return 0, queueErr
 		}
 	}
 	if err := tx.Commit(); err != nil {
-		return fmt.Errorf("record thread: commit: %w", err)
+		return 0, fmt.Errorf("record thread: commit: %w", err)
 	}
-	return nil
+	return queued, nil
 }
 
-func queueWithSavepoint(ctx context.Context, tx *sql.Tx, row storedJob, now int64) error {
+func queueWithSavepoint(ctx context.Context, tx *sql.Tx, row storedJob, now int64) (int, error) {
 	if err := execOnly(tx.ExecContext(ctx, "SAVEPOINT queue_dms")); err != nil {
-		return fmt.Errorf("%w: savepoint: %w", app.ErrDMsNotQueued, err)
+		return 0, fmt.Errorf("%w: savepoint: %w", app.ErrDMsNotQueued, err)
 	}
-	if err := queueMatchingDMs(ctx, tx, row, now); err != nil {
+	queued, err := queueMatchingDMs(ctx, tx, row, now)
+	if err != nil {
 		rbErr := execOnly(tx.ExecContext(ctx, "ROLLBACK TO SAVEPOINT queue_dms"))
 		relErr := execOnly(tx.ExecContext(ctx, "RELEASE SAVEPOINT queue_dms"))
-		return errors.Join(fmt.Errorf("%w: %w", app.ErrDMsNotQueued, err), rbErr, relErr)
+		return 0, errors.Join(fmt.Errorf("%w: %w", app.ErrDMsNotQueued, err), rbErr, relErr)
 	}
 	if err := execOnly(tx.ExecContext(ctx, "RELEASE SAVEPOINT queue_dms")); err != nil {
-		return fmt.Errorf("%w: release savepoint: %w", app.ErrDMsNotQueued, err)
+		return 0, fmt.Errorf("%w: release savepoint: %w", app.ErrDMsNotQueued, err)
 	}
-	return nil
+	return queued, nil
 }
 
-func queueMatchingDMs(ctx context.Context, tx *sql.Tx, row storedJob, now int64) error {
+func queueMatchingDMs(ctx context.Context, tx *sql.Tx, row storedJob, now int64) (int, error) {
 	job, err := rebuildJob(ctx, tx, row)
 	if err != nil {
-		return fmt.Errorf("record thread: rebuild job: %w", err)
+		return 0, fmt.Errorf("record thread: rebuild job: %w", err)
 	}
 	filters, err := listFiltersTx(ctx, tx)
 	if err != nil {
-		return fmt.Errorf("record thread: list member filters: %w", err)
+		return 0, fmt.Errorf("record thread: list member filters: %w", err)
 	}
+	queued := 0
 	for _, userID := range app.MatchingMembers(job, filters) {
-		if err := execOnly(tx.ExecContext(ctx,
+		res, err := tx.ExecContext(ctx,
 			`INSERT INTO pending_dm (user_id, fingerprint, created_at)
 			VALUES (?, ?, ?)
 			ON CONFLICT (user_id, fingerprint) DO NOTHING`,
-			userID, row.fingerprint, now)); err != nil {
-			return fmt.Errorf("record thread: queue pending DM: %w", err)
+			userID, row.fingerprint, now)
+		if err != nil {
+			return 0, fmt.Errorf("record thread: queue pending DM: %w", err)
 		}
+		inserted, err := res.RowsAffected()
+		if err != nil {
+			return 0, fmt.Errorf("record thread: count queued DMs: %w", err)
+		}
+		queued += int(inserted)
 	}
-	return nil
+	return queued, nil
 }

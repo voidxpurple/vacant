@@ -138,7 +138,7 @@ func TestJobRepositoryFailsOnAClosedDatabase(t *testing.T) {
 	if err := repo.SaveJob(ctx, job); err == nil {
 		t.Fatal("SaveJob: want an error")
 	}
-	if err := repo.RecordThread(ctx, job.Fingerprint(), "t"); err == nil {
+	if queued, err := repo.RecordThread(ctx, job.Fingerprint(), "t"); err == nil || queued != 0 {
 		t.Fatal("RecordThread: want an error")
 	}
 	if inserted, err := repo.SaveRejection(ctx, app.RawJob{SourceName: "a", SourceURL: "b"}, domain.ReasonTitleMissing); err == nil || inserted {
@@ -149,7 +149,7 @@ func TestJobRepositoryFailsOnAClosedDatabase(t *testing.T) {
 func TestJobRepositoryRecordThreadOfAnUnknownJobFails(t *testing.T) {
 	repo := storage.NewJobRepository(openMemory(t), testkit.NewFakeClock(time.Unix(1, 0)))
 	job := testkit.ContractJob(t, "Backend Developer", "https://jobs.example/1")
-	if err := repo.RecordThread(context.Background(), job.Fingerprint(), "t"); err == nil {
+	if queued, err := repo.RecordThread(context.Background(), job.Fingerprint(), "t"); err == nil || queued != 0 {
 		t.Fatal("RecordThread of an unknown job: want an error")
 	}
 }

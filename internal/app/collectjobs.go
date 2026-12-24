@@ -238,11 +238,12 @@ func (c *CollectJobs) publishInOrder(
 			return fmt.Errorf("collect jobs: %w", err)
 		}
 		sourceReport := &report.Sources[queued.source]
-		created, err := c.publish.run(ctx, queued.job, queued.evaluation)
-		if created {
+		var res publishResult
+		err := c.publish.run(ctx, queued.job, queued.evaluation, &res)
+		if res.created {
 			entriesBySource[queued.source] = append(
 				entriesBySource[queued.source],
-				PublishedLogEntry(queued.job, queued.evaluation),
+				PublishedLogEntry(queued.job, queued.evaluation, res.queuedDMs, res.queuedDMsKnown),
 			)
 		}
 		if err != nil {

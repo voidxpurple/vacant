@@ -151,7 +151,7 @@ type JobRepository interface {
 	SavePending(ctx context.Context, job domain.Job, frameworks []domain.Framework) error
 	PendingJobs(ctx context.Context, source string) ([]PendingJob, error)
 	SaveRejection(ctx context.Context, raw RawJob, reason domain.RejectionReason) (bool, error)
-	RecordThread(ctx context.Context, fingerprint domain.Fingerprint, threadID string) error
+	RecordThread(ctx context.Context, fingerprint domain.Fingerprint, threadID string) (int, error)
 }
 
 type SearchRepository interface {

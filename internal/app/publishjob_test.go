@@ -97,9 +97,7 @@ func TestPublishJobDoesNothingForAPublishedJob(t *testing.T) {
 	if err := h.repository.SaveJob(t.Context(), job); err != nil {
 		t.Fatalf("SaveJob: %v", err)
 	}
-	if err := h.repository.RecordThread(t.Context(), job.Fingerprint(), "thread-7"); err != nil {
-		t.Fatalf("RecordThread: %v", err)
-	}
+	testkit.MustRecordThread(t, h.repository, job.Fingerprint(), "thread-7")
 
 	if err := h.useCase.Run(t.Context(), job, evaluation); err != nil {
 		t.Fatalf("Run: %v", err)

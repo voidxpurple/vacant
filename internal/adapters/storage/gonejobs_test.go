@@ -87,9 +87,7 @@ func TestPendingGoneActionsRebuildEveryShapeOfJob(t *testing.T) {
 		if err := repo.SaveJob(ctx, job); err != nil {
 			t.Fatalf("SaveJob: %v", err)
 		}
-		if err := repo.RecordThread(ctx, job.Fingerprint(), "thread-"+job.SourceURL()); err != nil {
-			t.Fatalf("RecordThread: %v", err)
-		}
+		testkit.MustRecordThread(t, repo, job.Fingerprint(), "thread-"+job.SourceURL())
 		if err := repo.MarkGone(ctx, job.Fingerprint(), time.Unix(100, 0)); err != nil {
 			t.Fatalf("MarkGone: %v", err)
 		}

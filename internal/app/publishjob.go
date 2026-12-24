@@ -52,46 +52,48 @@ func NewPublishJob(
 	return p
 }
 
-func (p *PublishJob) Run(ctx context.Context, job domain.Job, evaluation domain.LanguageEvaluation) error {
-	created, err := p.run(ctx, job, evaluation)
-	if err != nil {
-		return err
-	}
-	if !created {
-		return nil
-	}
-	return nil
+type publishResult struct {
+	created        bool
+	queuedDMs      int
+	queuedDMsKnown bool
 }
 
-func (p *PublishJob) run(ctx context.Context, job domain.Job, evaluation domain.LanguageEvaluation) (bool, error) {
+func (p *PublishJob) Run(ctx context.Context, job domain.Job, evaluation domain.LanguageEvaluation) error {
+	return p.run(ctx, job, evaluation, &publishResult{})
+}
+
+func (p *PublishJob) run(
+	ctx context.Context, job domain.Job, evaluation domain.LanguageEvaluation, result *publishResult,
+) error {
 	fingerprint := job.Fingerprint()
 	published, err := p.repository.IsPublished(ctx, fingerprint)
 	if err != nil {
-		return false, fmt.Errorf("check %s: %w", fingerprint, err)
+		return fmt.Errorf("check %s: %w", fingerprint, err)
 	}
 	if published {
 		p.clearUnrecorded(fingerprint)
-		return false, nil
+		return nil
 	}
 	if threadID, ok := p.unrecordedThread(fingerprint); ok {
-		return false, p.recordThread(ctx, fingerprint, job.SourceName(), threadID)
+		return p.recordThread(ctx, fingerprint, job.SourceName(), threadID, result)
 	}
 	renderer, err := p.renderers(ctx)
 	if err != nil {
-		return false, fmt.Errorf("render %s: %w", fingerprint, err)
+		return fmt.Errorf("render %s: %w", fingerprint, err)
 	}
 	post, err := renderer.Render(job, evaluation)
 	if err != nil {
-		return false, fmt.Errorf("render %s: %w", fingerprint, err)
+		return fmt.Errorf("render %s: %w", fingerprint, err)
 	}
 	if err := p.repository.SaveJob(ctx, job); err != nil {
-		return false, fmt.Errorf("save %s: %w", fingerprint, err)
+		return fmt.Errorf("save %s: %w", fingerprint, err)
 	}
 	threadID, err := p.publisher.Publish(ctx, post)
 	if err != nil {
-		return false, fmt.Errorf("publish %s: %w", fingerprint, err)
+		return fmt.Errorf("publish %s: %w", fingerprint, err)
 	}
-	return true, p.recordThread(ctx, fingerprint, job.SourceName(), threadID)
+	result.created = true
+	return p.recordThread(ctx, fingerprint, job.SourceName(), threadID, result)
 }
 
 func (p *PublishJob) HasUnrecordedThread(fingerprint domain.Fingerprint) bool {
@@ -107,7 +109,7 @@ func (p *PublishJob) RetryPendingThreads(ctx context.Context, source string) (in
 	failed := 0
 	var failures []error
 	for fingerprint, threadID := range entries {
-		if err := p.recordThread(ctx, fingerprint, source, threadID); err != nil {
+		if err := p.recordThread(ctx, fingerprint, source, threadID, &publishResult{}); err != nil {
 			failed++
 			failures = append(failures, err)
 			continue
@@ -143,9 +145,10 @@ func (p *PublishJob) clearUnrecorded(fingerprint domain.Fingerprint) {
 }
 
 func (p *PublishJob) recordThread(
-	ctx context.Context, fingerprint domain.Fingerprint, source, threadID string,
+	ctx context.Context, fingerprint domain.Fingerprint, source, threadID string, result *publishResult,
 ) error {
-	if err := p.repository.RecordThread(ctx, fingerprint, threadID); err != nil {
+	queued, err := p.repository.RecordThread(ctx, fingerprint, threadID)
+	if err != nil {
 		if errors.Is(err, ErrDMsNotQueued) {
 			p.clearUnrecorded(fingerprint)
 			if p.logger != nil {
@@ -167,5 +170,6 @@ func (p *PublishJob) recordThread(
 	if p.notifier != nil {
 		p.notifier.NotifyPendingDMs()
 	}
+	result.queuedDMs, result.queuedDMsKnown = queued, true
 	return nil
 }

@@ -123,8 +123,7 @@ func TestRecordThreadCommitsThreadWhenDMQueuingFails(t *testing.T) {
 			SELECT RAISE(ABORT, 'queue boom');
 		END`)
 
-	err := jobs.RecordThread(ctx, job.Fingerprint(), "thread-sp")
-	if !errors.Is(err, app.ErrDMsNotQueued) {
+	if queued, err := jobs.RecordThread(ctx, job.Fingerprint(), "thread-sp"); !errors.Is(err, app.ErrDMsNotQueued) || queued != 0 {
 		t.Fatalf("RecordThread = %v, want ErrDMsNotQueued", err)
 	}
 
@@ -157,11 +156,9 @@ func TestRecordThreadDoesNotWrapErrDMsNotQueuedWhenCommitFails(t *testing.T) {
 			SELECT RAISE(ROLLBACK, 'tx boom');
 		END`)
 
-	err := jobs.RecordThread(ctx, job.Fingerprint(), "thread-rb")
-	if err == nil {
+	if queued, err := jobs.RecordThread(ctx, job.Fingerprint(), "thread-rb"); err == nil || queued != 0 {
 		t.Fatal("RecordThread = nil, want error")
-	}
-	if errors.Is(err, app.ErrDMsNotQueued) {
+	} else if errors.Is(err, app.ErrDMsNotQueued) {
 		t.Fatalf("RecordThread = %v, must not wrap ErrDMsNotQueued when commit fails", err)
 	}
 
@@ -196,9 +193,7 @@ func TestUnknownStoredFilterValueIsSkippedWithoutFailingOthers(t *testing.T) {
 	if err := jobs.SaveJob(ctx, job); err != nil {
 		t.Fatalf("SaveJob: %v", err)
 	}
-	if err := jobs.RecordThread(ctx, job.Fingerprint(), "thread-ok"); err != nil {
-		t.Fatalf("RecordThread: %v", err)
-	}
+	testkit.MustRecordThread(t, jobs, job.Fingerprint(), "thread-ok")
 	pending, err := filters.PendingDMs(ctx)
 	if err != nil {
 		t.Fatalf("PendingDMs: %v", err)

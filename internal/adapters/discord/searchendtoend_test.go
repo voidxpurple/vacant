@@ -151,9 +151,7 @@ func seedStoredJob(t *testing.T, repo *storage.JobRepository, spec storedJobSeed
 		t.Fatalf("SaveJob(%s): %v", spec.title, err)
 	}
 	if spec.threadID != "" {
-		if err := repo.RecordThread(t.Context(), job.Fingerprint(), spec.threadID); err != nil {
-			t.Fatalf("RecordThread(%s): %v", spec.threadID, err)
-		}
+		testkit.MustRecordThread(t, repo, job.Fingerprint(), spec.threadID)
 	}
 	if spec.gone {
 		if err := repo.MarkGone(t.Context(), job.Fingerprint(), spec.published.Add(24*time.Hour)); err != nil {
