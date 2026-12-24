@@ -92,7 +92,7 @@ func (f MemberFilter) Matches(job domain.Job) bool {
 	if !f.IncludeMissingData && job.HasMissingData() {
 		return false
 	}
-	if !matchesStacks(f.Stacks, f.IncludeNoStack, job.StackLanguages()) {
+	if !matchesStacks(f.Stacks, f.IncludeNoStack, job) {
 		return false
 	}
 	if len(f.Areas) > 0 && !slices.Contains(f.Areas, job.Area()) {
@@ -111,20 +111,34 @@ func matchesInformed[T ~string](allowed []T, value T) bool {
 func matchesStacks(
 	allowed []domain.ProgrammingLanguage,
 	includeNoStack bool,
-	jobStacks []domain.ProgrammingLanguage,
+	job domain.Job,
 ) bool {
 	if len(allowed) == 0 {
 		return true
 	}
+	jobStacks := job.StackLanguages()
 	if len(jobStacks) == 0 {
 		return includeNoStack
 	}
+	sqlIsComplement := len(jobStacks) > 1 && !isSQLJob(job)
 	for _, s := range jobStacks {
+		if s == domain.LanguageSQL && sqlIsComplement {
+			continue
+		}
 		if slices.Contains(allowed, s) {
 			return true
 		}
 	}
 	return false
+}
+
+func isSQLJob(job domain.Job) bool {
+	switch job.Area() {
+	case domain.AreaData, domain.AreaAI, domain.AreaDBA:
+		return true
+	default:
+		return domain.IsSQLTitle(job.Title())
+	}
 }
 
 func MatchingMembers(job domain.Job, filters []MemberFilter) []string {

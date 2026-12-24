@@ -18,6 +18,19 @@ func buildTestJob(
 	stacks []domain.ProgrammingLanguage,
 ) domain.Job {
 	tb.Helper()
+	return buildTitledTestJob(tb, "Software Engineer", area, level, workModel, contract, stacks)
+}
+
+func buildTitledTestJob(
+	tb testing.TB,
+	title string,
+	area domain.Area,
+	level domain.Level,
+	workModel domain.WorkModel,
+	contract domain.ContractType,
+	stacks []domain.ProgrammingLanguage,
+) domain.Job {
+	tb.Helper()
 	country, err := domain.NewCountry("BR")
 	if err != nil {
 		tb.Fatalf("NewCountry: %v", err)
@@ -37,7 +50,7 @@ func buildTestJob(
 		tb.Fatalf("NewContentLanguage: %v", err)
 	}
 	job, err := domain.NewJob(domain.JobCandidate{
-		Title:          "Software Engineer",
+		Title:          title,
 		Company:        "Acme",
 		SourceName:     "fixture",
 		SourceURL:      "https://jobs.example/1",
@@ -285,6 +298,52 @@ func TestMemberFilterMatchesSpecCases(t *testing.T) {
 			t.Fatalf("JobNotifyLocation(no model BR) = %q, want brazil", got)
 		}
 	})
+}
+
+func TestMemberFilterTreatsSQLAsAComplement(t *testing.T) {
+	type languages = []domain.ProgrammingLanguage
+	const plainTitle = "Software Engineer"
+	csharpSQL := languages{domain.LanguageCSharp, domain.LanguageSQL}
+	onlySQL := languages{domain.LanguageSQL}
+
+	tests := []struct {
+		name  string
+		title string
+		area  domain.Area
+		stack languages
+		saved languages
+		want  bool
+	}{
+		{"backend job, saved C#", plainTitle, domain.AreaBackend, csharpSQL, languages{domain.LanguageCSharp}, true},
+		{"backend job, saved SQL", plainTitle, domain.AreaBackend, csharpSQL, onlySQL, false},
+		{"backend job, saved Java and SQL", plainTitle, domain.AreaBackend, csharpSQL, languages{domain.LanguageJava, domain.LanguageSQL}, false},
+		{"backend job, saved C# and SQL", plainTitle, domain.AreaBackend, csharpSQL, csharpSQL, true},
+		{"backend job, no saved stack", plainTitle, domain.AreaBackend, csharpSQL, nil, true},
+		{"backend job with only SQL", plainTitle, domain.AreaBackend, onlySQL, onlySQL, true},
+		{"frontend job with only SQL", plainTitle, domain.AreaFrontend, onlySQL, onlySQL, true},
+		{"data job, saved SQL", plainTitle, domain.AreaData, csharpSQL, onlySQL, true},
+		{"ai job, saved SQL", plainTitle, domain.AreaAI, csharpSQL, onlySQL, true},
+		{"dba job, saved SQL", plainTitle, domain.AreaDBA, csharpSQL, onlySQL, true},
+		{"SQL title, saved SQL", "SQL Developer", domain.AreaBackend, csharpSQL, onlySQL, true},
+		{"database title, saved SQL", "Senior DATABASE Engineer", domain.AreaBackend, csharpSQL, onlySQL, true},
+		{"part of a word in the title, saved SQL", "NoSQL Engineer", domain.AreaBackend, csharpSQL, onlySQL, false},
+		{"SQL title without SQL in the stack", "Database Engineer", domain.AreaBackend, languages{domain.LanguageCSharp}, onlySQL, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			job := buildTitledTestJob(t, tt.title, tt.area, domain.LevelMid, domain.WorkModelRemote, domain.ContractEmployee, tt.stack)
+			filter := app.NewMemberFilter("member-sql")
+			filter.Stacks = tt.saved
+			filter.Levels = []domain.Level{domain.LevelMid}
+			if got := filter.Matches(job); got != tt.want {
+				t.Fatalf("Matches = %v, want %v", got, tt.want)
+			}
+			filter.Levels = []domain.Level{domain.LevelSenior}
+			if filter.Matches(job) {
+				t.Fatal("expected the level filter to still apply")
+			}
+		})
+	}
 }
 
 func TestMatchingMembersReturnsOnlyMatchingUsers(t *testing.T) {

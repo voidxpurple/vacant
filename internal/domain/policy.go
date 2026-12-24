@@ -139,7 +139,7 @@ func (p LanguagePolicy) Evaluate(
 			banned = append(banned, l)
 			continue
 		}
-		if l != LanguageSQL || isSQLTitle(title) {
+		if l != LanguageSQL || IsSQLTitle(title) {
 			hasAllowed = true
 		}
 	}
@@ -153,7 +153,7 @@ func (p LanguagePolicy) Evaluate(
 	}
 }
 
-func isSQLTitle(title string) bool {
+func IsSQLTitle(title string) bool {
 	lower := strings.ToLower(title)
 	for _, word := range []string{"sql", "pl/sql", "t-sql", "dba", "database"} {
 		if hasWholeWord(lower, word) {
