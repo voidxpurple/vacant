@@ -271,6 +271,7 @@ func runWith(
 	if err := serve(ctx, cfg, records, bundles, emoji, log, collect,
 		discord.WithSearchRepository(repository),
 		discord.WithMemberFilterStore(memberFilters),
+		discord.WithSources(sourceOptions(runtime.Entries)),
 		discord.WithLanguagePolicy(policy),
 		discord.WithClock(clock),
 		discord.WithPendingDMStore(memberFilters),

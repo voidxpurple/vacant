@@ -60,7 +60,7 @@ func newTestNotify(t *testing.T, store app.MemberFilterStore, sender app.DMSende
 	if logs != nil {
 		logger = slog.New(slog.NewTextHandler(logs, nil))
 	}
-	notify, err := app.NewNotify(store, sender, notifyBundles(), notifyPolicy(t), logger)
+	notify, err := app.NewNotify(store, sender, notifyBundles(), notifyPolicy(t), notifySources(), logger)
 	if err != nil {
 		t.Fatalf("NewNotify: %v", err)
 	}
@@ -72,17 +72,17 @@ func TestNewNotifyValidatesInputsAndBundles(t *testing.T) {
 	sender := &fakeNotifyDMSender{}
 	policy := notifyPolicy(t)
 
-	if n, err := app.NewNotify(nil, sender, notifyBundles(), policy, nil); err == nil || n != nil {
+	if n, err := app.NewNotify(nil, sender, notifyBundles(), policy, notifySources(), nil); err == nil || n != nil {
 		t.Fatalf("expected error for nil store, got %v", n)
 	}
-	if n, err := app.NewNotify(store, nil, notifyBundles(), policy, nil); err == nil || n != nil {
+	if n, err := app.NewNotify(store, nil, notifyBundles(), policy, notifySources(), nil); err == nil || n != nil {
 		t.Fatalf("expected error for nil sender, got %v", n)
 	}
-	if n, err := app.NewNotify(store, sender, nil, policy, nil); err == nil || n != nil {
+	if n, err := app.NewNotify(store, sender, nil, policy, notifySources(), nil); err == nil || n != nil {
 		t.Fatalf("expected error for empty bundles, got %v", n)
 	}
 	bad := map[string]app.Messages{app.LocaleEnglish: {}}
-	if n, err := app.NewNotify(store, sender, bad, policy, nil); !errors.Is(err, app.ErrMissingMessage) || n != nil {
+	if n, err := app.NewNotify(store, sender, bad, policy, notifySources(), nil); !errors.Is(err, app.ErrMissingMessage) || n != nil {
 		t.Fatalf("got (%v, %v), want ErrMissingMessage", n, err)
 	}
 }

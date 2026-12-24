@@ -799,7 +799,7 @@ func TestCommandsMatchLocalizedRootNames(t *testing.T) {
 	srv := testkit.NewServer(t, recorder)
 	allBundles := bundles(t)
 	store := testkit.NewFakeMemberFilterStore()
-	notify, err := app.NewNotify(store, &fakeNotifySender{}, allBundles, testNotifyPolicy(t), nil)
+	notify, err := app.NewNotify(store, &fakeNotifySender{}, allBundles, testNotifyPolicy(t), testNotifySources(), nil)
 	if err != nil {
 		t.Fatalf("NewNotify: %v", err)
 	}

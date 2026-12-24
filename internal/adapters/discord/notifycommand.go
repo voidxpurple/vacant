@@ -30,6 +30,7 @@ const (
 	NotifySetWorkModelsID    = NotifySetComponentPrefix + string(app.NotifyWorkModels)
 	NotifySetContractTypesID = NotifySetComponentPrefix + string(app.NotifyContractTypes)
 	NotifySetLocationsID     = NotifySetComponentPrefix + string(app.NotifyLocations)
+	NotifySetMutedSourcesID  = NotifySetComponentPrefix + string(app.NotifyMutedSources)
 
 	NotifySetIncludeNoStackID     = NotifySetComponentPrefix + string(app.NotifyIncludeNoStack)
 	NotifySetIncludeMissingDataID = NotifySetComponentPrefix + string(app.NotifyIncludeMissingData)
@@ -40,6 +41,7 @@ const (
 	MessageNotifyMenuWorkModels    = "command.notify.menu.work_models"
 	MessageNotifyMenuContractTypes = "command.notify.menu.contract_types"
 	MessageNotifyMenuLocations     = "command.notify.menu.locations"
+	MessageNotifyMenuMutedSources  = "command.notify.menu.muted_sources"
 
 	MessageNotifyMenuIncludeNoStack     = "command.notify.menu.include_no_stack"
 	MessageNotifyMenuIncludeMissingData = "command.notify.menu.include_missing_data"
@@ -53,6 +55,7 @@ const (
 	MessageNotifyCleared         = "command.notify.cleared"
 	MessageNotifyShow            = "command.notify.show"
 	MessageNotifyAny             = "command.notify.any"
+	MessageNotifyNoSource        = "command.notify.no_source"
 	MessageNotifyYes             = "command.notify.yes"
 	MessageNotifyNo              = "command.notify.no"
 	MessageNotifyLocationBrazil  = "command.notify.location.brazil"
@@ -83,7 +86,7 @@ func NewNotifyCommands(notify *app.Notify, bundles map[string]app.Messages) ([]C
 			Root:    NotifyRoot,
 			Name:    NotifyShowName,
 			Public:  true,
-			Handler: handleNotifyShow(notify, cloned),
+			Handler: handleNotifyShow(notify, cloned, sourceLabel(notify.Sources())),
 		},
 		{
 			Root:    NotifyRoot,
@@ -102,6 +105,7 @@ func validateNotifyBundles(bundles map[string]app.Messages) (map[string]app.Mess
 		MessageNotifyMenuWorkModels,
 		MessageNotifyMenuContractTypes,
 		MessageNotifyMenuLocations,
+		MessageNotifyMenuMutedSources,
 		MessageNotifyMenuIncludeNoStack,
 		MessageNotifyMenuIncludeMissingData,
 		MessageNotifySetPrompt,
@@ -113,6 +117,7 @@ func validateNotifyBundles(bundles map[string]app.Messages) (map[string]app.Mess
 		MessageNotifyCleared,
 		MessageNotifyShow,
 		MessageNotifyAny,
+		MessageNotifyNoSource,
 		MessageNotifyYes,
 		MessageNotifyNo,
 		MessageNotifyLocationBrazil,
@@ -131,8 +136,8 @@ func validateNotifyBundles(bundles map[string]app.Messages) (map[string]app.Mess
 		required = append(required, app.ContractTagKey(ct))
 	}
 	showTokens := []string{
-		"{stacks}", "{areas}", "{levels}", "{work_models}", "{contract_types}", "{locations}", "{include_no_stack}",
-		"{include_missing_data}",
+		"{stacks}", "{areas}", "{levels}", "{work_models}", "{contract_types}", "{locations}", "{muted_sources}",
+		"{include_no_stack}", "{include_missing_data}",
 	}
 	cloned := make(map[string]app.Messages, len(bundles))
 	for locale, messages := range bundles {
@@ -191,7 +196,7 @@ func handleNotifyComponent(notify *app.Notify, bundles map[string]app.Messages) 
 	}
 }
 
-func handleNotifyShow(notify *app.Notify, bundles map[string]app.Messages) Handler {
+func handleNotifyShow(notify *app.Notify, bundles map[string]app.Messages, label func(string) string) Handler {
 	return func(ctx context.Context, call Call) (Reply, error) {
 		messages, err := notifyBundleFor(bundles, call.Locale)
 		if err != nil {
@@ -206,7 +211,7 @@ func handleNotifyShow(notify *app.Notify, bundles map[string]app.Messages) Handl
 		}
 		return Reply{
 			Key:    MessageNotifyShow,
-			Values: formatNotifyFilterValues(filter, messages),
+			Values: formatNotifyFilterValues(filter, messages, label),
 		}, nil
 	}
 }
@@ -233,7 +238,7 @@ func notifyReplyKey(result app.NotifySetResult) string {
 func notifySetReply(notify *app.Notify, messages app.Messages, result app.NotifySetResult) Reply {
 	reply := Reply{
 		Key:        notifyReplyKey(result),
-		Components: buildNotifySelectMenus(notify.AllowedStacks(), result.Filter, messages),
+		Components: buildNotifySelectMenus(notify.AllowedStacks(), notify.Sources(), result.Filter, messages),
 		Layout:     true,
 	}
 	if !result.Saved {
@@ -253,8 +258,28 @@ func notifyLocationLabel(location app.NotifyLocation, messages app.Messages) str
 	}
 }
 
+func sourceNames(sources []app.SourceOption) []string {
+	names := make([]string, len(sources))
+	for i, source := range sources {
+		names[i] = source.Name
+	}
+	return names
+}
+
+func sourceLabel(sources []app.SourceOption) func(string) string {
+	return func(name string) string {
+		for _, source := range sources {
+			if source.Name == name {
+				return source.Label
+			}
+		}
+		return name
+	}
+}
+
 func buildNotifySelectMenus(
 	allowedStacks []domain.ProgrammingLanguage,
+	sources []app.SourceOption,
 	filter app.MemberFilter,
 	messages app.Messages,
 ) []discord.LayoutComponent {
@@ -300,6 +325,13 @@ func buildNotifySelectMenus(
 		filter.Locations,
 		func(l app.NotifyLocation) string { return notifyLocationLabel(l, messages) },
 	)
+	mutedSourcesMenu := buildMenu(
+		NotifySetMutedSourcesID,
+		messages[MessageNotifyMenuMutedSources],
+		sourceNames(sources),
+		filter.MutedSources,
+		sourceLabel(sources),
+	)
 	return []discord.LayoutComponent{
 		discord.NewActionRow(stacksMenu),
 		discord.NewActionRow(areasMenu),
@@ -307,6 +339,7 @@ func buildNotifySelectMenus(
 		discord.NewActionRow(workModelsMenu),
 		discord.NewActionRow(contractTypesMenu),
 		discord.NewActionRow(locationsMenu),
+		discord.NewActionRow(mutedSourcesMenu),
 		discord.NewActionRow(buildChoiceMenu(
 			NotifySetIncludeNoStackID, MessageNotifyMenuIncludeNoStack, filter.IncludeNoStack, messages,
 		)),
@@ -354,7 +387,11 @@ func buildMenu[T ~string](
 		WithMaxValues(len(options))
 }
 
-func formatNotifyFilterValues(filter app.MemberFilter, messages app.Messages) map[string]string {
+func formatNotifyFilterValues(
+	filter app.MemberFilter,
+	messages app.Messages,
+	label func(string) string,
+) map[string]string {
 	yesNo := func(value bool) string {
 		if value {
 			return messages[MessageNotifyYes]
@@ -380,6 +417,7 @@ func formatNotifyFilterValues(filter app.MemberFilter, messages app.Messages) ma
 		"locations": formatDimensionList(filter.Locations, messages[MessageNotifyAny], func(l app.NotifyLocation) string {
 			return notifyLocationLabel(l, messages)
 		}),
+		"muted_sources":        formatDimensionList(filter.MutedSources, messages[MessageNotifyNoSource], label),
 		"include_no_stack":     yesNo(filter.IncludeNoStack),
 		"include_missing_data": yesNo(filter.IncludeMissingData),
 	}

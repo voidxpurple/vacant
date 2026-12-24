@@ -198,6 +198,7 @@ func TestCompositionRootWiresDMNotifierAndDeliversQueuedDMs(t *testing.T) {
 	}
 	entry := sourceEntry{
 		Name:    "fake",
+		Label:   "Fake",
 		Enabled: true,
 		Open: func(*etiquette.Client) (sourceKit, error) {
 			return sourceKit{
@@ -570,7 +571,7 @@ func TestNotifyClearDeletesFiltersAndPendingDMsInSQLite(t *testing.T) {
 		t.Fatalf("pending before clear = %+v, %v; want 1", pending, err)
 	}
 
-	notify, err := app.NewNotify(filters, noDMSender{}, messagesFor(t), domain.LanguagePolicy{}, nil)
+	notify, err := app.NewNotify(filters, noDMSender{}, messagesFor(t), domain.LanguagePolicy{}, sourceOptions(approvedSources()), nil)
 	if err != nil {
 		t.Fatalf("NewNotify: %v", err)
 	}

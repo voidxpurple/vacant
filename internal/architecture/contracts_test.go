@@ -556,6 +556,8 @@ func TestMessageBundlesCoverNotifyCommandMessages(t *testing.T) {
 		"command.notify.menu.work_models",
 		"command.notify.menu.contract_types",
 		"command.notify.menu.locations",
+		"command.notify.menu.muted_sources",
+		"command.notify.no_source",
 		"command.notify.menu.include_no_stack",
 		"command.notify.menu.include_missing_data",
 		"command.notify.set_prompt",
@@ -573,7 +575,8 @@ func TestMessageBundlesCoverNotifyCommandMessages(t *testing.T) {
 		"command.notify.location.international",
 	}
 	showTokens := []string{
-		"{stacks}", "{areas}", "{levels}", "{work_models}", "{contract_types}", "{locations}", "{include_no_stack}",
+		"{stacks}", "{areas}", "{levels}", "{work_models}", "{contract_types}", "{locations}", "{muted_sources}",
+		"{include_no_stack}",
 	}
 	for _, locale := range []string{"pt-BR", "en"} {
 		bundle := loadBundle(t, locale)
@@ -636,7 +639,7 @@ func TestMessageBundlesCoverThePinnedGuidePost(t *testing.T) {
 				"filters",
 				"/notify set",
 			},
-			terms:      []string{"six filters"},
+			terms:      []string{"six filters", "mute sources"},
 			commands:   []string{"/notify set", "/notify show", "/notify clear", "/jobs search"},
 			adminTerms: []string{"/vacant", "setup", "preview"},
 		},
@@ -648,7 +651,7 @@ func TestMessageBundlesCoverThePinnedGuidePost(t *testing.T) {
 				"filtros",
 				"/notificar definir",
 			},
-			terms:      []string{"seis filtros"},
+			terms:      []string{"seis filtros", "silenciar fontes"},
 			commands:   []string{"/notificar definir", "/notificar ver", "/notificar limpar", "/vagas buscar"},
 			adminTerms: []string{"/vacant", "configurar", "previa", "pr\u00e9via"},
 		},

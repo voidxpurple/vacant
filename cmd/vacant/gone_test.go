@@ -365,6 +365,7 @@ func TestCompositionRootClosesPostWhenStatusGoneSourceReportsJobClosed(t *testin
 	}
 	entry := sourceEntry{
 		Name:    "fake-status",
+		Label:   "Fake Status",
 		Enabled: true,
 		Open: func(*etiquette.Client) (sourceKit, error) {
 			return sourceKit{

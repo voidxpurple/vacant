@@ -23,6 +23,7 @@ const (
 	NotifyWorkModels    NotifyDimension = "work_models"
 	NotifyContractTypes NotifyDimension = "contract_types"
 	NotifyLocations     NotifyDimension = "locations"
+	NotifyMutedSources  NotifyDimension = "muted_sources"
 
 	NotifyIncludeNoStack     NotifyDimension = "include_no_stack"
 	NotifyIncludeMissingData NotifyDimension = "include_missing_data"
@@ -50,6 +51,7 @@ type Notify struct {
 	sender        DMSender
 	bundles       map[string]Messages
 	allowedStacks []domain.ProgrammingLanguage
+	sources       []SourceOption
 	logger        *slog.Logger
 }
 
@@ -58,6 +60,7 @@ func NewNotify(
 	sender DMSender,
 	bundles map[string]Messages,
 	policy domain.LanguagePolicy,
+	sources []SourceOption,
 	logger *slog.Logger,
 ) (*Notify, error) {
 	switch {
@@ -67,6 +70,9 @@ func NewNotify(
 		return nil, errors.New("notify needs a DM sender")
 	case len(bundles) == 0:
 		return nil, errors.New("notify needs at least one message bundle")
+	}
+	if err := validateSourceOptions(sources); err != nil {
+		return nil, err
 	}
 	cloned := make(map[string]Messages, len(bundles))
 	for locale, messages := range bundles {
@@ -80,12 +86,17 @@ func NewNotify(
 		sender:        sender,
 		bundles:       cloned,
 		allowedStacks: policy.AllowedLanguages(),
+		sources:       slices.Clone(sources),
 		logger:        logger,
 	}, nil
 }
 
 func (n *Notify) AllowedStacks() []domain.ProgrammingLanguage {
 	return slices.Clone(n.allowedStacks)
+}
+
+func (n *Notify) Sources() []SourceOption {
+	return slices.Clone(n.sources)
 }
 
 func (n *Notify) OpenSet(ctx context.Context, userID string) (NotifySetResult, error) {
@@ -145,7 +156,8 @@ func (n *Notify) SetDimension(
 
 func (n *Notify) validateEmptyDimension(dimension NotifyDimension) error {
 	switch dimension {
-	case NotifyStacks, NotifyAreas, NotifyLevels, NotifyWorkModels, NotifyContractTypes, NotifyLocations:
+	case NotifyStacks, NotifyAreas, NotifyLevels, NotifyWorkModels, NotifyContractTypes, NotifyLocations,
+		NotifyMutedSources:
 		return nil
 	case NotifyIncludeNoStack, NotifyIncludeMissingData:
 		return fmt.Errorf("%w: %s takes yes or no", ErrInvalidMemberFilter, dimension)
@@ -237,6 +249,14 @@ func (n *Notify) replaceDimension(
 		if err := n.store.ReplaceLocations(ctx, userID, locations); err != nil {
 			return fmt.Errorf("replace locations: %w", err)
 		}
+	case NotifyMutedSources:
+		names, err := parseDimensionValues(values, n.parseSourceName)
+		if err != nil {
+			return err
+		}
+		if err := n.store.ReplaceMutedSources(ctx, userID, names); err != nil {
+			return fmt.Errorf("replace muted sources: %w", err)
+		}
 	case NotifyIncludeNoStack:
 		return saveNotifyChoice(ctx, userID, values, n.store.SetIncludeNoStack)
 	case NotifyIncludeMissingData:
@@ -261,6 +281,13 @@ func (n *Notify) parseAllowedStacks(values []string) ([]domain.ProgrammingLangua
 	return out, nil
 }
 
+func (n *Notify) parseSourceName(raw string) (string, error) {
+	if !slices.ContainsFunc(n.sources, func(source SourceOption) bool { return source.Name == raw }) {
+		return "", fmt.Errorf("unknown source %q", raw)
+	}
+	return raw, nil
+}
+
 func parseDimensionValues[T comparable](values []string, parse func(string) (T, error)) ([]T, error) {
 	out := make([]T, 0, len(values))
 	for _, raw := range values {
@@ -283,7 +310,7 @@ func (n *Notify) Show(ctx context.Context, userID string) (MemberFilter, bool, e
 	if err != nil {
 		return MemberFilter{}, false, fmt.Errorf("read member filter: %w", err)
 	}
-	if !found || filter.IsEmpty() {
+	if !found || filter.IsEmpty() && len(filter.MutedSources) == 0 {
 		return MemberFilter{}, false, nil
 	}
 	return filter, true, nil

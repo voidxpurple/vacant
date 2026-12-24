@@ -125,6 +125,10 @@ func (r *MemberFilterRepository) ReplaceLocations(ctx context.Context, userID st
 	return replaceDimension(ctx, r.db, userID, "member_filter_location", "location", locations, app.NotifyLocationsCatalog())
 }
 
+func (r *MemberFilterRepository) ReplaceMutedSources(ctx context.Context, userID string, sourceNames []string) error {
+	return replaceChildValues(ctx, r.db, userID, "member_filter_muted_source", "source_name", sourceNames)
+}
+
 func (r *MemberFilterRepository) DeleteFilter(ctx context.Context, userID string) error {
 	if err := app.ValidateUserID(userID); err != nil {
 		return fmt.Errorf("delete member filter: %w", err)
@@ -202,14 +206,25 @@ func replaceDimension[T ~string](
 	values []T,
 	allowed []T,
 ) error {
+	for _, v := range values {
+		if !slices.Contains(allowed, v) {
+			return fmt.Errorf("%w: unknown %s %q", app.ErrInvalidMemberFilter, column, v)
+		}
+	}
+	return replaceChildValues(ctx, db, userID, table, column, values)
+}
+
+func replaceChildValues[T ~string](
+	ctx context.Context,
+	db *sql.DB,
+	userID, table, column string,
+	values []T,
+) error {
 	if err := app.ValidateUserID(userID); err != nil {
 		return fmt.Errorf("replace %s: %w", table, err)
 	}
 	unique := make([]T, 0, len(values))
 	for _, v := range values {
-		if !slices.Contains(allowed, v) {
-			return fmt.Errorf("%w: unknown %s %q", app.ErrInvalidMemberFilter, column, v)
-		}
 		if !slices.Contains(unique, v) {
 			unique = append(unique, v)
 		}
@@ -306,6 +321,11 @@ func loadMemberFilter(ctx context.Context, q querier, filter app.MemberFilter) (
 	if filter.Locations, err = loadDimension(ctx, q,
 		"SELECT location FROM member_filter_location WHERE user_id = ? ORDER BY location",
 		userID, app.ParseNotifyLocation); err != nil {
+		return app.MemberFilter{}, err
+	}
+	if filter.MutedSources, err = childValues(ctx, q,
+		"SELECT source_name FROM member_filter_muted_source WHERE user_id = ? ORDER BY source_name",
+		userID); err != nil {
 		return app.MemberFilter{}, err
 	}
 	return filter, nil

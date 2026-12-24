@@ -22,6 +22,7 @@ import (
 	"vacant/internal/adapters/sources/etiquette"
 	"vacant/internal/adapters/sources/github"
 	"vacant/internal/adapters/sources/lever"
+	"vacant/internal/adapters/storage"
 	"vacant/internal/app"
 	"vacant/internal/domain"
 )
@@ -374,6 +375,29 @@ func TestApprovedSourcesHoldTheSourcesInOrderAndEnableEveryEntryWithAnExtractor(
 	}
 	if strings.Join(enabled, ",") != want {
 		t.Fatalf("enabled = %v, want %s", enabled, want)
+	}
+}
+
+func TestSourceOptionsNameEveryApprovedSourceForTheMembers(t *testing.T) {
+	want := []app.SourceOption{
+		{Name: "github:backend-br/vagas", Label: "Back-End Brasil (GitHub)"},
+		{Name: "github:DevOps-Brasil/Vagas", Label: "DevOps Brasil (GitHub)"},
+		{Name: "github:frontendbr/vagas", Label: "Front-end Brasil (GitHub)"},
+		{Name: "jobicy", Label: "Jobicy"},
+		{Name: "himalayas", Label: "Himalayas"},
+		{Name: "weworkremotely", Label: "We Work Remotely"},
+		{Name: "lever", Label: "Lever"},
+	}
+
+	got := sourceOptions(approvedSources())
+
+	if !slices.Equal(got, want) {
+		t.Fatalf("sourceOptions = %+v, want %+v", got, want)
+	}
+	store := storage.NewMemberFilterRepository(nil, &fixedClock{})
+	notify, err := app.NewNotify(store, noDMSender{}, messagesFor(t), domain.LanguagePolicy{}, got, nil)
+	if err != nil || !slices.Equal(notify.Sources(), want) {
+		t.Fatalf("NewNotify = (%v, %v), want it to take every approved source", notify, err)
 	}
 }
 

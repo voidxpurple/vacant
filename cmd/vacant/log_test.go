@@ -199,6 +199,7 @@ func TestCompositionRootWiresResultLogAndSendsApartFromRun(t *testing.T) {
 	}
 	entry := sourceEntry{
 		Name:    "fake",
+		Label:   "Fake",
 		Enabled: true,
 		Open: func(*etiquette.Client) (sourceKit, error) {
 			return sourceKit{

@@ -39,6 +39,7 @@ type botSettings struct {
 	pendingDMs     app.PendingDMStore
 	memberFilters  app.MemberFilterStore
 	languagePolicy domain.LanguagePolicy
+	sources        []app.SourceOption
 	dmWait         Wait
 	onDMNotifier   func(app.DMNotifier)
 	logWait        Wait
@@ -70,6 +71,10 @@ func WithMemberFilterStore(store app.MemberFilterStore) BotOption {
 
 func WithLanguagePolicy(policy domain.LanguagePolicy) BotOption {
 	return func(s *botSettings) { s.languagePolicy = policy }
+}
+
+func WithSources(sources []app.SourceOption) BotOption {
+	return func(s *botSettings) { s.sources = sources }
 }
 
 func WithDMWait(wait Wait) BotOption {
@@ -248,7 +253,8 @@ func NewBot(
 	}
 	allCommands := []Command{setup, preview}
 	if settings.memberFilters != nil {
-		notify, err := app.NewNotify(settings.memberFilters, dmClient, bundles, settings.languagePolicy, log)
+		notify, err := app.NewNotify(
+			settings.memberFilters, dmClient, bundles, settings.languagePolicy, settings.sources, log)
 		if err != nil {
 			return nil, fmt.Errorf("notify: %w", err)
 		}

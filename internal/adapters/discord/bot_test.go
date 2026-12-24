@@ -162,7 +162,8 @@ func newBotHarnessWith(t *testing.T, openErr error, store app.RecordStore) *botH
 	}
 	bot, err := discord.NewBot(t.Context(), botConfig(), store, bundles(t), testkit.TagEmoji(t), slog.New(slog.NewTextHandler(h.logs, nil)),
 		discord.WithRESTURL(srv.URL), discord.WithGateway(create), discord.WithSearchRepository(repo),
-		discord.WithMemberFilterStore(filters), discord.WithLanguagePolicy(testNotifyPolicy(t)), discord.WithClock(clock))
+		discord.WithMemberFilterStore(filters), discord.WithLanguagePolicy(testNotifyPolicy(t)), discord.WithClock(clock),
+		discord.WithSources(testNotifySources()))
 	if err != nil {
 		t.Fatalf("NewBot: %v", err)
 	}
@@ -1168,6 +1169,7 @@ func TestBotRoutesNotifySlashAndComponentEventsAndSendsConfirmDM(t *testing.T) {
 		discord.WithGateway(create),
 		discord.WithMemberFilterStore(filters),
 		discord.WithLanguagePolicy(testNotifyPolicy(t)),
+		discord.WithSources(testNotifySources()),
 	)
 	if err != nil {
 		t.Fatalf("NewBot: %v", err)
