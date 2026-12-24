@@ -720,12 +720,12 @@ figure CHECKs of 0002 are domain constraints and do not change that.
 - 6NF: yes. The table is a key and one attribute, `rejected_at`. (In 0001
   it was no: four attributes besides `id`.)
 
-**Setup (migrations 0003, 0008 and 0009).**
+**Setup (migrations 0003, 0009 and 0015).**
 
-- 1NF to 5NF, ETNF: yes. The keys `guild_id`, `forum_id`, `log_channel_id` and
+- 1NF to 5NF, ETNF: yes. The keys `guild_id`, `forum_id`, `log_forum_id` and
   `guide_thread_id` hold all dependencies.
 - DKNF: yes. `locale` and non-empty checks (`guild_id <> ''`, `forum_id <> ''`,
-  `log_channel_id IS NULL OR log_channel_id <> ''`,
+  `log_forum_id IS NULL OR log_forum_id <> ''`,
   `guide_thread_id IS NULL OR guide_thread_id <> ''`,
   `guide_text_hash IS NULL OR guide_text_hash <> ''`) are domain constraints;
   "at most one row" is a key constraint (`setup_one_row`).
