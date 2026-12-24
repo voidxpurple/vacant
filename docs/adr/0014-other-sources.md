@@ -18,6 +18,14 @@ Note, 2026-12-23: the maintainer raised the short summary to 1500 UTF-16
 units (ADR-007), so item 3 of the Jobicy source cuts the excerpt there. The
 source still uses the excerpt and not the description.
 
+Note, 2026-12-24: item 8 of the Jobicy source is built for every stored open
+job, also when the feed answers 304. The status endpoint takes only ids, up
+to 100 in a request [S3], and the id of a stored job is read from its URL,
+for example `/jobs/171168-infrastructure-engineer-7`. All 10 jobs of a sample
+taken on this date have that form, but the documentation does not promise it.
+So a feed with a job whose URL does not hold its id is a failed collection,
+because the bot could never ask about that job again.
+
 ## Question
 
 Which other global sources have an official API or feed, allow reuse, and
