@@ -32,6 +32,7 @@ func scopeFillerWords() []string {
 func ExtractRemoteScope(location string) (domain.RemoteScope, bool) {
 	worldwide := false
 	foreign := false
+	unknown := false
 	var regions []domain.Region
 	var countries []domain.Country
 	for _, phrase := range scopePhrases(location) {
@@ -52,6 +53,8 @@ func ExtractRemoteScope(location string) (domain.RemoteScope, bool) {
 					return domain.RemoteScope{}, false
 				}
 				countries = append(countries, country)
+			} else {
+				unknown = true
 			}
 		}
 	}
@@ -61,7 +64,7 @@ func ExtractRemoteScope(location string) (domain.RemoteScope, bool) {
 			kinds++
 		}
 	}
-	if kinds == 0 && foreign {
+	if kinds == 0 && foreign && !unknown {
 		return domain.ForeignScope(), true
 	}
 	if kinds != 1 {

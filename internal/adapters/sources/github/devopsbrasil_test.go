@@ -128,7 +128,7 @@ func TestDevOpsBrasilExtractorBuildsCandidateAndAllowsSalaryWithoutPeriodFromFix
 		t.Errorf("area = %q, want infra-sre", job.Area())
 	}
 	scope, ok := job.Location().Scope()
-	if !ok || scope.Kind() != domain.ScopeCountries || !slices.Equal(scope.Countries(), []domain.Country{mustCountry(t, "BR")}) {
+	if !ok || scope.Kind() != domain.ScopeCountries || !slices.Equal(scope.Countries(), []domain.Country{mustBrazil(t)}) {
 		t.Errorf("location = %+v, want remote scope [BR] from state label", job.Location())
 	}
 	if job.Language().Primary() != "pt" {
@@ -344,7 +344,7 @@ func TestDevOpsBrasilExtractorResolvesLocationFromFormAndStateLabels(t *testing.
 			job := extractDevOpsJob(t, extractor, raw)
 			if tc.workModel == "Remoto" {
 				scope, ok := job.Location().Scope()
-				if !ok || scope.Kind() != domain.ScopeCountries || !slices.Equal(scope.Countries(), []domain.Country{mustCountry(t, "BR")}) {
+				if !ok || scope.Kind() != domain.ScopeCountries || !slices.Equal(scope.Countries(), []domain.Country{mustBrazil(t)}) {
 					t.Fatalf("location = %+v, want remote [BR]", job.Location())
 				}
 				return
@@ -595,6 +595,19 @@ func TestDevOpsBrasilExtractorCoversAreaCurrencyAndFallbackBranches(t *testing.T
 		"Pleno", "PJ", "Remoto", "SP", "DevOps",
 	)
 	rejectDevOpsReason(t, extractor, europeWithStrayUF, domain.ReasonRemoteNotOpenToBrazil)
+
+	for _, locText := range []string{"SP ou Europa", "S\u00e3o Paulo ou Europa"} {
+		brazilOrEurope := devOpsBrasilRaw(
+			"[Engenheiro DevOps] Empresa Lambda - Remoto",
+			"### Cargo\n\nEngenheiro DevOps\n\n### Empresa\n\nEmpresa Lambda\n\n### Localiza\u00e7\u00e3o\n\n"+locText+"\n\n### Descri\u00e7\u00e3o da Vaga\n\nAtuar em nossa equipe com infraestrutura.",
+			"Pleno", "PJ", "Remoto", "DevOps",
+		)
+		jobBrazilOrEurope := extractDevOpsJob(t, extractor, brazilOrEurope)
+		scope, ok := jobBrazilOrEurope.Location().Scope()
+		if !ok || scope.Kind() != domain.ScopeCountries || !slices.Equal(scope.Countries(), []domain.Country{mustBrazil(t)}) {
+			t.Fatalf("location for %q = %+v, want remote scope [BR]", locText, jobBrazilOrEurope.Location())
+		}
+	}
 
 	onsiteEuropeWithStrayUF := devOpsBrasilRaw(
 		"[Engenheiro DevOps] Empresa Lambda - Europa",

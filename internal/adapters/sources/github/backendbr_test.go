@@ -183,7 +183,7 @@ func TestBackendBRExtractorBuildsCompleteCandidateFromPortugueseFormFixture(t *t
 		t.Errorf("area = %q, want backend", job.Area())
 	}
 	scope, ok := job.Location().Scope()
-	if !ok || scope.Kind() != domain.ScopeCountries || !slices.Equal(scope.Countries(), []domain.Country{mustCountry(t, "BR")}) {
+	if !ok || scope.Kind() != domain.ScopeCountries || !slices.Equal(scope.Countries(), []domain.Country{mustBrazil(t)}) {
 		t.Errorf("location = %+v, want remote scope [BR]", job.Location())
 	}
 	if job.Language().Primary() != "pt" {
@@ -210,11 +210,11 @@ func TestBackendBRExtractorBuildsCompleteCandidateFromPortugueseFormFixture(t *t
 	}
 }
 
-func mustCountry(t *testing.T, code string) domain.Country {
+func mustBrazil(t *testing.T) domain.Country {
 	t.Helper()
-	country, err := domain.NewCountry(code)
+	country, err := domain.NewCountry("BR")
 	if err != nil {
-		t.Fatalf("NewCountry(%q): %v", code, err)
+		t.Fatalf("NewCountry(BR): %v", err)
 	}
 	return country
 }
@@ -578,6 +578,19 @@ func TestBackendBRExtractorHandlesRemoteScopesForeignLocationsAndConflicts(t *te
 		"Pleno", "PJ", "Remoto", "Java",
 	)
 	mustRejectReason(t, extractor, remoteUS, domain.ReasonRemoteNotOpenToBrazil)
+
+	for _, locText := range []string{"SP ou Europa", "S\u00e3o Paulo ou Europa"} {
+		remoteBrazilOrEurope := portugueseRaw(
+			"[Remoto] Desenvolvedor Back-end Java na Empresa Lambda",
+			"### Descri\u00e7\u00e3o da vaga\n\nSomos uma empresa buscando pessoa desenvolvedora para trabalhar em nossa equipe remota.\n\n### Local\n\n"+locText,
+			"Pleno", "PJ", "Remoto", "Java",
+		)
+		jobBrazilOrEurope := mustBuildJob(t, extractor, remoteBrazilOrEurope)
+		scope, ok := jobBrazilOrEurope.Location().Scope()
+		if !ok || scope.Kind() != domain.ScopeCountries || !slices.Equal(scope.Countries(), []domain.Country{mustBrazil(t)}) {
+			t.Fatalf("location for %q = %+v, want remote scope [BR]", locText, jobBrazilOrEurope.Location())
+		}
+	}
 
 	workModelConflict := mustBuildJob(t, extractor, portugueseRaw(
 		"[Remoto] [Presencial] Dev Back-end na Acme",
