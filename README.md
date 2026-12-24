@@ -126,9 +126,10 @@ states them for agents and people alike.
 
 ## Contribute
 
-Start with [CONTRIBUTING.md](CONTRIBUTING.md). For now, contributions come from
-members of the Void community. Pick an issue from the Ready column of the
-[Project board][board]; `good first issue` marks the ones for newcomers.
+Start with [CONTRIBUTING.md](CONTRIBUTING.md). Contributions are open to
+everyone. Pick an issue from the Ready column of the [Project board][board];
+external contributors take the ones labeled `good first issue` or
+`help wanted`.
 
 ## Development setup
 
