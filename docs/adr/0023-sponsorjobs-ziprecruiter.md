@@ -1,6 +1,6 @@
 # ADR-023: SponsorJobs and ZipRecruiter
 
-Status: proposed
+Status: accepted
 Date: 2026-12-24
 
 ## Question
