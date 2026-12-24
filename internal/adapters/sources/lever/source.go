@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -110,7 +111,6 @@ type postingDescription struct {
 }
 
 type pageResult struct {
-	url         string
 	notModified bool
 	items       []json.RawMessage
 }
@@ -202,13 +202,12 @@ func (s *Source) fetchCompany(
 		if page >= MaxPagesPerCompany {
 			return nil, false, fmt.Errorf("%w: %s", ErrMaxPagesReached, company.Site)
 		}
-		target := s.pageURL(company, page*pageLimit)
-		resp, err := s.countedGet(ctx, company.Instance, target, true, requests)
+		resp, err := s.fetchPage(ctx, company, page, true, requests)
 		if err != nil {
 			return nil, false, err
 		}
 		if resp.NotModified {
-			pages = append(pages, pageResult{url: target, notModified: true})
+			pages = append(pages, pageResult{notModified: true})
 			if page+1 < known {
 				continue
 			}
@@ -219,7 +218,7 @@ func (s *Source) fetchCompany(
 			return nil, false, err
 		}
 		any200 = true
-		pages = append(pages, pageResult{url: target, items: items})
+		pages = append(pages, pageResult{items: items})
 		if len(items) < pageLimit {
 			break
 		}
@@ -246,7 +245,7 @@ func (s *Source) completePages(
 		if !pages[i].notModified {
 			continue
 		}
-		resp, err := s.countedGet(ctx, company.Instance, pages[i].url, false, requests)
+		resp, err := s.fetchPage(ctx, company, i, false, requests)
 		if err != nil {
 			return nil, err
 		}
@@ -265,13 +264,12 @@ func (s *Source) completePages(
 		if page >= MaxPagesPerCompany {
 			return nil, fmt.Errorf("%w: %s", ErrMaxPagesReached, company.Site)
 		}
-		target := s.pageURL(company, page*pageLimit)
-		resp, err := s.countedGet(ctx, company.Instance, target, true, requests)
+		resp, err := s.fetchPage(ctx, company, page, true, requests)
 		if err != nil {
 			return nil, err
 		}
 		if resp.NotModified {
-			resp, err = s.countedGet(ctx, company.Instance, target, false, requests)
+			resp, err = s.fetchPage(ctx, company, page, false, requests)
 			if err != nil {
 				return nil, err
 			}
@@ -283,12 +281,33 @@ func (s *Source) completePages(
 		if err != nil {
 			return nil, err
 		}
-		pages = append(pages, pageResult{url: target, items: items})
+		pages = append(pages, pageResult{items: items})
 		if len(items) < pageLimit {
 			break
 		}
 	}
 	return pages, nil
+}
+
+func (s *Source) fetchPage(
+	ctx context.Context, company Company, page int, useValidators bool, requests *int,
+) (etiquette.Response, error) {
+	target := s.pageURL(company, page*pageLimit)
+	resp, err := s.countedGet(ctx, company.Instance, target, useValidators, requests)
+	if !timedOut(err) || ctx.Err() != nil {
+		return resp, err
+	}
+	resp, err = s.countedGet(ctx, company.Instance, target, useValidators, requests)
+	if err != nil {
+		return etiquette.Response{}, fmt.Errorf("retry page %d of %s after a timeout: %w",
+			page+1, company.displayName(), err)
+	}
+	return resp, nil
+}
+
+func timedOut(err error) bool {
+	var netErr net.Error
+	return errors.As(err, &netErr) && netErr.Timeout()
 }
 
 func (s *Source) countedGet(
