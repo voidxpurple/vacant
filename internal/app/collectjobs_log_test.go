@@ -17,15 +17,16 @@ import (
 )
 
 type fakeResultLog struct {
-	batches [][]string
+	batches []app.ResultBatch
 	err     error
 }
 
-func (f *fakeResultLog) WriteBatch(_ context.Context, contents []string) error {
+func (f *fakeResultLog) WriteBatch(_ context.Context, batch app.ResultBatch) error {
 	if f.err != nil {
 		return f.err
 	}
-	f.batches = append(f.batches, slices.Clone(contents))
+	batch.Entries = slices.Clone(batch.Entries)
+	f.batches = append(f.batches, batch)
 	return nil
 }
 
@@ -44,7 +45,7 @@ type logCollectHarness struct {
 func newLogCollectHarness(
 	t *testing.T,
 	candidates map[string]app.Candidate,
-	logChannelID string,
+	logForumID string,
 	locale string,
 	sources ...app.JobSource,
 ) logCollectHarness {
@@ -59,7 +60,7 @@ func newLogCollectHarness(
 	if err != nil {
 		t.Fatalf("NewSetupRecord: %v", err)
 	}
-	record.LogChannelID = logChannelID
+	record.LogForumID = logForumID
 	if err := setup.WriteSetup(t.Context(), record); err != nil {
 		t.Fatalf("WriteSetup: %v", err)
 	}
@@ -92,9 +93,41 @@ func newLogCollectHarness(
 func (h logCollectHarness) entries() []string {
 	var out []string
 	for _, batch := range h.resultLog.batches {
-		out = append(out, batch...)
+		out = append(out, batch.Entries...)
 	}
 	return out
+}
+
+func TestCollectJobsHandsEachSourceItsOwnBatchWithItsNameAndIntro(t *testing.T) {
+	firstURL := "https://jobs.example/first"
+	secondURL := "https://jobs.example/second"
+	h := newLogCollectHarness(t, map[string]app.Candidate{
+		firstURL:  candidateFor(t, firstURL, domain.LanguageGo),
+		secondURL: candidateFor(t, secondURL, domain.LanguageGo),
+	}, "9900", app.LocalePortuguese,
+		testkit.NewFakeSource("github:backend-br/vagas", []app.RawJob{rawAt(firstURL)}, nil),
+		testkit.NewFakeSource("lever", []app.RawJob{rawAt(secondURL)}, nil),
+	)
+
+	if report, err := h.useCase.Run(t.Context()); err != nil || len(report.Sources) != 2 {
+		t.Fatalf("Run = %+v, %v", report, err)
+	}
+
+	if len(h.resultLog.batches) != 2 {
+		t.Fatalf("batches = %+v, want one for each source", h.resultLog.batches)
+	}
+	for i, want := range []struct{ source, url string }{
+		{"github:backend-br/vagas", firstURL},
+		{"lever", secondURL},
+	} {
+		batch := h.resultLog.batches[i]
+		if batch.Source != want.source || batch.Intro != "Resultados de "+want.source {
+			t.Fatalf("batch %d = %q with intro %q, want source %q", i, batch.Source, batch.Intro, want.source)
+		}
+		if len(batch.Entries) != 1 || !strings.Contains(batch.Entries[0], want.url) {
+			t.Fatalf("batch %d entries = %v, want the job of %s", i, batch.Entries, want.url)
+		}
+	}
 }
 
 func TestCollectJobsLogsPublishedAndNewlyRejectedJobs(t *testing.T) {
@@ -129,7 +162,7 @@ func TestCollectJobsLogsPublishedAndNewlyRejectedJobs(t *testing.T) {
 		t.Fatalf("report = %+v, want 2 published and 1 rejected", report.Sources[0])
 	}
 
-	if len(h.resultLog.batches) != 1 || len(h.resultLog.batches[0]) != 3 {
+	if len(h.resultLog.batches) != 1 || len(h.resultLog.batches[0].Entries) != 3 {
 		t.Fatalf("batches = %+v, want 1 batch with 3 messages (one per job)", h.resultLog.batches)
 	}
 	entries := h.entries()
@@ -212,10 +245,10 @@ func TestCollectJobsSendsOneMessagePerEntryAndContinuesOnWriteFailure(t *testing
 	if report.Sources[0].Published != 10 {
 		t.Fatalf("published = %d, want 10", report.Sources[0].Published)
 	}
-	if len(h.resultLog.batches) != 1 || len(h.resultLog.batches[0]) != 10 {
+	if len(h.resultLog.batches) != 1 || len(h.resultLog.batches[0].Entries) != 10 {
 		t.Fatalf("batches = %+v, want 1 batch with 10 individual messages", h.resultLog.batches)
 	}
-	for _, msg := range h.resultLog.batches[0] {
+	for _, msg := range h.resultLog.batches[0].Entries {
 		if n := len(utf16.Encode([]rune(msg))); n > 2000 {
 			t.Fatalf("message exceeds 2000 UTF-16 units: %d", n)
 		}
@@ -286,7 +319,7 @@ func TestCollectJobsLogsUnknownCountWhenDMsAreNotQueued(t *testing.T) {
 	}
 }
 
-func TestCollectJobsDiscardsEntriesWithoutLogChannelAndSkipsNonLogOutcomes(t *testing.T) {
+func TestCollectJobsDiscardsEntriesWithoutLogForumAndSkipsNonLogOutcomes(t *testing.T) {
 	u1 := "https://jobs.example/1"
 	u2 := "https://jobs.example/2"
 	source := testkit.NewFakeSource("fake", []app.RawJob{rawAt(u1), rawAt(u2)}, nil)
@@ -303,14 +336,14 @@ func TestCollectJobsDiscardsEntriesWithoutLogChannelAndSkipsNonLogOutcomes(t *te
 		t.Fatalf("report = %+v, want Published=1 Rejected=1", report.Sources[0])
 	}
 	if len(h.resultLog.batches) != 0 {
-		t.Fatalf("batches = %+v, want none when no log channel is recorded", h.resultLog.batches)
+		t.Fatalf("batches = %+v, want none when no log forum is recorded", h.resultLog.batches)
 	}
 
 	record, found, err := h.setup.ReadSetup(t.Context())
 	if err != nil || !found {
 		t.Fatalf("ReadSetup = %+v, %v, %v", record, found, err)
 	}
-	record.LogChannelID = "9900"
+	record.LogForumID = "9900"
 	if err := h.setup.WriteSetup(t.Context(), record); err != nil {
 		t.Fatalf("WriteSetup: %v", err)
 	}

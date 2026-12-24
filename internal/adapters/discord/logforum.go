@@ -12,53 +12,56 @@ import (
 	"vacant/internal/app"
 )
 
-var _ app.LogChannelSetup = (*LogChannelSetup)(nil)
+var _ app.LogForumSetup = (*LogForumSetup)(nil)
 
-const logChannelBotAllowed = discord.PermissionViewChannel | discord.PermissionSendMessages
+const logForumBotAllowed = discord.PermissionViewChannel |
+	discord.PermissionSendMessages |
+	discord.PermissionSendMessagesInThreads
 
-func logChannelPermissions() []requiredPermission {
+func logForumPermissions() []requiredPermission {
 	return []requiredPermission{
 		{"ViewChannel", discord.PermissionViewChannel},
 		{"SendMessages", discord.PermissionSendMessages},
+		{"SendMessagesInThreads", discord.PermissionSendMessagesInThreads},
 		{"ManageChannels", discord.PermissionManageChannels},
 	}
 }
 
-type LogChannelSetup struct {
+type LogForumSetup struct {
 	botID    snowflake.ID
 	channels rest.Channels
 	guilds   rest.Guilds
 	members  rest.Members
 }
 
-func NewLogChannelSetup(
+func NewLogForumSetup(
 	botID snowflake.ID,
 	channels rest.Channels,
 	guilds rest.Guilds,
 	members rest.Members,
-) (*LogChannelSetup, error) {
+) (*LogForumSetup, error) {
 	if channels == nil || guilds == nil || members == nil {
-		return nil, errors.New("log channel setup needs a channels, a guilds and a members client")
+		return nil, errors.New("log forum setup needs a channels, a guilds and a members client")
 	}
-	return &LogChannelSetup{botID: botID, channels: channels, guilds: guilds, members: members}, nil
+	return &LogForumSetup{botID: botID, channels: channels, guilds: guilds, members: members}, nil
 }
 
-func (s *LogChannelSetup) ChannelExists(ctx context.Context, channelID string) (bool, error) {
-	id, err := snowflake.Parse(channelID)
+func (s *LogForumSetup) ForumExists(ctx context.Context, forumID string) (bool, error) {
+	id, err := snowflake.Parse(forumID)
 	if err != nil {
-		return false, fmt.Errorf("log channel id %q: %w", channelID, err)
+		return false, fmt.Errorf("log forum id %q: %w", forumID, err)
 	}
 	channel, err := s.channels.GetChannel(id, rest.WithCtx(ctx))
 	if err != nil {
 		if isUnknownChannel(err) {
 			return false, nil
 		}
-		return false, discordError("read log channel", err)
+		return false, discordError("read log forum", err)
 	}
 	return channel != nil, nil
 }
 
-func (s *LogChannelSetup) MissingPermissions(ctx context.Context, guildID string) ([]string, error) {
+func (s *LogForumSetup) MissingPermissions(ctx context.Context, guildID string) ([]string, error) {
 	id, err := snowflake.Parse(guildID)
 	if err != nil {
 		return nil, fmt.Errorf("guild id %q: %w", guildID, err)
@@ -73,7 +76,7 @@ func (s *LogChannelSetup) MissingPermissions(ctx context.Context, guildID string
 	}
 	granted := guildPermissions(id, roles, bot.RoleIDs)
 	var missing []string
-	for _, required := range logChannelPermissions() {
+	for _, required := range logForumPermissions() {
 		if !granted.Has(required.bit) {
 			missing = append(missing, required.name)
 		}
@@ -81,7 +84,7 @@ func (s *LogChannelSetup) MissingPermissions(ctx context.Context, guildID string
 	return missing, nil
 }
 
-func (s *LogChannelSetup) CreateLogChannel(ctx context.Context, guildID, name string) (string, error) {
+func (s *LogForumSetup) CreateLogForum(ctx context.Context, guildID, name string) (string, error) {
 	id, err := snowflake.Parse(guildID)
 	if err != nil {
 		return "", fmt.Errorf("guild id %q: %w", guildID, err)
@@ -94,7 +97,7 @@ func (s *LogChannelSetup) CreateLogChannel(ctx context.Context, guildID, name st
 	if !found {
 		return "", fmt.Errorf("guild %s has no role for bot %s", id, s.botID)
 	}
-	channel, err := s.guilds.CreateGuildChannel(id, discord.GuildTextChannelCreate{
+	channel, err := s.guilds.CreateGuildChannel(id, discord.GuildForumChannelCreate{
 		Name: name,
 		PermissionOverwrites: []discord.PermissionOverwrite{
 			discord.RolePermissionOverwrite{
@@ -103,12 +106,12 @@ func (s *LogChannelSetup) CreateLogChannel(ctx context.Context, guildID, name st
 			},
 			discord.RolePermissionOverwrite{
 				RoleID: botRoleID,
-				Allow:  logChannelBotAllowed,
+				Allow:  logForumBotAllowed,
 			},
 		},
 	}, rest.WithCtx(ctx))
 	if err != nil {
-		return "", discordError("create log channel", err)
+		return "", discordError("create log forum", err)
 	}
 	return channel.ID().String(), nil
 }
@@ -120,7 +123,7 @@ func discordError(action string, err error) error {
 		if code == 0 && restErr.Response != nil {
 			code = restErr.Response.StatusCode
 		}
-		return &app.LogChannelRefusedError{Code: code, Message: restErr.Message}
+		return &app.LogForumRefusedError{Code: code, Message: restErr.Message}
 	}
 	return fmt.Errorf("%s: %w", action, err)
 }

@@ -24,7 +24,7 @@ type SetupRecord struct {
 	GuildID       string
 	ForumID       string
 	Locale        string
-	LogChannelID  string
+	LogForumID    string
 	GuideThreadID string
 	GuideTextHash string
 }

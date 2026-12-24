@@ -143,11 +143,11 @@ func (c *CollectJobs) Run(ctx context.Context) (CollectReport, error) {
 		return report, err
 	}
 	c.handleGone(ctx, &report, observations)
-	c.emitResultLogs(ctx, entriesBySource)
+	c.emitResultLogs(ctx, report.Sources, entriesBySource)
 	return report, nil
 }
 
-func (c *CollectJobs) emitResultLogs(ctx context.Context, entriesBySource [][]LogEntry) {
+func (c *CollectJobs) emitResultLogs(ctx context.Context, sources []SourceReport, entriesBySource [][]LogEntry) {
 	if c.resultLog == nil || c.setup == nil || len(c.bundles) == 0 {
 		return
 	}
@@ -168,7 +168,7 @@ func (c *CollectJobs) emitResultLogs(ctx context.Context, entriesBySource [][]Lo
 		}
 		return
 	}
-	if !found || record.LogChannelID == "" {
+	if !found || record.LogForumID == "" {
 		return
 	}
 	messages, ok := c.bundles[record.Locale]
@@ -185,15 +185,12 @@ func (c *CollectJobs) emitResultLogs(ctx context.Context, entriesBySource [][]Lo
 		}
 		return
 	}
-	for _, entries := range entriesBySource {
+	for i, entries := range entriesBySource {
 		if len(entries) == 0 {
 			continue
 		}
-		rendered := renderer.RenderMessages(entries)
-		if len(rendered) == 0 {
-			continue
-		}
-		if err := c.resultLog.WriteBatch(ctx, rendered); err != nil && ctx.Err() == nil && c.logger != nil {
+		batch := renderer.RenderBatch(sources[i].Source, entries)
+		if err := c.resultLog.WriteBatch(ctx, batch); err != nil && ctx.Err() == nil && c.logger != nil {
 			c.logger.WarnContext(ctx, "result log write failed", "error", err)
 		}
 	}

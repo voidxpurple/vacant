@@ -213,9 +213,9 @@ func NewBot(
 	if err != nil {
 		return nil, fmt.Errorf("forum creator: %w", err)
 	}
-	logSetup, err := NewLogChannelSetup(applicationID, client, client, client)
+	logSetup, err := NewLogForumSetup(applicationID, client, client, client)
 	if err != nil {
-		return nil, fmt.Errorf("log channel setup: %w", err)
+		return nil, fmt.Errorf("log forum setup: %w", err)
 	}
 	guildRoles, err := NewGuildRoles(client, RetryPolicy{MaxAttempts: publishAttempts, Backoff: publishBackoff}, Sleep)
 	if err != nil {
@@ -235,7 +235,7 @@ func NewBot(
 		return nil, fmt.Errorf("guide post: %w", err)
 	}
 	setupForum, err := app.NewSetupForum(store, opener, creator, bundles, emoji,
-		app.WithLogChannelSetup(logSetup), app.WithGuidePost(guidePost))
+		app.WithLogForumSetup(logSetup), app.WithGuidePost(guidePost))
 	if err != nil {
 		return nil, fmt.Errorf("setup: %w", err)
 	}
@@ -286,7 +286,7 @@ func NewBot(
 	if logWait == nil {
 		logWait = Sleep
 	}
-	logWriter, err := NewLogWriter(store, client, logWait, log)
+	logWriter, err := NewLogWriter(store, store, client, client, logWait, log)
 	if err != nil {
 		return nil, fmt.Errorf("log writer: %w", err)
 	}

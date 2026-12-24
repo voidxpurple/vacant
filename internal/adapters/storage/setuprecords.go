@@ -21,17 +21,17 @@ func NewSetupRecords(db *sql.DB) *SetupRecords {
 
 func (r *SetupRecords) ReadSetup(ctx context.Context) (app.SetupRecord, bool, error) {
 	var record app.SetupRecord
-	var logChannelID, guideThreadID, guideTextHash sql.NullString
+	var logForumID, guideThreadID, guideTextHash sql.NullString
 	err := r.db.QueryRowContext(ctx,
-		"SELECT guild_id, forum_id, locale, log_channel_id, guide_thread_id, guide_text_hash FROM setup").
-		Scan(&record.GuildID, &record.ForumID, &record.Locale, &logChannelID, &guideThreadID, &guideTextHash)
+		"SELECT guild_id, forum_id, locale, log_forum_id, guide_thread_id, guide_text_hash FROM setup").
+		Scan(&record.GuildID, &record.ForumID, &record.Locale, &logForumID, &guideThreadID, &guideTextHash)
 	if errors.Is(err, sql.ErrNoRows) {
 		return app.SetupRecord{}, false, nil
 	}
 	if err != nil {
 		return app.SetupRecord{}, false, fmt.Errorf("read setup: %w", err)
 	}
-	record.LogChannelID = logChannelID.String
+	record.LogForumID = logForumID.String
 	record.GuideThreadID = guideThreadID.String
 	record.GuideTextHash = guideTextHash.String
 	return record, true, nil
@@ -46,9 +46,9 @@ func (r *SetupRecords) WriteSetup(ctx context.Context, record app.SetupRecord) e
 		return errors.Join(fmt.Errorf("write setup: clear: %w", err), rollback(tx))
 	}
 	if err := insertOne(tx.ExecContext(ctx,
-		"INSERT INTO setup (guild_id, forum_id, locale, log_channel_id, guide_thread_id, guide_text_hash) VALUES (?, ?, ?, ?, ?, ?)",
+		"INSERT INTO setup (guild_id, forum_id, locale, log_forum_id, guide_thread_id, guide_text_hash) VALUES (?, ?, ?, ?, ?, ?)",
 		record.GuildID, record.ForumID, record.Locale,
-		nullText(record.LogChannelID), nullText(record.GuideThreadID), nullText(record.GuideTextHash))); err != nil {
+		nullText(record.LogForumID), nullText(record.GuideThreadID), nullText(record.GuideTextHash))); err != nil {
 		return errors.Join(fmt.Errorf("write setup: insert: %w", err), rollback(tx))
 	}
 	if err := tx.Commit(); err != nil {

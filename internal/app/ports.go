@@ -163,8 +163,14 @@ type Publisher interface {
 	Publish(ctx context.Context, post Post) (string, error)
 }
 
+type ResultBatch struct {
+	Source  string
+	Intro   string
+	Entries []string
+}
+
 type ResultLogWriter interface {
-	WriteBatch(ctx context.Context, contents []string) error
+	WriteBatch(ctx context.Context, batch ResultBatch) error
 }
 
 type ForumTag struct {

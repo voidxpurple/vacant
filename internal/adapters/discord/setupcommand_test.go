@@ -373,7 +373,7 @@ func TestRequireSetupReturnsAStoreFailure(t *testing.T) {
 	}
 }
 
-func newSetupCommandWithLog(t *testing.T, logSetup app.LogChannelSetup) *setupCommandHarness {
+func newSetupCommandWithLog(t *testing.T, logSetup app.LogForumSetup) *setupCommandHarness {
 	t.Helper()
 	h := &setupCommandHarness{
 		store:  testkit.NewFakeSetupRecords(),
@@ -384,14 +384,14 @@ func newSetupCommandWithLog(t *testing.T, logSetup app.LogChannelSetup) *setupCo
 	h.creator = testkit.NewFakeForumCreator(h.opener, "77")
 	english := testkit.TagMessages()
 	english[app.ForumNameKey] = "jobs"
-	english[app.LogChannelNameKey] = "vacant-log"
+	english[app.LogForumNameKey] = "vacant-log"
 	portuguese := testkit.PrefixedTagMessages("pt-")
 	portuguese[app.ForumNameKey] = "vagas"
-	portuguese[app.LogChannelNameKey] = "log-vacant"
+	portuguese[app.LogForumNameKey] = "log-vacant"
 	setup, err := app.NewSetupForum(h.store, h.opener, h.creator, map[string]app.Messages{
 		app.LocaleEnglish:    english,
 		app.LocalePortuguese: portuguese,
-	}, testkit.TagEmoji(t), app.WithLogChannelSetup(logSetup))
+	}, testkit.TagEmoji(t), app.WithLogForumSetup(logSetup))
 	if err != nil {
 		t.Fatalf("NewSetupForum: %v", err)
 	}
@@ -401,7 +401,7 @@ func newSetupCommandWithLog(t *testing.T, logSetup app.LogChannelSetup) *setupCo
 }
 
 func TestSetupCommandAddsLogMissingNoteAndEndsWell(t *testing.T) {
-	logSetup := testkit.NewFakeLogChannelSetup("log-1")
+	logSetup := testkit.NewFakeLogForumSetup("log-1")
 	logSetup.SetMissingPermissions("ViewChannel", "ManageChannels")
 	h := newSetupCommandWithLog(t, logSetup)
 
@@ -417,7 +417,7 @@ func TestSetupCommandAddsLogMissingNoteAndEndsWell(t *testing.T) {
 }
 
 func TestSetupCommandAddsLogRefusedNoteAndEndsWell(t *testing.T) {
-	logSetup := testkit.NewFakeLogChannelSetup("log-1")
+	logSetup := testkit.NewFakeLogForumSetup("log-1")
 	logSetup.FailCreateWith(errors.New("50013 Missing Permissions"))
 	h := newSetupCommandWithLog(t, logSetup)
 

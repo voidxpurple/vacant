@@ -43,7 +43,7 @@ func TestEveryConfiguredLocaleLoadsABundleThatBuildsTheRendererAndTheTags(t *tes
 			for _, key := range []string{
 				discord.MessageRefused, discord.MessageSetupDone, discord.MessagePreviewDone,
 				discord.MessageSetupLogMissing, discord.MessageSetupLogRefused,
-				app.LogChannelNameKey,
+				app.LogForumNameKey,
 				discord.MessageSearchInvalidOption, discord.MessageSearchMissingOption,
 				discord.MessageSearchCooldown,
 				"command.name.notify", "command.description.notify",
@@ -77,6 +77,24 @@ func TestEveryConfiguredLocaleLoadsABundleThatBuildsTheRendererAndTheTags(t *tes
 				}
 			}
 		})
+	}
+}
+
+func TestTheLogForumNameAndPostIntroFollowTheSpec(t *testing.T) {
+	for name, want := range map[string]string{
+		app.LocalePortuguese: "\U0001F9FE\uFF5Clogs-vagas",
+		app.LocaleEnglish:    "\U0001F9FE\uFF5Clogs-jobs",
+	} {
+		messages, err := locale.Load(name)
+		if err != nil {
+			t.Fatalf("Load %s: %v", name, err)
+		}
+		if got := messages[app.LogForumNameKey]; got != want {
+			t.Errorf("%s: log forum name = %q, want %q", name, got, want)
+		}
+		if !strings.Contains(messages[app.MessageLogPostIntro], "{source}") {
+			t.Errorf("%s: post intro %q does not name the source", name, messages[app.MessageLogPostIntro])
+		}
 	}
 }
 

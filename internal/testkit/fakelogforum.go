@@ -8,60 +8,60 @@ import (
 	"vacant/internal/app"
 )
 
-var _ app.LogChannelSetup = (*FakeLogChannelSetup)(nil)
+var _ app.LogForumSetup = (*FakeLogForumSetup)(nil)
 
-type CreatedLogChannel struct {
+type CreatedLogForum struct {
 	GuildID string
 	Name    string
 }
 
-type FakeLogChannelSetup struct {
+type FakeLogForumSetup struct {
 	nextIDs    []string
 	existing   map[string]bool
 	unreadable map[string]error
 	missing    []string
 	permErr    error
 	createErr  error
-	created    []CreatedLogChannel
+	created    []CreatedLogForum
 	checked    []string
 }
 
-func NewFakeLogChannelSetup(ids ...string) *FakeLogChannelSetup {
+func NewFakeLogForumSetup(ids ...string) *FakeLogForumSetup {
 	if len(ids) == 0 {
 		ids = []string{"log-1"}
 	}
-	return &FakeLogChannelSetup{
+	return &FakeLogForumSetup{
 		nextIDs:    slices.Clone(ids),
 		existing:   map[string]bool{},
 		unreadable: map[string]error{},
 	}
 }
 
-func (f *FakeLogChannelSetup) AddChannel(id string) {
+func (f *FakeLogForumSetup) AddForum(id string) {
 	f.existing[id] = true
 }
 
-func (f *FakeLogChannelSetup) RemoveChannel(id string) {
+func (f *FakeLogForumSetup) RemoveForum(id string) {
 	delete(f.existing, id)
 }
 
-func (f *FakeLogChannelSetup) FailChannel(id string, err error) {
+func (f *FakeLogForumSetup) FailForum(id string, err error) {
 	f.unreadable[id] = err
 }
 
-func (f *FakeLogChannelSetup) SetMissingPermissions(perms ...string) {
+func (f *FakeLogForumSetup) SetMissingPermissions(perms ...string) {
 	f.missing = slices.Clone(perms)
 }
 
-func (f *FakeLogChannelSetup) FailPermissionsWith(err error) {
+func (f *FakeLogForumSetup) FailPermissionsWith(err error) {
 	f.permErr = err
 }
 
-func (f *FakeLogChannelSetup) FailCreateWith(err error) {
+func (f *FakeLogForumSetup) FailCreateWith(err error) {
 	f.createErr = err
 }
 
-func (f *FakeLogChannelSetup) ChannelExists(_ context.Context, channelID string) (bool, error) {
+func (f *FakeLogForumSetup) ForumExists(_ context.Context, channelID string) (bool, error) {
 	f.checked = append(f.checked, channelID)
 	if err, ok := f.unreadable[channelID]; ok {
 		return false, err
@@ -69,14 +69,14 @@ func (f *FakeLogChannelSetup) ChannelExists(_ context.Context, channelID string)
 	return f.existing[channelID], nil
 }
 
-func (f *FakeLogChannelSetup) MissingPermissions(_ context.Context, _ string) ([]string, error) {
+func (f *FakeLogForumSetup) MissingPermissions(_ context.Context, _ string) ([]string, error) {
 	if f.permErr != nil {
 		return nil, f.permErr
 	}
 	return slices.Clone(f.missing), nil
 }
 
-func (f *FakeLogChannelSetup) CreateLogChannel(_ context.Context, guildID, name string) (string, error) {
+func (f *FakeLogForumSetup) CreateLogForum(_ context.Context, guildID, name string) (string, error) {
 	if f.createErr != nil {
 		return "", f.createErr
 	}
@@ -88,14 +88,14 @@ func (f *FakeLogChannelSetup) CreateLogChannel(_ context.Context, guildID, name 
 		id = fmt.Sprintf("log-%d", len(f.created)+1)
 	}
 	f.existing[id] = true
-	f.created = append(f.created, CreatedLogChannel{GuildID: guildID, Name: name})
+	f.created = append(f.created, CreatedLogForum{GuildID: guildID, Name: name})
 	return id, nil
 }
 
-func (f *FakeLogChannelSetup) Created() []CreatedLogChannel {
+func (f *FakeLogForumSetup) Created() []CreatedLogForum {
 	return slices.Clone(f.created)
 }
 
-func (f *FakeLogChannelSetup) Checked() []string {
+func (f *FakeLogForumSetup) Checked() []string {
 	return slices.Clone(f.checked)
 }

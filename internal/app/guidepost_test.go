@@ -21,13 +21,13 @@ type guideHarness struct {
 func guideBundles(enTitle, enBody, ptTitle, ptBody string) map[string]app.Messages {
 	en := testkit.TagMessages()
 	en[app.ForumNameKey] = forumNameEnglish
-	en[app.LogChannelNameKey] = "vacant-log"
+	en[app.LogForumNameKey] = "vacant-log"
 	en[app.GuideTitleKey] = enTitle
 	en[app.GuideBodyKey] = enBody
 
 	pt := testkit.PrefixedTagMessages("pt-")
 	pt[app.ForumNameKey] = forumNamePortuguese
-	pt[app.LogChannelNameKey] = "log-vacant"
+	pt[app.LogForumNameKey] = "log-vacant"
 	pt[app.GuideTitleKey] = ptTitle
 	pt[app.GuideBodyKey] = ptBody
 
