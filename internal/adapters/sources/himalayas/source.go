@@ -19,11 +19,10 @@ import (
 )
 
 const (
-	sourceName      = "himalayas"
-	feedPath        = "/jobs/api"
-	maxRequests     = 30
-	maxExcerptUnits = 300
-	listSeparator   = ", "
+	sourceName    = "himalayas"
+	feedPath      = "/jobs/api"
+	maxRequests   = 30
+	listSeparator = ", "
 )
 
 var (
@@ -243,7 +242,7 @@ func (l listing) toRawJob(now time.Time) (app.RawJob, error) {
 		SourceURL:   l.GUID,
 		Title:       l.Title,
 		Company:     l.Company,
-		Body:        cutExcerpt(l.Excerpt),
+		Body:        l.Excerpt,
 		PublishedAt: time.Unix(*l.PubDate, 0).UTC(),
 		Location:    strings.Join(l.Locations, listSeparator),
 		WorkModel:   "remote",
@@ -274,12 +273,4 @@ func salaryPeriod(period string) string {
 		return "year"
 	}
 	return period
-}
-
-func cutExcerpt(text string) string {
-	units := []rune(text)
-	if len(units) <= maxExcerptUnits {
-		return text
-	}
-	return string(units[:maxExcerptUnits])
 }
