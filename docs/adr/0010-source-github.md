@@ -552,7 +552,7 @@ Accessed 2026-12-12.
 
 ## Amendment 2026-12-24: more repositories
 
-Amendment status: proposed until a maintainer merges it.
+Amendment status: accepted
 
 This amendment answers issue #535. The salary is now optional (R-003), so
 the reason that deferred `frontendbr/vagas` is gone. It looks at seven
