@@ -56,6 +56,7 @@ ADR, the change is a proposal; no spec or ADR is edited here.
 | `pending_dm`                  | exists  | one queued DM delivery for a job     |
 | `log_post`                    | exists  | the log forum post of one source     |
 | `notification_day`            | exists  | the notification counts of one day   |
+| `pending_dm_match`            | exists  | one matched filter of a queued DM    |
 
 A `source` table and a `company` table are not proposed (decision F).
 
@@ -319,6 +320,7 @@ erDiagram
     MEMBER_FILTER ||--o{ MEMBER_FILTER_CONTRACT_TYPE : filters
     MEMBER_FILTER ||--o{ MEMBER_FILTER_MUTED_SOURCE : mutes
     MEMBER_FILTER ||--o{ PENDING_DM : receives
+    PENDING_DM ||--o{ PENDING_DM_MATCH : "matched by"
     JOB {
         text fingerprint PK
         text title
@@ -414,6 +416,13 @@ erDiagram
         text fingerprint PK, FK
         int created_at
     }
+    PENDING_DM_MATCH {
+        text user_id PK, FK
+        text fingerprint PK, FK
+        int position PK
+        text filter
+        text value "null when the job has none"
+    }
     LOG_POST {
         text source_name PK
         text thread_id "unique"
@@ -468,6 +477,24 @@ the bot records the new one in the same row. The post of the daily summary
 A null `members` marks a day that is still open. Closing a day sets it once,
 before the summary is sent, so no summary is sent twice. Each count is added
 in the transaction that queues the entry in `pending_dm` or removes it.
+
+### 2.15 Table pending_dm_match (exists, migration 0020)
+
+| Attribute     | Type    | Null | Rule that gives it                      |
+| ------------- | ------- | ---- | --------------------------------------- |
+| `user_id`     | TEXT    | no   | FK to `pending_dm`                      |
+| `fingerprint` | TEXT    | no   | FK to `pending_dm`                      |
+| `position`    | INTEGER | no   | 004 R-037: the order of the lines and   |
+|               |         |      | of the languages of the job             |
+| `filter`      | TEXT    | no   | 004 R-037: one of the six filters       |
+| `value`       | TEXT    | yes  | 004 R-037: the job value that matched;  |
+|               |         |      | null when the job has none              |
+
+The foreign key `{user_id, fingerprint}` uses `ON DELETE CASCADE` and
+`ON UPDATE CASCADE`, so the matched filters leave with their queue entry. The
+rows are written in the transaction that queues the entry and never change,
+so a later change of the filters does not reach a waiting message. An entry
+with no row was queued before migration 0020 and is sent with no filter line.
 
 ## 3. Keys and dependencies
 
@@ -650,6 +677,15 @@ Candidate key: `{day}`. Functional dependency:
 `day -> queued, delivered, refused, members`, from the key alone. No
 multivalued dependency. The table is in every form of 4.1 except 6NF: it
 keeps four counts in one row, because they are always read together.
+
+### 3.11 Table pending_dm_match
+
+Candidate key: `{user_id, fingerprint, position}`. Functional dependency:
+`{user_id, fingerprint, position} -> filter, value`, from the key alone. No
+multivalued dependency. The code writes each pair of `filter` and `value`
+once for an entry; no constraint states it, so the table is not in DKNF. It
+is not in 6NF either: `filter` and `value` share one row, because one says
+nothing without the other. It is in every other form of 4.1.
 
 ## 4. Normal forms
 
@@ -914,6 +950,9 @@ Done by migration 0001 or 0002 (the tables as 0002 leaves them):
   non-empty `source_name`, and no thread for two sources.
 - `notification_day` (migration 0018, 004 R-046): one row for each `day`,
   which has the shape `YYYY-MM-DD`, and no count below 0.
+- `pending_dm_match` (migration 0020, 004 R-037): `filter` in the six
+  filters, `position` not below 0, null or non-empty `value`, and
+  `ON DELETE CASCADE` from `pending_dm`.
 - `member_filter`, its seven child tables and `pending_dm` (migrations 0007,
   0011 and 0019, 004 R-037): non-empty `user_id`, `include_no_stack` in
   `(0, 1)`, catalog CHECKs on `area`, `level`, `work_model`,
@@ -1464,3 +1503,7 @@ forms.
 Note, 2026-12-24: migration 0018 adds `notification_day` (004 R-046) and
 touches no other table, so every stored job and filter stays as it is. The
 counts start at zero on the day the migration runs.
+
+Note, 2026-12-24: migration 0020 adds `pending_dm_match` (004 R-037) and
+touches no other table. A delivery queued before it has no matched filter and
+is still sent.

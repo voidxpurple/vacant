@@ -95,10 +95,18 @@ func (s *dmFlowServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		channelID := strings.TrimSuffix(strings.TrimPrefix(r.URL.Path, "/channels/"), "/messages")
 		var body struct {
-			Content string `json:"content"`
+			Components []struct {
+				Components []struct {
+					Content string `json:"content"`
+				} `json:"components"`
+			} `json:"components"`
 		}
 		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 			s.t.Errorf("decode DM message: %v", err)
+		}
+		content := ""
+		if len(body.Components) == 1 && len(body.Components[0].Components) == 1 {
+			content = body.Components[0].Components[0].Content
 		}
 		s.mu.Lock()
 		blocked := s.blockDMFor[channelID]
@@ -110,13 +118,13 @@ func (s *dmFlowServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			})
 			return
 		}
-		msg := dmFlowMessage{channelID: channelID, content: body.Content}
+		msg := dmFlowMessage{channelID: channelID, content: content}
 		s.mu.Lock()
 		s.dmMessages = append(s.dmMessages, msg)
 		ch := s.delivered
 		s.mu.Unlock()
 		s.writeJSON(w, http.StatusOK, map[string]any{
-			"id": "8001", "channel_id": channelID, "type": 0, "content": body.Content,
+			"id": "8001", "channel_id": channelID, "type": 0, "content": "",
 			"timestamp": "2026-12-22T12:00:00Z",
 			"author":    map[string]any{"id": "500", "username": "vacant", "discriminator": "0"},
 		})
@@ -294,8 +302,8 @@ func TestCompositionRootWiresDMNotifierAndDeliversQueuedDMs(t *testing.T) {
 		t.Fatalf("opened = %v, msgs = %+v; want only member 1001 once", opened, msgs)
 	}
 	if !strings.Contains(msgs[0].content, "Senior Go Engineer") ||
-		!strings.Contains(msgs[0].content, app.ForumPostLink("1", "7001")) {
-		t.Fatalf("DM content = %q, want title and post link", msgs[0].content)
+		!strings.Contains(msgs[0].content, "\nArea: Backend\n"+app.ForumPostLink("1", "7001")) {
+		t.Fatalf("DM content = %q, want title, matched area and post link", msgs[0].content)
 	}
 }
 

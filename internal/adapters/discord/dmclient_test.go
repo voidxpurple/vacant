@@ -28,10 +28,29 @@ type dmServer struct {
 }
 
 type dmMessageCall struct {
-	channelID string
-	content   string
-	flags     disgodiscord.MessageFlags
-	allowed   map[string]any
+	channelID  string
+	content    string
+	components []dmComponent
+	flags      disgodiscord.MessageFlags
+	allowed    map[string]any
+}
+
+type dmComponent struct {
+	Type       disgodiscord.ComponentType `json:"type"`
+	Content    string                     `json:"content"`
+	Components []dmComponent              `json:"components"`
+}
+
+func (c dmMessageCall) containerText(t *testing.T) string {
+	t.Helper()
+	if c.content != "" || len(c.components) != 1 || c.components[0].Type != disgodiscord.ComponentTypeContainer {
+		t.Fatalf("message = %+v, want all its text in one container", c)
+	}
+	inner := c.components[0].Components
+	if len(inner) != 1 || inner[0].Type != disgodiscord.ComponentTypeTextDisplay {
+		t.Fatalf("container = %+v, want one text display", inner)
+	}
+	return inner[0].Content
 }
 
 type dmFailResponse struct {
@@ -68,6 +87,7 @@ func (s *dmServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		channelID := strings.TrimSuffix(strings.TrimPrefix(r.URL.Path, "/channels/"), "/messages")
 		var body struct {
 			Content         string                    `json:"content"`
+			Components      []dmComponent             `json:"components"`
 			Flags           disgodiscord.MessageFlags `json:"flags"`
 			AllowedMentions map[string]any            `json:"allowed_mentions"`
 		}
@@ -78,10 +98,11 @@ func (s *dmServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		s.sent = append(s.sent, dmMessageCall{
-			channelID: channelID,
-			content:   body.Content,
-			flags:     body.Flags,
-			allowed:   body.AllowedMentions,
+			channelID:  channelID,
+			content:    body.Content,
+			components: body.Components,
+			flags:      body.Flags,
+			allowed:    body.AllowedMentions,
 		})
 		s.writeJSON(w, http.StatusOK, map[string]any{
 			"id":         "5001",
@@ -166,6 +187,44 @@ func TestDMClientOpensDMChannelOncePerMemberInSession(t *testing.T) {
 	}
 	if sent[0].flags != disgodiscord.MessageFlagSuppressEmbeds {
 		t.Fatalf("flags = %v, want SuppressEmbeds", sent[0].flags)
+	}
+}
+
+func TestDMClientSendsEachJobDMInItsOwnContainer(t *testing.T) {
+	srv := &dmServer{}
+	dm := newDMClientHarness(t, srv)
+	texts := []string{"Forum job\n" + app.ForumPostLink("1", "777"), "Listed job\n[lever](https://jobs.example/1)"}
+
+	for _, text := range texts {
+		if err := dm.SendJobDM(t.Context(), "12345", text); err != nil {
+			t.Fatalf("SendJobDM: %v", err)
+		}
+	}
+
+	sent := srv.messages()
+	if len(sent) != len(texts) {
+		t.Fatalf("sent = %+v, want %d DMs", sent, len(texts))
+	}
+	for i, message := range sent {
+		if got := message.containerText(t); got != texts[i] {
+			t.Errorf("container text = %q, want %q", got, texts[i])
+		}
+		if want := disgodiscord.MessageFlagIsComponentsV2 | disgodiscord.MessageFlagSuppressEmbeds; message.flags != want {
+			t.Errorf("flags = %v, want %v", message.flags, want)
+		}
+		if parse, ok := message.allowed["parse"].([]any); !ok || len(parse) != 0 {
+			t.Errorf("allowed mentions = %v, want none", message.allowed)
+		}
+	}
+}
+
+func TestDMClientMapsABlockedJobDMToErrDMBlocked(t *testing.T) {
+	dm := newDMClientHarness(t, &dmServer{
+		failMessage: &dmFailResponse{status: http.StatusForbidden, code: 50007, message: "Cannot send messages to this user"},
+	})
+
+	if err := dm.SendJobDM(t.Context(), "12345", "Job alert"); !errors.Is(err, app.ErrDMBlocked) {
+		t.Fatalf("SendJobDM = %v, want ErrDMBlocked", err)
 	}
 }
 

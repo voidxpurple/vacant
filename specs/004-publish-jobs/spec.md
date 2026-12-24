@@ -471,11 +471,11 @@ template and a small, stable set of tags. Milestone: M2.
     member saved a value, in the order `stacks`, `areas`, `levels`, `work
     models`, `contract types`, `locations`. The line has the field label of
     the post (R-007) and the job value that matched. For `stacks` these are
-    all the languages of the job that the member saved, in the order of the
-    job, and no other language of the job. For `locations` it is the job
-    location class. A language keeps its catalog name, and every other value
-    uses its bundle display name (R-018). An empty filter, a muted source and
-    an option have no line.
+    all the languages of the job that match a saved one (see SQL in
+    `stacks`), in the order of the job, and no other language of the job.
+    For `locations` it is the job location class. A language keeps its
+    catalog name, and every other value uses its bundle display name (R-018).
+    An empty filter, a muted source and an option have no line.
   - **Matched with no value:** When the job passed a saved filter because it
     has no stack (`include_no_stack`) or because the field is not informed
     (R-045), the line of that filter stays and shows the text of the bundle
@@ -643,6 +643,9 @@ template and a small, stable set of tags. Milestone: M2.
     `data` `senior` job with `[C#, SQL]` matches, then the DM has a stack
     line with only `SQL` and an area line with the display name of `data`,
     and no line for the level or any other empty filter.
+  - Given a member with `stacks: [C#, SQL]`, when a `backend` job titled
+    "Software Engineer" with `[C#, SQL]` matches, then the stack line shows
+    only `C#`.
   - Given a member with `stacks: [Java]` and `levels: [senior]` and both
     options on, when a job with no stack and no level matches, then the stack
     line and the level line both show the text of `post.unknown`.

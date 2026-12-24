@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"slices"
 	"strings"
 	"sync"
@@ -37,7 +38,7 @@ func newFakeDMSender() *fakeDMSender {
 	}
 }
 
-func (s *fakeDMSender) SendDM(ctx context.Context, userID, message string) error {
+func (s *fakeDMSender) SendJobDM(ctx context.Context, userID, message string) error {
 	if s.onSend != nil {
 		if err := s.onSend(ctx, userID, message); err != nil {
 			return err
@@ -142,14 +143,16 @@ type dmHarness struct {
 }
 
 func dmBundles() map[string]app.Messages {
-	return map[string]app.Messages{
-		app.LocaleEnglish: {
-			app.MessageDMJobAlert: "New job matching your filters: **{title}**\n{link}",
-		},
-		app.LocalePortuguese: {
-			app.MessageDMJobAlert: "Nova vaga para os seus filtros: **{title}**\n{link}",
-		},
-	}
+	english := englishMessages()
+	english[app.MessageDMJobAlert] = "New job matching your filters: **{title}**\n{filters}{link}"
+	english[app.NotifyLocationKey(app.NotifyLocationBrazil)] = "Brazil"
+	english[app.NotifyLocationKey(app.NotifyLocationInternational)] = "International"
+	portuguese := maps.Clone(english)
+	portuguese[app.MessageDMJobAlert] = "Nova vaga para os seus filtros: **{title}**\n{filters}{link}"
+	portuguese[app.MessageLevel] = "Senioridade"
+	portuguese[app.MessagePostUnknown] = "Sem dado"
+	portuguese[app.RoleKey(app.RoleKindLevel, string(domain.LevelSenior))] = "PT-senior"
+	return map[string]app.Messages{app.LocaleEnglish: english, app.LocalePortuguese: portuguese}
 }
 
 func newDMHarness(t *testing.T, opts ...app.DeliverDMsOption) dmHarness {

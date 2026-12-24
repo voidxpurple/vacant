@@ -185,7 +185,7 @@ command.choice.jobs.search.period.year: Year
 command.jobs.invalid_option: "The value of the {option} option is not valid."
 command.jobs.missing_option: "Set the {option} option when filtering by minimum salary."
 command.jobs.cooldown: "Wait {seconds}s before searching again."
-dm.job_alert: "New job matching your filters: **{title}**\n{link}"
+dm.job_alert: "New job matching your filters: **{title}**\n{filters}{link}"
 log.post.intro: "Results of the jobs collected from {source}: why each one was published, listed or rejected."
 log.unknown: Unknown
 log.result.published: Published

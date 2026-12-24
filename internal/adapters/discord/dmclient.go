@@ -18,7 +18,10 @@ import (
 	"vacant/internal/app"
 )
 
-var _ app.DMSender = (*DMClient)(nil)
+var (
+	_ app.DMSender    = (*DMClient)(nil)
+	_ app.JobDMSender = (*DMClient)(nil)
+)
 
 type DMClient struct {
 	users    rest.Users
@@ -43,6 +46,24 @@ func NewDMClient(users rest.Users, channels rest.Channels) (*DMClient, error) {
 }
 
 func (c *DMClient) SendDM(ctx context.Context, userID, message string) error {
+	none := noMentions()
+	return c.send(ctx, userID, discord.MessageCreate{
+		Content:         message,
+		AllowedMentions: &none,
+		Flags:           discord.MessageFlagSuppressEmbeds,
+	})
+}
+
+func (c *DMClient) SendJobDM(ctx context.Context, userID, message string) error {
+	none := noMentions()
+	return c.send(ctx, userID, discord.MessageCreate{
+		Components:      []discord.LayoutComponent{discord.NewContainer(discord.NewTextDisplay(message))},
+		AllowedMentions: &none,
+		Flags:           layoutPostFlags,
+	})
+}
+
+func (c *DMClient) send(ctx context.Context, userID string, create discord.MessageCreate) error {
 	uid, err := snowflake.Parse(userID)
 	if err != nil {
 		return fmt.Errorf("parse dm user id: %w", err)
@@ -50,12 +71,6 @@ func (c *DMClient) SendDM(ctx context.Context, userID, message string) error {
 	channelID, err := c.ensureChannel(ctx, userID, uid)
 	if err != nil {
 		return err
-	}
-	none := noMentions()
-	create := discord.MessageCreate{
-		Content:         message,
-		AllowedMentions: &none,
-		Flags:           discord.MessageFlagSuppressEmbeds,
 	}
 	msg, err := c.channels.CreateMessage(channelID, create, rest.WithCtx(ctx))
 	if err != nil {

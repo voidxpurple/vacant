@@ -384,7 +384,8 @@ member saves their own filters with `/notify set` (`pt-BR`:
 `/notificar definir`). The bot needs no server permission for this, and no
 privileged intent. A member who has direct messages from server members
 turned off in the privacy settings of the server receives nothing; the reply
-to the first save says so.
+to the first save says so. Each alert is one box with the job title, the
+saved filters that matched and the link.
 
 ### Roles left by an earlier version
 

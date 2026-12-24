@@ -354,7 +354,7 @@ func TestMatchingMembersReturnsOnlyMatchingUsers(t *testing.T) {
 		{UserID: "user-c", Areas: []domain.Area{domain.AreaFrontend}, IncludeNoStack: true},
 		{UserID: "user-d", IncludeNoStack: true},
 	}
-	got := app.MatchingMembers(job, filters)
+	got := memberIDs(app.MatchingMembers(job, filters))
 	want := []string{"user-a", "user-b"}
 	if !slices.Equal(got, want) {
 		t.Fatalf("MatchingMembers = %v, want %v", got, want)
