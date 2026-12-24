@@ -721,6 +721,56 @@ func TestNotifyShowNamesTheMutedSourcesInBothLocales(t *testing.T) {
 	}
 }
 
+func TestNotifyShowSaysThatMutesAloneReceiveNothingInBothLocales(t *testing.T) {
+	for _, tc := range []struct {
+		locale string
+		root   string
+		show   string
+	}{
+		{app.LocaleEnglish, "notify", "show"},
+		{app.LocalePortuguese, "notificar", "ver"},
+	} {
+		t.Run(tc.locale, func(t *testing.T) {
+			commands, recorder, store, sender := newNotifyCommandsHarness(t, tc.locale)
+			notice := bundles(t)[tc.locale]["command.notify.muted_only"]
+			if notice == "" {
+				t.Fatal("bundle lacks command.notify.muted_only")
+			}
+			show := func() {
+				t.Helper()
+				if err := commands.Handle(t.Context(), adapter.Call{
+					InteractionID: interactionID, Token: interactionTok, Root: tc.root, Subcommand: tc.show, UserID: "42",
+				}); err != nil {
+					t.Fatalf("Handle show: %v", err)
+				}
+			}
+
+			if err := store.ReplaceMutedSources(t.Context(), "42", []string{"lever"}); err != nil {
+				t.Fatalf("ReplaceMutedSources: %v", err)
+			}
+			if err := store.SetIncludeNoStack(t.Context(), "42", false); err != nil {
+				t.Fatalf("SetIncludeNoStack: %v", err)
+			}
+			show()
+			got := recorder.deferredReply(t, 0)
+			if !strings.Contains(got, "Lever") || !strings.HasSuffix(got, "\n"+notice) {
+				t.Fatalf("show = %q, want the muted source and then %q", got, notice)
+			}
+
+			if err := store.ReplaceLocations(t.Context(), "42", []app.NotifyLocation{app.NotifyLocationBrazil}); err != nil {
+				t.Fatalf("ReplaceLocations: %v", err)
+			}
+			show()
+			if got := recorder.deferredReply(t, 1); strings.Contains(got, notice) {
+				t.Fatalf("show = %q, want no notice with a saved filter", got)
+			}
+			if len(sender.sent) != 0 {
+				t.Fatalf("sent DMs = %+v, want none", sender.sent)
+			}
+		})
+	}
+}
+
 func TestNotifyShowAndClearInBothLocales(t *testing.T) {
 	for _, tc := range []struct {
 		locale string

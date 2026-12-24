@@ -115,6 +115,7 @@ command.notify.confirm_dm: Seus filtros de notificação de vagas estão ativos.
 command.notify.empty: Você não tem filtros de notificação salvos. Use /notificar definir para configurá-los.
 command.notify.cleared: Seus filtros de notificação, fontes silenciadas e entregas pendentes foram removidos.
 command.notify.show: "Seus filtros de notificação salvos:\n- **Stacks:** {stacks}\n- **Áreas:** {areas}\n- **Níveis:** {levels}\n- **Modelos de trabalho:** {work_models}\n- **Tipos de contrato:** {contract_types}\n- **Localizações:** {locations}\n- **Fontes silenciadas:** {muted_sources}\n- **Incluir vagas sem stack:** {include_no_stack}\n- **Incluir vagas com dados ausentes:** {include_missing_data}"
+command.notify.muted_only: Você não recebe nenhuma mensagem direta até salvar um filtro com /notificar definir.
 command.notify.any: Qualquer
 command.notify.no_source: Nenhuma
 command.notify.yes: Sim

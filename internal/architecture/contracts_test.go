@@ -573,6 +573,7 @@ func TestMessageBundlesCoverNotifyCommandMessages(t *testing.T) {
 		"command.notify.empty",
 		"command.notify.cleared",
 		"command.notify.show",
+		"command.notify.muted_only",
 		"command.notify.any",
 		"command.notify.yes",
 		"command.notify.no",
