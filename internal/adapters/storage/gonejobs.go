@@ -86,6 +86,30 @@ func (r *JobRepository) ExpiredJobs(
 	return expired, nil
 }
 
+func (r *JobRepository) OpenJobs(ctx context.Context, source string) ([]app.OpenJob, error) {
+	rows, err := r.db.QueryContext(ctx, `SELECT fingerprint, source_url FROM job
+		WHERE source_name = ? AND gone_at IS NULL
+		ORDER BY fingerprint`, source)
+	if err != nil {
+		return nil, fmt.Errorf("list open jobs: %w", err)
+	}
+	var open []app.OpenJob
+	for rows.Next() {
+		var fingerprint, sourceURL string
+		if err := rows.Scan(&fingerprint, &sourceURL); err != nil {
+			return nil, errors.Join(fmt.Errorf("list open jobs: scan: %w", err), rows.Close())
+		}
+		open = append(open, app.OpenJob{Fingerprint: domain.Fingerprint(fingerprint), SourceURL: sourceURL})
+	}
+	if err := rows.Err(); err != nil {
+		return nil, errors.Join(fmt.Errorf("list open jobs: rows: %w", err), rows.Close())
+	}
+	if err := rows.Close(); err != nil {
+		return nil, fmt.Errorf("list open jobs: close: %w", err)
+	}
+	return open, nil
+}
+
 func (r *JobRepository) RecordCollection(
 	ctx context.Context, source string, seen []domain.Fingerprint,
 ) ([]app.MissedJob, error) {

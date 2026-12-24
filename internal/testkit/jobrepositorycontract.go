@@ -2,6 +2,7 @@ package testkit
 
 import (
 	"context"
+	"maps"
 	"testing"
 	"time"
 
@@ -293,6 +294,23 @@ func runGoneContract(t *testing.T, open func(tb testing.TB) RepositoryHarness) {
 		assertGone(t, h.Repository, gone, true)
 	})
 
+	t.Run("the open jobs of a source are those not gone, with or without a post", func(t *testing.T) {
+		h := open(t)
+		published := savePublished(t, h, "fixture", "https://jobs.example/1")
+		pending := saveOpen(t, h, "fixture", "https://jobs.example/2")
+		gone := savePublished(t, h, "fixture", "https://jobs.example/3")
+		saveOpen(t, h, "other", "https://jobs.example/4")
+		mustNil(t, "MarkGone", h.Repository.MarkGone(ctx, gone, h.Clock.Now()))
+		want := map[domain.Fingerprint]string{
+			published: "https://jobs.example/1",
+			pending:   "https://jobs.example/2",
+		}
+		assertOpenJobs(t, h.Repository, "fixture", want)
+		h.Repository = h.Reopen(t)
+		assertOpenJobs(t, h.Repository, "fixture", want)
+		assertOpenJobs(t, h.Repository, "unknown", map[domain.Fingerprint]string{})
+	})
+
 	t.Run("gone jobs with a post are listed until the action is done", func(t *testing.T) {
 		h := open(t)
 		withPost := savePublished(t, h, "fixture", "https://jobs.example/1")
@@ -401,6 +419,19 @@ func assertMissed(tb testing.TB, got []app.MissedJob, want map[domain.Fingerprin
 		if counts[fingerprint] != misses {
 			tb.Fatalf("missed jobs = %v, want %v", got, want)
 		}
+	}
+}
+
+func assertOpenJobs(tb testing.TB, repo app.GoneRepository, source string, want map[domain.Fingerprint]string) {
+	tb.Helper()
+	jobs, err := repo.OpenJobs(context.Background(), source)
+	mustNil(tb, "OpenJobs", err)
+	got := map[domain.Fingerprint]string{}
+	for _, job := range jobs {
+		got[job.Fingerprint] = job.SourceURL
+	}
+	if len(got) != len(jobs) || !maps.Equal(got, want) {
+		tb.Fatalf("open jobs = %v, want %v", jobs, want)
 	}
 }
 

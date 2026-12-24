@@ -144,6 +144,9 @@ func TestGoneOperationsFailOnAClosedDatabase(t *testing.T) {
 	if pending, err := repo.PendingGoneActions(ctx, "fixture"); err == nil || pending != nil {
 		t.Fatalf("PendingGoneActions = %v, %v, want an error", pending, err)
 	}
+	if open, err := repo.OpenJobs(ctx, "fixture"); err == nil || open != nil {
+		t.Fatalf("OpenJobs = %v, %v, want an error", open, err)
+	}
 	if err := repo.RecordGoneAction(ctx, fingerprint, "done", 1); err == nil {
 		t.Fatal("RecordGoneAction: want an error")
 	}

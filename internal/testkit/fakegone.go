@@ -1,6 +1,7 @@
 package testkit
 
 import (
+	"cmp"
 	"context"
 	"slices"
 	"time"
@@ -112,6 +113,21 @@ func (r *FakeRepository) ExpiredJobs(
 	}
 	slices.Sort(expired)
 	return expired, nil
+}
+
+func (r *FakeRepository) OpenJobs(_ context.Context, source string) ([]app.OpenJob, error) {
+	if r.goneErr != nil {
+		return nil, r.goneErr
+	}
+	var open []app.OpenJob
+	for fingerprint, job := range r.jobs {
+		if _, gone := r.gone[fingerprint]; gone || job.SourceName() != source {
+			continue
+		}
+		open = append(open, app.OpenJob{Fingerprint: fingerprint, SourceURL: job.SourceURL()})
+	}
+	slices.SortFunc(open, func(a, b app.OpenJob) int { return cmp.Compare(a.Fingerprint, b.Fingerprint) })
+	return open, nil
 }
 
 func (r *FakeRepository) PendingGoneActions(_ context.Context, source string) ([]app.GoneJob, error) {

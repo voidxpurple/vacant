@@ -118,8 +118,9 @@ func TestFakeRepositoryFailsEveryGoneOperationWithItsError(t *testing.T) {
 	gone, isGone := repository.IsGone(ctx, fingerprint)
 	missed, record := repository.RecordCollection(ctx, "x", nil)
 	pending, list := repository.PendingGoneActions(ctx, "x")
+	open, listOpen := repository.OpenJobs(ctx, "x")
 	errs := []error{
-		isGone, record, list,
+		isGone, record, list, listOpen,
 		repository.MarkGone(ctx, fingerprint, time.Time{}),
 		repository.RecordGoneAction(ctx, fingerprint, app.GoneActionDone, 1),
 	}
@@ -129,8 +130,8 @@ func TestFakeRepositoryFailsEveryGoneOperationWithItsError(t *testing.T) {
 			t.Fatalf("operation %d error = %v, want boom", i, err)
 		}
 	}
-	if gone || len(missed) != 0 || len(pending) != 0 {
-		t.Fatalf("a failed operation returned data: %v, %v, %v", gone, missed, pending)
+	if gone || len(missed) != 0 || len(pending) != 0 || len(open) != 0 {
+		t.Fatalf("a failed operation returned data: %v, %v, %v, %v", gone, missed, pending, open)
 	}
 }
 
