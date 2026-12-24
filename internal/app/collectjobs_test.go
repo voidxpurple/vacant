@@ -380,6 +380,35 @@ func TestCollectJobsPassesTheLanguageWarningToThePublisher(t *testing.T) {
 	}
 }
 
+func TestCollectJobsUsesJobTitleForSQLComplementRule(t *testing.T) {
+	rejectedURL := "https://jobs.example/php-sql"
+	sqlTitleURL := "https://jobs.example/sql-title"
+	rejectedCandidate := candidateFor(t, rejectedURL, domain.LanguagePHP, domain.LanguageSQL)
+	sqlTitleCandidate := candidateFor(t, sqlTitleURL, domain.LanguagePHP, domain.LanguageSQL)
+	sqlTitleCandidate.Title = "DBA"
+
+	candidates := map[string]app.Candidate{
+		rejectedURL: rejectedCandidate,
+		sqlTitleURL: sqlTitleCandidate,
+	}
+	source := testkit.NewFakeSource("a", []app.RawJob{rawAt(rejectedURL), rawAt(sqlTitleURL)}, nil)
+	h := newHarness(t, candidates, source)
+
+	report := run(t, h)
+
+	if report.Sources[0].Rejected != 1 || report.Sources[0].Published != 1 {
+		t.Fatalf("report = %+v, want 1 rejected and 1 published", report.Sources[0])
+	}
+	rejections := h.repository.Rejections()
+	if len(rejections) != 1 || rejections[0].Raw.SourceURL != rejectedURL || rejections[0].Reason != domain.ReasonLanguageBanned {
+		t.Fatalf("rejections = %+v, want %s rejected with language-banned", rejections, rejectedURL)
+	}
+	published := h.publisher.Published()
+	if len(published) != 1 || !strings.Contains(published[0].Post.Body, string(domain.LanguagePHP)) {
+		t.Fatalf("published = %+v, want SQL job published with PHP warning", published)
+	}
+}
+
 func TestCollectJobsUsesTheFrameworksOfTheCandidate(t *testing.T) {
 	policy, err := domain.NewLanguagePolicy(nil, []domain.LanguageRule{{
 		Languages: []domain.ProgrammingLanguage{domain.LanguageTypeScript},

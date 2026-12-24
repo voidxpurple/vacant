@@ -10,7 +10,6 @@ import (
 
 	"vacant/internal/adapters/storage"
 	"vacant/internal/app"
-	"vacant/internal/domain"
 	"vacant/internal/testkit"
 )
 
@@ -175,7 +174,7 @@ func TestSearchJobsFindsJobsMigratedFromEarlierSchema(t *testing.T) {
 	if err := repo.RecordThread(ctx, job.Fingerprint(), "thread-migrated"); err != nil {
 		t.Fatalf("RecordThread: %v", err)
 	}
-	res, err := repo.SearchJobs(ctx, app.Query{Language: domain.LanguageSQL, Page: 1})
+	res, err := repo.SearchJobs(ctx, app.Query{Language: job.StackLanguages()[0], Page: 1})
 	if err != nil {
 		t.Fatalf("SearchJobs: %v", err)
 	}

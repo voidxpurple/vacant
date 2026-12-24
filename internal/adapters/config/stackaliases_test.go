@@ -67,7 +67,7 @@ func TestStackAliasesFileDetectsLanguagesAndFrameworks(t *testing.T) {
 		languages  []domain.ProgrammingLanguage
 		frameworks []domain.Framework
 	}{
-		{"Java and SQL", []domain.ProgrammingLanguage{domain.LanguageSQL, domain.LanguageJava}, nil},
+		{"Java and SQL", []domain.ProgrammingLanguage{domain.LanguageJava, domain.LanguageSQL}, nil},
 		{"JavaScript", []domain.ProgrammingLanguage{domain.LanguageJavaScript}, nil},
 		{"C++ or C#", []domain.ProgrammingLanguage{domain.LanguageCPP, domain.LanguageCSharp}, nil},
 		{"Go developer", []domain.ProgrammingLanguage{domain.LanguageGo}, nil},

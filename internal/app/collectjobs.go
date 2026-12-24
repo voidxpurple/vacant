@@ -426,7 +426,7 @@ func capQueued(queued []queuedJob, limit int) []queuedJob {
 }
 
 func (c *CollectJobs) evaluatePending(job domain.Job, frameworks []domain.Framework) domain.LanguageEvaluation {
-	evaluation := c.policy.Evaluate(job.Area(), job.StackLanguages(), frameworks)
+	evaluation := c.policy.Evaluate(job.Title(), job.Area(), job.StackLanguages(), frameworks)
 	if evaluation.Rejected() {
 		return domain.LanguageEvaluation{}
 	}
@@ -558,7 +558,7 @@ func (c *CollectJobs) process(
 	if err := c.recordExpiry(ctx, job); err != nil {
 		return outcomeFailed, queuedJob{}, nil, err
 	}
-	evaluation := c.policy.Evaluate(job.Area(), job.StackLanguages(), candidate.Frameworks)
+	evaluation := c.policy.Evaluate(job.Title(), job.Area(), job.StackLanguages(), candidate.Frameworks)
 	if evaluation.Rejected() {
 		result, entry, rejectErr := c.rejectJob(ctx, raw, job, evaluation.Reason)
 		return result, queuedJob{}, entry, rejectErr

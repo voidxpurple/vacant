@@ -41,7 +41,7 @@ func TestStackDetectorFindsLanguages(t *testing.T) {
 		text string
 		want []domain.ProgrammingLanguage
 	}{
-		{"two languages", "Java and SQL", []domain.ProgrammingLanguage{domain.LanguageSQL, domain.LanguageJava}},
+		{"two languages", "Java and SQL", []domain.ProgrammingLanguage{domain.LanguageJava, domain.LanguageSQL}},
 		{"javascript is not java", "JavaScript", []domain.ProgrammingLanguage{domain.LanguageJavaScript}},
 		{"java and javascript", "Java and JavaScript", []domain.ProgrammingLanguage{domain.LanguageJava, domain.LanguageJavaScript}},
 		{"cpp and csharp", "C++ or C#", []domain.ProgrammingLanguage{domain.LanguageCPP, domain.LanguageCSharp}},
@@ -60,7 +60,7 @@ func TestStackDetectorFindsLanguages(t *testing.T) {
 		{"names without case", "JAVA, kotlin, Python", []domain.ProgrammingLanguage{domain.LanguageJava, domain.LanguageKotlin, domain.LanguagePython}},
 		{"alias", "JS developer", []domain.ProgrammingLanguage{domain.LanguageJavaScript}},
 		{"repeated language once", "Java, java, JAVA", []domain.ProgrammingLanguage{domain.LanguageJava}},
-		{"catalog order, not text order", "Kotlin then SQL then Rust", []domain.ProgrammingLanguage{domain.LanguageSQL, domain.LanguageRust, domain.LanguageKotlin}},
+		{"catalog order, not text order", "Kotlin then SQL then Rust", []domain.ProgrammingLanguage{domain.LanguageRust, domain.LanguageKotlin, domain.LanguageSQL}},
 		{"punctuation around", "(Java), Kotlin. Rust;", []domain.ProgrammingLanguage{domain.LanguageRust, domain.LanguageJava, domain.LanguageKotlin}},
 		{"hyphen is a boundary", "java-based stack", []domain.ProgrammingLanguage{domain.LanguageJava}},
 		{"language inside a longer word", "Javanese and Pythonic", nil},

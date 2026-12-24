@@ -314,11 +314,22 @@ func TestPostRendererTitleListsTheThreeHighestPriorityLanguages(t *testing.T) {
 		}
 	})
 	post := render(t, renderer, job, domain.LanguageEvaluation{})
-	if want := "[PT · BR] L-senior · T-backend · SQL, Java, Kotlin | Acme"; post.Title != want {
+	if want := "[PT · BR] L-senior · T-backend · Java, Kotlin, Go | Acme"; post.Title != want {
 		t.Fatalf("title = %q, want %q", post.Title, want)
 	}
-	if !strings.Contains(post.Body, "Stack: SQL, Java, Kotlin, Go\n") {
+	if !strings.Contains(post.Body, "Stack: Java, Kotlin, Go, SQL\n") {
 		t.Fatalf("body does not list all four languages:\n%s", post.Body)
+	}
+}
+
+func TestPostRendererTitleListsJavaBeforeSQL(t *testing.T) {
+	renderer := rendererFor(t, englishMessages())
+	job := jobWith(t, func(c *domain.JobCandidate) {
+		c.StackLanguages = []domain.ProgrammingLanguage{domain.LanguageSQL, domain.LanguageJava}
+	})
+	post := render(t, renderer, job, domain.LanguageEvaluation{})
+	if want := "[PT · BR] L-senior · T-backend · Java, SQL | Acme"; post.Title != want {
+		t.Fatalf("title = %q, want %q", post.Title, want)
 	}
 }
 
@@ -510,7 +521,7 @@ func TestPostRendererTruncatesTheCompanyBeforeAnythingElse(t *testing.T) {
 		}
 	})
 	post := render(t, renderer, job, domain.LanguageEvaluation{})
-	want := "[PT · BR] L-specialist · T-software-engineer · SQL, Java, Kotlin | " + strings.Repeat("C", 32) + "…"
+	want := "[PT · BR] L-specialist · T-software-engineer · Java, Kotlin, SQL | " + strings.Repeat("C", 32) + "…"
 	if post.Title != want {
 		t.Fatalf("title = %q, want %q", post.Title, want)
 	}
@@ -744,7 +755,7 @@ func TestPostRendererCutsTheStackWhenTheSummaryIsNotEnough(t *testing.T) {
 	}
 	var stackLine string
 	for _, line := range strings.Split(post.Body, "\n") {
-		if strings.HasPrefix(line, strings.Repeat("x", 55)+": SQL") {
+		if strings.HasPrefix(line, strings.Repeat("x", 55)+": "+string(domain.ProgrammingLanguages()[0])) {
 			stackLine = line
 		}
 	}

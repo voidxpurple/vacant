@@ -103,7 +103,7 @@ func TestNewJobAcceptsACompleteCandidate(t *testing.T) {
 	if !job.PublishedAt().Equal(c.PublishedAt) {
 		t.Fatalf("PublishedAt = %v", job.PublishedAt())
 	}
-	want := []domain.ProgrammingLanguage{domain.LanguageSQL, domain.LanguageJava}
+	want := []domain.ProgrammingLanguage{domain.LanguageJava, domain.LanguageSQL}
 	if got := job.StackLanguages(); !reflect.DeepEqual(got, want) {
 		t.Fatalf("StackLanguages = %v, want %v (ordered, distinct)", got, want)
 	}
@@ -213,7 +213,7 @@ func TestNewJobDoesNotAliasTheCandidateLanguages(t *testing.T) {
 	c.StackLanguages[0] = domain.LanguageRuby
 	got := job.StackLanguages()
 	got[0] = domain.LanguagePHP
-	if job.StackLanguages()[0] != domain.LanguageSQL {
+	if job.StackLanguages()[0] != domain.LanguageJava {
 		t.Fatal("the job shares its stack languages with a caller")
 	}
 }

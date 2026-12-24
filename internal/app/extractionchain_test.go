@@ -85,7 +85,7 @@ func runChain(t *testing.T, raw app.RawJob) chainResult {
 		}
 		return chainResult{reason: invalid.Reason}
 	}
-	evaluation := chainPolicy(t).Evaluate(job.Area(), job.StackLanguages(), candidate.Frameworks)
+	evaluation := chainPolicy(t).Evaluate(job.Title(), job.Area(), job.StackLanguages(), candidate.Frameworks)
 	result := chainResult{job: job, evaluation: evaluation}
 	if evaluation.Rejected() {
 		result.reason = evaluation.Reason
@@ -275,6 +275,41 @@ func TestChainRejectsNodeAndTypeScriptWithoutNestJS(t *testing.T) {
 			mustReject(t, raw, domain.ReasonLanguageBanned)
 		})
 	}
+}
+
+func TestChainEnforcesSQLComplementRule(t *testing.T) {
+	for _, banned := range []string{"PHP", "Python"} {
+		t.Run("rejects backend "+banned+" with SQL", func(t *testing.T) {
+			raw := chainRaw()
+			raw.Title = "Senior Backend Developer"
+			raw.Body += " Stack: " + banned + " and SQL."
+
+			mustReject(t, raw, domain.ReasonLanguageBanned)
+		})
+	}
+	for _, title := range []string{"SQL Developer", "DBA", "Database Engineer"} {
+		t.Run("warns backend PHP with SQL when titled "+title, func(t *testing.T) {
+			raw := chainRaw()
+			raw.Title = title
+			raw.Body += " Level: senior. Area: backend. Stack: PHP and SQL."
+
+			result := mustAccept(t, raw)
+			if result.evaluation.Reason != domain.ReasonLanguageWarning ||
+				len(result.evaluation.Banned) != 1 || result.evaluation.Banned[0] != domain.LanguagePHP {
+				t.Fatalf("evaluation = %+v, want warning naming PHP", result.evaluation)
+			}
+		})
+	}
+	t.Run("publishes SQL alone with no warning", func(t *testing.T) {
+		raw := chainRaw()
+		raw.Title = "Senior Backend Developer"
+		raw.Body += " Stack: SQL."
+
+		result := mustAccept(t, raw)
+		if result.evaluation.Reason != "" {
+			t.Fatalf("evaluation = %+v, want clean", result.evaluation)
+		}
+	})
 }
 
 func utf16Units(s string) int { return len(utf16.Encode([]rune(s))) }

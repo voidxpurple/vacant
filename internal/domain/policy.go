@@ -4,6 +4,9 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
+	"unicode"
+	"unicode/utf8"
 )
 
 var ErrInvalidLanguagePolicy = errors.New("invalid language policy")
@@ -126,23 +129,68 @@ func (p LanguagePolicy) AllowedLanguages() []ProgrammingLanguage {
 }
 
 func (p LanguagePolicy) Evaluate(
-	area Area, languages []ProgrammingLanguage, frameworks []Framework,
+	title string, area Area, languages []ProgrammingLanguage, frameworks []Framework,
 ) LanguageEvaluation {
 	ordered := OrderLanguages(languages)
 	var banned []ProgrammingLanguage
+	hasAllowed := false
 	for _, l := range ordered {
 		if p.isBanned(l, area, frameworks) {
 			banned = append(banned, l)
+			continue
+		}
+		if l != LanguageSQL || isSQLTitle(title) {
+			hasAllowed = true
 		}
 	}
 	switch {
 	case len(banned) == 0:
 		return LanguageEvaluation{}
-	case len(banned) == len(ordered):
+	case !hasAllowed:
 		return LanguageEvaluation{Reason: ReasonLanguageBanned, Banned: banned}
 	default:
 		return LanguageEvaluation{Reason: ReasonLanguageWarning, Banned: banned}
 	}
+}
+
+func isSQLTitle(title string) bool {
+	lower := strings.ToLower(title)
+	for _, word := range []string{"sql", "pl/sql", "t-sql", "dba", "database"} {
+		if hasWholeWord(lower, word) {
+			return true
+		}
+	}
+	return false
+}
+
+func hasWholeWord(text, word string) bool {
+	for from := 0; from <= len(text)-len(word); {
+		at := strings.Index(text[from:], word)
+		if at < 0 {
+			return false
+		}
+		start := from + at
+		end := start + len(word)
+		if leftWordBoundary(text[:start]) && rightWordBoundary(text[end:]) {
+			return true
+		}
+		from = start + 1
+	}
+	return false
+}
+
+func leftWordBoundary(before string) bool {
+	r, size := utf8.DecodeLastRuneInString(before)
+	return size == 0 || !isWordRune(r)
+}
+
+func rightWordBoundary(after string) bool {
+	r, size := utf8.DecodeRuneInString(after)
+	return size == 0 || !isWordRune(r)
+}
+
+func isWordRune(r rune) bool {
+	return unicode.IsLetter(r) || unicode.IsDigit(r) || r == '_'
 }
 
 func (p LanguagePolicy) isBanned(

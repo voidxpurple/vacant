@@ -28,7 +28,7 @@ area_limited:
     exceptions:
       - framework: Nest.js
         areas: [backend, fullstack]
-priority: [SQL, Rust, C, C++, C#, Java, Kotlin, Go, Elixir, Lua]
+priority: [Rust, C, C++, C#, Java, Kotlin, Go, Elixir, Lua, SQL]
 `
 
 func referencePolicy(t *testing.T) domain.LanguagePolicy {
@@ -68,7 +68,7 @@ func assertSamePolicy(t *testing.T, got, want domain.LanguagePolicy) {
 		for _, l := range domain.ProgrammingLanguages() {
 			for _, fw := range frameworkSets {
 				in := []domain.ProgrammingLanguage{l}
-				if g, w := got.Evaluate(area, in, fw), want.Evaluate(area, in, fw); !reflect.DeepEqual(g, w) {
+				if g, w := got.Evaluate("", area, in, fw), want.Evaluate("", area, in, fw); !reflect.DeepEqual(g, w) {
 					t.Errorf("%s %s %v: got %+v, want %+v", area, l, fw, g, w)
 				}
 			}
@@ -90,14 +90,14 @@ func TestParseLanguagePolicyAppliesTheFrameworkException(t *testing.T) {
 		t.Fatal(err)
 	}
 	ts := []domain.ProgrammingLanguage{domain.LanguageTypeScript}
-	if !p.Evaluate(domain.AreaBackend, ts, nil).Rejected() {
+	if !p.Evaluate("", domain.AreaBackend, ts, nil).Rejected() {
 		t.Error("TypeScript in backend without a framework must be rejected")
 	}
 	nest := []domain.Framework{domain.FrameworkNestJS}
-	if p.Evaluate(domain.AreaBackend, ts, nest).Reason != "" {
+	if p.Evaluate("", domain.AreaBackend, ts, nest).Reason != "" {
 		t.Error("TypeScript in backend with Nest.js must pass")
 	}
-	if !p.Evaluate(domain.AreaMobile, ts, nest).Rejected() {
+	if !p.Evaluate("", domain.AreaMobile, ts, nest).Rejected() {
 		t.Error("Nest.js must change nothing in mobile")
 	}
 }
@@ -110,7 +110,7 @@ func TestParseLanguagePolicyWithoutExceptionBansBackendTypeScript(t *testing.T) 
 	}
 	ts := []domain.ProgrammingLanguage{domain.LanguageTypeScript}
 	nest := []domain.Framework{domain.FrameworkNestJS}
-	if !p.Evaluate(domain.AreaBackend, ts, nest).Rejected() {
+	if !p.Evaluate("", domain.AreaBackend, ts, nest).Rejected() {
 		t.Fatal("the exception must come from the file, not from code")
 	}
 }
@@ -128,7 +128,7 @@ func TestParseLanguagePolicyNamesTheBrokenEntry(t *testing.T) {
 		{"unknown allowed area", "allowed_in: [frontend]", "allowed_in: [moon]", "moon"},
 		{"unknown framework", "framework: Nest.js", "framework: Express", "Express"},
 		{"unknown exception area", "areas: [backend, fullstack]", "areas: [backend, moon]", "moon"},
-		{"unknown priority language", "priority: [SQL,", "priority: [Cobol,", "Cobol"},
+		{"unknown priority language", "priority: [Rust,", "priority: [Cobol,", "Cobol"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -155,7 +155,7 @@ func TestParseLanguagePolicyRejectsBrokenFiles(t *testing.T) {
 		"duplicate key, last key wins would drop Ruby from banned": validPolicy + "banned_everywhere: [PHP]\n",
 		"wrong type":          "banned_everywhere: PHP\n",
 		"missing priority":    strings.Replace(validPolicy, "priority:", "other:", 1),
-		"duplicate priority":  strings.Replace(validPolicy, "SQL, Rust", "SQL, SQL", 1),
+		"duplicate priority":  strings.Replace(validPolicy, "Rust, C", "Rust, Rust", 1),
 		"rule without areas":  strings.Replace(validPolicy, "    banned_in: [backend, frontend, fullstack, mobile]\n", "", 1),
 		"language twice":      strings.Replace(validPolicy, "  - Ruby\n", "  - PHP\n", 1),
 		"empty":               "",
@@ -208,12 +208,12 @@ func TestParseLanguagePolicyChecksThePriorityOrder(t *testing.T) {
 		in   string
 		pos  int
 	}{
-		{"first two swapped", strings.Replace(validPolicy, "[SQL, Rust,", "[Rust, SQL,", 1), 0},
-		{"last two swapped", strings.Replace(validPolicy, "Elixir, Lua]", "Lua, Elixir]", 1), 8},
-		{"missing last", strings.Replace(validPolicy, ", Lua]", "]", 1), 9},
-		{"missing first", strings.Replace(validPolicy, "[SQL, ", "[", 1), 0},
-		{"extra language", strings.Replace(validPolicy, ", Lua]", ", Lua, Python]", 1), 10},
-		{"duplicate", strings.Replace(validPolicy, "SQL, Rust", "SQL, SQL", 1), 1},
+		{"first two swapped", strings.Replace(validPolicy, "[Rust, C,", "[C, Rust,", 1), 0},
+		{"last two swapped", strings.Replace(validPolicy, "Lua, SQL]", "SQL, Lua]", 1), 8},
+		{"missing last", strings.Replace(validPolicy, ", SQL]", "]", 1), 9},
+		{"missing first", strings.Replace(validPolicy, "[Rust, ", "[", 1), 0},
+		{"extra language", strings.Replace(validPolicy, ", SQL]", ", SQL, Python]", 1), 10},
+		{"duplicate", strings.Replace(validPolicy, "Rust, C", "Rust, Rust", 1), 1},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

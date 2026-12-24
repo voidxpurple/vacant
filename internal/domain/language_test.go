@@ -9,6 +9,7 @@ import (
 )
 
 const (
+	sql  = domain.LanguageSQL
 	php  = domain.LanguagePHP
 	ruby = domain.LanguageRuby
 	py   = domain.LanguagePython
@@ -89,57 +90,79 @@ func TestEvaluateLanguages(t *testing.T) {
 	)
 	tests := []struct {
 		name       string
+		title      string
 		area       domain.Area
 		languages  langs
 		frameworks []domain.Framework
 		reason     domain.RejectionReason
 		named      langs
 	}{
-		{"php alone backend", domain.AreaBackend, langs{php}, nil, banned, langs{php}},
-		{"php alone frontend", domain.AreaFrontend, langs{php}, nil, banned, langs{php}},
-		{"php alone devops", domain.AreaDevops, langs{php}, nil, banned, langs{php}},
-		{"ruby alone qa", domain.AreaQA, langs{ruby}, nil, banned, langs{ruby}},
-		{"ruby alone mobile", domain.AreaMobile, langs{ruby}, nil, banned, langs{ruby}},
+		{"php alone backend", "", domain.AreaBackend, langs{php}, nil, banned, langs{php}},
+		{"php alone frontend", "", domain.AreaFrontend, langs{php}, nil, banned, langs{php}},
+		{"php alone devops", "", domain.AreaDevops, langs{php}, nil, banned, langs{php}},
+		{"ruby alone qa", "", domain.AreaQA, langs{ruby}, nil, banned, langs{ruby}},
+		{"ruby alone mobile", "", domain.AreaMobile, langs{ruby}, nil, banned, langs{ruby}},
 
-		{"python backend", domain.AreaBackend, langs{py}, nil, banned, langs{py}},
-		{"python frontend", domain.AreaFrontend, langs{py}, nil, banned, langs{py}},
-		{"python fullstack", domain.AreaFullstack, langs{py}, nil, banned, langs{py}},
-		{"python mobile", domain.AreaMobile, langs{py}, nil, banned, langs{py}},
-		{"python devops", domain.AreaDevops, langs{py}, nil, "", nil},
-		{"python security", domain.AreaSecurity, langs{py}, nil, "", nil},
+		{"python backend", "", domain.AreaBackend, langs{py}, nil, banned, langs{py}},
+		{"python frontend", "", domain.AreaFrontend, langs{py}, nil, banned, langs{py}},
+		{"python fullstack", "", domain.AreaFullstack, langs{py}, nil, banned, langs{py}},
+		{"python mobile", "", domain.AreaMobile, langs{py}, nil, banned, langs{py}},
+		{"python devops", "", domain.AreaDevops, langs{py}, nil, "", nil},
+		{"python security", "", domain.AreaSecurity, langs{py}, nil, "", nil},
 
-		{"ts frontend", domain.AreaFrontend, langs{ts}, nil, "", nil},
-		{"js frontend", domain.AreaFrontend, langs{js}, nil, "", nil},
-		{"ts backend no framework", domain.AreaBackend, langs{ts}, nil, banned, langs{ts}},
-		{"js fullstack no framework", domain.AreaFullstack, langs{js}, nil, banned, langs{js}},
-		{"ts backend nest", domain.AreaBackend, langs{ts}, nest, "", nil},
-		{"js backend nest", domain.AreaBackend, langs{js}, nest, "", nil},
-		{"ts fullstack nest", domain.AreaFullstack, langs{ts}, nest, "", nil},
-		{"js fullstack nest", domain.AreaFullstack, langs{js}, nest, "", nil},
-		{"ts mobile", domain.AreaMobile, langs{ts}, nil, banned, langs{ts}},
-		{"ts devops", domain.AreaDevops, langs{ts}, nil, banned, langs{ts}},
-		{"ts mobile nest", domain.AreaMobile, langs{ts}, nest, banned, langs{ts}},
-		{"ts devops nest", domain.AreaDevops, langs{ts}, nest, banned, langs{ts}},
-		{"js qa nest", domain.AreaQA, langs{js}, nest, banned, langs{js}},
-		{"python backend nest", domain.AreaBackend, langs{py}, nest, banned, langs{py}},
-		{"python fullstack nest", domain.AreaFullstack, langs{py}, nest, banned, langs{py}},
-		{"php backend nest", domain.AreaBackend, langs{php}, nest, banned, langs{php}},
+		{"ts frontend", "", domain.AreaFrontend, langs{ts}, nil, "", nil},
+		{"js frontend", "", domain.AreaFrontend, langs{js}, nil, "", nil},
+		{"ts backend no framework", "", domain.AreaBackend, langs{ts}, nil, banned, langs{ts}},
+		{"js fullstack no framework", "", domain.AreaFullstack, langs{js}, nil, banned, langs{js}},
+		{"ts backend nest", "", domain.AreaBackend, langs{ts}, nest, "", nil},
+		{"js backend nest", "", domain.AreaBackend, langs{js}, nest, "", nil},
+		{"ts fullstack nest", "", domain.AreaFullstack, langs{ts}, nest, "", nil},
+		{"js fullstack nest", "", domain.AreaFullstack, langs{js}, nest, "", nil},
+		{"ts mobile", "", domain.AreaMobile, langs{ts}, nil, banned, langs{ts}},
+		{"ts devops", "", domain.AreaDevops, langs{ts}, nil, banned, langs{ts}},
+		{"ts mobile nest", "", domain.AreaMobile, langs{ts}, nest, banned, langs{ts}},
+		{"ts devops nest", "", domain.AreaDevops, langs{ts}, nest, banned, langs{ts}},
+		{"js qa nest", "", domain.AreaQA, langs{js}, nest, banned, langs{js}},
+		{"python backend nest", "", domain.AreaBackend, langs{py}, nest, banned, langs{py}},
+		{"python fullstack nest", "", domain.AreaFullstack, langs{py}, nest, banned, langs{py}},
+		{"php backend nest", "", domain.AreaBackend, langs{php}, nest, banned, langs{php}},
 
-		{"java or python", domain.AreaBackend, langs{java, py}, nil, warn, langs{py}},
-		{"python and java", domain.AreaBackend, langs{py, java}, nil, warn, langs{py}},
-		{"java ts backend", domain.AreaBackend, langs{java, ts}, nil, warn, langs{ts}},
-		{"java ts backend nest", domain.AreaBackend, langs{java, ts}, nest, "", nil},
-		{"java php", domain.AreaBackend, langs{java, php}, nil, warn, langs{php}},
-		{"php and ruby then java", domain.AreaBackend, langs{ruby, java, php}, nil, warn, langs{php, ruby}},
-		{"python in devops with java", domain.AreaDevops, langs{java, py}, nil, "", nil},
+		{"java or python", "", domain.AreaBackend, langs{java, py}, nil, warn, langs{py}},
+		{"python and java", "", domain.AreaBackend, langs{py, java}, nil, warn, langs{py}},
+		{"java ts backend", "", domain.AreaBackend, langs{java, ts}, nil, warn, langs{ts}},
+		{"java ts backend nest", "", domain.AreaBackend, langs{java, ts}, nest, "", nil},
+		{"java php", "", domain.AreaBackend, langs{java, php}, nil, warn, langs{php}},
+		{"php and ruby then java", "", domain.AreaBackend, langs{ruby, java, php}, nil, warn, langs{php, ruby}},
+		{"python in devops with java", "", domain.AreaDevops, langs{java, py}, nil, "", nil},
 
-		{"no language", domain.AreaBackend, nil, nil, "", nil},
-		{"no language nest", domain.AreaBackend, nil, nest, "", nil},
-		{"duplicates", domain.AreaBackend, langs{py, py, java}, nil, warn, langs{py}},
+		{"sql alone", "Backend Developer", domain.AreaBackend, langs{sql}, nil, "", nil},
+		{"java and sql", "Backend Developer", domain.AreaBackend, langs{java, sql}, nil, "", nil},
+		{"java php and sql", "Backend Developer", domain.AreaBackend, langs{java, php, sql}, nil, warn, langs{php}},
+		{"php and sql backend", "Backend Developer", domain.AreaBackend, langs{php, sql}, nil, banned, langs{php}},
+		{"python and sql backend", "Backend Developer", domain.AreaBackend, langs{py, sql}, nil, banned, langs{py}},
+		{"ts and sql backend", "Backend Developer", domain.AreaBackend, langs{ts, sql}, nil, banned, langs{ts}},
+		{"php and sql sql developer", "SQL Developer", domain.AreaBackend, langs{php, sql}, nil, warn, langs{php}},
+		{"php and sql dba", "DBA", domain.AreaBackend, langs{php, sql}, nil, warn, langs{php}},
+		{"php and sql database engineer", "Database Engineer", domain.AreaBackend, langs{php, sql}, nil, warn, langs{php}},
+		{"php and sql pl/sql", "Senior PL/SQL Developer", domain.AreaBackend, langs{php, sql}, nil, warn, langs{php}},
+		{"php and sql t-sql", "T-SQL Analyst", domain.AreaBackend, langs{php, sql}, nil, warn, langs{php}},
+		{"php and sql lowercase", "senior sql developer", domain.AreaBackend, langs{php, sql}, nil, warn, langs{php}},
+		{"php and sql punctuated", "Backend (DBA)", domain.AreaBackend, langs{php, sql}, nil, warn, langs{php}},
+		{"php and sql mysql title", "MySQL Developer", domain.AreaBackend, langs{php, sql}, nil, banned, langs{php}},
+		{"php and sql postgresql title", "PostgreSQL Engineer", domain.AreaBackend, langs{php, sql}, nil, banned, langs{php}},
+		{"php and sql nosql title", "NoSQL Engineer", domain.AreaBackend, langs{php, sql}, nil, banned, langs{php}},
+		{"php and sql sqlite title", "SQLite Developer", domain.AreaBackend, langs{php, sql}, nil, banned, langs{php}},
+		{"php and sql databases title", "Databases Architect", domain.AreaBackend, langs{php, sql}, nil, banned, langs{php}},
+		{"php and sql feedback title", "Feedback Analyst", domain.AreaBackend, langs{php, sql}, nil, banned, langs{php}},
+		{"php only with sql title", "SQL Developer", domain.AreaBackend, langs{php}, nil, banned, langs{php}},
+
+		{"no language", "", domain.AreaBackend, nil, nil, "", nil},
+		{"no language nest", "", domain.AreaBackend, nil, nest, "", nil},
+		{"duplicates", "", domain.AreaBackend, langs{py, py, java}, nil, warn, langs{py}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := referencePolicy(t).Evaluate(tt.area, tt.languages, tt.frameworks)
+			got := referencePolicy(t).Evaluate(tt.title, tt.area, tt.languages, tt.frameworks)
 			if got.Reason != tt.reason {
 				t.Fatalf("reason = %q, want %q", got.Reason, tt.reason)
 			}
@@ -157,12 +180,12 @@ func TestEvaluateLanguagesIgnoresOrder(t *testing.T) {
 	all := domain.ProgrammingLanguages()
 	frameworks := []domain.Framework{domain.FrameworkNestJS}
 	for _, area := range domain.Areas() {
-		want := referencePolicy(t).Evaluate(area, all, frameworks)
+		want := referencePolicy(t).Evaluate("", area, all, frameworks)
 		reversed := make(langs, len(all))
 		for i, l := range all {
 			reversed[len(all)-1-i] = l
 		}
-		if got := referencePolicy(t).Evaluate(area, reversed, frameworks); !reflect.DeepEqual(got, want) {
+		if got := referencePolicy(t).Evaluate("", area, reversed, frameworks); !reflect.DeepEqual(got, want) {
 			t.Errorf("%s: reversed = %+v, want %+v", area, got, want)
 		}
 	}
@@ -170,7 +193,7 @@ func TestEvaluateLanguagesIgnoresOrder(t *testing.T) {
 
 func TestEvaluateLanguagesDoesNotChangeItsInput(t *testing.T) {
 	in := langs{py, java, php}
-	referencePolicy(t).Evaluate(domain.AreaBackend, in, nil)
+	referencePolicy(t).Evaluate("", domain.AreaBackend, in, nil)
 	if !reflect.DeepEqual(in, langs{py, java, php}) {
 		t.Fatalf("input changed: %v", in)
 	}
@@ -181,7 +204,7 @@ func TestOrderLanguagesPutsPriorityFirst(t *testing.T) {
 		py, domain.LanguageKotlin, ts, domain.LanguageSQL, java, domain.LanguageKotlin, domain.LanguageRust,
 	})
 	want := langs{
-		domain.LanguageSQL, domain.LanguageRust, java, domain.LanguageKotlin, py, ts,
+		domain.LanguageRust, java, domain.LanguageKotlin, domain.LanguageSQL, py, ts,
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %v, want %v", got, want)
@@ -192,7 +215,7 @@ func TestOrderLanguagesPutsPriorityFirst(t *testing.T) {
 }
 
 func TestPriorityLanguagesAreFixed(t *testing.T) {
-	want := []string{"SQL", "Rust", "C", "C++", "C#", "Java", "Kotlin", "Go", "Elixir", "Lua"}
+	want := []string{"Rust", "C", "C++", "C#", "Java", "Kotlin", "Go", "Elixir", "Lua", "SQL"}
 	if got := names(domain.PriorityLanguages()); !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %v, want %v", got, want)
 	}

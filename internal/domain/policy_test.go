@@ -97,16 +97,16 @@ func TestNewLanguagePolicyCopiesItsInput(t *testing.T) {
 	rules[0].BannedIn[0] = domain.AreaQA
 	rules[1].Exceptions[0].Areas[0] = domain.AreaQA
 	nest := []domain.Framework{domain.FrameworkNestJS}
-	if !p.Evaluate(domain.AreaBackend, langs{php}, nil).Rejected() ||
-		!p.Evaluate(domain.AreaBackend, langs{py}, nil).Rejected() ||
-		p.Evaluate(domain.AreaBackend, langs{ts}, nest).Reason != "" {
+	if !p.Evaluate("", domain.AreaBackend, langs{php}, nil).Rejected() ||
+		!p.Evaluate("", domain.AreaBackend, langs{py}, nil).Rejected() ||
+		p.Evaluate("", domain.AreaBackend, langs{ts}, nest).Reason != "" {
 		t.Fatal("policy changed with its input")
 	}
 }
 
 func TestZeroLanguagePolicyBansNothing(t *testing.T) {
 	var p domain.LanguagePolicy
-	if got := p.Evaluate(domain.AreaBackend, langs{php, py}, nil); got.Reason != "" {
+	if got := p.Evaluate("", domain.AreaBackend, langs{php, py}, nil); got.Reason != "" {
 		t.Fatalf("got %+v, want no reason", got)
 	}
 	if len(p.AllowedLanguages()) != len(domain.ProgrammingLanguages()) {
