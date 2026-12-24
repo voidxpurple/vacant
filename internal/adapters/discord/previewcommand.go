@@ -23,7 +23,7 @@ func NewPreviewCommand(preview *app.PreviewPost) Command {
 			if err != nil {
 				return Reply{}, fmt.Errorf("preview the sample post: %w", err)
 			}
-			return Reply{Key: MessagePreviewDone, Values: map[string]string{
+			return Reply{Key: MessagePreviewDone, Layout: true, Values: map[string]string{
 				"title": post.Title,
 				"tags":  strings.Join(post.Tags, listSeparator),
 				"body":  post.Body,
