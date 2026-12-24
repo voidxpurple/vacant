@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode"
@@ -232,25 +233,49 @@ func scopeTokenText(messages Messages, location domain.Location) string {
 	}
 }
 
-func (r PostRenderer) scopeToken(location domain.Location) string {
-	return scopeTokenText(r.messages, location)
+func buildTitleHead(
+	messages Messages,
+	marker string,
+	lang domain.ContentLanguage,
+	location domain.Location,
+	level domain.Level,
+	area domain.Area,
+	stacks []domain.ProgrammingLanguage,
+) string {
+	var prefixParts []string
+	if lang != (domain.ContentLanguage{}) && lang.Primary() != "" {
+		prefixParts = append(prefixParts, strings.ToUpper(lang.Primary()))
+	}
+	if scope := scopeTokenText(messages, location); scope != "" {
+		prefixParts = append(prefixParts, scope)
+	}
+	prefix := ""
+	if len(prefixParts) > 0 {
+		prefix = "[" + strings.Join(prefixParts, " · ") + "] "
+	}
+	parts := make([]string, 0, 3)
+	if slices.Contains(domain.Levels(), level) {
+		parts = append(parts, messages[RoleKey(RoleKindLevel, string(level))])
+	}
+	if slices.Contains(domain.Areas(), area) {
+		parts = append(parts, messages[AreaTagKey(area)])
+	}
+	ordered := domain.OrderLanguages(stacks)
+	if len(ordered) > 0 {
+		names := languageNames(ordered[:min(len(ordered), maxTitleLanguages)])
+		parts = append(parts, strings.Join(names, ", "))
+	}
+	if len(parts) == 0 {
+		return marker + prefix
+	}
+	return marker + prefix + strings.Join(parts, " · ") + " | "
 }
 
 func (r PostRenderer) renderTitle(job domain.Job, marker string) (string, error) {
-	names := languageNames(job.StackLanguages())
-	prefix := strings.ToUpper(job.Language().Primary())
-	if scope := r.scopeToken(job.Location()); scope != "" {
-		prefix += " · " + scope
-	}
-	parts := make([]string, 0, 3)
-	if job.Level() != "" {
-		parts = append(parts, r.messages[RoleKey(RoleKindLevel, string(job.Level()))])
-	}
-	parts = append(parts, r.messages[AreaTagKey(job.Area())])
-	if len(names) > 0 {
-		parts = append(parts, strings.Join(names[:min(len(names), maxTitleLanguages)], ", "))
-	}
-	head := marker + "[" + prefix + "] " + strings.Join(parts, " · ") + " | "
+	head := buildTitleHead(
+		r.messages, marker, job.Language(), job.Location(),
+		job.Level(), job.Area(), job.StackLanguages(),
+	)
 	title := head + truncateTo(job.Company(), maxPostTitleUnits-units(head))
 	if units(title) > maxPostTitleUnits {
 		return "", fmt.Errorf("title of %s: %w", job.Fingerprint(), ErrPostTooLong)
