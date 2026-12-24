@@ -1120,7 +1120,7 @@ func TestOpenJobicyFromExtractsAndPublishesWithSourceCredit(t *testing.T) {
 		"jobs": [
 			{
 				"id": 910001,
-				"url": "https://jobs.example/listing/senior-backend",
+				"url": "https://jobs.example/jobs/910001-senior-backend",
 				"jobTitle": "Backend Engineer (Go)",
 				"companyName": "Example Corp",
 				"jobIndustry": ["Software Engineering"],
@@ -1136,7 +1136,7 @@ func TestOpenJobicyFromExtractsAndPublishesWithSourceCredit(t *testing.T) {
 			},
 			{
 				"id": 910002,
-				"url": "https://jobs.example/listing/platform-weekly",
+				"url": "https://jobs.example/jobs/910002-platform-weekly",
 				"jobTitle": "Platform Engineer (Go)",
 				"companyName": "Example Two",
 				"jobIndustry": ["DevOps & Infrastructure"],
@@ -1152,7 +1152,7 @@ func TestOpenJobicyFromExtractsAndPublishesWithSourceCredit(t *testing.T) {
 			},
 			{
 				"id": 910003,
-				"url": "https://jobs.example/listing/no-salary",
+				"url": "https://jobs.example/jobs/910003-no-salary",
 				"jobTitle": "Junior Security Engineer",
 				"companyName": "Example Three",
 				"jobIndustry": ["Software Engineering"],
@@ -1200,7 +1200,7 @@ func TestOpenJobicyFromExtractsAndPublishesWithSourceCredit(t *testing.T) {
 	if first.Title != "Backend Engineer (Go)" || first.Company != "Example Corp" ||
 		first.Level != domain.LevelSenior || first.ContractType != domain.ContractContractor ||
 		first.Area != domain.AreaBackend || first.WorkModel != domain.WorkModelRemote ||
-		first.ApplyLink != "https://jobs.example/listing/senior-backend" ||
+		first.ApplyLink != "https://jobs.example/jobs/910001-senior-backend" ||
 		first.Salary.Period() != domain.PeriodYear || first.Salary.Min().Currency().Code() != "USD" {
 		t.Fatalf("first candidate = %+v", first)
 	}

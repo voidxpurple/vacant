@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -175,7 +176,7 @@ func TestFetchReturnsTheThreeJobsOfTheFixtureWithTheFieldsOfTheADR(t *testing.T)
 	first := jobs[0]
 	want := app.RawJob{
 		SourceName:     "jobicy",
-		SourceURL:      "https://jobs.example/listing/backend-engineer",
+		SourceURL:      "https://jobs.example/jobs/900001-backend-engineer",
 		Title:          "Backend Engineer",
 		Company:        "Example Company One",
 		Body:           first.Body,
@@ -185,7 +186,7 @@ func TestFetchReturnsTheThreeJobsOfTheFixtureWithTheFieldsOfTheADR(t *testing.T)
 		Level:          "Senior",
 		Type:           "Full-Time",
 		Category:       "Software Engineering",
-		ApplyLink:      "https://jobs.example/listing/backend-engineer",
+		ApplyLink:      "https://jobs.example/jobs/900001-backend-engineer",
 		SalaryMin:      "60000",
 		SalaryMax:      "90000",
 		SalaryCurrency: "USD",
@@ -313,9 +314,9 @@ func pagedFeed(t *testing.T, pages int) func(http.ResponseWriter, *http.Request,
 		if page+1 < pages {
 			next = fmt.Sprintf("%q", fmt.Sprintf("page-%d", page+1))
 		}
-		body := fmt.Sprintf(`{"nextCursor": %s, "jobs": [{"id": %d, "url": "https://jobs.example/listing/%d",`+
+		body := fmt.Sprintf(`{"nextCursor": %s, "jobs": [{"id": %d, "url": "https://jobs.example/jobs/%d",`+
 			`"jobTitle": "Job %d", "companyName": "Company", "jobGeo": "LATAM", "jobExcerpt": "x",`+
-			`"pubDate": "2026-12-18T10:00:00+00:00"}]}`, next, 700+page, page, page)
+			`"pubDate": "2026-12-18T10:00:00+00:00"}]}`, next, 700+page, 700+page, page)
 		writeText(t, w, []byte(body))
 	}
 }
@@ -398,6 +399,98 @@ func TestFetchReadsRetryAfterGivenAsAnHTTPDate(t *testing.T) {
 	}
 }
 
+func (h *host) statusRequests() []seenRequest {
+	var status []seenRequest
+	for _, request := range h.requests() {
+		if request.path == "/api/jobs/status" {
+			status = append(status, request)
+		}
+	}
+	return status
+}
+
+func (r *rig) closedURLs(t *testing.T, urls ...string) []string {
+	t.Helper()
+	closed, err := r.source.ClosedURLs(context.Background(), urls)
+	if err != nil {
+		t.Fatalf("closed URLs: %v", err)
+	}
+	return closed
+}
+
+func TestClosedURLsReturnsOnlyTheStoredJobsWithAnExplicitClosedStatus(t *testing.T) {
+	r := newRig(t, serveFixtureWithStatuses(t, map[string]string{"11": "active", "12": "closed", "13": "unknown"}))
+
+	closed := r.closedURLs(t,
+		"https://jobs.example/jobs/11-a", "https://jobs.example/jobs/12-34-b", "https://jobs.example/jobs/13")
+
+	if !slices.Equal(closed, []string{"https://jobs.example/jobs/12-34-b"}) {
+		t.Fatalf("closed = %v, want only the job 12", closed)
+	}
+	requests := r.host.requests()
+	if len(requests) != 1 || requests[0].path != "/api/jobs/status" || requests[0].query != "ids=11,12,13" {
+		t.Fatalf("requests = %+v, want one status request with the three ids", requests)
+	}
+}
+
+func TestClosedURLsAsksAboutAtMostAHundredJobsInOneRequest(t *testing.T) {
+	r := newRig(t, serveFixtureWithStatuses(t, map[string]string{"1": "closed", "101": "closed"}))
+	urls := make([]string, 101)
+	for i := range urls {
+		urls[i] = fmt.Sprintf("https://jobs.example/jobs/%d-job", i+1)
+	}
+
+	closed := r.closedURLs(t, urls...)
+
+	if !slices.Equal(closed, []string{urls[0], urls[100]}) {
+		t.Fatalf("closed = %v, want the first and the last job", closed)
+	}
+	status := r.host.statusRequests()
+	if len(status) != 2 || strings.Count(status[0].query, ",") != 99 || status[1].query != "ids=101" {
+		t.Fatalf("status requests = %+v, want 100 ids and then 1", status)
+	}
+}
+
+func TestClosedURLsAsksNothingAboutAURLWithoutAnID(t *testing.T) {
+	r := newRig(t, serveFixtureWithStatuses(t, nil))
+
+	closed := r.closedURLs(t, "https://jobs.example/jobs/no-id", "https://jobs.example/jobs/0-zero", "https://jobs.example/%zz")
+
+	if len(closed) != 0 || len(r.host.requests()) != 0 {
+		t.Fatalf("closed = %v, requests = %+v; want none", closed, r.host.requests())
+	}
+}
+
+func TestClosedURLsHearsTheSameAnswerAgainWhenTheHostSupportsConditionalRequests(t *testing.T) {
+	r := newRig(t, func(w http.ResponseWriter, req *http.Request, _ int) {
+		if req.Header.Get("If-Modified-Since") != "" {
+			w.WriteHeader(http.StatusNotModified)
+			return
+		}
+		w.Header().Set("Last-Modified", testStart.Format(http.TimeFormat))
+		writeText(t, w, []byte(statusAnswer(map[string]string{"11": "closed"})))
+	})
+
+	first := r.closedURLs(t, "https://jobs.example/jobs/11-a")
+	second := r.closedURLs(t, "https://jobs.example/jobs/11-a")
+
+	if len(first) != 1 || len(second) != 1 {
+		t.Fatalf("closed = %v and then %v, want the job both times", first, second)
+	}
+}
+
+func TestClosedURLsFailsWhenTheStatusRequestIsLimited(t *testing.T) {
+	r := newRig(t, func(w http.ResponseWriter, _ *http.Request, _ int) {
+		w.WriteHeader(http.StatusTooManyRequests)
+	})
+
+	closed, err := r.source.ClosedURLs(context.Background(), []string{"https://jobs.example/jobs/11-a"})
+
+	if !errors.Is(err, jobicy.ErrRateLimited) || closed != nil {
+		t.Fatalf("closed = %v, err = %v; want none and ErrRateLimited", closed, err)
+	}
+}
+
 func TestFetchMarksOnlyAnExplicitClosedStatus(t *testing.T) {
 	r := newRig(t, serveFixtureWithStatuses(t, map[string]string{
 		"900001": "active", "900002": "closed", "900003": "unknown",
@@ -409,12 +502,7 @@ func TestFetchMarksOnlyAnExplicitClosedStatus(t *testing.T) {
 	if got[0] || !got[1] || got[2] {
 		t.Fatalf("closed = %v, want only the second job", got)
 	}
-	var status []seenRequest
-	for _, request := range r.host.requests() {
-		if request.path == "/api/jobs/status" {
-			status = append(status, request)
-		}
-	}
+	status := r.host.statusRequests()
 	if len(status) != 1 || status[0].query != "ids=900001%2C900002%2C900003" && status[0].query != "ids=900001,900002,900003" {
 		t.Fatalf("status requests = %+v, want one with the three ids", status)
 	}
@@ -464,11 +552,13 @@ func TestFetchFailsOnABadAnswerAndReturnsNoJob(t *testing.T) {
 		"no jobs list":        `{"nextCursor": null}`,
 		"jobs not a list":     `{"jobs": {}}`,
 		"job without a URL":   `{"jobs": [{"id": 1, "jobTitle": "A", "pubDate": "2026-12-18T10:00:00+00:00"}]}`,
-		"job without a title": `{"jobs": [{"id": 1, "url": "https://jobs.example/a", "pubDate": "2026-12-18T10:00:00+00:00"}]}`,
-		"job without an id":   `{"jobs": [{"url": "https://jobs.example/a", "jobTitle": "A", "pubDate": "2026-12-18T10:00:00+00:00"}]}`,
-		"bad date":            `{"jobs": [{"id": 1, "url": "https://jobs.example/a", "jobTitle": "A", "pubDate": "yesterday"}]}`,
-		"one bad job of two": `{"jobs": [{"id": 1, "url": "https://jobs.example/a", "jobTitle": "A", "pubDate": "2026-12-18T10:00:00+00:00"},` +
+		"job without a title": `{"jobs": [{"id": 1, "url": "https://jobs.example/jobs/1-a", "pubDate": "2026-12-18T10:00:00+00:00"}]}`,
+		"job without an id":   `{"jobs": [{"url": "https://jobs.example/jobs/1-a", "jobTitle": "A", "pubDate": "2026-12-18T10:00:00+00:00"}]}`,
+		"bad date":            `{"jobs": [{"id": 1, "url": "https://jobs.example/jobs/1-a", "jobTitle": "A", "pubDate": "yesterday"}]}`,
+		"one bad job of two": `{"jobs": [{"id": 1, "url": "https://jobs.example/jobs/1-a", "jobTitle": "A", "pubDate": "2026-12-18T10:00:00+00:00"},` +
 			`{"id": 2, "url": "", "jobTitle": "B", "pubDate": "2026-12-18T10:00:00+00:00"}]}`,
+		"URL without the id": `{"jobs": [{"id": 1, "url": "https://jobs.example/jobs/a", "jobTitle": "A", "pubDate": "2026-12-18T10:00:00+00:00"}]}`,
+		"URL of another id":  `{"jobs": [{"id": 1, "url": "https://jobs.example/jobs/2-a", "jobTitle": "A", "pubDate": "2026-12-18T10:00:00+00:00"}]}`,
 	}
 	for name, body := range cases {
 		t.Run(name, func(t *testing.T) {
