@@ -23,7 +23,6 @@ area_limited:
       - framework: Nest.js
         areas: [backend, fullstack]
 priority:
-  - SQL
   - Rust
   - C
   - C++
@@ -33,3 +32,4 @@ priority:
   - Go
   - Elixir
   - Lua
+  - SQL
