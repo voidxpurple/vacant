@@ -46,11 +46,14 @@ func NewTagNames(messages Messages) (TagNames, error) {
 }
 
 func (n TagNames) Of(job domain.Job) []string {
-	return []string{
-		n.messages[AreaTagKey(job.Area())],
-		n.messages[WorkModelTagKey(job.WorkModel())],
-		n.messages[ContractTagKey(job.ContractType())],
+	tags := []string{n.messages[AreaTagKey(job.Area())]}
+	if wm := job.WorkModel(); wm != "" {
+		tags = append(tags, n.messages[WorkModelTagKey(wm)])
 	}
+	if ct := job.ContractType(); ct != "" {
+		tags = append(tags, n.messages[ContractTagKey(ct)])
+	}
+	return tags
 }
 
 func (n TagNames) Tags(emoji TagEmoji) []ForumTag {

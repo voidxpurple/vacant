@@ -77,6 +77,14 @@ func TestTagNamesOfAJobAreTheDisplayNamesOfItsAreaWorkModelAndContract(t *testin
 	if want := []string{"Back-end", "Remoto", "Empregado"}; !slices.Equal(got, want) {
 		t.Fatalf("tags = %v, want %v", got, want)
 	}
+
+	onlyArea := jobWith(t, func(c *domain.JobCandidate) {
+		c.Area, c.WorkModel, c.ContractType = domain.AreaBackend, "", ""
+		c.Location = domain.Location{}
+	})
+	if got := tagNamesFor(t, messages).Of(onlyArea); !slices.Equal(got, []string{"Back-end"}) {
+		t.Fatalf("only-area tags = %v, want [Back-end]", got)
+	}
 }
 
 func TestTagNamesAllAreTheTwentyDisplayNamesInCatalogOrder(t *testing.T) {

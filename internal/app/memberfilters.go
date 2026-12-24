@@ -35,6 +35,9 @@ func ParseNotifyLocation(raw string) (NotifyLocation, error) {
 }
 
 func JobNotifyLocation(job domain.Job) NotifyLocation {
+	if job.Location().IsZero() {
+		return ""
+	}
 	if country, ok := job.Location().Country(); ok {
 		if country.Code() == "BR" {
 			return NotifyLocationBrazil
@@ -94,8 +97,11 @@ func (f MemberFilter) Matches(job domain.Job) bool {
 	if len(f.ContractTypes) > 0 && !slices.Contains(f.ContractTypes, job.ContractType()) {
 		return false
 	}
-	if len(f.Locations) > 0 && !slices.Contains(f.Locations, JobNotifyLocation(job)) {
-		return false
+	if len(f.Locations) > 0 {
+		loc := JobNotifyLocation(job)
+		if loc == "" || !slices.Contains(f.Locations, loc) {
+			return false
+		}
 	}
 	return true
 }
@@ -151,11 +157,12 @@ type MemberFilterStore interface {
 }
 
 type PendingDM struct {
-	UserID      string
-	Fingerprint domain.Fingerprint
-	Title       string
-	ThreadID    string
-	CreatedAt   time.Time
+	UserID        string
+	Fingerprint   domain.Fingerprint
+	Title         string
+	ThreadID      string
+	CreatedAt     time.Time
+	MissingFields int
 }
 
 type PendingDMStore interface {

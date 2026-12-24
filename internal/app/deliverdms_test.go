@@ -365,3 +365,29 @@ func TestDeliverDMsPacesBetweenConsecutiveSends(t *testing.T) {
 		t.Fatalf("waits = %v, want [25ms]", got)
 	}
 }
+
+func TestDeliverDMsSendsFewerMissingFieldsFirstThenQueueOrder(t *testing.T) {
+	h := newDMHarness(t)
+	now := h.clock.Now()
+	h.queue.entries = []app.PendingDM{
+		{UserID: "user-1", Fingerprint: "fp-4", Title: "Four Missing", ThreadID: "4", CreatedAt: now, MissingFields: 4},
+		{UserID: "user-1", Fingerprint: "fp-1a", Title: "One Missing First", ThreadID: "1a", CreatedAt: now, MissingFields: 1},
+		{UserID: "user-1", Fingerprint: "fp-0", Title: "Complete", ThreadID: "0", CreatedAt: now, MissingFields: 0},
+		{UserID: "user-1", Fingerprint: "fp-1b", Title: "One Missing Second", ThreadID: "1b", CreatedAt: now, MissingFields: 1},
+	}
+
+	if err := h.useCase.DeliverPending(t.Context()); err != nil {
+		t.Fatalf("DeliverPending: %v", err)
+	}
+
+	sent := h.sender.messages()
+	if len(sent) != 4 {
+		t.Fatalf("sent = %d, want 4", len(sent))
+	}
+	wantTitles := []string{"Complete", "One Missing First", "One Missing Second", "Four Missing"}
+	for i, want := range wantTitles {
+		if !strings.Contains(sent[i].message, want) {
+			t.Fatalf("sent[%d] = %q, want %q", i, sent[i].message, want)
+		}
+	}
+}

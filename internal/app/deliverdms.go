@@ -1,11 +1,13 @@
 package app
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"log/slog"
 	"maps"
+	"slices"
 	"strings"
 	"time"
 )
@@ -150,6 +152,9 @@ func (d *DeliverDMs) DeliverPending(ctx context.Context) error {
 	if len(pending) == 0 {
 		return nil
 	}
+	slices.SortStableFunc(pending, func(a, b PendingDM) int {
+		return cmp.Compare(a.MissingFields, b.MissingFields)
+	})
 
 	template := messages[MessageDMJobAlert]
 	var failures []error
