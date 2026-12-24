@@ -72,7 +72,7 @@ func newNotifyCommandsHarness(t *testing.T, locale string) (
 	return commands, recorder, store, sender
 }
 
-func TestNotifyCommandsDeclareSetShowClearPublicWithIncludeNoStackBoolOption(t *testing.T) {
+func TestNotifyCommandsDeclareSetShowClearPublicWithoutOptions(t *testing.T) {
 	allBundles := bundles(t)
 	store := testkit.NewFakeMemberFilterStore()
 	notify, err := app.NewNotify(store, &fakeNotifySender{}, allBundles, testNotifyPolicy(t), nil)
@@ -98,17 +98,13 @@ func TestNotifyCommandsDeclareSetShowClearPublicWithIncludeNoStackBoolOption(t *
 			t.Fatalf("%s must be public", cmd.Name)
 		}
 	}
-	if len(cmds[0].Options) != 2 || cmds[0].Options[0].Name != adapter.NotifyOptionIncludeNoStack ||
-		cmds[0].Options[0].Kind != disgo.ApplicationCommandOptionTypeBool ||
-		cmds[0].Options[1].Name != adapter.NotifyOptionIncludeMissingData ||
-		cmds[0].Options[1].Kind != disgo.ApplicationCommandOptionTypeBool {
-		t.Fatalf("set options = %+v, want bools include_no_stack and include_missing_data", cmds[0].Options)
-	}
 	if cmds[0].ComponentPrefix != adapter.NotifySetComponentPrefix || cmds[0].ComponentHandler == nil {
 		t.Fatalf("set command lacks component handler: %+v", cmds[0])
 	}
-	if len(cmds[1].Options) != 0 || len(cmds[2].Options) != 0 {
-		t.Fatalf("show/clear options = %+v %+v, want none", cmds[1].Options, cmds[2].Options)
+	for _, cmd := range cmds {
+		if len(cmd.Options) != 0 {
+			t.Fatalf("%s options = %+v, want none", cmd.Name, cmd.Options)
+		}
 	}
 }
 
@@ -117,10 +113,9 @@ func TestNotifyCommandsRegisterInEnglishAndPortugueseWithoutAdminPermissions(t *
 		locale string
 		root   string
 		subs   []string
-		opt    string
 	}{
-		{app.LocaleEnglish, "notify", []string{"set", "show", "clear"}, "include_no_stack"},
-		{app.LocalePortuguese, "notificar", []string{"definir", "ver", "limpar"}, "incluir_sem_stack"},
+		{app.LocaleEnglish, "notify", []string{"set", "show", "clear"}},
+		{app.LocalePortuguese, "notificar", []string{"definir", "ver", "limpar"}},
 	} {
 		t.Run(tc.locale, func(t *testing.T) {
 			commands, recorder, store, sender := newNotifyCommandsHarness(t, tc.locale)
@@ -151,10 +146,8 @@ func TestNotifyCommandsRegisterInEnglishAndPortugueseWithoutAdminPermissions(t *
 					t.Fatalf("sub[%d] = %v, want %q", i, sub["name"], wantName)
 				}
 			}
-			setOpts := subs[0].(map[string]any)["options"].([]any)
-			if len(setOpts) != 2 || setOpts[0].(map[string]any)["name"] != tc.opt ||
-				setOpts[0].(map[string]any)["type"] != float64(disgo.ApplicationCommandOptionTypeBool) {
-				t.Fatalf("set options = %v, want bool %q", setOpts, tc.opt)
+			if options, ok := subs[0].(map[string]any)["options"].([]any); ok && len(options) != 0 {
+				t.Fatalf("set options = %v, want none", options)
 			}
 		})
 	}
@@ -168,8 +161,12 @@ func notifyMenuIDs() []string {
 		adapter.NotifySetWorkModelsID,
 		adapter.NotifySetContractTypesID,
 		adapter.NotifySetLocationsID,
+		adapter.NotifySetIncludeNoStackID,
+		adapter.NotifySetIncludeMissingDataID,
 	}
 }
+
+const notifyFilterMenus = 6
 
 type notifyView struct {
 	text  string
@@ -203,8 +200,15 @@ func notifyMessage(t *testing.T, msg map[string]any) notifyView {
 		if menu["type"] != float64(disgo.ComponentTypeStringSelectMenu) {
 			t.Fatalf("menu[%d] type = %v, want StringSelectMenu", i, menu["type"])
 		}
-		if minVal, ok := menu["min_values"].(float64); !ok || int(minVal) != 0 {
-			t.Fatalf("menu[%d] min_values = %v, want 0", i, menu["min_values"])
+		wantMin := 0
+		if i >= notifyFilterMenus {
+			wantMin = 1
+			if menu["max_values"] != float64(1) {
+				t.Fatalf("menu[%d] max_values = %v, want 1", i, menu["max_values"])
+			}
+		}
+		if minVal, ok := menu["min_values"].(float64); !ok || int(minVal) != wantMin {
+			t.Fatalf("menu[%d] min_values = %v, want %d", i, menu["min_values"], wantMin)
 		}
 		if menu["custom_id"] != wantIDs[i] {
 			t.Fatalf("menu[%d] custom_id = %v, want %q", i, menu["custom_id"], wantIDs[i])
@@ -214,8 +218,17 @@ func notifyMessage(t *testing.T, msg map[string]any) notifyView {
 	return notifyView{text: display["content"].(string), menus: menus}
 }
 
-func notifyText(messages app.Messages, key string) string {
-	return messages[key] + "\n" + messages[adapter.MessageNotifyLocationsPrompt]
+func notifyPrompt(messages app.Messages) string {
+	return messages[adapter.MessageNotifySetPrompt] + "\n" + messages[adapter.MessageNotifyLocationsPrompt]
+}
+
+func menuLabels(menu map[string]any) []string {
+	var labels []string
+	for _, rawOpt := range menu["options"].([]any) {
+		opt := rawOpt.(map[string]any)
+		labels = append(labels, opt["label"].(string))
+	}
+	return labels
 }
 
 func menuDefaults(menu map[string]any) []string {
@@ -238,7 +251,7 @@ func menuValues(menu map[string]any) []string {
 	return values
 }
 
-func TestNotifySetShowsSixSelectMenusInOneEphemeralMessageWithStoredDefaultsAndNoBannedStacks(t *testing.T) {
+func TestNotifySetShowsEightSelectMenusInOneEphemeralMessageWithStoredDefaultsAndNoBannedStacks(t *testing.T) {
 	commands, recorder, store, sender := newNotifyCommandsHarness(t, app.LocalePortuguese)
 	if len(sender.sent) != 0 {
 		t.Fatalf("unexpected DMs: %+v", sender.sent)
@@ -262,6 +275,9 @@ func TestNotifySetShowsSixSelectMenusInOneEphemeralMessageWithStoredDefaultsAndN
 	}
 	if err := store.ReplaceLocations(t.Context(), "42", []app.NotifyLocation{app.NotifyLocationBrazil}); err != nil {
 		t.Fatalf("ReplaceLocations: %v", err)
+	}
+	if err := store.SetIncludeNoStack(t.Context(), "42", false); err != nil {
+		t.Fatalf("SetIncludeNoStack: %v", err)
 	}
 
 	err := commands.Handle(t.Context(), adapter.Call{
@@ -292,7 +308,7 @@ func TestNotifySetShowsSixSelectMenusInOneEphemeralMessageWithStoredDefaultsAndN
 	ptBR := bundles(t)[app.LocalePortuguese]
 	view := notifyMessage(t, edits[0])
 	menus := view.menus
-	if want := notifyText(ptBR, adapter.MessageNotifySetPrompt); view.text != want {
+	if want := notifyPrompt(ptBR); view.text != want {
 		t.Fatalf("text = %q, want %q", view.text, want)
 	}
 	if followups := recorder.sentFollowups(); len(followups) != 0 {
@@ -314,6 +330,8 @@ func TestNotifySetShowsSixSelectMenusInOneEphemeralMessageWithStoredDefaultsAndN
 		3: string(workModel),
 		4: string(contractType),
 		5: string(app.NotifyLocationBrazil),
+		6: "no",
+		7: "yes",
 	} {
 		if !slices.Equal(menuDefaults(menus[i]), []string{want}) {
 			t.Fatalf("menu[%d] defaults = %v, want [%s]", i, menuDefaults(menus[i]), want)
@@ -331,9 +349,50 @@ func TestNotifySetShowsSixSelectMenusInOneEphemeralMessageWithStoredDefaultsAndN
 	if areaLabels["security"] != ptBR["post.tag.area.security"] {
 		t.Fatalf("security label = %q, want %q", areaLabels["security"], ptBR["post.tag.area.security"])
 	}
+	for i, key := range map[int]string{
+		6: adapter.MessageNotifyMenuIncludeNoStack,
+		7: adapter.MessageNotifyMenuIncludeMissingData,
+	} {
+		want := []string{
+			ptBR[key] + ": " + ptBR[adapter.MessageNotifyYes],
+			ptBR[key] + ": " + ptBR[adapter.MessageNotifyNo],
+		}
+		if !slices.Equal(menuValues(menus[i]), []string{"yes", "no"}) || !slices.Equal(menuLabels(menus[i]), want) {
+			t.Fatalf("menu[%d] = %v %q, want yes and no labelled %q", i, menuValues(menus[i]), menuLabels(menus[i]), want)
+		}
+	}
 }
 
-func TestNotifyChoiceInAnyMenuSavesThatFilterAndKeepsTheSixMenusInTheSameMessage(t *testing.T) {
+func TestNotifySetShowsYesInBothChoicesToAMemberWithNothingStored(t *testing.T) {
+	commands, recorder, store, sender := newNotifyCommandsHarness(t, app.LocaleEnglish)
+
+	if err := commands.Handle(t.Context(), adapter.Call{
+		InteractionID: interactionID,
+		Token:         interactionTok,
+		Root:          "notify",
+		Subcommand:    "set",
+		GuildID:       "1",
+		UserID:        "42",
+	}); err != nil {
+		t.Fatalf("Handle: %v", err)
+	}
+
+	for i, menu := range notifyMessage(t, recorder.edited()[0]).menus {
+		var want []string
+		if i >= notifyFilterMenus {
+			want = []string{"yes"}
+		}
+		if !slices.Equal(menuDefaults(menu), want) {
+			t.Fatalf("menu[%d] defaults = %v, want %v", i, menuDefaults(menu), want)
+		}
+	}
+	saved, found, err := store.ReadFilter(t.Context(), "42")
+	if err != nil || found || len(sender.sent) != 0 {
+		t.Fatalf("ReadFilter = (%+v, %v, %v) and %d DMs, want nothing stored or sent", saved, found, err, len(sender.sent))
+	}
+}
+
+func TestNotifyChoiceInAnyMenuSavesThatSettingAndKeepsTheEightMenusInTheSameMessage(t *testing.T) {
 	values := []string{
 		string(domain.LanguageGo),
 		string(domain.AreaBackend),
@@ -341,6 +400,8 @@ func TestNotifyChoiceInAnyMenuSavesThatFilterAndKeepsTheSixMenusInTheSameMessage
 		string(domain.WorkModels()[0]),
 		string(domain.ContractTypes()[0]),
 		string(app.NotifyLocationInternational),
+		"no",
+		"no",
 	}
 	for _, locale := range []string{app.LocaleEnglish, app.LocalePortuguese} {
 		for i, customID := range notifyMenuIDs() {
@@ -366,16 +427,21 @@ func TestNotifyChoiceInAnyMenuSavesThatFilterAndKeepsTheSixMenusInTheSameMessage
 					t.Fatalf("followups = %v, want none", followups)
 				}
 				saved, found, err := store.ReadFilter(t.Context(), "42")
-				if err != nil || !found || saved.IsEmpty() || len(sender.sent) != 1 {
-					t.Fatalf("ReadFilter = (%+v, %v, %v) and %d DMs, want a saved filter and 1 DM",
-						saved, found, err, len(sender.sent))
+				if err != nil || !found {
+					t.Fatalf("ReadFilter = (%+v, %v, %v), want a record", saved, found, err)
+				}
+				if i < notifyFilterMenus && (saved.IsEmpty() || len(sender.sent) != 1) {
+					t.Fatalf("saved = %+v and %d DMs, want a saved filter and 1 DM", saved, len(sender.sent))
 				}
 				view := notifyMessage(t, recorder.edited()[0])
-				if want := notifyText(bundles(t)[locale], adapter.MessageNotifySaved); view.text != want {
+				if want := bundles(t)[locale][adapter.MessageNotifySaved]; view.text != want {
 					t.Fatalf("text = %q, want %q", view.text, want)
 				}
 				for j, menu := range view.menus {
 					var want []string
+					if j >= notifyFilterMenus {
+						want = []string{"yes"}
+					}
 					if j == i {
 						want = []string{values[i]}
 					}
@@ -388,17 +454,23 @@ func TestNotifyChoiceInAnyMenuSavesThatFilterAndKeepsTheSixMenusInTheSameMessage
 	}
 }
 
-func TestNotifySavedTextsSayTheChoiceWasSavedAndTheOtherFiltersCanStillChange(t *testing.T) {
-	for locale, phrases := range map[string][]string{
-		app.LocaleEnglish:    {"choice was saved", "still change the other filters"},
-		app.LocalePortuguese: {"escolha foi salva", "alterar os outros filtros"},
+func TestNotifySavedTextsSayOnlyThatTheChoiceWasSavedAndRemindAboutDirectMessages(t *testing.T) {
+	for locale, tc := range map[string]struct {
+		wanted []string
+		banned string
+	}{
+		app.LocaleEnglish:    {[]string{"choice was saved", "direct messages"}, "filters"},
+		app.LocalePortuguese: {[]string{"escolha foi salva", "mensagens diretas"}, "filtros"},
 	} {
 		for _, key := range []string{adapter.MessageNotifySaved, adapter.MessageNotifyDMBlocked} {
 			text := strings.ToLower(bundles(t)[locale][key])
-			for _, phrase := range phrases {
+			for _, phrase := range tc.wanted {
 				if !strings.Contains(text, phrase) {
 					t.Errorf("%s %s = %q, lacks %q", locale, key, text, phrase)
 				}
+			}
+			if strings.Contains(text, tc.banned) {
+				t.Errorf("%s %s = %q, must not mention %q", locale, key, text, tc.banned)
 			}
 		}
 	}
@@ -458,8 +530,8 @@ func TestNotifyMenuSelectionUpdatesOneFilterClearsOneAndSendsFirstSaveConfirmDM(
 	if len(sender.sent) != 1 || sender.sent[0].userID != "42" || sender.sent[0].message != en[adapter.MessageNotifyConfirmDM] {
 		t.Fatalf("sent DMs = %+v, want 1 confirm DM", sender.sent)
 	}
-	if got := notifyMessage(t, recorder.edited()[0]).text; got != notifyText(en, adapter.MessageNotifySaved) {
-		t.Fatalf("text = %q, want %q", got, notifyText(en, adapter.MessageNotifySaved))
+	if got := notifyMessage(t, recorder.edited()[0]).text; got != en[adapter.MessageNotifySaved] {
+		t.Fatalf("text = %q, want %q", got, en[adapter.MessageNotifySaved])
 	}
 	if callbacks := recorder.replies(); len(callbacks) != 1 || callbacks[0]["type"] != float64(disgo.InteractionResponseTypeDeferredUpdateMessage) {
 		t.Fatalf("callbacks = %v, want deferred update message", callbacks)
@@ -522,8 +594,8 @@ func TestNotifyFirstSaveWithBlockedDMRepliesDMBlocked(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("HandleComponent: %v", err)
 	}
-	if got := notifyMessage(t, recorder.edited()[0]).text; got != notifyText(en, adapter.MessageNotifyDMBlocked) {
-		t.Fatalf("text = %q, want %q", got, notifyText(en, adapter.MessageNotifyDMBlocked))
+	if got := notifyMessage(t, recorder.edited()[0]).text; got != en[adapter.MessageNotifyDMBlocked] {
+		t.Fatalf("text = %q, want %q", got, en[adapter.MessageNotifyDMBlocked])
 	}
 	saved, found, err := store.ReadFilter(t.Context(), "42")
 	if err != nil || !found || len(saved.Areas) != 1 {
@@ -531,42 +603,45 @@ func TestNotifyFirstSaveWithBlockedDMRepliesDMBlocked(t *testing.T) {
 	}
 }
 
-func TestNotifySetIncludeNoStackStaysWhenOmittedAndUpdatesWhenGiven(t *testing.T) {
+func TestNotifyYesNoChoiceReplacesOnlyThatSettingAndStaysSelectedOnReopen(t *testing.T) {
 	commands, recorder, store, sender := newNotifyCommandsHarness(t, app.LocaleEnglish)
-	en := bundles(t)[app.LocaleEnglish]
-
-	if err := commands.Handle(t.Context(), adapter.Call{
-		InteractionID: interactionID,
-		Token:         interactionTok,
-		Root:          "notify",
-		Subcommand:    "set",
-		GuildID:       "1",
-		UserID:        "42",
-		Options:       map[string]string{"include_no_stack": "false"},
-	}); err != nil {
-		t.Fatalf("Handle set false: %v", err)
-	}
-	if got := notifyMessage(t, recorder.edited()[0]).text; len(sender.sent) != 1 ||
-		got != notifyText(en, adapter.MessageNotifySaved) {
-		t.Fatalf("first save with include_no_stack=false: sent=%d text=%q", len(sender.sent), got)
+	if err := store.ReplaceAreas(t.Context(), "42", []domain.Area{domain.AreaBackend}); err != nil {
+		t.Fatalf("ReplaceAreas: %v", err)
 	}
 
-	if err := commands.Handle(t.Context(), adapter.Call{
+	if err := commands.HandleComponent(t.Context(), adapter.ComponentCall{
 		InteractionID: interactionID,
 		Token:         interactionTok,
-		Root:          "notify",
-		Subcommand:    "set",
+		CustomID:      adapter.NotifySetIncludeMissingDataID,
 		GuildID:       "1",
 		UserID:        "42",
+		Values:        []string{"no"},
 	}); err != nil {
-		t.Fatalf("Handle set omitted: %v", err)
-	}
-	if got := notifyMessage(t, recorder.edited()[1]).text; got != notifyText(en, adapter.MessageNotifySetPrompt) {
-		t.Fatalf("prompt text = %q, want %q", got, notifyText(en, adapter.MessageNotifySetPrompt))
+		t.Fatalf("HandleComponent: %v", err)
 	}
 	got, found, err := store.ReadFilter(t.Context(), "42")
-	if err != nil || !found || got.IncludeNoStack {
-		t.Fatalf("ReadFilter = (%+v, %v, %v), want IncludeNoStack=false preserved", got, found, err)
+	if err != nil || !found || got.IncludeMissingData || !got.IncludeNoStack ||
+		!slices.Equal(got.Areas, []domain.Area{domain.AreaBackend}) || len(sender.sent) != 0 {
+		t.Fatalf("ReadFilter = (%+v, %v, %v) and %d DMs, want only include_missing_data off",
+			got, found, err, len(sender.sent))
+	}
+
+	if err := commands.Handle(t.Context(), adapter.Call{
+		InteractionID: interactionID,
+		Token:         interactionTok,
+		Root:          "notify",
+		Subcommand:    "set",
+		GuildID:       "1",
+		UserID:        "42",
+	}); err != nil {
+		t.Fatalf("Handle: %v", err)
+	}
+	view := notifyMessage(t, recorder.edited()[1])
+	if want := notifyPrompt(bundles(t)[app.LocaleEnglish]); view.text != want {
+		t.Fatalf("text = %q, want %q", view.text, want)
+	}
+	if !slices.Equal(menuDefaults(view.menus[7]), []string{"no"}) {
+		t.Fatalf("include_missing_data defaults = %v, want [no]", menuDefaults(view.menus[7]))
 	}
 }
 

@@ -104,15 +104,16 @@ func TestNotifyFirstSaveSendsOneConfirmationDMAndDefaultsIncludeNoStackToTrue(t 
 	notify := newTestNotify(t, store, sender, nil)
 	ctx := t.Context()
 
-	opened, err := notify.OpenSet(ctx, "user-1", nil, nil, app.LocaleEnglish)
+	opened, err := notify.OpenSet(ctx, "user-1")
 	if err != nil {
 		t.Fatalf("OpenSet: %v", err)
 	}
-	if opened.Saved || opened.DMBlocked || !opened.Filter.IncludeNoStack || len(sender.sent) != 0 {
+	if opened.Saved || opened.DMBlocked || !opened.Filter.IncludeNoStack || !opened.Filter.IncludeMissingData ||
+		len(sender.sent) != 0 {
 		t.Fatalf("unexpected OpenSet result: %+v sent=%d", opened, len(sender.sent))
 	}
 	if f, found, err := store.ReadFilter(ctx, "user-1"); err != nil || found || !f.IsEmpty() {
-		t.Fatalf("OpenSet without option should not write record: f=%+v found=%v err=%v", f, found, err)
+		t.Fatalf("OpenSet should not write a record: f=%+v found=%v err=%v", f, found, err)
 	}
 
 	res, err := notify.SetDimension(ctx, "user-1", app.NotifyStacks, []string{"Go", "Java"}, app.LocaleEnglish)
@@ -187,45 +188,65 @@ func TestNotifySetDimensionReplacesAndClearsEachDimensionIndependently(t *testin
 	}
 }
 
-func TestNotifyIncludeNoStackPreservedWhenOmittedAndUpdatedWhenGiven(t *testing.T) {
+func TestNotifyYesNoChoiceReplacesOnlyThatSetting(t *testing.T) {
 	store := testkit.NewFakeMemberFilterStore()
 	sender := &fakeNotifyDMSender{}
 	notify := newTestNotify(t, store, sender, nil)
 	ctx := t.Context()
-
-	off := false
-	res, err := notify.OpenSet(ctx, "user-1", &off, nil, app.LocalePortuguese)
-	if err != nil {
-		t.Fatalf("OpenSet false: %v", err)
-	}
-	if !res.Saved || res.Filter.IncludeNoStack || len(sender.sent) != 1 ||
-		sender.sent[0].message != notifyBundles()[app.LocalePortuguese][app.MessageNotifyConfirmDM] {
-		t.Fatalf("OpenSet false = %+v sent=%+v", res, sender.sent)
+	if res, err := notify.SetDimension(ctx, "user-1", app.NotifyAreas, []string{"backend"}, app.LocaleEnglish); err != nil {
+		t.Fatalf("SetDimension areas: (%+v, %v)", res, err)
 	}
 
-	res2, err := notify.SetDimension(ctx, "user-1", app.NotifyLevels, []string{"mid"}, app.LocalePortuguese)
-	if err != nil {
-		t.Fatalf("SetDimension levels: %v", err)
+	for _, step := range []struct {
+		dim         app.NotifyDimension
+		value       string
+		noStack     bool
+		missingData bool
+	}{
+		{app.NotifyIncludeNoStack, "no", false, true},
+		{app.NotifyIncludeMissingData, "no", false, false},
+		{app.NotifyIncludeNoStack, "yes", true, false},
+		{app.NotifyIncludeMissingData, "yes", true, true},
+	} {
+		res, err := notify.SetDimension(ctx, "user-1", step.dim, []string{step.value}, app.LocaleEnglish)
+		if err != nil || !res.Saved || res.Filter.IncludeNoStack != step.noStack ||
+			res.Filter.IncludeMissingData != step.missingData ||
+			!slices.Equal(res.Filter.Areas, []domain.Area{domain.AreaBackend}) {
+			t.Fatalf("SetDimension %s %s = (%+v, %v)", step.dim, step.value, res, err)
+		}
+		opened, err := notify.OpenSet(ctx, "user-1")
+		if err != nil || opened.Saved || opened.Filter.IncludeNoStack != step.noStack ||
+			opened.Filter.IncludeMissingData != step.missingData {
+			t.Fatalf("OpenSet after %s %s = (%+v, %v)", step.dim, step.value, opened, err)
+		}
 	}
-	if res2.Filter.IncludeNoStack {
-		t.Fatal("IncludeNoStack should stay false after dimension update")
+	if len(sender.sent) != 1 {
+		t.Fatalf("sent DMs = %+v, want only the one of the first filter", sender.sent)
 	}
+}
 
-	opened, err := notify.OpenSet(ctx, "user-1", nil, nil, app.LocalePortuguese)
-	if err != nil {
-		t.Fatalf("OpenSet omitted: %v", err)
-	}
-	if opened.Saved || opened.Filter.IncludeNoStack {
-		t.Fatalf("OpenSet omitted = %+v, want Saved=false and IncludeNoStack=false", opened)
-	}
+func TestNotifyYesNoChoiceTakesExactlyOneOfYesOrNo(t *testing.T) {
+	store := testkit.NewFakeMemberFilterStore()
+	notify := newTestNotify(t, store, &fakeNotifyDMSender{}, nil)
+	ctx := t.Context()
 
-	on := true
-	res3, err := notify.OpenSet(ctx, "user-1", &on, nil, app.LocalePortuguese)
-	if err != nil {
-		t.Fatalf("OpenSet true: %v", err)
-	}
-	if !res3.Saved || !res3.Filter.IncludeNoStack || len(sender.sent) != 1 {
-		t.Fatalf("OpenSet true = %+v sent=%d", res3, len(sender.sent))
+	for _, existing := range []bool{false, true} {
+		if existing {
+			if err := store.SetIncludeNoStack(ctx, "user-1", true); err != nil {
+				t.Fatalf("SetIncludeNoStack: %v", err)
+			}
+		}
+		for _, dim := range []app.NotifyDimension{app.NotifyIncludeNoStack, app.NotifyIncludeMissingData} {
+			for _, values := range [][]string{nil, {"maybe"}, {"yes", "no"}} {
+				res, err := notify.SetDimension(ctx, "user-1", dim, values, app.LocaleEnglish)
+				if !errors.Is(err, app.ErrInvalidMemberFilter) || res.Saved {
+					t.Fatalf("existing=%v %s %v = (%+v, %v), want ErrInvalidMemberFilter", existing, dim, values, res, err)
+				}
+			}
+		}
+		if f, found, err := store.ReadFilter(ctx, "user-1"); err != nil || found != existing {
+			t.Fatalf("ReadFilter = (%+v, %v, %v), want found=%v", f, found, err, existing)
+		}
 	}
 }
 
