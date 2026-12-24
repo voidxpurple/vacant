@@ -15,11 +15,19 @@ template and a small, stable set of tags. Milestone: M2.
 
 - **Requirement:** Every post follows one template. The title is
   `[<language> · <scope>] <level> · <area> · <languages> | <company>` and
-  is at most 100 UTF-16 code units. When the job has no stack, `<languages>`
-  and its preceding ` · ` are omitted:
-  `[<language> · <scope>] <level> · <area> | <company>`. Level and area
-  use their bundle display names (R-018), not the catalog values. The body
-  has five blocks separated by a blank line:
+  is at most 100 UTF-16 code units. A part that the job does not have is
+  omitted with its separator: with no stack, `<languages>` and its preceding
+  ` · `; with no level, `<level>` and its following ` · `; with no location,
+  `<scope>` and its preceding ` · `, so the prefix is `[<language>]`. Level
+  and area use their bundle display names (R-018), not the catalog values.
+  The first message of the post is a Components V2 message, with the flag
+  `IS_COMPONENTS_V2` and its text in Text Display components, with no
+  `content` and no `embeds`
+  ([Discord, Components Reference](https://docs.discord.com/developers/components/reference);
+  [Discord, Forum Thread Message Params](https://docs.discord.com/developers/resources/channel#start-thread-in-forum-or-media-channel-forum-and-media-thread-message-params-object)).
+  The body, the text of those components, is at most 4000 UTF-16 code units
+  in all, in at most 40 components. The body has five blocks separated by a
+  blank line:
   1. Role (the job title) and company.
   2. Level, area, contract, work model and salary.
   3. Location, posting language, stack and publication date. An onsite or
@@ -35,6 +43,16 @@ template and a small, stable set of tags. Milestone: M2.
   locale bundle of the bot (R-018); the job title, company, stack,
   summary and URLs come from the job. The length of each field is bounded
   by R-001 of `specs/003-job-model/spec.md`.
+- **Fields not informed:** the level, contract, work model and location lines
+  of a job that does not have the field show the text of the bundle key
+  `post.unknown` (`Not informed` in `en`). Every line stays, so the block
+  layout never changes.
+- **Older posts:** a post created before the Components V2 rule stays a
+  classic message, because a message is edited in the form it has here: its
+  body is `content` of at most 2000 UTF-16 code units, and R-040 closes or
+  deletes it as before.
+- **Preview:** `/vacant preview` shows the post in the same form as the
+  forum.
 - **Title prefix:** `<language>` is the primary tag of the posting language
   in upper case (`EN`, `PT`). `<scope>` tells where the candidate may live:
   - an onsite or hybrid job shows its country code (`BR`);
@@ -65,11 +83,11 @@ template and a small, stable set of tags. Milestone: M2.
   present, so the block layout never changes.
 - **Summary and body truncation:** The short summary keeps its line breaks
   and list items, with no leftover Markdown marks, inside the bound of
-  R-001. When the body exceeds 2000 UTF-16 code units, only the short
-  summary is truncated first, ending with `…`. If the body is still too
-  long without the summary, the stack list is truncated, keeping whole
-  items. The earlier fields, the warning lines and the links block are
-  never truncated.
+  R-001, and is shown whole when the body fits its limit. When the body
+  exceeds that limit, only the short summary is truncated first, at a
+  word boundary, ending with `…`. If the body is still too long without the
+  summary, the stack list is truncated, keeping whole items. The earlier
+  fields, the warning lines and the links block are never truncated.
 - **Links and previews:** The links block holds an apply link and a source
   link with short labels from the bundle. The source link keeps the name
   of the source, which some terms require (ADR-014). When the job has no
@@ -77,9 +95,15 @@ template and a small, stable set of tags. Milestone: M2.
   link preview. Posts already published keep their text.
 - **Acceptance:**
   - Given any accepted job, then a golden test shows the same structure, a
-    title of at most 100 UTF-16 code units, a body inside the 2000 UTF-16
-    code unit limit that ADR-005 records for Discord, and no link preview on
-    the post.
+    title of at most 100 UTF-16 code units, a body of at most 4000 UTF-16
+    code units in Components V2, with no `content` and no `embeds`, and no
+    link preview on the post.
+  - Given a `backend` job in English with no level, no location and company
+    `Acme`, then the title is `[EN] Backend | Acme`. Given a job with no
+    contract, level, work model or location, then those four lines show
+    `post.unknown` and no line is missing.
+  - Given a post created as a classic message before this rule, when its job
+    is gone, then it is closed with a body of at most 2000.
   - Given an onsite job in Brazil written in Portuguese with level `mid`,
     area `devops`, stack `Python` and company `Proativa RH`, then the
     title in `pt-BR` is `[PT · BR] Pleno · DevOps · Python | Proativa RH`.
@@ -114,20 +138,38 @@ template and a small, stable set of tags. Milestone: M2.
     or a remote job of any scope, then the post has no such line.
   - Given a job with both `post.warning.abroad` and `language-warning`,
     then both warning lines appear, each in its place.
-  - Given a job whose body passes 2000 UTF-16 code units, then the summary
-    is truncated with `…` first, then stack items if needed, and the
-    abroad and language warnings, the earlier fields, the apply link and
-    the source link stay whole.
+  - Given a job with every field and a summary of 1500 units, all at their
+    bounds, then the post holds the whole summary and every other field, and
+    the body is at most 4000.
 
 ### R-008 — Forum tags
 
 - **Requirement:** A forum channel allows at most 20 tags and a post at most
-  5. Vacant uses 20: 14 areas, 3 work models and 3 contract types
+  5. Vacant uses 20: 14 area tags, 3 work models and 3 contract types
   (`employee`, `contractor`, `internship`), so no slot is free. The level
-  lives in the title. The bot creates missing tags idempotently and never
-  deletes a tag that has posts. The sync never deletes any tag: it keeps and
-  reports every tag outside the 20, and when the 20 plus the kept tags would
-  pass 20 it fails before changing anything and names the extra tags.
+  lives in the title. A post has no work model or contract tag when the job
+  does not have the field, and none is made up for it. The bot creates
+  missing tags idempotently and never deletes a tag that has posts. The sync
+  never deletes any tag: it keeps and reports every tag outside the 20, and
+  when the 20 plus the kept tags would pass 20 it fails before changing
+  anything and names the extra tags.
+- **Area tags:** the 17 areas share 14 tags. `devops`, `cloud` and
+  `infra-sre` use one tag, named by the bundle key
+  `post.tag.shared.operations` (`DevOps / Cloud / SRE`). `dba` uses the tag
+  of `data`. Every other area has its own tag. The display name of an area in
+  a title, a body, a log entry and a choice stays `post.tag.area.<value>`.
+- **Operations tag:** a forum set up earlier holds the tags of `devops`,
+  `cloud` and `infra-sre`. When the bot starts, before the first collection,
+  and during `/vacant setup`, the bot renames the `devops` tag to the shared
+  name in place, keeping its id, its emoji and the posts that hold it. The
+  `cloud` and `infra-sre` tags are then extra tags like any other: the sync
+  keeps them and never deletes them, and setup fails and names them because
+  they take the two slots of `data` and `ai`. A maintainer removes them by
+  hand, which takes them off the old posts, and runs setup again. Those
+  posts stay as they are and R-040 still acts on them.
+- **A tag that is missing:** a post is published without an area tag that
+  the forum does not have, and the log names the tag at level warn. So jobs
+  of `data`, `ai` and `dba` are not held back before setup runs again.
 - **Old contract tags:** A forum set up before the contract types changed
   can hold tags named `CLT` and `PJ`. They are extra tags like any other:
   the sync keeps them, never applies them to a post and never deletes them.
@@ -157,9 +199,9 @@ template and a small, stable set of tags. Milestone: M2.
   - `fullstack`: `U+1F95E` pancakes, a full stack.
   - `gamedev`: `U+1F3AE` video game.
   - `mobile`: `U+1F4F1` mobile phone.
-  - `devops`: `U+1F680` rocket, shipping and deploying.
-  - `cloud`: `U+26C5` sun behind cloud.
-  - `infra-sre`: `U+1F9F1` brick, the base everything runs on.
+  - the shared operations tag: `U+1F680` rocket, shipping and deploying.
+  - `data`: `U+1F4CA` bar chart.
+  - `ai`: `U+1F916` robot face.
   - `security`: `U+1F512` lock.
   - `qa`: `U+1F41B` bug, what testing finds.
   - `low-level`: `U+1F50C` electric plug, close to the hardware.
@@ -226,7 +268,7 @@ template and a small, stable set of tags. Milestone: M2.
   Setup checks the permissions first, then the tags (the rules above), and
   only then creates the forum, writes the tags and records the choice. A
   check that fails changes nothing and records nothing. Setup also creates
-  the log channel of R-041, whose failure does not fail setup. When setup
+  the log forum of R-041, whose failure does not fail setup. When setup
   ends well, the bot records the guild id, the forum id and the locale, and
   then registers the commands for that guild in the recorded locale
   ("Registration" of R-018). When that registration fails, setup answers
@@ -261,9 +303,18 @@ template and a small, stable set of tags. Milestone: M2.
   - Given an empty forum, when `/vacant setup` runs twice, then the forum
     has exactly 20 tags. Given a job, then its post has at most 4 tags.
   - Given a forum with the 19 tags of the old catalog, when setup runs,
-    then it changes nothing and names the tags `CLT` and `PJ`. Given the
-    same forum after a maintainer removed those two, when setup runs, then
-    the forum has exactly 20 tags.
+    then it creates and deletes nothing and names the tags `CLT`, `PJ`,
+    `Cloud` and `Infra / SRE`. Given the same forum after a maintainer
+    removed those four, when setup runs, then the forum has exactly 20 tags.
+  - Given a forum with the 20 tags of v0.1.0 and posts tagged `DevOps`, when
+    the bot starts, then that tag keeps its id and posts and has the shared
+    name, and a `cloud` job is published with it. When setup runs, then it
+    names `Cloud` and `Infra / SRE`; after their removal, setup creates the
+    `data` and `ai` tags and the forum has exactly 20.
+  - Given that forum before the removal, when a `data` job is published, then
+    its post has no area tag and the log names the missing tag.
+  - Given a `dba` job, then its post has the tag of `data`, and its title and
+    body show the display name of `dba`.
   - Given `contracts/tag-emoji.yaml`, then it has one entry for each of the
     20 tag keys and no other, each value is one code point of the table
     above, written as `U+` and hex digits, and no value is repeated.
@@ -342,20 +393,24 @@ template and a small, stable set of tags. Milestone: M2.
 
 - **Requirement:** Members receive job notifications by direct message
   instead of guild role mentions. Each member sets personal filters across
-  six dimensions: `stacks` (stack languages), `areas` (the 14 areas of
+  six dimensions: `stacks` (stack languages), `areas` (the 17 areas of
   `catalogs.yaml`), `levels` (the 6 levels), `work models` (the 3 work
   models), `contract types` (the 3 contract types) and `locations`
-  (`brazil` and `international`). The `stacks` options are the language
+  (`brazil` and `international`). Apart from the filters, a member can mute
+  sources (see Muted sources) and choose whether to receive jobs with
+  missing data (R-045). The `stacks` options are the language
   catalog of `specs/003-job-model/spec.md` (`contracts/aliases.yaml`)
   without the languages banned everywhere by
   `specs/003-job-model/contracts/language-policy.yaml` (13 languages).
 - **Job location class:** A job is `brazil` when it is `onsite` or
   `hybrid` with country `BR`, or `remote` with a scope that is the
-  country list with only `BR`. Every other job is `international`:
-  `onsite` or `hybrid` abroad, and `remote` with scope `worldwide`, a
-  region, or a country list with any country besides `BR`. The class is
-  derived from the location already stored, with no new job field and no
-  reading of the posting text.
+  country list with only `BR`. A job whose location is not informed has no
+  class, and R-045 says whether it passes a `locations` filter. When the
+  work model is not informed, a job in `BR` is `brazil`. Every other job is
+  `international`: `onsite` or `hybrid` abroad, and `remote` with scope
+  `worldwide`, a region, or a country list with any country besides `BR`.
+  The class is derived from the location already stored, with no new job
+  field and no reading of the posting text.
 - **Matching rule:**
   - Inside one filter, any saved value matches (logical OR, for example
     `Java` or `Go`).
@@ -383,12 +438,28 @@ template and a small, stable set of tags. Milestone: M2.
         is off).
     - A member saves no filters (all empty or cleared):
       - Fails: any job (receives nothing).
-- **Direct message delivery:** When a job is published to the forum, the
-  bot matches it against all stored member filter records and queues one
-  direct message per matching member and job in the same storage operation
-  that records the post thread id, so a job queues DMs only once. Queuing
-  never delays forum publication. Each DM carries the job title and the
-  link to the forum post.
+- **Muted sources:** a source is an entry of the source list of the bot, the
+  value of the source name of a job (R-001). Lever is one source, whatever
+  the company. A job found in more than one source counts as the source
+  whose job was stored. The bot stores the sources that a member muted, not
+  the wanted ones, so a member who muted nothing gets every source, a source
+  added later included. A job from a muted source queues no direct message
+  for that member, even when it matches every filter. Muting subscribes
+  nobody: a member with no saved filter receives nothing. Mutes apply to
+  direct messages only, not to the forum and not to `/jobs search`. The
+  members saved before this rule have no muted source. The menus and
+  `/notify show` name each source by a name a member understands, which is a
+  proper name and is the same in both locales. There are at most 25 sources,
+  the limit of a select menu.
+- **Direct message delivery:** When a job is published to the forum, or
+  stored as `listed` (R-045), the bot matches it against all stored member
+  filter records and queues one direct message per matching member and job
+  in the same storage operation that records the post thread id or lists the
+  job, so a job queues DMs only once. Queuing never delays forum
+  publication. Each DM carries the job title and the link to the forum post,
+  or, for a `listed` job, the source link labelled with the name of the
+  source. The waiting messages are sent in the order of the count of missing
+  fields of their jobs (R-001), then in the order they were queued.
   - **Queue durability and removal:** The DM queue survives a restart. An
     entry is removed from the queue when sent, when Discord returns `403`
     with `50007`, when the member runs `/notify clear`, or after 24 hours
@@ -426,47 +497,49 @@ template and a small, stable set of tags. Milestone: M2.
     continues notifying other members, and logs the skip at level warn
     without the Discord user id.
   - **How the member learns it:** On the first save of `/notify set`
-    (when the member had no stored filter record before), the bot sends
-    one confirmation DM. If that DM fails with `50007`, the ephemeral
-    reply (`command.notify.dm_blocked`) tells the member that DMs are
-    blocked. Every ephemeral reply that saves filters
-    (`command.notify.saved`) also reminds the member to keep direct
-    messages from server members enabled in server privacy settings.
+    that gives the member a filter value (none was stored before), the bot
+    sends one confirmation DM; a save that only mutes a source or changes an
+    option sends none. If that DM fails with `50007`, the message of
+    `/notify set` shows the text of `command.notify.dm_blocked`, which says
+    that DMs are blocked. The text of every save (`command.notify.saved`)
+    also reminds the member to keep direct messages from server members
+    enabled in server privacy settings.
 - **Discord option and select-menu limits:** A slash command option
   (`STRING`, `INTEGER`, `NUMBER`) accepts at most 25 `choices`
   ([Discord, Application Command Option Structure](https://docs.discord.com/developers/interactions/application-commands#application-command-object-application-command-option-structure)),
   and a String Select menu (`type: 3`) accepts at most 25 `options` per
   menu
   ([Discord, String Select](https://docs.discord.com/developers/components/reference#string-select)).
-  The catalogs `areas` (14), `levels` (6), `work_models` (3),
+  The catalogs `areas` (17), `levels` (6), `work_models` (3),
   `contract_types` (3) and the allowed `stacks` (13) each fit within 25.
 - **Commands:** Any guild member can run `/notify` (`pt-BR`: `/notificar`);
   registration sets no `default_member_permissions`, and every reply is
   ephemeral (seen only by that member):
-  - `/notify set` (`pt-BR`: `/notificar definir`): takes an optional
-    boolean option `include_no_stack` (when omitted, the stored value
-    stays, defaulting to `true` on first save) and replies ephemerally
-    with two messages because a Discord message holds at most five action
-    rows
-    ([Discord, Components Reference](https://docs.discord.com/developers/components/reference)):
-    the first message holds five multi-select String Select menus
-    (`type: 3`) for `stacks`, `areas`, `levels`, `work_models` and
-    `contract_types`, and a second ephemeral follow-up message holds the
-    `locations` multi-select String Select menu (`brazil` and
-    `international`). Each menu opens with the member's stored values
-    selected and accepts zero selections (`min_values: 0`), so a filter
-    can be cleared. Each menu selection replaces only that filter, and
-    clearing a menu empties it.
+  - `/notify set` (`pt-BR`: `/notificar definir`): takes the optional
+    boolean options `include_no_stack` and `include_missing_data` (R-045);
+    when one is omitted, its stored value stays, and each is `true` on the
+    first save. It replies with one ephemeral Components V2 message
+    ([Discord, Components Reference](https://docs.discord.com/developers/components/reference))
+    that holds seven multi-select String Select menus (`type: 3`): `stacks`,
+    `areas`, `levels`, `work_models`, `contract_types`, `locations`
+    (`brazil` and `international`) and the muted sources. Its text is in Text
+    Display components. Each menu opens with the member's stored values
+    selected and accepts zero selections (`min_values: 0`), so it can be
+    cleared. Each selection replaces only that filter or the muted sources,
+    and is saved at once. The same message then keeps the seven menus, and
+    its text says that the choice was saved and that the others can still be
+    changed.
   - `/notify show` (`pt-BR`: `/notificar ver`): displays the member's
-    currently stored filters (including `locations`), or
-    `command.notify.empty` when none exist.
+    stored filters (including `locations`), muted sources and options, or
+    `command.notify.empty` when no filter and no mute is stored.
   - `/notify clear` (`pt-BR`: `/notificar limpar`): deletes the member's
-    stored filters (all six dimensions) and pending DM deliveries, and
-    replies with `command.notify.cleared`.
+    stored filters (all six dimensions), muted sources, options and pending
+    DM deliveries, and replies with `command.notify.cleared`.
 - **Storage and privacy:** The stored data is the Discord user id, the
   member's filters (`stacks`, `areas`, `levels`, `work_models`,
-  `contract_types`, `locations`, `include_no_stack`) and the pending DM
-  deliveries in the storage of R-013 / ADR-006. No other personal data
+  `contract_types`, `locations`, `include_no_stack`), the muted sources,
+  `include_missing_data` and the pending DM deliveries in the storage of
+  R-013 / ADR-006. No other personal data
   (such as username or display name) is stored, and **no log carries the
   Discord user id**. Deleting filters via `/notify clear` removes the
   member's filter record and pending deliveries from storage. Members with
@@ -504,19 +577,32 @@ template and a small, stable set of tags. Milestone: M2.
     receives no DM.
   - Given a member with no saved filters (all empty or cleared), when any
     job is published, then the member receives no DM.
-  - Given `/notify set`, then the `stacks` String Select menu holds the 13
-    languages from `contracts/aliases.yaml` without `PHP` and `Ruby`, the
-    other four menus of the first message hold the catalog values of
-    `areas`, `levels`, `work_models` and `contract_types`, and the
-    second ephemeral follow-up message holds the `locations` menu with
-    `brazil` and `international`.
-  - Given a member who opens `/notify set`, then all six menus show the
+  - Given `/notify set`, then one ephemeral message holds seven menus: the
+    `stacks` menu holds the 13 languages from `contracts/aliases.yaml`
+    without `PHP` and `Ruby`; the `areas`, `levels`, `work_models` and
+    `contract_types` menus hold their catalog values; the `locations` menu
+    holds `brazil` and `international`; the last holds the sources.
+  - Given a member who opens `/notify set`, then all seven menus show the
     member's stored values selected and accept zero selections; when the
     member submits the `areas` String Select menu, then only `areas` is
-    replaced and the other five filters keep their values; when the
-    member clears a menu, then that filter becomes empty; when
-    `include_no_stack` is omitted, then the stored `include_no_stack`
-    value stays unchanged.
+    replaced, the other filters and the mutes keep their values, the same
+    message keeps the seven menus and its text says the choice was saved and
+    the others can still be changed, in `en` and `pt-BR`; when the member
+    clears a menu, then it becomes empty; when an option is omitted, then
+    its stored value stays unchanged.
+  - Given blocked direct messages on the first filter save, then the message
+    of `/notify set` says so.
+  - Given a member who muted `lever`, when a Lever job matches all their
+    filters, then no direct message is queued for them, and other matching
+    members still receive it. Given a member who muted nothing, then
+    delivery is as before. Given a member who only muted sources, then they
+    receive nothing and no confirmation DM.
+  - Given `/notify show`, then it lists the muted sources; given `/notify
+    clear`, then the mutes are deleted with the filters.
+  - Given an existing database, then the migration keeps every stored filter
+    and pending delivery, with no muted source.
+  - Given a `listed` job that matches a member, then the DM holds its title
+    and its source link labelled with the source name.
   - Given a member with `locations: [brazil]`, then an onsite, hybrid or
     remote job classed as `brazil` notifies them and an `international`
     one does not. Given `locations: [international]`, then the opposite
@@ -568,9 +654,11 @@ template and a small, stable set of tags. Milestone: M2.
 ### R-038 — Publication order of a run
 
 - **Requirement:** When a collection run yields several new jobs, they are
-  published by salary kind: every `fixed` salary first, then every `range`,
-  then every salary of kind `none`. Inside a kind, jobs keep the order in
-  which the run yielded them. The run yields first the jobs the source
+  published by the count of missing fields (R-001 of
+  `specs/003-job-model/spec.md`), the lowest first. Jobs with the same count
+  are published by salary kind: every `fixed` salary first, then every
+  `range`, then every salary of kind `none`. Inside a kind, jobs keep the
+  order in which the run yielded them. The run yields first the jobs the source
   returned, in the order of the source, then the `pending` jobs it took from
   the repository, newest published date first and, on a tie, the lower
   fingerprint first.
@@ -586,7 +674,11 @@ template and a small, stable set of tags. Milestone: M2.
   Given a source that returns 20 new jobs, then only the 15 newest are
   chosen, and they are posted in the order above. Given a `pending` job from
   the repository and a job the source returned, both `fixed`, then the job
-  of the source is posted first.
+  of the source is posted first. Given a job with a `fixed` salary and no
+  level and no contract type, and a job with no salary and every other
+  field, then the second is posted first. Given a job with a `fixed` salary
+  and no level, and a job with no salary and every other field, then the
+  `fixed` one is posted first.
 
 ### R-040 — The post of a job that is gone
 
@@ -608,9 +700,9 @@ template and a small, stable set of tags. Milestone: M2.
     start from the key `post.notice.gone` that says the job is no longer
     available (`This job is no longer available.` in `en`; the `pt-BR` text
     lives only in its bundle, ER-002). The notice is at most 100 units. The
-    rest of the body, its limit of 2000, its link-preview suppression and
-    its truncation rules are those of R-007 and ADR-005, and the apply link
-    and source link are never cut.
+    rest of the body, its limit, its link-preview suppression and its
+    truncation rules are those of R-007, and the apply link and source link
+    are never cut.
   - The order in the body of a closed post is: the notice line, then the
     first block of R-007.
   - Close and lock is one request that sets the post archived and locked.
@@ -653,8 +745,9 @@ template and a small, stable set of tags. Milestone: M2.
     units, with the marker, the prefix, the level, the area and the
     languages whole.
   - Given any gone job with the action close, then the body starts with the
-    notice line, the golden body is at most 2000 units, it has no link
-    preview and its apply link and source link are whole.
+    notice line, the golden body is at most 4000 units, or 2000 for a
+    classic message, it has no link preview and its apply link and source
+    link are whole.
   - Given any gone job with the action close, then the body starts with the
     notice line, the first block comes second, and nobody is pinged.
   - Given any edit of a post, then the request sets `allowed_mentions` to
@@ -673,91 +766,108 @@ template and a small, stable set of tags. Milestone: M2.
   - Given an action that failed 5 times, then its state is `given-up`, the
     sixth run makes no request, and the job is still gone.
 
-### R-041 — Log channel of job results
+### R-041 — Log forum of job results
 
-- **Requirement:** The bot records in one Discord channel why each job was
-  published or rejected. Only administrators see the channel, and nothing
-  sent there notifies anyone. The log is an aid: no failure of it stops or
-  delays collection or publication.
-- **The channel:** a text channel, `GUILD_TEXT` (0)
+- **Requirement:** The bot records in one Discord forum why each job was
+  published, listed or rejected. Only administrators see the forum, and
+  nothing sent there notifies anyone. The log is an aid: no failure of it
+  stops or delays collection or publication.
+- **The forum:** a forum channel, `GUILD_FORUM` (15)
   ([Discord, Channel Types](https://docs.discord.com/developers/resources/channel#channel-object-channel-types)),
   that `/vacant setup` (R-008) creates in the recorded guild, named by the
-  bundle key `log.channel.name` of the chosen locale. Setup takes no option
-  for it. The bot creates it with two permission overwrites
+  bundle key `log.forum.name` of the chosen locale: `U+1F9FE`, `U+FF5C`,
+  then `logs-vagas` in `pt-BR` or `logs-jobs` in `en`. The bundles write the
+  first two as escapes (ER-002). Discord may lowercase a channel name. Setup
+  takes no option for it. The bot creates it with two permission overwrites
   ([Discord, Overwrite Object](https://docs.discord.com/developers/resources/channel#overwrite-object)):
   - the everyone role: View Channel denied, which also denies every other
     permission in the channel
     ([Discord, Permission Overwrites](https://docs.discord.com/developers/topics/permissions#permission-overwrites));
-  - the role of the bot (R-008): View Channel and Send Messages allowed
-    ([Discord, Create Message](https://docs.discord.com/developers/resources/message#create-message)).
+  - the role of the bot (R-008): View Channel, Send Messages, which creates
+    a post, and Send Messages in Threads allowed
+    ([Discord, Bitwise Permission Flags](https://docs.discord.com/developers/topics/permissions#permissions-bitwise-permission-flags)).
+- **One post for each source:** the forum holds one post for each source
+  (R-037, Muted sources), titled with the source name. Its first message is
+  the bundle key `log.post.intro` with that name. Each result of the source
+  is one message in that post. The bot creates the post at the first result
+  of the source and records its thread id, so it is used again after a
+  restart. A message to an archived post reopens it. When Discord answers
+  that the post does not exist (JSON error code `10003`), the bot creates it
+  again for that result and records the new id.
 - **Who sees it:** the administrators of the guild and its owner, because
   Administrator bypasses the overwrites of a channel
   ([Discord, Bitwise Permission Flags](https://docs.discord.com/developers/topics/permissions#permissions-bitwise-permission-flags)),
   and the bot. The bot sets the overwrites only when it creates the
-  channel; it never changes what an administrator changes later.
-- **Permission to create it:** creating the channel needs Manage Channels in
+  forum; it never changes what an administrator changes later.
+- **Permission to create it:** creating the forum needs Manage Channels in
   the guild, and an overwrite can allow or deny only permissions the bot
   has there
   ([Discord, Create Guild Channel](https://docs.discord.com/developers/resources/guild#create-guild-channel)),
-  so the bot needs View Channel, Send Messages and Manage Channels in the
-  guild.
+  so the bot needs View Channel, Send Messages, Send Messages in Threads and
+  Manage Channels in the guild.
 - **When setup creates it:** after the checks and the forum work of R-008,
-  when no log channel is recorded, or when Discord answers that the recorded
+  when no log forum is recorded, or when Discord answers that the recorded
   one does not exist (JSON error code `10003`,
   [Discord, JSON Error Codes](https://docs.discord.com/developers/topics/opcodes-and-status-codes#json-json-error-codes)).
-  A recorded channel that exists is kept, with no rename, also on a change
-  of locale. The channel id is kept with the record of setup.
+  A recorded forum that exists is kept, with no rename, also on a change of
+  locale. The forum id is kept with the record of setup.
 - **When setup cannot create it:** setup still ends well and records the
   forum and the locale. Its answer adds the text of
   `command.setup.log_missing`, which names the missing permissions, or of
   `command.setup.log_refused`, which names the Discord error. The first
   applies to a bot that passes the permission check of R-008 on the forum,
   which stops setup when Manage Channels is missing there, but lacks one of
-  the three permissions above in the guild. The second also covers a
-  recorded channel that the bot cannot read for another reason; that record
+  the four permissions above in the guild. The second also covers a
+  recorded forum that the bot cannot read for another reason; that record
   is kept.
-- **A server already configured:** its record has no log channel. The bot
+- **A server already configured:** its record has no log forum. The bot
   creates none at start: it collects and publishes as before and logs
   nothing until an administrator runs `/vacant setup` again. Setup with no
-  option is enough, and no restart is needed. The stored jobs, rejections,
-  forum and posts stay as they are. Jobs published and rejections stored
-  before the channel existed are never logged.
+  option is enough, and no restart is needed. A log text channel recorded by
+  an earlier version is no longer written to; the bot does not delete it.
+  The stored jobs, rejections, forum and posts stay as they are. Jobs
+  published and rejections stored before the forum existed are never
+  logged.
 - **Which results are logged:**
   - *Published:* one entry when the post of a job is created, in the run
     that creates it, also when recording the thread id fails. A later retry
     of the recording (R-010 of `specs/005-collect-jobs/spec.md`) gives no
     entry.
+  - *Listed:* one entry when the job is stored as `listed` (R-045).
   - *Rejected:* one entry when the rejection is stored as a new row. A
     rejection already stored with the same source name, source link and
     reason code only updates its time and gives no entry, so a rejection
     that repeats in later runs is logged once.
   - A duplicate, a gone job, a job that stays `pending` over the cap, a
     failed publish and a failed source give no entry.
-- **Fields of an entry:** always these twelve, in this order, one per line,
-  each with a label from the bundle:
-  1. Job link: the source URL.
-  2. Apply link.
-  3. Result: published or rejected.
-  4. Reason: the stable reason code, the same in every locale. A published
-     job shows `language-warning` when it carries that warning (R-005), and
-     `accepted` otherwise.
-  5. Company.
-  6. Level.
-  7. Area.
-  8. Contract.
-  9. Work model.
-  10. Salary: the salary line of R-007.
-  11. Country: the scope of the title prefix of R-007.
-  12. Posting language.
+- **Layout of an entry:** one entry is one message, laid out like a post
+  (R-007). It starts with the title of R-007 of the job in bold, built from
+  the fields the job has, with `log.unknown` for a company that is not
+  known. Then come these blocks, separated by a blank line, one field per
+  line, each with a label from the bundle:
+  1. Role (the job title) and company.
+  2. Level, area, contract, work model and salary (the salary line of
+     R-007).
+  3. Country (the scope of the title prefix of R-007) and posting language.
+  4. Result, reason and, for a published or listed job, the number of
+     members queued for a direct message. It is a count, with no user id,
+     and shows `log.unknown` when the messages were not queued.
+  5. Job link (the source URL) and apply link.
+- **Result and reason:** the result is published, listed or rejected. The
+  reason is a translated sentence from the bundle key `log.reason.<code>`,
+  followed by the stable reason code in parentheses, the same in every
+  locale. A published or listed job has the code `language-warning` when it
+  carries that warning (R-005), and `accepted` otherwise. The values of
+  result and reason start with a capital letter in every locale.
 - **Values:** level, area, contract, work model, salary period, country
   words and posting language are shown as in a post (R-007), in the
   recorded locale. A value the bot does not know, including a salary of
   kind `none` and a job with no apply link, shows the text of the bundle key
   `log.unknown`. A link is shown as unknown when it is not an `http` or
-  `https` URL or is longer than its bound in R-001; it is never cut. A
-  company over its bound is cut to it, ending with `…`. The company is shown
-  as one line of plain text, with its Markdown marks escaped. An entry holds
-  no other text of the posting and no data of a member.
+  `https` URL or is longer than its bound in R-001; it is never cut. A role
+  or a company over its bound is cut to it, ending with `…`. Both are shown
+  as one line of plain text, with their Markdown marks escaped. An entry
+  holds no other text of the posting and no data of a member.
 - **Silence:** every message of the log sets `allowed_mentions` to
   `{"parse": []}`, so nothing is mentioned
   ([Discord, Allowed Mentions Object](https://docs.discord.com/developers/resources/message#allowed-mentions-object)),
@@ -766,12 +876,11 @@ template and a small, stable set of tags. Milestone: M2.
   notification
   ([Discord, Message Flags](https://docs.discord.com/developers/resources/message#message-object-message-flags)).
   Discord may still show a badge on the channel to those who see it.
-- **Grouping:** the entries of one run of one source are sent when the run
-  ends, in the order of their results. Each message holds as many whole
-  entries as fit in the 2000 characters of its content
+- **Sending:** the entries of one run of one source are sent when the run
+  ends, in the order of their results, one message for each. A message is at
+  most 2000 UTF-16 code units of content
   ([Discord, Create Message](https://docs.discord.com/developers/resources/message#create-message)),
-  counted as UTF-16 code units, separated by a blank line. No entry is
-  split, and no embed is used. A run with no entry sends nothing.
+  and no embed is used. A run with no entry sends nothing.
 - **Rate limits:** the messages are sent apart from the run, one at a time,
   in order, so collection and publication never wait for them. The bot
   follows the rate limit headers of each answer and, on
@@ -781,24 +890,32 @@ template and a small, stable set of tags. Milestone: M2.
   `429` answers count toward the limit of 10,000 invalid requests in 10
   minutes
   ([Discord, Rate Limits](https://docs.discord.com/developers/topics/rate-limits)).
-- **Failure:** with no recorded channel, the entries are discarded. When
-  Discord answers `403` or `404`, the bot drops that message and the rest of
-  the same run, so a lost channel or permission is not hammered. On another
-  error that is not `429`, it drops that message only. Each drop is logged
+- **Failure:** with no recorded forum, the entries are discarded. When
+  Discord answers `403` or `404`, other than the missing post above, the bot
+  drops that message and the rest of the same run, so a lost forum or
+  permission is not hammered. On another error that is not `429`, it drops
+  that message only. Each drop is logged
   at level warn with the Discord status and error code, no token and no
   text of an entry. Waiting messages are kept in memory only: a restart
   loses them. A lost entry is not sent again.
 - **Acceptance:**
-  - Given no record of a log channel and a bot with the three permissions,
-    when `/vacant setup` ends well, then one `GUILD_TEXT` channel is created
-    and its id is recorded, with an overwrite that denies View Channel to
-    the everyone role and one that allows View Channel and Send Messages to
-    the role of the bot.
-  - Given that channel, when a member without Administrator looks for it,
+  - Given no record of a log forum and a bot with the four permissions,
+    when `/vacant setup` ends well, then one `GUILD_FORUM` channel is created
+    with the name of the locale and its id is recorded, with an overwrite
+    that denies View Channel to the everyone role and one that allows View
+    Channel, Send Messages and Send Messages in Threads to the role of the
+    bot.
+  - Given that forum, when a member without Administrator looks for it,
     then Discord does not show it; an administrator sees it.
-  - Given a recorded log channel that exists, when setup runs again, even
+  - Given a recorded log forum that exists, when setup runs again, even
     with another locale, then no channel is created or renamed. Given one
     that Discord no longer has, then setup creates a new one and records it.
+  - Given a server with a recorded log text channel, when setup runs, then
+    the forum is created, nothing more is written to the old channel and it
+    is not deleted.
+  - Given the first result of a source, then its post is created; given
+    later results, also after a restart, then they are messages in it. Given
+    a deleted post, then the next result of its source creates it again.
   - Given an existing forum where the bot has the permissions that R-008
     checks, Manage Channels among them, and no Manage Channels in the guild,
     when setup runs, then the forum and the locale are recorded, the answer
@@ -809,8 +926,11 @@ template and a small, stable set of tags. Milestone: M2.
     starts with this rule, then it creates no channel, sends no log message,
     changes no post and publishes as before; after `/vacant setup`, only
     results from then on are logged.
-  - Given a published job, then one entry has the twelve fields with the
-    result published and the reason `accepted`, or `language-warning`.
+  - Given a run with three results, then three messages are sent.
+  - Given a published job matched by two members, then its entry has the
+    title in bold, the five blocks, the result "Published", the sentence of
+    `accepted` or `language-warning` with its code, and 2 members queued.
+    Given a rejected job, then it shows no count.
   - Given a rejected posting with no level and no apply link, then its entry
     has the result rejected and its reason code, and shows level and apply
     link as unknown.
@@ -819,28 +939,28 @@ template and a small, stable set of tags. Milestone: M2.
   - Given a company named `@everyone **x**`, then nobody is mentioned and
     the name shows as written. Given any log message, then it sets
     `allowed_mentions` to `{"parse": []}` and the two flags.
-  - Given a run with more entries than one message holds, then the messages
-    hold whole entries in order, each at most 2000 UTF-16 code units, and
-    none is left out.
+  - Given a role and a company at their bounds and the longest links, then
+    the message is at most 2000 UTF-16 code units.
   - Given `429` with `retry_after`, then the same message is sent after that
     time, and the next run of a source does not wait for it.
-  - Given no log channel, or a channel that answers `403` or `404`, or a
-    write that fails, when a run happens, then collection and publication go
-    on and give the same jobs, posts and counts as with a working log.
-  - Given an administrator who changed the overwrites of the log channel,
+  - Given no log forum, or a forum that answers `403`, or a write that
+    fails, when a run happens, then collection and publication go on and
+    give the same jobs, posts and counts as with a working log.
+  - Given an administrator who changed the overwrites of the log forum,
     when setup runs again or an entry is sent, then the bot leaves them as
     they are.
-  - Given a recorded log channel that the bot cannot read for a reason other
+  - Given a recorded log forum that the bot cannot read for a reason other
     than `10003`, when setup runs, then the answer is that of
     `command.setup.log_refused`, no channel is created and the record of the
-    channel stays.
+    forum stays.
   - Given a post that is created and a thread id that fails to be recorded,
     then one entry is sent, and the later retry of the recording sends none.
   - Given a duplicate, a gone job, a job left `pending` over the cap, a
     failed publish or a failed source, then no entry is sent for it, and a
     run with no entry sends no message.
-  - Given a record in `pt-BR`, then the labels, result words and catalog
-    values of an entry are in `pt-BR` and the reason code is unchanged.
+  - Given a record in `pt-BR`, then the labels, result words, reason
+    sentences and catalog values of an entry are in `pt-BR` and the reason
+    code is unchanged.
   - Given a `mailto` apply link or one over its bound, then the apply link is
     shown as unknown. Given a company over its bound, then it is cut to the
     bound and ends with `…`.
@@ -940,7 +1060,7 @@ template and a small, stable set of tags. Milestone: M2.
   descriptions may have accents.
 - **Choices of the options:** a choice has a name, which the member sees,
   and a value, which the interaction carries. The bundles hold the name of
-  each choice: the 14 areas, the 6 levels, the work models and the
+  each choice: the 17 areas, the 6 levels, the work models and the
   contract types of `/notify` (R-037) and of the search command, and the
   choices of the option `locale` of `/vacant setup` (R-008). The value is
   the stable key (the catalog value, or `en` and `pt-BR` for `locale`) and
@@ -1039,8 +1159,10 @@ template and a small, stable set of tags. Milestone: M2.
      languages and company (R-007).
   3. The tags: area, work model and contract type (R-008).
   4. The notification filters: the six filters (including `locations` and
-     what `brazil` and `international` mean), how they match, that the
-     alert is a direct message, that nothing is sent until a filter is
+     what `brazil` and `international` mean), how they match, the muted
+     sources, the choice about jobs with missing data and that a job with
+     little data has no post and arrives with its source link (R-045), that
+     the alert is a direct message, that nothing is sent until a filter is
      saved, and how to see and delete what is stored (R-037).
   5. The commands of members: `/notify set`, `/notify show`,
      `/notify clear` and `/jobs search`, each by its name in the recorded
@@ -1152,6 +1274,74 @@ template and a small, stable set of tags. Milestone: M2.
     then setup still ends well, jobs are collected and published as before
     and the next start tries again.
 
+### R-045 — Jobs with missing data
+
+- **Requirement:** A job has missing data when its contract type, level,
+  work model or location is not informed (R-001 of
+  `specs/003-job-model/spec.md`). A salary of kind `none` alone is not
+  missing data here; it counts only in the order of the jobs.
+- **Member choice:** the option `include_missing_data` of `/notify set`
+  (R-037) says whether the member receives jobs with missing data. It is on
+  by default, also for the members saved before this rule. When it is on, a
+  field that is not informed passes the filter of that field, as
+  `include_no_stack` does for stacks, so a member who filters by level
+  `senior` also receives a job with no level. When it is off, the member
+  receives no job with missing data. `/jobs search` has the same option with
+  the same meaning, for that search only (R-014 of
+  `specs/006-search-jobs/spec.md`).
+- **Forum minimum:** the forum is shared and cannot be filtered per member,
+  so a job is posted only when it has title, company, link and at least two
+  of contract type, level, work model and location.
+- **Below the minimum:** the job is stored as `listed` (R-009 of
+  `specs/003-job-model/spec.md`) and no post is created. Notifications and
+  search offer it with its source link. It uses a place of the cap per run
+  (R-010 of `specs/005-collect-jobs/spec.md`), so it is `listed` only when a
+  run chooses it, and until then it is `pending`. When it is gone no post
+  action runs.
+- **Existing data:** the migration keeps every stored job and filter, and
+  no job already stored changes its state.
+- **Acceptance:**
+  - Given a job with title, company, link, a level and a work model, then
+    it is posted to the forum.
+  - Given a job with only a level of the four, then no post is created, it
+    is `listed`, a matching member gets a direct message with its source
+    link and a search returns it with that link.
+  - Given a member who filters by level `senior` with the option on, then a
+    job with no level that matches the other filters reaches them; with the
+    option off, then no job with missing data does.
+  - Given a member saved before this rule, then the option is on.
+  - Given an existing database, then the migration keeps every stored job
+    and filter.
+
+### R-046 — Notification counts
+
+- **Requirement:** The bot records, for each day, how many members have at
+  least one saved filter value and how many notifications were queued,
+  delivered and refused because direct messages are closed (`50007`). A day
+  is a UTC calendar day of the injected clock. A notification is a direct
+  message about a job; the confirmation message of `/notify set` is not
+  counted. Each notification count is added when its event happens. The
+  member count is taken when the day is closed.
+- **Summary:** when a day has ended, the log forum of R-041 gets one
+  summary of its four counts, as a message in one post titled with the
+  bundle key `log.summary.title`, with the silence rules of R-041. A day that
+  ended while the bot was stopped, and that has recorded counts, gets its
+  summary at the next start. A summary that cannot be sent is not sent
+  again, and its counts stay stored.
+- **Privacy:** the stored counts and the summary hold no user id and no
+  other data of a member.
+- **Existing data:** the migration keeps every stored job and filter.
+- **Acceptance:**
+  - Given a day with two members with filters, three notifications queued,
+    two delivered and one refused, when the day ends, then one summary shows
+    2, 3, 2 and 1.
+  - Given a member who only muted sources, then they are not in the member
+    count.
+  - Given a restart after a summary was sent, then it is not sent again.
+  - Given no log forum, then the counts are still recorded and nothing else
+    fails.
+  - Given the stored counts and the summary, then they hold no user id.
+
 ## 3. Decisions
 
 - Q4 (2026-11-30, changed 2026-12-15): repository text is English; the
@@ -1184,11 +1374,10 @@ template and a small, stable set of tags. Milestone: M2.
   `include_no_stack` on by default, one DM per matching job with the
   forum post link, member view/delete, `/notify` subcommands (`set`,
   `show`, `clear` in `en`; `definir`, `ver`, `limpar` in `pt-BR`) with
-  six multi-select String Select menus across two ephemeral messages (five
-  in the initial reply and `locations` in a follow-up message due to the
-  five-action-row limit) and optional `include_no_stack`, confirmation DM
-  on first save, durable DM queue in storage, only Discord user id,
-  filters and pending deliveries stored, no user id in logs, removal of
+  multi-select String Select menus (in one message since v0.2.0, below)
+  and optional `include_no_stack`, confirmation DM on first save, durable
+  DM queue in storage, only Discord user id, filters and pending deliveries
+  stored, no user id in logs, removal of
   role mentions, `/vacant roles` and recorded roles, and existing members
   keeping saved filters with `locations` empty (R-037).
 - Decided by the maintainer: one guild per bot; no collection before
@@ -1201,9 +1390,14 @@ template and a small, stable set of tags. Milestone: M2.
   contract, work model, salary, country and posting language, with unknown
   values shown as unknown; a rejection that repeats in later runs is logged
   once; `/vacant setup` creates the log channel and a configured server runs
-  it again; setup ends well when the channel cannot be created; the entries
-  of one run of a source share messages; waiting and failed entries are not
-  stored or sent again (R-041).
+  it again; setup ends well when the channel cannot be created; waiting and
+  failed entries are not stored or sent again (R-041).
+- Changed for v0.2.0: `/notify set` is one Components V2 message (R-037);
+  posts are Components V2 messages whose summary uses the room left (R-007);
+  the log is a forum with one post per source and one message per job
+  (R-041); members can mute sources (R-037); jobs with missing data have a
+  member choice and a forum minimum (R-045); notifications are counted per
+  day (R-046); the data, ai and dba areas share the 20 tags (R-008).
 - Decided by the maintainer (2026-12-22): the pinned guide post; a post
   pinned by someone else is never unpinned, and the guide stays unpinned
   until the pin is free; a deleted or unpinned guide is restored at the next
@@ -1234,10 +1428,14 @@ template and a small, stable set of tags. Milestone: M2.
   the level display names used by post titles and bodies after roles go,
   with the names and the descriptions of every command, subcommand and
   option, and the name of every choice, keyed by its value; they enter the
-  bundles with the code that uses them. R-041 adds `log.channel.name`,
-  `log.unknown`, `command.setup.log_missing`, `command.setup.log_refused`
-  and the labels and result words of an entry under `log.`. R-042 adds
-  `guide.title` and `guide.body`; they enter the bundles with the code that
-  uses them.
+  bundles with the code that uses them. R-041 adds `log.forum.name`,
+  `log.post.intro`, `log.reason.<code>`, `log.unknown`,
+  `command.setup.log_missing`, `command.setup.log_refused` and the labels
+  and result words of an entry under `log.`. R-042 adds `guide.title` and
+  `guide.body`. For v0.2.0, R-007 adds `post.unknown`, R-008 adds
+  `post.tag.shared.operations`, `post.tag.area.data`, `post.tag.area.ai` and
+  `post.tag.area.dba`, R-037 adds the texts of the muted sources menu, and
+  R-046 adds `log.summary.title` and the labels of the summary. They enter
+  the bundles with the code that uses them.
 - `contracts/tag-emoji.yaml`: the emoji of each forum tag, by bundle key, as
   an ASCII code point (R-008). It does not depend on the locale.
