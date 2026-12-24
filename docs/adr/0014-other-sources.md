@@ -26,6 +26,27 @@ taken on this date have that form, but the documentation does not promise it.
 So a feed with a job whose URL does not hold its id is a failed collection,
 because the bot could never ask about that job again.
 
+Note, 2026-12-24: the Himalayas adapter reads the browse feed `/jobs/api` and
+follows `cursor`, no longer the search with `country=BR&page=`, which
+robots.txt blocked with `Disallow: /jobs*&page=`. On this date the file also
+has `Allow: /jobs/api/*page=`, a longer match that allows the search again.
+The adapter stays on the feed, which both versions of the file allow.
+
+- **Filter.** The feed has no country filter. The adapter keeps a job with no
+  `locationRestrictions` or with one open to Brazil and drops the others, as
+  the search did, so they are not stored as rejections.
+- **Requests.** At most 30 per run, 1 per 5 seconds, every hour. The feed is
+  ordered by most recently updated, 20 jobs a page. In a sample of this date,
+  400 jobs covered 2.5 hours and 2000 jobs 21.6 hours, and an answer may come
+  from a cache of up to 2 hours. So 30 pages, 600 jobs, cover the hour between
+  two runs and the cache. With robots.txt a run takes at most 31 requests, 7
+  min 45 s. After a longer stop of the bot, the jobs past page 30 are missed.
+- **Yield.** 2 of 100 jobs of the sample were open to Brazil, against 20 of 20
+  in the search.
+- **Unchanged feed.** The first page is a conditional request only when the
+  last run read the feed to its end or limit. After a failed run it is read in
+  full, because that run returned no job.
+
 ## Question
 
 Which other global sources have an official API or feed, allow reuse, and
