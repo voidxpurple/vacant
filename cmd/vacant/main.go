@@ -93,6 +93,7 @@ type collectionRuntime struct {
 	Entries     []sourceEntry
 	Clock       app.Clock
 	Sleep       scheduler.Sleep
+	DayWait     app.DayWait
 	Random      scheduler.Random
 	Starter     func(context.Context, collectionDeps) error
 	HealthAddr  string
@@ -191,7 +192,18 @@ func runWith(
 	memberFilters := storage.NewMemberFilterRepository(db, clock)
 	var dmNotifier app.DMNotifier
 	var resultLog app.ResultLogWriter
+	stopSummaries := func() {}
+	defer func() { stopSummaries() }()
 	collect := discord.WithStarted(func(ctx context.Context, publisher app.Publisher, gone app.GonePoster) {
+		stopSummaries = startNotificationSummaries(ctx, summaryDeps{
+			Filters:   memberFilters,
+			Setup:     records,
+			Bundles:   bundles,
+			ResultLog: resultLog,
+			Clock:     clock,
+			Wait:      runtime.DayWait,
+			Log:       log,
+		})
 		err := runtime.Starter(ctx, collectionDeps{
 			Setup:      records,
 			Bundles:    bundles,
