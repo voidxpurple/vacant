@@ -3,6 +3,10 @@
 Status: accepted
 Date: 2026-12-12
 
+Note, 2026-12-24: ADR-021 amends this ADR. InHire and Quickin are accepted.
+Solides, Remotar and GeekHunter stay rejected, now for terms that forbid. A
+product with no terms for a visitor is no longer rejected for that alone.
+
 ## Question
 
 Can Vacant collect jobs from Brazilian applicant-tracking systems (ATS) and
