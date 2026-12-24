@@ -76,7 +76,7 @@ injected clock (ADR-006, "How it is used"). A Discord id is `TEXT`, as in
 | `source_url`       | TEXT    | no   | 003 R-001: ASCII, at most 300        |
 | `apply_link`       | TEXT    | no   | 003 R-001: optional, at most 400,    |
 |                    |         |      | ASCII; the empty text means none     |
-| `summary`          | TEXT    | no   | 003 R-001: optional, at most 300     |
+| `summary`          | TEXT    | no   | 003 R-001: optional, at most 1500    |
 |                    |         |      | units; the empty text means none     |
 | `contract_type`    | TEXT    | yes  | exists, migration 0012. 003 R-002:   |
 |                    |         |      | catalog of 3; null when not informed |
@@ -103,6 +103,10 @@ injected clock (ADR-006, "How it is used"). A Discord id is `TEXT`, as in
 |                    |         |      | null when it gives none              |
 | `state`            | TEXT    | no   | 003 R-009: `pending`, `published`    |
 | `thread_id`        | TEXT    | yes  | 003 R-009: set by `RecordThread`     |
+| `classic_post`     | INTEGER | no   | exists, migration 0017. 004 R-007:   |
+|                    |         |      | 1 for a post created as a classic    |
+|                    |         |      | message, before Components V2; 0     |
+|                    |         |      | for any other job                    |
 | `missed_runs`      | INTEGER | no   | exists, migration 0004. 005 R-039:   |
 |                    |         |      | consecutive successful collections   |
 |                    |         |      | that did not list the job; from 0    |
@@ -328,6 +332,7 @@ erDiagram
         int published_at
         text state
         text thread_id "null, unique"
+        int classic_post
         int missed_runs
         int gone_at "null"
         text action_state "null"
@@ -840,6 +845,8 @@ Done by migration 0001 or 0002 (the tables as 0002 leaves them):
   with its region, or `countries` with no region (only when `work_model`
   is `remote`).
 - `state` against `thread_id` (003 R-009).
+- `classic_post` in `(0, 1)`, and 1 only when `thread_id` is set (migration
+  0017, 004 R-007).
 - The length nets of 5.3 (`title`, `company`, `source_name`, `summary`) and
   the exact bound of the two links, which are ASCII.
 - References from the child tables to `job (fingerprint)`, with `ON DELETE
@@ -911,7 +918,7 @@ a valid value; it can accept a value that has up to twice as many units.
 | `title`       | 150   | a net: `length() <= 150`             | the exact    |
 | `company`     | 100   | a net: `length() <= 100`             | rule         |
 | `source_name` | 40    | a net: `length() <= 40`              |              |
-| `summary`     | 300   | exists: `length() <= 300`, a net     |              |
+| `summary`     | 1500  | exists: `length() <= 1500`, a net    |              |
 | `source_url`  | 300   | exact, because the text is ASCII     | also, to     |
 | `apply_link`  | 400   | exact, because the text is ASCII     | give the     |
 |               |       |                                      | reason code  |
@@ -1394,3 +1401,12 @@ CHECKs of `job` and `member_filter_area` (003 R-002). It rebuilds both
 tables and the direct child tables of `job`, keeping every row and index
 without changing keys, dependencies or normal forms. The `role` table keeps
 its CHECK, because no new role is recorded.
+
+Note, 2026-12-24: migration 0017 raises the length net of `summary` from 300
+to 1500 (003 R-001) and adds `classic_post` to `job` (004 R-007). A post is
+edited in the form it was created in, and the bot cannot ask Discord for that
+form, because Read Message History is optional. So the migration sets
+`classic_post` to 1 for every job that already has a thread, and every later
+post keeps the default 0. It rebuilds `job` and its direct child tables like
+migration 0012, keeping every row and index without changing keys or normal
+forms.
