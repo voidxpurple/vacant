@@ -30,6 +30,37 @@ func TestSetupRecordsPassTheContract(t *testing.T) {
 	})
 }
 
+func TestSetupRecordsPassTheLogPostContract(t *testing.T) {
+	testkit.RunLogPostContract(t, func(tb testing.TB) testkit.LogPostHarness {
+		path := filepath.Join(tb.TempDir(), "vacant.db")
+		current := openFile(tb, path)
+		return testkit.LogPostHarness{
+			Posts: storage.NewSetupRecords(current),
+			Reopen: func(tb testing.TB) testkit.LogPostHarness {
+				if err := current.Close(); err != nil {
+					tb.Fatalf("close: %v", err)
+				}
+				current = openFile(tb, path)
+				return testkit.LogPostHarness{Posts: storage.NewSetupRecords(current)}
+			},
+		}
+	})
+}
+
+func TestSetupRecordsReportAClosedDatabaseForLogPosts(t *testing.T) {
+	db := openFile(t, filepath.Join(t.TempDir(), "vacant.db"))
+	records := storage.NewSetupRecords(db)
+	if err := db.Close(); err != nil {
+		t.Fatalf("close: %v", err)
+	}
+	if got, found, err := records.LogPostThread(t.Context(), "lever"); err == nil || found || got != "" {
+		t.Fatalf("LogPostThread = %q %v %v, want an error", got, found, err)
+	}
+	if err := records.RecordLogPostThread(t.Context(), "lever", "thread-1"); err == nil {
+		t.Fatal("RecordLogPostThread on a closed database gave no error")
+	}
+}
+
 func TestSetupTableRefusesASecondRow(t *testing.T) {
 	db := openFile(t, filepath.Join(t.TempDir(), "vacant.db"))
 	result, err := db.ExecContext(context.Background(),
@@ -48,9 +79,9 @@ func TestSetupTableRefusesAnUnknownLocale(t *testing.T) {
 	assertRefused(t, db, "INSERT INTO setup (guild_id, forum_id, locale) VALUES ('g1', 'f1', 'fr')")
 }
 
-func TestSetupTableRefusesAnEmptyLogChannelID(t *testing.T) {
+func TestSetupTableRefusesAnEmptyLogForumID(t *testing.T) {
 	db := openFile(t, filepath.Join(t.TempDir(), "vacant.db"))
-	assertRefused(t, db, "INSERT INTO setup (guild_id, forum_id, locale, log_channel_id) VALUES ('g1', 'f1', 'en', '')")
+	assertRefused(t, db, "INSERT INTO setup (guild_id, forum_id, locale, log_forum_id) VALUES ('g1', 'f1', 'en', '')")
 }
 
 func TestSetupTableRefusesAnEmptyGuideThreadIDOrTextHash(t *testing.T) {

@@ -61,9 +61,9 @@ forum.name: vacant-jobs
 command.setup.other_guild: The bot is already set up in another server. Nothing was changed.
 command.setup.commands_failed: "Setup is saved, but the bot could not register its commands: {error}. The commands are registered again on the next start or the next setup."
 command.setup.needed: The bot is not set up yet. An administrator must run the setup command first.
-log.channel.name: vacant-log
-command.setup.log_missing: "The log channel was not created because the bot is missing these permissions in the server: {permissions}."
-command.setup.log_refused: "The log channel could not be created or checked: {error}."
+log.forum.name: "\U0001F9FE\uFF5Clogs-jobs"
+command.setup.log_missing: "The log forum was not created because the bot is missing these permissions in the server: {permissions}."
+command.setup.log_refused: "The log forum could not be created or checked: {error}."
 command.preview.description: Preview a sample post without publishing it
 command.name.vacant: vacant
 command.description.vacant: Administer Vacant
@@ -177,6 +177,7 @@ command.jobs.invalid_option: "The value of the {option} option is not valid."
 command.jobs.missing_option: "Set the {option} option when filtering by minimum salary."
 command.jobs.cooldown: "Wait {seconds}s before searching again."
 dm.job_alert: "New job matching your filters: **{title}**\n{link}"
+log.post.intro: "Results of the jobs collected from {source}: why each one was published, listed or rejected."
 log.unknown: Unknown
 log.result.published: Published
 log.result.rejected: Rejected

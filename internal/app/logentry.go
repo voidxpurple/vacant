@@ -32,6 +32,7 @@ const (
 	MessageLogFieldSalary        = "log.field.salary"
 	MessageLogFieldCountry       = "log.field.country"
 	MessageLogFieldLanguage      = "log.field.language"
+	MessageLogPostIntro          = "log.post.intro"
 )
 
 const (
@@ -157,6 +158,7 @@ func LogMessageKeys() []string {
 		MessageLogFieldSalary,
 		MessageLogFieldCountry,
 		MessageLogFieldLanguage,
+		MessageLogPostIntro,
 		MessageTitleWorldwide,
 		MessageLocale,
 		LogReasonKey(LogReasonAccepted),
@@ -201,6 +203,14 @@ func NewLogRenderer(messages Messages) (LogRenderer, error) {
 		languages: display.Languages(localeTag),
 		escaper:   markdownEscaper(),
 	}, nil
+}
+
+func (r LogRenderer) RenderBatch(source string, entries []LogEntry) ResultBatch {
+	return ResultBatch{
+		Source:  source,
+		Intro:   strings.ReplaceAll(r.messages[MessageLogPostIntro], "{source}", r.escape(source)),
+		Entries: r.RenderMessages(entries),
+	}
 }
 
 func (r LogRenderer) RenderMessages(entries []LogEntry) []string {

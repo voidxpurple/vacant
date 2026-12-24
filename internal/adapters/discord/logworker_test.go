@@ -73,15 +73,7 @@ func TestLogWorkerSendsBatchesAsynchronouslyInOrderWithoutBlockingOn429(t *testi
 	delivered := make(chan string, 4)
 	httpSrv := testkit.NewServer(t, notifyLogServer(srv, delivered))
 	client := clientFor(httpSrv.URL)
-	store := testkit.NewFakeSetupRecords()
-	record, err := app.NewSetupRecord("1", "1000", app.LocaleEnglish)
-	if err != nil {
-		t.Fatalf("NewSetupRecord: %v", err)
-	}
-	record.LogChannelID = "9900"
-	if err := store.WriteSetup(t.Context(), record); err != nil {
-		t.Fatalf("WriteSetup: %v", err)
-	}
+	store := logStore(t, logForum)
 
 	waitStarted := make(chan struct{})
 	releaseWait := make(chan struct{})
@@ -100,7 +92,7 @@ func TestLogWorkerSendsBatchesAsynchronouslyInOrderWithoutBlockingOn429(t *testi
 		}
 	}
 
-	writer, err := discord.NewLogWriter(store, client, wait, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	writer, err := discord.NewLogWriter(store, store, client, client, wait, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if err != nil {
 		t.Fatalf("NewLogWriter: %v", err)
 	}
@@ -117,7 +109,8 @@ func TestLogWorkerSendsBatchesAsynchronouslyInOrderWithoutBlockingOn429(t *testi
 		worker.Run(ctx)
 	}()
 
-	if err := worker.WriteBatch(ctx, []string{"run1-msg1", "run1-msg2"}); err != nil {
+	run1 := logBatch("lever", "run1-msg1", "run1-msg2")
+	if err := worker.WriteBatch(ctx, run1); err != nil {
 		t.Fatalf("WriteBatch run1: %v", err)
 	}
 	select {
@@ -126,10 +119,11 @@ func TestLogWorkerSendsBatchesAsynchronouslyInOrderWithoutBlockingOn429(t *testi
 		t.Fatal("timed out waiting for 429 retry wait to start")
 	}
 
-	if err := worker.WriteBatch(ctx, []string{"run2-msg1"}); err != nil {
+	run1.Entries[1] = "changed-by-the-caller"
+	if err := worker.WriteBatch(ctx, logBatch("lever", "run2-msg1")); err != nil {
 		t.Fatalf("WriteBatch run2 while 429 is waiting: %v", err)
 	}
-	if err := worker.WriteBatch(ctx, nil); err != nil {
+	if err := worker.WriteBatch(ctx, app.ResultBatch{}); err != nil {
 		t.Fatalf("WriteBatch empty: %v", err)
 	}
 	if got := srv.messages(); len(got) != 0 {
@@ -173,15 +167,7 @@ func TestLogWorkerDropsQueuedMessagesOnCancelWithoutResendingAfterRestart(t *tes
 	srv.t = t
 	httpSrv := testkit.NewServer(t, srv)
 	client := clientFor(httpSrv.URL)
-	store := testkit.NewFakeSetupRecords()
-	record, err := app.NewSetupRecord("1", "1000", app.LocaleEnglish)
-	if err != nil {
-		t.Fatalf("NewSetupRecord: %v", err)
-	}
-	record.LogChannelID = "9900"
-	if err := store.WriteSetup(t.Context(), record); err != nil {
-		t.Fatalf("WriteSetup: %v", err)
-	}
+	store := logStore(t, logForum)
 
 	waitStarted := make(chan struct{})
 	wait := func(ctx context.Context, _ time.Duration) error {
@@ -190,7 +176,7 @@ func TestLogWorkerDropsQueuedMessagesOnCancelWithoutResendingAfterRestart(t *tes
 		return ctx.Err()
 	}
 
-	writer, err := discord.NewLogWriter(store, client, wait, slog.New(slog.DiscardHandler))
+	writer, err := discord.NewLogWriter(store, store, client, client, wait, slog.New(slog.DiscardHandler))
 	if err != nil {
 		t.Fatalf("NewLogWriter: %v", err)
 	}
@@ -206,7 +192,7 @@ func TestLogWorkerDropsQueuedMessagesOnCancelWithoutResendingAfterRestart(t *tes
 		worker.Run(ctx)
 	}()
 
-	if err := worker.WriteBatch(ctx, []string{"waiting-1"}); err != nil {
+	if err := worker.WriteBatch(ctx, logBatch("lever", "waiting-1")); err != nil {
 		t.Fatalf("WriteBatch 1: %v", err)
 	}
 	select {
@@ -214,14 +200,14 @@ func TestLogWorkerDropsQueuedMessagesOnCancelWithoutResendingAfterRestart(t *tes
 	case <-time.After(2 * time.Second):
 		t.Fatal("timed out waiting for 429 wait")
 	}
-	if err := worker.WriteBatch(ctx, []string{"waiting-2"}); err != nil {
+	if err := worker.WriteBatch(ctx, logBatch("lever", "waiting-2")); err != nil {
 		t.Fatalf("WriteBatch 2: %v", err)
 	}
 
 	cancel()
 	<-done
 
-	restartedWriter, err := discord.NewLogWriter(store, client, func(context.Context, time.Duration) error { return nil }, slog.New(slog.DiscardHandler))
+	restartedWriter, err := discord.NewLogWriter(store, store, client, client, func(context.Context, time.Duration) error { return nil }, slog.New(slog.DiscardHandler))
 	if err != nil {
 		t.Fatalf("NewLogWriter restarted: %v", err)
 	}
@@ -252,7 +238,7 @@ func TestLogWorkerLogsWarnWhenBatchCannotReadSetupAndContinues(t *testing.T) {
 
 	logs := &notifyWriter{written: make(chan struct{}, 4)}
 	logger := slog.New(slog.NewTextHandler(logs, nil))
-	writer, err := discord.NewLogWriter(store, client, func(context.Context, time.Duration) error { return nil }, logger)
+	writer, err := discord.NewLogWriter(store, store, client, client, func(context.Context, time.Duration) error { return nil }, logger)
 	if err != nil {
 		t.Fatalf("NewLogWriter: %v", err)
 	}
@@ -268,7 +254,7 @@ func TestLogWorkerLogsWarnWhenBatchCannotReadSetupAndContinues(t *testing.T) {
 		worker.Run(ctx)
 	}()
 
-	if err := worker.WriteBatch(ctx, []string{"sensitive-entry"}); err != nil {
+	if err := worker.WriteBatch(ctx, logBatch("lever", "sensitive-entry")); err != nil {
 		t.Fatalf("WriteBatch: %v", err)
 	}
 	select {

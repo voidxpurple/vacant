@@ -19,7 +19,7 @@ type LogWorker struct {
 	notify chan struct{}
 
 	mu    sync.Mutex
-	queue [][]string
+	queue []app.ResultBatch
 }
 
 func NewLogWorker(writer *LogWriter, log *slog.Logger) (*LogWorker, error) {
@@ -33,14 +33,14 @@ func NewLogWorker(writer *LogWriter, log *slog.Logger) (*LogWorker, error) {
 	}, nil
 }
 
-func (w *LogWorker) WriteBatch(ctx context.Context, contents []string) error {
-	if len(contents) == 0 {
+func (w *LogWorker) WriteBatch(ctx context.Context, batch app.ResultBatch) error {
+	if len(batch.Entries) == 0 {
 		return nil
 	}
 	if err := ctx.Err(); err != nil {
 		return fmt.Errorf("write log batch: %w", err)
 	}
-	batch := slices.Clone(contents)
+	batch.Entries = slices.Clone(batch.Entries)
 	w.mu.Lock()
 	w.queue = append(w.queue, batch)
 	w.mu.Unlock()
@@ -71,14 +71,14 @@ func (w *LogWorker) Run(ctx context.Context) {
 	}
 }
 
-func (w *LogWorker) nextBatch() ([]string, bool) {
+func (w *LogWorker) nextBatch() (app.ResultBatch, bool) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	if len(w.queue) == 0 {
-		return nil, false
+		return app.ResultBatch{}, false
 	}
 	batch := w.queue[0]
-	w.queue[0] = nil
+	w.queue[0] = app.ResultBatch{}
 	w.queue = w.queue[1:]
 	if len(w.queue) == 0 {
 		w.queue = nil

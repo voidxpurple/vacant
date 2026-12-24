@@ -85,8 +85,9 @@ Select only these bot permissions ([permissions][perms]):
   text of its guide post was deleted and writes a new guide (R-042). Setup
   does not require it, and nothing fails without it.
 
-View Channel, Send Messages and Manage Channels are also what the bot needs
-in the server to create the log channel (R-041, step 4).
+View Channel, Send Messages, Send Messages in Threads and Manage Channels
+are also what the bot needs in the server to create the log forum (R-041,
+step 4).
 
 Do not select Administrator, Manage Server, Manage Messages, Manage Roles or
 Mention Everyone. The bot needs none of them. The one exception for Manage
@@ -101,8 +102,8 @@ When `/vacant setup` creates the forum (step 4), keep all permissions above
 on the bot in the server so Discord allows the channel overwrites (R-008).
 If you create the forum by hand and pass it to `forum`, you may instead
 grant the six forum permissions (and Read Message History) only in that
-channel, while keeping View Channel, Send Messages and Manage Channels in
-the server for the log channel.
+channel, while keeping View Channel, Send Messages, Send Messages in Threads
+and Manage Channels in the server for the log forum.
 
 ## 4. Set up the forum channel and the language
 
@@ -136,12 +137,15 @@ exactly 20 tags.
 
 Setup also creates two more things:
 
-- The log channel, a text channel named `vacant-log` (`log-vacant` in
-  `pt-BR`) that only administrators and the bot see. The bot records there
-  why each job was published or rejected (R-041). Without View Channel,
-  Send Messages or Manage Channels in the server, setup still succeeds and
-  its reply says that the log channel was not created. A recorded channel
-  that exists is kept, with no rename.
+- The log forum, a Forum channel named `🧾｜logs-jobs` (`🧾｜logs-vagas` in
+  `pt-BR`; Discord may lowercase it) that only administrators and the bot
+  see. It holds one post for each source, and the bot comments there why
+  each job was published, listed or rejected (R-041). Without View Channel,
+  Send Messages, Send Messages in Threads or Manage Channels in the server,
+  setup still succeeds and its reply says that the log forum was not
+  created. A recorded forum that exists is kept, with no rename. A server
+  set up by an earlier version keeps its old log text channel, which the bot
+  no longer writes to: delete it by hand.
 - The guide post, pinned in the forum, that explains to members how Vacant
   works (R-042).
 
@@ -344,8 +348,10 @@ started as in section 6.
   shows a sample post in Portuguese, and running `/vacant configurar` with
   `idioma` set to `English` (`en`) restores the `en` tags, guide and
   commands.
-- [ ] After `/vacant setup`, the text channel `vacant-log` exists, and a
-  member without the Administrator permission does not see it.
+- [ ] After `/vacant setup`, the forum `🧾｜logs-jobs` exists, and a member
+  without the Administrator permission does not see it.
+- [ ] After a collection run with results, the log forum holds one post for
+  each source, with one comment for each job.
 - [ ] After `/vacant setup`, the forum holds one pinned post titled
   `How Vacant works`; a second setup does not add another.
 - [ ] A member runs `/notify set`, picks an area in the menu and receives

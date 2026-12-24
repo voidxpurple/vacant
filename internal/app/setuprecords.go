@@ -24,7 +24,7 @@ type SetupRecord struct {
 	GuildID       string
 	ForumID       string
 	Locale        string
-	LogChannelID  string
+	LogForumID    string
 	GuideThreadID string
 	GuideTextHash string
 }
@@ -83,9 +83,15 @@ type SetupStore interface {
 	WriteSetup(ctx context.Context, record SetupRecord) error
 }
 
+type LogPostStore interface {
+	LogPostThread(ctx context.Context, source string) (string, bool, error)
+	RecordLogPostThread(ctx context.Context, source, threadID string) error
+}
+
 type RecordStore interface {
 	SetupStore
 	RoleStore
+	LogPostStore
 }
 
 type RoleReader interface {

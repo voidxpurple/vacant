@@ -17,6 +17,7 @@ func logEnglishMessages() app.Messages {
 	m := englishMessages()
 	m[app.RoleKey(app.RoleKindLevel, string(domain.LevelSenior))] = "Senior"
 	m[app.MessageLogUnknown] = "Unknown"
+	m[app.MessageLogPostIntro] = "Results of {source}"
 	m[app.MessageLogResultPublished] = "Published"
 	m[app.MessageLogResultListed] = "Listed"
 	m[app.MessageLogResultRejected] = "Rejected"
@@ -49,6 +50,7 @@ func logPortugueseMessages() app.Messages {
 	m[app.MessageTitleWorldwide] = "Mundo"
 	m[app.RoleKey(app.RoleKindLevel, string(domain.LevelSenior))] = "S\u00eanior"
 	m[app.MessageLogUnknown] = "Desconhecido"
+	m[app.MessageLogPostIntro] = "Resultados de {source}"
 	m[app.MessageLogResultPublished] = "Publicada"
 	m[app.MessageLogResultListed] = "Listada"
 	m[app.MessageLogResultRejected] = "Rejeitada"
@@ -272,6 +274,23 @@ func TestLogRendererUsesPortugueseLocaleWhileKeepingReasonCodeStable(t *testing.
 		if !slices.Contains(lines, want) {
 			t.Fatalf("missing line %q in:\n%s", want, got)
 		}
+	}
+}
+
+func TestLogRendererNamesTheSourceInTheIntroOfItsBatch(t *testing.T) {
+	renderer, err := app.NewLogRenderer(logEnglishMessages())
+	if err != nil {
+		t.Fatalf("NewLogRenderer: %v", err)
+	}
+	entry := app.LogEntry{Result: app.LogResultRejected, Reason: string(domain.ReasonStale)}
+
+	batch := renderer.RenderBatch("some_source", []app.LogEntry{entry})
+
+	if batch.Source != "some_source" || batch.Intro != `Results of some\_source` {
+		t.Fatalf("batch = %q with intro %q, want the name escaped in the intro only", batch.Source, batch.Intro)
+	}
+	if !slices.Equal(batch.Entries, []string{renderer.RenderEntry(entry)}) {
+		t.Fatalf("entries = %v, want the rendered entry", batch.Entries)
 	}
 }
 

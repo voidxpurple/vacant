@@ -36,6 +36,7 @@ type logFlowServer struct {
 	published   chan struct{}
 	delivered   chan logFlowMessage
 	logMessages []logFlowMessage
+	logPosts    []string
 }
 
 func (s *logFlowServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -65,7 +66,25 @@ func (s *logFlowServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if s.published != nil {
 			close(s.published)
 		}
-	case r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "/channels/9900/messages"):
+	case r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "/channels/9900/threads"):
+		var body struct {
+			Name string `json:"name"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			s.t.Errorf("decode log post: %v", err)
+		}
+		s.mu.Lock()
+		s.logPosts = append(s.logPosts, body.Name)
+		s.mu.Unlock()
+		s.writeJSON(w, http.StatusCreated, map[string]any{
+			"id": "9950", "type": 11, "guild_id": "1", "name": body.Name, "parent_id": "9900", "owner_id": "500",
+			"message": map[string]any{
+				"id": "9950", "channel_id": "9950", "type": 0, "content": "",
+				"timestamp": "2026-12-22T12:00:00Z",
+				"author":    map[string]any{"id": "500", "username": "vacant", "discriminator": "0"},
+			},
+		})
+	case r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "/channels/9950/messages"):
 		s.mu.Lock()
 		limit := !s.rateLimited
 		s.rateLimited = true
@@ -87,7 +106,7 @@ func (s *logFlowServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			s.t.Errorf("decode log message: %v", err)
 		}
 		msg := logFlowMessage{
-			channelID: "9900",
+			channelID: "9950",
 			content:   body.Content,
 			flags:     body.Flags,
 			allowed:   body.AllowedMentions,
@@ -97,7 +116,7 @@ func (s *logFlowServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		ch := s.delivered
 		s.mu.Unlock()
 		s.writeJSON(w, http.StatusOK, map[string]any{
-			"id": "8001", "channel_id": "9900", "type": 0, "content": body.Content,
+			"id": "8001", "channel_id": "9950", "type": 0, "content": body.Content,
 			"timestamp": "2026-12-22T12:00:00Z",
 			"author":    map[string]any{"id": "500", "username": "vacant", "discriminator": "0"},
 		})
@@ -116,7 +135,7 @@ func (s *logFlowServer) writeJSON(w http.ResponseWriter, status int, value any) 
 	}
 }
 
-func seedLogChannel(t *testing.T, dbPath, channelID string) {
+func seedLogForum(t *testing.T, dbPath, forumID string) {
 	t.Helper()
 	db, err := storage.Open(t.Context(), storage.DSN(dbPath))
 	if err != nil {
@@ -132,7 +151,7 @@ func seedLogChannel(t *testing.T, dbPath, channelID string) {
 	if err != nil {
 		t.Fatalf("NewSetupRecord: %v", err)
 	}
-	record.LogChannelID = channelID
+	record.LogForumID = forumID
 	if err := records.WriteSetup(t.Context(), record); err != nil {
 		t.Fatalf("WriteSetup: %v", err)
 	}
@@ -141,7 +160,7 @@ func seedLogChannel(t *testing.T, dbPath, channelID string) {
 func TestCompositionRootWiresResultLogAndSendsApartFromRun(t *testing.T) {
 	clock := &fixedClock{now: time.Date(2026, 12, 22, 12, 0, 0, 0, time.UTC)}
 	dbPath := seedDatabase(t, clock)
-	seedLogChannel(t, dbPath, "9900")
+	seedLogForum(t, dbPath, "9900")
 
 	published := make(chan struct{})
 	delivered := make(chan logFlowMessage, 2)
@@ -297,7 +316,11 @@ func TestCompositionRootWiresResultLogAndSendsApartFromRun(t *testing.T) {
 
 	srv.mu.Lock()
 	msgs := slices.Clone(srv.logMessages)
+	posts := slices.Clone(srv.logPosts)
 	srv.mu.Unlock()
+	if !slices.Equal(posts, []string{"fake"}) {
+		t.Fatalf("log posts = %v, want one named after the source", posts)
+	}
 	if len(msgs) != 2 {
 		t.Fatalf("logMessages = %+v, want 2 messages (one per job)", msgs)
 	}

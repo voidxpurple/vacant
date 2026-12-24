@@ -52,7 +52,7 @@ func TestMigrateAddsGuidePostColumnsAndKeepsExistingSetup(t *testing.T) {
 		t.Fatalf("ReadSetup: %v", err)
 	}
 	if !found || got.GuildID != "guild-1" || got.ForumID != "forum-1" || got.Locale != "pt-BR" ||
-		got.LogChannelID != "log-1" || got.GuideThreadID != "" || got.GuideTextHash != "" {
+		got.LogForumID != "" || got.GuideThreadID != "" || got.GuideTextHash != "" {
 		t.Fatalf("ReadSetup = %+v, %v; want existing row kept with empty guide fields", got, found)
 	}
 }

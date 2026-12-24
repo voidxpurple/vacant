@@ -2,26 +2,55 @@ package testkit
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"slices"
 
 	"vacant/internal/app"
 )
 
-var (
-	_ app.SetupStore = (*FakeSetupRecords)(nil)
-	_ app.RoleStore  = (*FakeSetupRecords)(nil)
-)
+var _ app.RecordStore = (*FakeSetupRecords)(nil)
 
 type FakeSetupRecords struct {
-	setup    app.SetupRecord
-	hasSetup bool
-	roles    []app.RoleRecord
-	err      error
+	setup     app.SetupRecord
+	hasSetup  bool
+	roles     []app.RoleRecord
+	logPosts  map[string]string
+	err       error
+	recordErr error
 }
 
-func NewFakeSetupRecords() *FakeSetupRecords { return &FakeSetupRecords{} }
+func NewFakeSetupRecords() *FakeSetupRecords {
+	return &FakeSetupRecords{logPosts: map[string]string{}}
+}
 
 func (s *FakeSetupRecords) FailWith(err error) { s.err = err }
+
+func (s *FakeSetupRecords) FailRecordLogPostWith(err error) { s.recordErr = err }
+
+func (s *FakeSetupRecords) LogPostThread(_ context.Context, source string) (string, bool, error) {
+	if s.err != nil {
+		return "", false, s.err
+	}
+	threadID, found := s.logPosts[source]
+	return threadID, found, nil
+}
+
+func (s *FakeSetupRecords) RecordLogPostThread(_ context.Context, source, threadID string) error {
+	if err := errors.Join(s.err, s.recordErr); err != nil {
+		return err
+	}
+	if source == "" || threadID == "" {
+		return errors.New("a log post needs a source and a thread id")
+	}
+	for other, stored := range s.logPosts {
+		if other != source && stored == threadID {
+			return fmt.Errorf("thread %s is the log post of %s", threadID, other)
+		}
+	}
+	s.logPosts[source] = threadID
+	return nil
+}
 
 func (s *FakeSetupRecords) ReadSetup(_ context.Context) (app.SetupRecord, bool, error) {
 	if s.err != nil {

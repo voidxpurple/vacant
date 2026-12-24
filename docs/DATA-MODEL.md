@@ -53,6 +53,7 @@ ADR, the change is a proposal; no spec or ADR is edited here.
 | `member_filter_contract_type` | exists  | one contract type of a member filter |
 | `member_filter_location`      | exists  | one location of a member filter      |
 | `pending_dm`                  | exists  | one queued DM delivery for a job     |
+| `log_post`                    | exists  | the log forum post of one source     |
 
 A `source` table and a `company` table are not proposed (decision F).
 
@@ -180,14 +181,14 @@ their `pending` state without being rejected on re-evaluation.
 The key of `rejection` is `{source_name, source_url, reason}` (migration
 0002). The column `id` of migration 0001 is gone.
 
-### 2.6 Table setup (exists, migrations 0003, 0008 and 0009)
+### 2.6 Table setup (exists, migrations 0003, 0008, 0009 and 0015)
 
 | Attribute         | Type | Null | Rule that gives it                        |
 | ----------------- | ---- | ---- | ----------------------------------------- |
 | `guild_id`        | TEXT | no   | 004 R-008: "the bot records the guild id" |
 | `forum_id`        | TEXT | no   | 004 R-008: the forum id                   |
 | `locale`          | TEXT | no   | 004 R-008, R-018: `pt-BR` or `en`         |
-| `log_channel_id`  | TEXT | yes  | 004 R-041: private log channel id         |
+| `log_forum_id`    | TEXT | yes  | 004 R-041: private log forum id           |
 | `guide_thread_id` | TEXT | yes  | 004 R-042: pinned guide thread id         |
 | `guide_text_hash` | TEXT | yes  | 004 R-042: hash of guide title and body   |
 
@@ -355,7 +356,7 @@ erDiagram
         text guild_id
         text forum_id
         text locale
-        text log_channel_id "null, unique"
+        text log_forum_id "null, unique"
         text guide_thread_id "null, unique"
         text guide_text_hash "null"
     }
@@ -393,15 +394,34 @@ erDiagram
         text fingerprint PK, FK
         int created_at
     }
+    LOG_POST {
+        text source_name PK
+        text thread_id "unique"
+    }
 ```
 
-`REJECTION`, `SETUP` and `ROLE` have no line to another table, on purpose.
+`REJECTION`, `SETUP`, `ROLE` and `LOG_POST` have no line to another table,
+on purpose.
 
 - A rejected posting is never stored as a job, so `rejection` has nothing
   to refer to (005 R-010).
 - `setup` holds the one guild. A role belongs to that guild, so `role` has
   no `guild_id`; 004 R-008 ("One guild") refuses a second guild, so the
   column would hold one value in every row.
+- A source is an entry of the source list of the bot and is not a table
+  (decision F). A source gets a `log_post` row at its first logged result,
+  whether or not any of its jobs is stored.
+
+### 2.13 Table log_post (exists, migration 0014)
+
+| Attribute     | Type | Null | Rule that gives it                   |
+| ------------- | ---- | ---- | ------------------------------------ |
+| `source_name` | TEXT | no   | 004 R-041: one post for each source  |
+| `thread_id`   | TEXT | no   | 004 R-041: "records its thread id"   |
+
+The forum is not stored in the row: `setup` holds the one log forum. When a
+forum is replaced, Discord answers that the recorded post does not exist and
+the bot records the new one in the same row.
 
 ## 3. Keys and dependencies
 
@@ -519,12 +539,12 @@ R-010: a posting rejected later for another reason is a new row).
 ### 3.4 Table setup
 
 One row (004 R-008, "One guild"). Candidate keys: `{guild_id}`, `{forum_id}`,
-`{log_channel_id}` and `{guide_thread_id}` (for a setup with a log channel or
+`{log_forum_id}` and `{guide_thread_id}` (for a setup with a log forum or
 guide post; SQLite allows null in a `UNIQUE` index).
-`guild_id -> forum_id, locale, log_channel_id, guide_thread_id, guide_text_hash`
+`guild_id -> forum_id, locale, log_forum_id, guide_thread_id, guide_text_hash`
 is 004 R-008, R-041 and R-042: the record holds one forum, one locale, at most
-one log channel and at most one guide thread with its text hash per guild.
-`forum_id -> guild_id`, `log_channel_id -> guild_id` and
+one log forum and at most one guide thread with its text hash per guild.
+`forum_id -> guild_id`, `log_forum_id -> guild_id` and
 `guide_thread_id -> guild_id` hold in Discord (a channel or thread belongs to
 one guild); they are not rules of the project. No other dependency: the locale
 is a choice of the maintainer.
@@ -569,6 +589,14 @@ No join dependency is stated or assumed beyond those that the keys imply,
 in any table. The only decomposition the rules suggest, the salary group
 or the location group split from `job`, is a decision (B), not a
 dependency of the data.
+
+### 3.9 Table log_post
+
+Candidate keys: `{source_name}` (004 R-041, one post for each source) and
+`{thread_id}` (a Discord thread id is unique). Functional dependencies:
+`source_name -> thread_id` and `thread_id -> source_name`, both only from the
+keys. No multivalued dependency. The table is in every form of 4.1, 6NF
+included.
 
 ## 4. Normal forms
 
@@ -692,12 +720,12 @@ figure CHECKs of 0002 are domain constraints and do not change that.
 - 6NF: yes. The table is a key and one attribute, `rejected_at`. (In 0001
   it was no: four attributes besides `id`.)
 
-**Setup (migrations 0003, 0008 and 0009).**
+**Setup (migrations 0003, 0009 and 0015).**
 
-- 1NF to 5NF, ETNF: yes. The keys `guild_id`, `forum_id`, `log_channel_id` and
+- 1NF to 5NF, ETNF: yes. The keys `guild_id`, `forum_id`, `log_forum_id` and
   `guide_thread_id` hold all dependencies.
 - DKNF: yes. `locale` and non-empty checks (`guild_id <> ''`, `forum_id <> ''`,
-  `log_channel_id IS NULL OR log_channel_id <> ''`,
+  `log_forum_id IS NULL OR log_forum_id <> ''`,
   `guide_thread_id IS NULL OR guide_thread_id <> ''`,
   `guide_text_hash IS NULL OR guide_text_hash <> ''`) are domain constraints;
   "at most one row" is a key constraint (`setup_one_row`).
@@ -822,10 +850,12 @@ Done by migration 0001 or 0002 (the tables as 0002 leaves them):
 - A value of a child row is not empty.
 - `job_framework.framework` is in the catalog `('Nest.js')` (migration
   0006, 003 R-005, R-006).
-- `setup` (migrations 0003, 0008 and 0009, 004 R-008, R-041, R-042): unique
+- `setup` (migrations 0003, 0009 and 0015, 004 R-008, R-041, R-042): unique
   non-empty `guild_id` and `forum_id`, `locale` in `('pt-BR', 'en')`, unique
-  null or non-empty `log_channel_id` and `guide_thread_id`, null or non-empty
+  null or non-empty `log_forum_id` and `guide_thread_id`, null or non-empty
   `guide_text_hash`, and `setup_one_row` enforcing at most one row.
+- `log_post` (migration 0014, 004 R-041): one non-empty `thread_id` for each
+  non-empty `source_name`, and no thread for two sources.
 - `member_filter`, its six child tables and `pending_dm` (migrations 0007
   and 0011, 004 R-037): non-empty `user_id`, `include_no_stack` in
   `(0, 1)`, catalog CHECKs on `area`, `level`, `work_model`,
@@ -1352,3 +1382,8 @@ It rebuilds `job` and its direct child tables (`stack_language`,
 `remote_country`, `job_framework`, `pending_dm`) in one transaction under
 `foreign_keys(1)`, keeping every stored job, child row, filter and index
 intact without changing keys, dependencies or normal forms.
+
+Note, 2026-12-24: migration 0014 adds `log_post`, and migration 0015 adds
+`log_forum_id` (nullable, unique, non-empty when set) to `setup` and drops
+`log_channel_id`. A configured server keeps its setup row with no log forum
+until `/vacant setup` runs again. The old text channel stays in Discord.

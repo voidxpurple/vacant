@@ -71,7 +71,7 @@ func RunSetupRoleContract(t *testing.T, open func(tb testing.TB) SetupRoleHarnes
 	t.Run("a written setup record is the same after a reopen", func(t *testing.T) {
 		h := open(t)
 		want := mustSetup(t, "guild-1", "forum-1", app.LocalePortuguese)
-		want.LogChannelID = "log-1"
+		want.LogForumID = "log-1"
 		want.GuideThreadID = "guide-1"
 		want.GuideTextHash = "hash-1"
 		mustNil(t, "WriteSetup", h.Setup.WriteSetup(ctx, want))
@@ -82,7 +82,7 @@ func RunSetupRoleContract(t *testing.T, open func(tb testing.TB) SetupRoleHarnes
 		}
 	})
 
-	t.Run("a setup record without a log channel is preserved across reopen", func(t *testing.T) {
+	t.Run("a setup record without a log forum is preserved across reopen", func(t *testing.T) {
 		h := open(t)
 		want := mustSetup(t, "guild-1", "forum-1", app.LocaleEnglish)
 		mustNil(t, "WriteSetup", h.Setup.WriteSetup(ctx, want))
