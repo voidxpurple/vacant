@@ -318,7 +318,46 @@ func (c *CollectJobs) collectSingle(
 	observed.fetched = true
 	queued, failures, entries := c.processBatch(ctx, raws, seen, &observed, report, traitsOf(source))
 	observed.complete = len(failures) == 0
+	closed, err := c.closedStoredJobs(ctx, source, observed.seen)
+	if err != nil {
+		failures = append(failures, err)
+	}
+	observed.closed = append(observed.closed, closed...)
 	return queued, failures, observed, entries
+}
+
+func (c *CollectJobs) closedStoredJobs(
+	ctx context.Context, source JobSource, listed []domain.Fingerprint,
+) ([]domain.Fingerprint, error) {
+	checker, ok := source.(StoredJobChecker)
+	if !ok || c.gone == nil {
+		return nil, nil
+	}
+	open, err := c.gone.repository.OpenJobs(ctx, source.Name())
+	if err != nil {
+		return nil, fmt.Errorf("list the open jobs of %s: %w", source.Name(), err)
+	}
+	unlisted := slices.DeleteFunc(open, func(job OpenJob) bool {
+		return slices.Contains(listed, job.Fingerprint)
+	})
+	if len(unlisted) == 0 {
+		return nil, nil
+	}
+	urls := make([]string, len(unlisted))
+	for i, job := range unlisted {
+		urls[i] = job.SourceURL
+	}
+	closedURLs, err := checker.ClosedURLs(ctx, urls)
+	if err != nil {
+		return nil, fmt.Errorf("check the stored jobs of %s: %w", source.Name(), err)
+	}
+	var closed []domain.Fingerprint
+	for _, job := range unlisted {
+		if slices.Contains(closedURLs, job.SourceURL) {
+			closed = append(closed, job.Fingerprint)
+		}
+	}
+	return closed, nil
 }
 
 func (c *CollectJobs) collectCompanies(

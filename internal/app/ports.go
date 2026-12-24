@@ -84,6 +84,10 @@ type GoneDeclarer interface {
 	Gone() GoneDeclaration
 }
 
+type StoredJobChecker interface {
+	ClosedURLs(ctx context.Context, sourceURLs []string) ([]string, error)
+}
+
 type GoneActionState string
 
 const (
