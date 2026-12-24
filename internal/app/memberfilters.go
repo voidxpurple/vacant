@@ -1,6 +1,7 @@
 package app
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -116,20 +117,22 @@ func matchesStacks(
 	if len(allowed) == 0 {
 		return true
 	}
-	jobStacks := job.StackLanguages()
-	if len(jobStacks) == 0 {
+	if len(job.StackLanguages()) == 0 {
 		return includeNoStack
 	}
-	sqlIsComplement := len(jobStacks) > 1 && !isSQLJob(job)
-	for _, s := range jobStacks {
-		if s == domain.LanguageSQL && sqlIsComplement {
-			continue
-		}
-		if slices.Contains(allowed, s) {
-			return true
-		}
+	return slices.ContainsFunc(filterableStacks(job), func(s domain.ProgrammingLanguage) bool {
+		return slices.Contains(allowed, s)
+	})
+}
+
+func filterableStacks(job domain.Job) []domain.ProgrammingLanguage {
+	stacks := job.StackLanguages()
+	if len(stacks) < 2 || isSQLJob(job) {
+		return stacks
 	}
-	return false
+	return slices.DeleteFunc(stacks, func(s domain.ProgrammingLanguage) bool {
+		return s == domain.LanguageSQL
+	})
 }
 
 func isSQLJob(job domain.Job) bool {
@@ -141,14 +144,46 @@ func isSQLJob(job domain.Job) bool {
 	}
 }
 
-func MatchingMembers(job domain.Job, filters []MemberFilter) []string {
-	var out []string
-	for _, f := range filters {
-		if f.Matches(job) {
-			out = append(out, f.UserID)
+type MatchedFilter struct {
+	Filter NotifyDimension
+	Value  string
+}
+
+func (f MemberFilter) MatchedFilters(job domain.Job) []MatchedFilter {
+	return slices.Concat(
+		matchedValues(NotifyStacks, f.Stacks, filterableStacks(job)...),
+		matchedValues(NotifyAreas, f.Areas, job.Area()),
+		matchedValues(NotifyLevels, f.Levels, job.Level()),
+		matchedValues(NotifyWorkModels, f.WorkModels, job.WorkModel()),
+		matchedValues(NotifyContractTypes, f.ContractTypes, job.ContractType()),
+		matchedValues(NotifyLocations, f.Locations, JobNotifyLocation(job)),
+	)
+}
+
+func matchedValues[T ~string](filter NotifyDimension, saved []T, jobValues ...T) []MatchedFilter {
+	if len(saved) == 0 {
+		return nil
+	}
+	var out []MatchedFilter
+	for _, value := range jobValues {
+		if slices.Contains(saved, value) {
+			out = append(out, MatchedFilter{Filter: filter, Value: string(value)})
 		}
 	}
-	slices.Sort(out)
+	if len(out) == 0 {
+		return []MatchedFilter{{Filter: filter}}
+	}
+	return out
+}
+
+func MatchingMembers(job domain.Job, filters []MemberFilter) []MemberFilter {
+	var out []MemberFilter
+	for _, f := range filters {
+		if f.Matches(job) {
+			out = append(out, f)
+		}
+	}
+	slices.SortFunc(out, func(a, b MemberFilter) int { return cmp.Compare(a.UserID, b.UserID) })
 	return out
 }
 

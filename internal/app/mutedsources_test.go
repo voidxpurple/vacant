@@ -145,12 +145,12 @@ func TestMatchingMembersSkipsOnlyTheMembersWhoMutedTheSourceOfTheJob(t *testing.
 	onlyMuted := app.NewMemberFilter("only-muted")
 	onlyMuted.MutedSources = []string{"lever"}
 
-	got := app.MatchingMembers(job, []app.MemberFilter{
+	got := memberIDs(app.MatchingMembers(job, []app.MemberFilter{
 		backend("muted-it", "lever", job.SourceName()),
 		backend("muted-another", "lever"),
 		backend("muted-nothing"),
 		onlyMuted,
-	})
+	}))
 
 	if want := []string{"muted-another", "muted-nothing"}; !slices.Equal(got, want) {
 		t.Fatalf("MatchingMembers = %v, want %v", got, want)

@@ -315,12 +315,12 @@ func queueMatchingDMs(ctx context.Context, tx *sql.Tx, row storedJob, now int64)
 		return 0, fmt.Errorf("record thread: list member filters: %w", err)
 	}
 	queued := 0
-	for _, userID := range app.MatchingMembers(job, filters) {
+	for _, member := range app.MatchingMembers(job, filters) {
 		res, err := tx.ExecContext(ctx,
 			`INSERT INTO pending_dm (user_id, fingerprint, created_at)
 			VALUES (?, ?, ?)
 			ON CONFLICT (user_id, fingerprint) DO NOTHING`,
-			userID, row.fingerprint, now)
+			member.UserID, row.fingerprint, now)
 		if err != nil {
 			return 0, fmt.Errorf("record thread: queue pending DM: %w", err)
 		}
