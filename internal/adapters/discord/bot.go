@@ -153,7 +153,7 @@ type Bot struct {
 	guildID      string
 	startWait    Wait
 	tags         app.TagForum
-	ptBRTags     app.TagNames
+	tagNames     app.TagNames
 	runCtx       context.Context
 	inflight     sync.WaitGroup
 }
@@ -273,7 +273,7 @@ func NewBot(
 	}
 	registrar.commands = commands
 	publisher, err := NewForumPublisher(store, client, client,
-		RetryPolicy{MaxAttempts: publishAttempts, Backoff: publishBackoff}, Sleep)
+		RetryPolicy{MaxAttempts: publishAttempts, Backoff: publishBackoff}, Sleep, log)
 	if err != nil {
 		return nil, fmt.Errorf("forum publisher: %w", err)
 	}
@@ -335,7 +335,7 @@ func NewBot(
 			settings.onDMNotifier(dmWorker)
 		}
 	}
-	if found && locale == app.LocalePortuguese && record.ForumID != "" {
+	if found && record.ForumID != "" {
 		forumID, err := snowflake.Parse(record.ForumID)
 		if err != nil {
 			return nil, fmt.Errorf("forum id of the setup record: %w", err)
@@ -344,12 +344,12 @@ func NewBot(
 		if err != nil {
 			return nil, fmt.Errorf("forum tags: %w", err)
 		}
-		ptBRTags, err := app.NewTagNames(bundles[locale])
+		tagNames, err := app.NewTagNames(bundles[locale])
 		if err != nil {
 			return nil, fmt.Errorf("tag names of locale %q: %w", locale, err)
 		}
 		bot.tags = forumTags
-		bot.ptBRTags = ptBRTags
+		bot.tagNames = tagNames
 	}
 	bot.session = NewSession(cfg.DiscordToken, log, settings.create, WithEventHandler(bot.onEvent))
 	if settings.onProbe != nil {
@@ -446,6 +446,7 @@ func (b *Bot) Start(ctx context.Context) error {
 	}
 	b.log.InfoContext(ctx, "discord commands registered")
 	b.renameLegacyContractTags(ctx)
+	b.renameOperationsTag(ctx)
 	b.cleanupLegacyRoles(ctx)
 	b.ensureGuidePost(ctx)
 	if b.dmWorker != nil || b.logWorker != nil {
@@ -479,16 +480,25 @@ func (b *Bot) waitDown(ctx context.Context, d time.Duration) error {
 }
 
 func (b *Bot) renameLegacyContractTags(ctx context.Context) {
-	if b.tags == nil {
+	if b.tags == nil || b.locale != app.LocalePortuguese {
 		return
 	}
-	if err := app.RenameContractTags(ctx, b.tags, b.ptBRTags); err != nil {
+	if err := app.RenameContractTags(ctx, b.tags, b.tagNames); err != nil {
 		var renameErr *app.ContractTagRenameError
 		if errors.As(err, &renameErr) {
 			b.log.ErrorContext(ctx, "cannot rename contract tags", "tags", renameErr.Tags, "error", renameErr.Err)
 			return
 		}
 		b.log.ErrorContext(ctx, "cannot rename contract tags", "error", err)
+	}
+}
+
+func (b *Bot) renameOperationsTag(ctx context.Context) {
+	if b.tags == nil {
+		return
+	}
+	if err := app.RenameOperationsTag(ctx, b.tags, b.tagNames); err != nil {
+		b.log.ErrorContext(ctx, "cannot rename the operations tag", "error", err)
 	}
 }
 

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"strconv"
 	"time"
@@ -48,6 +49,7 @@ type ForumPublisher struct {
 	threads  rest.Threads
 	retry    RetryPolicy
 	wait     Wait
+	log      *slog.Logger
 }
 
 func NewForumPublisher(
@@ -56,6 +58,7 @@ func NewForumPublisher(
 	threads rest.Threads,
 	retry RetryPolicy,
 	wait Wait,
+	log *slog.Logger,
 ) (*ForumPublisher, error) {
 	switch {
 	case setup == nil:
@@ -66,6 +69,8 @@ func NewForumPublisher(
 		return nil, errors.New("forum publisher needs a threads client")
 	case wait == nil:
 		return nil, errors.New("forum publisher needs a wait function")
+	case log == nil:
+		return nil, errors.New("forum publisher needs a logger")
 	case retry.MaxAttempts < 1:
 		return nil, fmt.Errorf("forum publisher needs at least 1 attempt, got %d", retry.MaxAttempts)
 	case retry.Backoff <= 0:
@@ -77,6 +82,7 @@ func NewForumPublisher(
 		threads:  threads,
 		retry:    retry,
 		wait:     wait,
+		log:      log,
 	}, nil
 }
 
@@ -111,7 +117,7 @@ func (p *ForumPublisher) Publish(ctx context.Context, post app.Post) (string, er
 	if err != nil {
 		return "", err
 	}
-	tagIDs, err := p.resolveTags(ctx, forumID, post.Tags)
+	tagIDs, err := p.resolveTags(ctx, forumID, post)
 	if err != nil {
 		return "", err
 	}
@@ -140,7 +146,7 @@ func (p *ForumPublisher) Publish(ctx context.Context, post app.Post) (string, er
 	return created.ID().String(), nil
 }
 
-func (p *ForumPublisher) resolveTags(ctx context.Context, forumID snowflake.ID, names []string) ([]snowflake.ID, error) {
+func (p *ForumPublisher) resolveTags(ctx context.Context, forumID snowflake.ID, post app.Post) ([]snowflake.ID, error) {
 	var forum discord.GuildForumChannel
 	err := p.withRetry(ctx, func() error {
 		var readErr error
@@ -154,13 +160,17 @@ func (p *ForumPublisher) resolveTags(ctx context.Context, forumID snowflake.ID, 
 	for _, tag := range forum.AvailableTags {
 		byName[tag.Name] = tag.ID
 	}
-	ids := make([]snowflake.ID, 0, len(names))
-	for _, name := range names {
+	ids := make([]snowflake.ID, 0, len(post.Tags))
+	for _, name := range post.Tags {
 		id, found := byName[name]
-		if !found {
+		switch {
+		case found:
+			ids = append(ids, id)
+		case name == post.AreaTag:
+			p.log.WarnContext(ctx, "the forum lacks the area tag; posting without it", "tag", name, "forum", forumID)
+		default:
 			return nil, &UnknownTagError{Tag: name, Forum: forumID}
 		}
-		ids = append(ids, id)
 	}
 	return ids, nil
 }
