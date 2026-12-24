@@ -154,10 +154,11 @@ Setup also creates two more things:
 - The log forum, a Forum channel named `🧾｜logs-jobs` (`🧾｜logs-vagas` in
   `pt-BR`; Discord may lowercase it) that only administrators and the bot
   see. It holds one post for each source, and the bot comments there why
-  each job was published, listed or rejected (R-041). Without View Channel,
-  Send Messages, Send Messages in Threads or Manage Channels in the server,
-  setup still succeeds and its reply says that the log forum was not
-  created. A recorded forum that exists is kept, with no rename. A server
+  each job was published, listed or rejected (R-041). One more post gets a
+  summary of the notification counts after each UTC day (R-046). Without
+  View Channel, Send Messages, Send Messages in Threads or Manage Channels in
+  the server, setup still succeeds and its reply says that the log forum was
+  not created. A recorded forum that exists is kept, with no rename. A server
   set up by an earlier version keeps its old log text channel, which the bot
   no longer writes to: delete it by hand.
 - The guide post, pinned in the forum, that explains to members how Vacant
