@@ -181,10 +181,60 @@ func (r *MemberFilterRepository) PendingDMs(ctx context.Context) ([]app.PendingD
 	if err := rows.Close(); err != nil {
 		return nil, errors.Join(fmt.Errorf("list pending DMs: close: %w", err), rollback(tx))
 	}
+	matched, err := listMatchedFilters(ctx, tx)
+	if err != nil {
+		return nil, errors.Join(fmt.Errorf("list pending DMs: %w", err), rollback(tx))
+	}
+	for i, dm := range out {
+		out[i].Matched = matched[pendingDMKey{userID: dm.UserID, fingerprint: dm.Fingerprint}]
+	}
 	if err := tx.Commit(); err != nil {
 		return nil, fmt.Errorf("list pending DMs: commit: %w", err)
 	}
 	return out, nil
+}
+
+type pendingDMKey struct {
+	userID      string
+	fingerprint domain.Fingerprint
+}
+
+func insertMatchedFilters(
+	ctx context.Context, tx *sql.Tx, userID, fingerprint string, matched []app.MatchedFilter,
+) error {
+	for position, match := range matched {
+		if err := insertOne(tx.ExecContext(ctx,
+			`INSERT INTO pending_dm_match (user_id, fingerprint, position, filter, value)
+			VALUES (?, ?, ?, ?, NULLIF(?, ''))`,
+			userID, fingerprint, position, string(match.Filter), match.Value)); err != nil {
+			return fmt.Errorf("insert matched filter: %w", err)
+		}
+	}
+	return nil
+}
+
+func listMatchedFilters(ctx context.Context, q querier) (map[pendingDMKey][]app.MatchedFilter, error) {
+	rows, err := q.QueryContext(ctx, `SELECT user_id, fingerprint, filter, COALESCE(value, '')
+		FROM pending_dm_match
+		ORDER BY user_id, fingerprint, position`)
+	if err != nil {
+		return nil, fmt.Errorf("list matched filters: %w", err)
+	}
+	matched := map[pendingDMKey][]app.MatchedFilter{}
+	for rows.Next() {
+		var (
+			key   pendingDMKey
+			match app.MatchedFilter
+		)
+		if err := rows.Scan(&key.userID, &key.fingerprint, &match.Filter, &match.Value); err != nil {
+			return nil, errors.Join(fmt.Errorf("list matched filters: scan: %w", err), rows.Close())
+		}
+		matched[key] = append(matched[key], match)
+	}
+	if err := errors.Join(rows.Err(), rows.Close()); err != nil {
+		return nil, fmt.Errorf("list matched filters: %w", err)
+	}
+	return matched, nil
 }
 
 func (r *MemberFilterRepository) RemovePendingDM(ctx context.Context, userID string, fingerprint domain.Fingerprint) error {

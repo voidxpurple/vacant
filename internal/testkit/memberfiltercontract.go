@@ -129,6 +129,42 @@ func RunMemberFilterContract(t *testing.T, open func(tb testing.TB) MemberFilter
 		}
 	})
 
+	t.Run("a delivery keeps the filters that matched when it was queued", func(t *testing.T) {
+		h := open(t)
+		listed := SparseJob(t, "fixture", "Backend Developer", "https://jobs.example/sparse")
+		posted := ContractJob(t, "Backend Engineer", "https://jobs.example/1")
+		mustNil(t, "SaveJob listed", h.Jobs.SaveJob(ctx, listed))
+		mustNil(t, "SaveJob posted", h.Jobs.SaveJob(ctx, posted))
+		filter := contractFilter("member-1", posted)
+		mustNil(t, "ReplaceStacks", h.Filters.ReplaceStacks(ctx, "member-1", filter.Stacks))
+		mustNil(t, "ReplaceAreas", h.Filters.ReplaceAreas(ctx, "member-1", filter.Areas))
+		mustNil(t, "ReplaceWorkModels", h.Filters.ReplaceWorkModels(ctx, "member-1", filter.WorkModels))
+		mustNil(t, "ReplaceLocations", h.Filters.ReplaceLocations(ctx, "member-1", filter.Locations))
+		MustRecordThread(t, h.Jobs, posted.Fingerprint(), "thread-1")
+		queued, err := h.Jobs.RecordListed(ctx, listed.Fingerprint())
+		mustNil(t, "RecordListed", err)
+		if queued != 1 {
+			t.Fatalf("RecordListed queued = %d, want 1", queued)
+		}
+
+		mustNil(t, "ReplaceStacks later", h.Filters.ReplaceStacks(ctx, "member-1", []domain.ProgrammingLanguage{domain.LanguageJava}))
+		mustNil(t, "ReplaceAreas later", h.Filters.ReplaceAreas(ctx, "member-1", nil))
+
+		h = h.Reopen(t)
+		pending, err := h.Deliveries.PendingDMs(ctx)
+		mustNil(t, "PendingDMs", err)
+		if len(pending) != 2 {
+			t.Fatalf("PendingDMs = %+v, want 2 deliveries", pending)
+		}
+		assertEqualSlice(t, "Matched of the posted job", pending[0].Matched, filter.MatchedFilters(posted))
+		assertEqualSlice(t, "Matched of the listed job", pending[1].Matched, []app.MatchedFilter{
+			{Filter: app.NotifyStacks},
+			{Filter: app.NotifyAreas, Value: string(domain.AreaBackend)},
+			{Filter: app.NotifyWorkModels},
+			{Filter: app.NotifyLocations},
+		})
+	})
+
 	t.Run("deliveries unsent for 24 hours are removed and not returned", func(t *testing.T) {
 		h := open(t)
 		mustNil(t, "ReplaceAreas m1", h.Filters.ReplaceAreas(ctx, "member-1", []domain.Area{domain.AreaBackend}))
@@ -158,6 +194,15 @@ func RunMemberFilterContract(t *testing.T, open func(tb testing.TB) MemberFilter
 			t.Fatalf("expected expired DM to stay removed after reopen, got %+v", pending)
 		}
 	})
+}
+
+func contractFilter(userID string, job domain.Job) app.MemberFilter {
+	filter := app.NewMemberFilter(userID)
+	filter.Stacks = job.StackLanguages()
+	filter.Areas = []domain.Area{job.Area()}
+	filter.WorkModels = []domain.WorkModel{job.WorkModel()}
+	filter.Locations = []app.NotifyLocation{app.JobNotifyLocation(job)}
+	return filter
 }
 
 func assertEqualSlice[T comparable](t *testing.T, name string, got, want []T) {

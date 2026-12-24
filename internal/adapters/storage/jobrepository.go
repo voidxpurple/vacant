@@ -328,7 +328,13 @@ func queueMatchingDMs(ctx context.Context, tx *sql.Tx, row storedJob, now int64)
 		if err != nil {
 			return 0, fmt.Errorf("record thread: count queued DMs: %w", err)
 		}
-		queued += int(inserted)
+		if inserted == 0 {
+			continue
+		}
+		if err := insertMatchedFilters(ctx, tx, member.UserID, row.fingerprint, member.MatchedFilters(job)); err != nil {
+			return 0, fmt.Errorf("record thread: %w", err)
+		}
+		queued++
 	}
 	if queued == 0 {
 		return 0, nil

@@ -219,6 +219,7 @@ type PendingDM struct {
 	Listed        bool
 	SourceName    string
 	SourceURL     string
+	Matched       []MatchedFilter
 }
 
 type PendingDMStore interface {
