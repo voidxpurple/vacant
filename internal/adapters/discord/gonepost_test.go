@@ -191,11 +191,39 @@ func TestGonePosterClosesAPostInTheOrderTitleBodyThenLock(t *testing.T) {
 	if !strings.HasSuffix(calls[1].path, "/channels/"+goneThreadID+"/messages/"+goneThreadID) {
 		t.Fatalf("second request = %v, want the edit of the starter message", calls[1])
 	}
-	if content, _ := calls[1].body["content"].(string); !strings.HasPrefix(content, "This job is no longer available.\nRole: Backend engineer\nCompany: Acme") {
-		t.Fatalf("content = %q, want the notice first", content)
+	if text := layoutPostText(t, calls[1].body); !strings.HasPrefix(text, closedBodyStart) {
+		t.Fatalf("text = %q, want the notice first", text)
 	}
-	if flags, ok := calls[1].body["flags"].(float64); !ok || disgodiscord.MessageFlags(flags) != disgodiscord.MessageFlagSuppressEmbeds {
-		t.Fatalf("flags = %v, want %d", calls[1].body["flags"], disgodiscord.MessageFlagSuppressEmbeds)
+	if calls[2].body["archived"] != true || calls[2].body["locked"] != true {
+		t.Fatalf("third request body = %v, want archived and locked", calls[2].body)
+	}
+}
+
+const closedBodyStart = "This job is no longer available.\nRole: Backend engineer\nCompany: Acme"
+
+func TestGonePosterClosesAnOlderPostAsAClassicMessage(t *testing.T) {
+	h := newGoneHarness(t, &goneServer{})
+	post := goneClose(t)
+	post.ClassicPost = true
+
+	if err := h.poster.Apply(t.Context(), post); err != nil {
+		t.Fatalf("Apply: %v", err)
+	}
+
+	calls := h.server.calls()
+	if len(calls) != 3 {
+		t.Fatalf("%d requests, want 3: %v", len(calls), calls)
+	}
+	edit := calls[1].body
+	content, _ := edit["content"].(string)
+	if !strings.HasPrefix(content, closedBodyStart) || len(utf16.Encode([]rune(content))) > 2000 {
+		t.Fatalf("content = %q, want the notice first and at most 2000 units", content)
+	}
+	if components, found := edit["components"]; found {
+		t.Fatalf("components = %v, want none in a classic message", components)
+	}
+	if edit["flags"] != float64(disgodiscord.MessageFlagSuppressEmbeds) {
+		t.Fatalf("flags = %v, want only the link preview suppressed", edit["flags"])
 	}
 	if calls[2].body["archived"] != true || calls[2].body["locked"] != true {
 		t.Fatalf("third request body = %v, want archived and locked", calls[2].body)
@@ -203,24 +231,30 @@ func TestGonePosterClosesAPostInTheOrderTitleBodyThenLock(t *testing.T) {
 }
 
 func TestGonePosterNeverAllowsAMentionOnAnEdit(t *testing.T) {
-	h := newGoneHarness(t, &goneServer{})
+	for name, classic := range map[string]bool{"Components V2": false, "classic": true} {
+		t.Run(name, func(t *testing.T) {
+			h := newGoneHarness(t, &goneServer{})
+			post := goneClose(t)
+			post.ClassicPost = classic
 
-	if err := h.poster.Apply(t.Context(), goneClose(t)); err != nil {
-		t.Fatalf("Apply: %v", err)
-	}
+			if err := h.poster.Apply(t.Context(), post); err != nil {
+				t.Fatalf("Apply: %v", err)
+			}
 
-	edit := h.server.calls()[1]
-	if content, _ := edit.body["content"].(string); strings.Contains(content, "<@") {
-		t.Fatalf("content = %q, want no role mention", content)
-	}
-	allowed, ok := edit.body["allowed_mentions"].(map[string]any)
-	if !ok {
-		t.Fatalf("allowed_mentions = %v, want an object", edit.body["allowed_mentions"])
-	}
-	for _, key := range []string{"parse", "roles", "users"} {
-		if list, ok := allowed[key].([]any); !ok || len(list) != 0 {
-			t.Fatalf("%s = %v, want an empty list", key, allowed[key])
-		}
+			edit := h.server.calls()[1]
+			if body := fmt.Sprint(edit.body); strings.Contains(body, "<@") {
+				t.Fatalf("body = %q, want no role mention", body)
+			}
+			allowed, ok := edit.body["allowed_mentions"].(map[string]any)
+			if !ok {
+				t.Fatalf("allowed_mentions = %v, want an object", edit.body["allowed_mentions"])
+			}
+			for _, key := range []string{"parse", "roles", "users"} {
+				if list, ok := allowed[key].([]any); !ok || len(list) != 0 {
+					t.Fatalf("%s = %v, want an empty list", key, allowed[key])
+				}
+			}
+		})
 	}
 }
 

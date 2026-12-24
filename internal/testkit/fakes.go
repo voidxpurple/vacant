@@ -85,6 +85,7 @@ type FakeRepository struct {
 	recordThread  error
 
 	gone    map[domain.Fingerprint]goneRecord
+	classic map[domain.Fingerprint]bool
 	missed  map[domain.Fingerprint]int
 	goneErr error
 }
@@ -96,6 +97,7 @@ func NewFakeRepository() *FakeRepository {
 		threads:    map[domain.Fingerprint]string{},
 		listed:     map[domain.Fingerprint]bool{},
 		gone:       map[domain.Fingerprint]goneRecord{},
+		classic:    map[domain.Fingerprint]bool{},
 		missed:     map[domain.Fingerprint]int{},
 	}
 }

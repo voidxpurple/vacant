@@ -24,6 +24,10 @@ type goneRecord struct {
 
 func (r *FakeRepository) FailGoneWith(err error) { r.goneErr = err }
 
+func (r *FakeRepository) SetClassicPost(fingerprint domain.Fingerprint, classic bool) {
+	r.classic[fingerprint] = classic
+}
+
 func (r *FakeRepository) IsGone(_ context.Context, fingerprint domain.Fingerprint) (bool, error) {
 	if r.goneErr != nil {
 		return false, r.goneErr
@@ -141,7 +145,9 @@ func (r *FakeRepository) PendingGoneActions(_ context.Context, source string) ([
 		if job.SourceName() != source || !posted || record.state != app.GoneActionPending {
 			continue
 		}
-		pending = append(pending, app.GoneJob{Job: job, ThreadID: threadID, Attempts: record.attempts})
+		pending = append(pending, app.GoneJob{
+			Job: job, ThreadID: threadID, ClassicPost: r.classic[fingerprint], Attempts: record.attempts,
+		})
 	}
 	return pending, nil
 }

@@ -119,6 +119,23 @@ func TestGoneByStatusMarksTheJobAndActsOnItsPost(t *testing.T) {
 	}
 }
 
+func TestGoneJobTellsThePosterWhetherItsPostIsClassic(t *testing.T) {
+	for name, classic := range map[string]bool{"Components V2": false, "classic": true} {
+		t.Run(name, func(t *testing.T) {
+			g := newGoneHarness(t, byStatusClose, 3, jobURL)
+			run(t, g.harness)
+			g.repository.SetClassicPost(g.fingerprint(t, jobURL), classic)
+			g.listClosed(jobURL)
+
+			run(t, g.harness)
+
+			if calls := g.poster.Calls(); len(calls) != 1 || calls[0].ClassicPost != classic {
+				t.Fatalf("poster calls = %+v, want one with ClassicPost %v", calls, classic)
+			}
+		})
+	}
+}
+
 func TestGoneByStatusUsesTheDeleteActionOfTheSource(t *testing.T) {
 	g := newGoneHarness(t, app.GoneDeclaration{Mode: app.GoneByStatus, Action: app.GoneActionDelete}, 3, jobURL)
 	run(t, g.harness)

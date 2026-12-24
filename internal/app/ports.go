@@ -114,9 +114,10 @@ type GoneJob struct {
 }
 
 type GonePost struct {
-	Job      domain.Job
-	ThreadID string
-	Action   GoneAction
+	Job         domain.Job
+	ThreadID    string
+	ClassicPost bool
+	Action      GoneAction
 }
 
 type GonePostError struct {

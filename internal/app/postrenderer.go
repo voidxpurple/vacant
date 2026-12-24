@@ -45,12 +45,13 @@ const (
 )
 
 const (
-	maxPostTitleUnits = 100
-	maxPostBodyUnits  = 2000
-	maxTitleLanguages = 3
-	maxScopeCountries = 3
-	ellipsis          = "…"
-	languagesToken    = "{languages}"
+	maxPostTitleUnits   = 100
+	maxPostBodyUnits    = 2000
+	maxClassicBodyUnits = 2000
+	maxTitleLanguages   = 3
+	maxScopeCountries   = 3
+	ellipsis            = "…"
+	languagesToken      = "{languages}"
 )
 
 var (
@@ -155,27 +156,43 @@ func RecordedPostRenderer(setup SetupReader, bundles map[string]Messages) (Rende
 }
 
 func (r PostRenderer) Render(job domain.Job, evaluation domain.LanguageEvaluation) (Post, error) {
-	return r.renderPost(job, evaluation, "", "")
+	return r.renderPost(job, evaluation, "", "", maxPostBodyUnits)
 }
 
 func (r PostRenderer) RenderClosed(
 	job domain.Job,
 	evaluation domain.LanguageEvaluation,
 ) (Post, error) {
+	return r.renderClosed(job, evaluation, maxPostBodyUnits)
+}
+
+func (r PostRenderer) RenderClosedClassic(
+	job domain.Job,
+	evaluation domain.LanguageEvaluation,
+) (Post, error) {
+	return r.renderClosed(job, evaluation, maxClassicBodyUnits)
+}
+
+func (r PostRenderer) renderClosed(
+	job domain.Job,
+	evaluation domain.LanguageEvaluation,
+	bodyLimit int,
+) (Post, error) {
 	return r.renderPost(job, evaluation,
-		r.messages[MessageTitleClosed]+" ", r.messages[MessageNoticeGone]+"\n")
+		r.messages[MessageTitleClosed]+" ", r.messages[MessageNoticeGone]+"\n", bodyLimit)
 }
 
 func (r PostRenderer) renderPost(
 	job domain.Job,
 	evaluation domain.LanguageEvaluation,
 	titleMarker, bodyNotice string,
+	bodyLimit int,
 ) (Post, error) {
 	title, err := r.renderTitle(job, titleMarker)
 	if err != nil {
 		return Post{}, err
 	}
-	body, err := r.renderBody(job, evaluation, bodyNotice)
+	body, err := r.renderBody(job, evaluation, bodyNotice, bodyLimit)
 	if err != nil {
 		return Post{}, err
 	}
@@ -433,9 +450,13 @@ func (r PostRenderer) locationText(location domain.Location) string {
 	}
 }
 
-func fits(body string) bool { return units(body) <= maxPostBodyUnits }
-
-func (r PostRenderer) renderBody(job domain.Job, evaluation domain.LanguageEvaluation, notice string) (string, error) {
+func (r PostRenderer) renderBody(
+	job domain.Job,
+	evaluation domain.LanguageEvaluation,
+	notice string,
+	limit int,
+) (string, error) {
+	fits := func(body string) bool { return units(body) <= limit }
 	assemble := func(stack, summaryLine string) string {
 		return notice + r.assemble(job, evaluation, stack, summaryLine)
 	}
@@ -455,7 +476,7 @@ func (r PostRenderer) renderBody(job domain.Job, evaluation domain.LanguageEvalu
 	withoutSummary := assemble(stackValue, "")
 	if summary != "" {
 		prefix := r.line(MessageSummary, "")
-		room := maxPostBodyUnits - units(withoutSummary) - 2 - units(prefix)
+		room := limit - units(withoutSummary) - 2 - units(prefix)
 		if room >= 2 {
 			cut := assemble(stackValue, prefix+cutAtWord(strings.Split(summary, "\n"), room))
 			if fits(cut) {

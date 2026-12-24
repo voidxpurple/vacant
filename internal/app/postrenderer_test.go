@@ -19,6 +19,9 @@ import (
 const (
 	maxTitleUnits = 100
 	maxBodyUnits  = 2000
+
+	maxClassicBodyUnits = 2000
+
 	abroadWarning = "Outside Brazil: confirm that the company sponsors a visa or relocation before you apply."
 )
 

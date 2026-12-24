@@ -89,11 +89,15 @@ func (p *GonePoster) closePost(ctx context.Context, post app.GonePost, threadID 
 	if err != nil {
 		return fmt.Errorf("render the closed post of %s: %w", post.Job.Fingerprint(), err)
 	}
-	closed, err := renderer.RenderClosed(post.Job, domain.LanguageEvaluation{})
+	render, updateOf := renderer.RenderClosed, layoutPostUpdate
+	if post.ClassicPost {
+		render, updateOf = renderer.RenderClosedClassic, classicPostUpdate
+	}
+	closed, err := render(post.Job, domain.LanguageEvaluation{})
 	if err != nil {
 		return fmt.Errorf("render the closed post of %s: %w", post.Job.Fingerprint(), err)
 	}
-	title, body, none, yes := closed.Title, closed.Body, noMentions(), true
+	title, update, yes := closed.Title, updateOf(closed.Body), true
 	closeAndLock := discord.GuildThreadUpdate{Archived: &yes, Locked: &yes}
 	steps := []struct {
 		name string
@@ -107,8 +111,6 @@ func (p *GonePoster) closePost(ctx context.Context, post app.GonePost, threadID 
 			return answeredFor(updated.ID(), threadID)
 		}},
 		{name: "body", call: func() error {
-			flags := discord.MessageFlagSuppressEmbeds
-			update := discord.MessageUpdate{Content: &body, AllowedMentions: &none, Flags: &flags}
 			edited, err := p.channels.UpdateMessage(threadID, threadID, update, rest.WithCtx(ctx))
 			if err != nil {
 				return fmt.Errorf("edit the starter message of thread %s: %w", threadID, err)
