@@ -270,9 +270,11 @@ the main rejection reasons.
 
 - Each adapter has its own list under `config/`, which only maintainers
   change (R-023), like `config/lever-companies.yaml`.
+
 - **Add:** a pull request shows that the board or page answers, robots.txt
   allows the path and the terms do not forbid automated reading. A JSON-LD
   entry also names the career page and how its job pages are found.
+
 - **Hiring evidence (maintainer decision, 2026-12-24):** this replaces, for
   every company board and career page list, the rule of ADR-019 that adds a
   company only with public evidence that it hires in Brazil, in Latin America
@@ -282,11 +284,20 @@ the main rejection reasons.
   names Brazil, Latin America or worldwide. A job with no location is not
   taken from a marked entry. Every adapter, the Lever one included, needs
   this mark.
+
+  Note, 2026-12-24: the maintainer narrows the mark to remote jobs. From a
+  marked entry, a remote job is taken only when its own scope is open to
+  Brazil (R-004), and an onsite or hybrid job is taken in any country, as
+  from an entry with evidence. Whether a member could move to that country is
+  a separate check, not built yet. The "Marked" counts below follow the
+  earlier rule and were not measured again.
+
 - **Remove:** a pull request, when the company asks, robots.txt blocks the
   path, the terms change to forbid it, the address answers 404 or 410 for
   three runs in a row, or it yields no acceptable job for 90 days. For a
   marked entry, only a job that the mark lets through counts. Once this ADR
   is accepted, the 90 days replace the ten runs of rule 4 of ADR-019.
+
 - An adapter reads only its list and never discovers a company by itself.
   Section 8 of ADR-007 applies.
 
