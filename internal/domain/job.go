@@ -271,7 +271,12 @@ func (j Job) PublishedAt() time.Time { return j.publishedAt }
 
 func (j Job) Fingerprint() Fingerprint { return j.fingerprint }
 
-func (j Job) MissingFields() int {
+const (
+	forumMinimumFields = 2
+	forumFields        = 4
+)
+
+func (j Job) missingForumFields() int {
 	count := 0
 	if j.contractType == "" {
 		count++
@@ -285,6 +290,17 @@ func (j Job) MissingFields() int {
 	if j.location.IsZero() {
 		count++
 	}
+	return count
+}
+
+func (j Job) HasMissingData() bool { return j.missingForumFields() > 0 }
+
+func (j Job) MeetsForumMinimum() bool {
+	return forumFields-j.missingForumFields() >= forumMinimumFields
+}
+
+func (j Job) MissingFields() int {
+	count := j.missingForumFields()
 	if j.salary.Kind() == SalaryNone {
 		count++
 	}
