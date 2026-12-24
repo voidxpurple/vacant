@@ -7,6 +7,8 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -18,9 +20,8 @@ import (
 
 const (
 	sourceName      = "himalayas"
-	searchPath      = "/jobs/api/search"
-	searchQuery     = "country=BR"
-	maxRequests     = 3
+	feedPath        = "/jobs/api"
+	maxRequests     = 30
 	maxExcerptUnits = 300
 	listSeparator   = ", "
 )
@@ -49,10 +50,14 @@ type Source struct {
 
 	mu           sync.Mutex
 	blockedUntil time.Time
+	walked       bool
 }
 
+type sender func(ctx context.Context, target string) (etiquette.Response, error)
+
 type page struct {
-	Jobs *[]listing `json:"jobs"`
+	NextCursor string     `json:"nextCursor"`
+	Jobs       *[]listing `json:"jobs"`
 }
 
 type listing struct {
@@ -92,25 +97,33 @@ func (s *Source) KeepsApplyLink() bool {
 }
 
 func (s *Source) Fetch(ctx context.Context) ([]app.RawJob, error) {
+	jobs, err := s.walk(ctx, s.swapWalked(false))
+	if err != nil {
+		return nil, fmt.Errorf("fetch %s: %w", sourceName, err)
+	}
+	s.swapWalked(true)
+	return jobs, nil
+}
+
+func (s *Source) walk(ctx context.Context, onlyChanges bool) ([]app.RawJob, error) {
+	send := s.client.GetWithoutValidators
+	if onlyChanges {
+		send = s.client.Get
+	}
 	var jobs []app.RawJob
 	seen := make(map[string]bool)
-	for number := 1; number <= maxRequests; number++ {
-		body, notModified, err := s.get(ctx, s.searchURL(number))
+	target := s.base + feedPath
+	for range maxRequests {
+		body, notModified, err := s.get(ctx, target, send)
 		if err != nil {
-			return nil, fmt.Errorf("fetch %s: %w", sourceName, err)
+			return nil, err
 		}
 		if notModified {
-			if number == 1 {
-				return nil, nil
-			}
 			break
 		}
-		batch, err := s.parse(body)
+		batch, cursor, err := s.parse(body)
 		if err != nil {
-			return nil, fmt.Errorf("fetch %s: %w", sourceName, err)
-		}
-		if len(batch) == 0 {
-			break
+			return nil, err
 		}
 		for _, job := range batch {
 			if !seen[job.SourceURL] {
@@ -118,19 +131,27 @@ func (s *Source) Fetch(ctx context.Context) ([]app.RawJob, error) {
 				jobs = append(jobs, job)
 			}
 		}
+		if cursor == "" {
+			break
+		}
+		target = s.base + feedPath + "?cursor=" + url.QueryEscape(cursor)
 	}
 	return jobs, nil
 }
 
-func (s *Source) searchURL(number int) string {
-	return s.base + searchPath + "?" + searchQuery + "&page=" + strconv.Itoa(number)
+func (s *Source) swapWalked(walked bool) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	before := s.walked
+	s.walked = walked
+	return before
 }
 
-func (s *Source) get(ctx context.Context, target string) ([]byte, bool, error) {
+func (s *Source) get(ctx context.Context, target string, send sender) ([]byte, bool, error) {
 	if until, blocked := s.blocked(); blocked {
 		return nil, false, fmt.Errorf("%w: no request before %s", ErrRateLimited, until.Format(time.RFC3339))
 	}
-	resp, err := s.client.Get(ctx, target)
+	resp, err := send(ctx, target)
 	if err != nil {
 		return nil, false, fmt.Errorf("request %s: %w", target, err)
 	}
@@ -178,26 +199,36 @@ func (s *Source) blocked() (time.Time, bool) {
 	return s.blockedUntil, s.clock.Now().Before(s.blockedUntil)
 }
 
-func (s *Source) parse(body []byte) ([]app.RawJob, error) {
+func (s *Source) parse(body []byte) ([]app.RawJob, string, error) {
 	if len(bytes.TrimSpace(body)) == 0 {
-		return nil, fmt.Errorf("%w: empty body", ErrUnexpected)
+		return nil, "", fmt.Errorf("%w: empty body", ErrUnexpected)
 	}
 	var answer page
 	if err := json.Unmarshal(body, &answer); err != nil {
-		return nil, fmt.Errorf("%w: decode search answer: %w", ErrUnexpected, err)
+		return nil, "", fmt.Errorf("%w: decode feed answer: %w", ErrUnexpected, err)
 	}
 	if answer.Jobs == nil {
-		return nil, fmt.Errorf("%w: no jobs list", ErrUnexpected)
+		return nil, "", fmt.Errorf("%w: no jobs list", ErrUnexpected)
 	}
 	jobs := make([]app.RawJob, 0, len(*answer.Jobs))
 	for i, item := range *answer.Jobs {
+		if !item.openToBrazil() {
+			continue
+		}
 		raw, err := item.toRawJob(s.clock.Now())
 		if err != nil {
-			return nil, fmt.Errorf("%w: job %d: %w", ErrUnexpected, i, err)
+			return nil, "", fmt.Errorf("%w: job %d: %w", ErrUnexpected, i, err)
 		}
 		jobs = append(jobs, raw)
 	}
-	return jobs, nil
+	return jobs, answer.NextCursor, nil
+}
+
+func (l listing) openToBrazil() bool {
+	return len(l.Locations) == 0 || slices.ContainsFunc(l.Locations, func(restriction string) bool {
+		scope, ok := app.ExtractRemoteScope(restriction)
+		return ok && scope.OpenToBrazil()
+	})
 }
 
 func (l listing) toRawJob(now time.Time) (app.RawJob, error) {

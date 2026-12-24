@@ -1,0 +1,11 @@
+User-Agent: *
+Allow: /
+Disallow: /apply
+Disallow: /jobs?q=
+Disallow: /jobs?*&q=
+Disallow: /jobs?page=
+Disallow: /jobs*&page=
+Disallow: /jobs/*?page=
+Disallow: /companies?page=
+Disallow: /companies*&page=
+Disallow: /companies/*?page=

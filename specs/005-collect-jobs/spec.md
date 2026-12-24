@@ -365,6 +365,7 @@ Intervals of the sources with a decision:
 | Source | ADR | Interval | Longest run |
 | --- | --- | --- | --- |
 | GitHub | ADR-010 | 1 hour | 5 requests, 1 min 15 s |
+| Himalayas | ADR-014 | 1 hour | 31 requests, 7 min 45 s |
 | Jobicy | ADR-014 | 1 hour | 4 requests, 1 min, plus status checks |
 | Lever | ADR-019 | 1 hour | 202 requests, 50 min 30 s |
 

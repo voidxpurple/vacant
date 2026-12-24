@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"net/http"
 	"reflect"
-	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -21,13 +20,16 @@ import (
 var testStart = time.Date(2026, time.December, 19, 9, 0, 0, 0, time.UTC)
 
 type seenRequest struct {
-	path      string
-	query     string
-	userAgent string
-	at        time.Time
+	path          string
+	query         string
+	userAgent     string
+	modifiedSince string
+	at            time.Time
 }
 
 type host struct {
+	t       *testing.T
+	robots  []byte
 	base    string
 	clock   *testkit.FakeClock
 	mu      sync.Mutex
@@ -37,15 +39,16 @@ type host struct {
 
 func (h *host) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.URL.Path == "/robots.txt" {
-		http.NotFound(w, r)
+		writeText(h.t, w, h.robots)
 		return
 	}
 	h.mu.Lock()
 	h.seen = append(h.seen, seenRequest{
-		path:      r.URL.Path,
-		query:     r.URL.RawQuery,
-		userAgent: r.Header.Get("User-Agent"),
-		at:        h.clock.Now(),
+		path:          r.URL.Path,
+		query:         r.URL.RawQuery,
+		userAgent:     r.Header.Get("User-Agent"),
+		modifiedSince: r.Header.Get("If-Modified-Since"),
+		at:            h.clock.Now(),
 	})
 	call := len(h.seen)
 	h.mu.Unlock()
@@ -65,15 +68,12 @@ func writeText(t *testing.T, w http.ResponseWriter, body []byte) {
 	}
 }
 
-func serveFixtureThenEmpty(t *testing.T) func(http.ResponseWriter, *http.Request, int) {
-	feed := testkit.LoadFixture(t, "jobs.json")
-	return func(w http.ResponseWriter, r *http.Request, _ int) {
-		if r.URL.Query().Get("page") != "1" {
-			writeText(t, w, []byte(emptyPage))
-			return
-		}
-		writeText(t, w, feed)
-	}
+func serve(t *testing.T, body []byte) func(http.ResponseWriter, *http.Request, int) {
+	return func(w http.ResponseWriter, _ *http.Request, _ int) { writeText(t, w, body) }
+}
+
+func serveFixture(t *testing.T) func(http.ResponseWriter, *http.Request, int) {
+	return serve(t, testkit.LoadFixture(t, "jobs.json"))
 }
 
 const emptyPage = `{"updatedAt": 1, "offset": 0, "limit": 20, "totalCount": 0, "jobs": []}`
@@ -87,7 +87,7 @@ type rig struct {
 func newRig(t *testing.T, respond func(http.ResponseWriter, *http.Request, int)) *rig {
 	t.Helper()
 	r := &rig{clock: testkit.NewFakeClock(testStart)}
-	r.host = &host{clock: r.clock, respond: respond}
+	r.host = &host{t: t, robots: testkit.LoadFixture(t, "robots.txt"), clock: r.clock, respond: respond}
 	r.host.base = testkit.NewServer(t, r.host).URL
 	sleep := func(_ context.Context, d time.Duration) error {
 		r.clock.Advance(d)
@@ -130,7 +130,7 @@ func oneJob(fields string) string {
 }
 
 func TestSourceNameIsHimalayas(t *testing.T) {
-	r := newRig(t, serveFixtureThenEmpty(t))
+	r := newRig(t, serveFixture(t))
 
 	if got := r.source.Name(); got != "himalayas" {
 		t.Fatalf("name = %q, want himalayas", got)
@@ -153,7 +153,7 @@ func TestNewSourceRejectsAnIncompleteConfig(t *testing.T) {
 }
 
 func TestFetchReturnsTheThreeJobsOfTheFixtureWithTheFieldsOfTheADR(t *testing.T) {
-	r := newRig(t, serveFixtureThenEmpty(t))
+	r := newRig(t, serveFixture(t))
 
 	jobs := r.fetch(t)
 
@@ -189,7 +189,7 @@ func TestFetchReturnsTheThreeJobsOfTheFixtureWithTheFieldsOfTheADR(t *testing.T)
 }
 
 func TestFetchCutsTheExcerptToThreeHundredUnits(t *testing.T) {
-	r := newRig(t, serveFixtureThenEmpty(t))
+	r := newRig(t, serveFixture(t))
 
 	jobs := r.fetch(t)
 
@@ -202,7 +202,7 @@ func TestFetchCutsTheExcerptToThreeHundredUnits(t *testing.T) {
 }
 
 func TestFetchCarriesNoSalaryWhenTheAnswerHasNoFigure(t *testing.T) {
-	r := newRig(t, serveFixtureThenEmpty(t))
+	r := newRig(t, serveFixture(t))
 
 	third := r.fetch(t)[2]
 
@@ -222,13 +222,7 @@ func TestFetchMapsHourlyMonthlyAndAnnualAndPassesOtherPeriodsAsTheyAre(t *testin
 	for period, want := range cases {
 		t.Run(period, func(t *testing.T) {
 			body := oneJob(`, "minSalary": 10, "maxSalary": 20, "currency": "USD", "salaryPeriod": "` + period + `"`)
-			r := newRig(t, func(w http.ResponseWriter, req *http.Request, _ int) {
-				if req.URL.Query().Get("page") != "1" {
-					writeText(t, w, []byte(emptyPage))
-					return
-				}
-				writeText(t, w, []byte(body))
-			})
+			r := newRig(t, serve(t, []byte(body)))
 
 			job := r.fetch(t)[0]
 
@@ -240,7 +234,7 @@ func TestFetchMapsHourlyMonthlyAndAnnualAndPassesOtherPeriodsAsTheyAre(t *testin
 }
 
 func TestEveryJobNamesHimalayasAsTheSourceAndKeepsTheApplicationLinkUnchanged(t *testing.T) {
-	r := newRig(t, serveFixtureThenEmpty(t))
+	r := newRig(t, serveFixture(t))
 
 	for _, job := range r.fetch(t) {
 		if job.SourceName != "himalayas" || !strings.HasPrefix(job.SourceURL, "https://jobs.example/companies/") {
@@ -252,59 +246,152 @@ func TestEveryJobNamesHimalayasAsTheSourceAndKeepsTheApplicationLinkUnchanged(t 
 	}
 }
 
-func TestFetchAsksForBrazilWithTheIdentifyingUserAgent(t *testing.T) {
-	r := newRig(t, serveFixtureThenEmpty(t))
+func TestFetchReadsTheBrowseFeedWithTheIdentifyingUserAgent(t *testing.T) {
+	r := newRig(t, serveFixture(t))
 
 	r.fetch(t)
 
 	seen := r.host.requests()
-	if len(seen) == 0 || seen[0].path != "/jobs/api/search" || seen[0].query != "country=BR&page=1" {
-		t.Fatalf("requests = %+v, want the search with country=BR&page=1 first", seen)
+	if len(seen) != 1 || seen[0].path != "/jobs/api" || seen[0].query != "" {
+		t.Fatalf("requests = %+v, want only the browse feed with no parameter", seen)
 	}
 	if !strings.HasPrefix(seen[0].userAgent, "Vacant/1.2.3") {
 		t.Errorf("user agent = %q, want the identifying one", seen[0].userAgent)
 	}
 }
 
-func pagedSearch(t *testing.T, pages int) func(http.ResponseWriter, *http.Request, int) {
+func cursorTo(page int) string {
+	return fmt.Sprintf("p/%d&page=", page)
+}
+
+func cursorFeed(t *testing.T, pages int) func(http.ResponseWriter, *http.Request, int) {
+	pageOf := map[string]int{"": 1}
+	for page := 2; page <= pages; page++ {
+		pageOf[cursorTo(page)] = page
+	}
 	return func(w http.ResponseWriter, r *http.Request, _ int) {
-		page, err := strconv.Atoi(r.URL.Query().Get("page"))
-		if err != nil {
-			t.Errorf("page = %q, want a number", r.URL.Query().Get("page"))
+		cursor := r.URL.Query().Get("cursor")
+		page, known := pageOf[cursor]
+		if !known {
+			t.Errorf("cursor = %q, want one that the feed gave", cursor)
 		}
-		if page > pages {
-			writeText(t, w, []byte(emptyPage))
-			return
+		next := ""
+		if page < pages {
+			next = `"nextCursor": "` + cursorTo(page+1) + `", `
 		}
-		body := fmt.Sprintf(`{"jobs": [{"title": "Job %d", "excerpt": "x", "companyName": "C", "employmentType": "Full Time",`+
+		w.Header().Set("Last-Modified", testStart.Format(http.TimeFormat))
+		body := fmt.Sprintf(`{%s"jobs": [{"title": "Job %d", "excerpt": "x", "companyName": "C", "employmentType": "Full Time",`+
 			`"seniority": [], "locationRestrictions": [], "pubDate": 1797589800, "expiryDate": 1800230400,`+
-			`"applicationLink": "https://jobs.example/apply/%d", "guid": "https://jobs.example/jobs/%d"}]}`, page, page, page)
+			`"applicationLink": "https://jobs.example/apply/%d", "guid": "https://jobs.example/jobs/%d"}]}`, next, page, page, page)
 		writeText(t, w, []byte(body))
 	}
 }
 
-func TestFetchFollowsThePagesUntilAnEmptyOne(t *testing.T) {
-	r := newRig(t, pagedSearch(t, 2))
+func TestFetchFollowsTheCursorUntilAPageThatGivesNone(t *testing.T) {
+	r := newRig(t, cursorFeed(t, 3))
 
 	jobs := r.fetch(t)
 
-	seen := r.host.requests()
-	if len(jobs) != 2 || len(seen) != 3 {
-		t.Fatalf("jobs = %d, requests = %d, want 2 and 3", len(jobs), len(seen))
-	}
-	if seen[1].query != "country=BR&page=2" {
-		t.Errorf("second query = %q, want page 2", seen[1].query)
+	if seen := r.host.requests(); len(jobs) != 3 || len(seen) != 3 {
+		t.Fatalf("jobs = %d, requests = %d, want 3 and 3", len(jobs), len(seen))
 	}
 }
 
-func TestFetchStopsAtThreeRequestsAndNeverGoesFasterThanOnePerFiveSeconds(t *testing.T) {
-	r := newRig(t, pagedSearch(t, 10))
+func TestFetchFollowsTheCursorOfAPageWithNoJobOpenToBrazil(t *testing.T) {
+	walk := cursorFeed(t, 2)
+	r := newRig(t, func(w http.ResponseWriter, req *http.Request, call int) {
+		if call == 1 {
+			writeText(t, w, []byte(`{"nextCursor": "`+cursorTo(2)+`", "jobs": [`+jobIn(`"Peru"`)+`]}`))
+			return
+		}
+		walk(w, req, call)
+	})
+
+	if jobs := r.fetch(t); len(jobs) != 1 {
+		t.Fatalf("jobs = %d, want the one of the second page", len(jobs))
+	}
+}
+
+func jobIn(restrictions string) string {
+	return `{"title": "A", "guid": "https://jobs.example/a", "applicationLink": "https://jobs.example/apply/a",` +
+		`"pubDate": 1797589800, "locationRestrictions": [` + restrictions + `]}`
+}
+
+func TestFetchKeepsOnlyTheJobsOpenToBrazil(t *testing.T) {
+	cases := map[string]struct {
+		restrictions string
+		want         int
+	}{
+		"no restriction":                 {restrictions: ``, want: 1},
+		"Brazil":                         {restrictions: `"Brazil"`, want: 1},
+		"Brazil among others":            {restrictions: `"Antigua and Barbuda", "Brazil", "Peru"`, want: 1},
+		"worldwide":                      {restrictions: `"Worldwide"`, want: 1},
+		"another country":                {restrictions: `"United States"`, want: 0},
+		"many other countries":           {restrictions: `"Argentina", "Peru"`, want: 0},
+		"a country the bot cannot place": {restrictions: `"Antigua and Barbuda"`, want: 0},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			r := newRig(t, serve(t, []byte(`{"jobs": [`+jobIn(c.restrictions)+`]}`)))
+
+			if jobs := r.fetch(t); len(jobs) != c.want {
+				t.Fatalf("jobs = %+v, want %d", jobs, c.want)
+			}
+		})
+	}
+}
+
+func TestFetchAsksOnlyForWhatChangedAfterACompleteWalk(t *testing.T) {
+	walk := cursorFeed(t, 2)
+	r := newRig(t, func(w http.ResponseWriter, req *http.Request, call int) {
+		if req.Header.Get("If-Modified-Since") != "" {
+			w.WriteHeader(http.StatusNotModified)
+			return
+		}
+		walk(w, req, call)
+	})
+	r.fetch(t)
+
+	jobs := r.fetch(t)
+
+	if seen := r.host.requests(); len(jobs) != 0 || len(seen) != 3 {
+		t.Fatalf("jobs = %d, requests = %d, want none and one request more for the unchanged feed", len(jobs), len(seen))
+	}
+}
+
+func TestFetchReadsTheWholeFeedAgainAfterAWalkThatFailed(t *testing.T) {
+	walk := cursorFeed(t, 2)
+	r := newRig(t, func(w http.ResponseWriter, req *http.Request, call int) {
+		if call == 2 {
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+		walk(w, req, call)
+	})
+	if err := r.fetchError(t); !errors.Is(err, himalayas.ErrUnexpected) {
+		t.Fatalf("err = %v, want ErrUnexpected", err)
+	}
+
+	jobs := r.fetch(t)
+
+	if len(jobs) != 2 {
+		t.Errorf("jobs = %d, want the 2 of the feed", len(jobs))
+	}
+	for i, request := range r.host.requests() {
+		if request.modifiedSince != "" {
+			t.Errorf("request %d asks for changes since %s, want the full page", i, request.modifiedSince)
+		}
+	}
+}
+
+func TestFetchStopsAtThirtyRequestsAndNeverGoesFasterThanOnePerFiveSeconds(t *testing.T) {
+	r := newRig(t, cursorFeed(t, 40))
 
 	jobs := r.fetch(t)
 
 	seen := r.host.requests()
-	if len(jobs) != 3 || len(seen) != 3 {
-		t.Fatalf("jobs = %d, requests = %d, want 3 and 3", len(jobs), len(seen))
+	if len(jobs) != 30 || len(seen) != 30 {
+		t.Fatalf("jobs = %d, requests = %d, want 30 and 30", len(jobs), len(seen))
 	}
 	for i := 1; i < len(seen); i++ {
 		if gap := seen[i].at.Sub(seen[i-1].at); gap < 5*time.Second {
@@ -314,13 +401,7 @@ func TestFetchStopsAtThreeRequestsAndNeverGoesFasterThanOnePerFiveSeconds(t *tes
 }
 
 func TestFetchKeepsOneJobWhenAGuidComesTwice(t *testing.T) {
-	r := newRig(t, func(w http.ResponseWriter, req *http.Request, _ int) {
-		if req.URL.Query().Get("page") == "3" {
-			writeText(t, w, []byte(emptyPage))
-			return
-		}
-		writeText(t, w, []byte(oneJob("")))
-	})
+	r := newRig(t, serve(t, []byte(`{"jobs": [`+jobIn(``)+`, `+jobIn(``)+`]}`)))
 
 	jobs := r.fetch(t)
 
@@ -331,7 +412,7 @@ func TestFetchKeepsOneJobWhenAGuidComesTwice(t *testing.T) {
 
 func TestFetchBlocksEveryRequestUntilTheTimeOfRetryAfter(t *testing.T) {
 	limited := true
-	fixture := serveFixtureThenEmpty(t)
+	fixture := serveFixture(t)
 	r := newRig(t, func(w http.ResponseWriter, req *http.Request, call int) {
 		if limited {
 			w.Header().Set("Retry-After", "120")
@@ -378,7 +459,7 @@ func TestFetchReadsRetryAfterGivenAsAnHTTPDate(t *testing.T) {
 }
 
 func TestFetchMarksAsClosedOnlyTheJobWhoseExpiryDateHasPassed(t *testing.T) {
-	r := newRig(t, serveFixtureThenEmpty(t))
+	r := newRig(t, serveFixture(t))
 
 	jobs := r.fetch(t)
 
@@ -388,7 +469,7 @@ func TestFetchMarksAsClosedOnlyTheJobWhoseExpiryDateHasPassed(t *testing.T) {
 }
 
 func TestTheSourceDeclaresThatItsApplyLinkIsKept(t *testing.T) {
-	r := newRig(t, serveFixtureThenEmpty(t))
+	r := newRig(t, serveFixture(t))
 
 	var declarer app.ApplyLinkDeclarer = r.source
 
@@ -400,13 +481,7 @@ func TestTheSourceDeclaresThatItsApplyLinkIsKept(t *testing.T) {
 func TestAJobWithoutAnExpiryDateCarriesNone(t *testing.T) {
 	body := `{"jobs": [{"title": "A", "guid": "https://jobs.example/a",` +
 		`"applicationLink": "https://jobs.example/apply/a", "pubDate": 1797589800}]}`
-	r := newRig(t, func(w http.ResponseWriter, req *http.Request, _ int) {
-		if req.URL.Query().Get("page") != "1" {
-			writeText(t, w, []byte(emptyPage))
-			return
-		}
-		writeText(t, w, []byte(body))
-	})
+	r := newRig(t, serve(t, []byte(body)))
 
 	job := r.fetch(t)[0]
 
@@ -416,7 +491,7 @@ func TestAJobWithoutAnExpiryDateCarriesNone(t *testing.T) {
 }
 
 func TestTheSourceDeclaresThatItsJobsAreGoneByStatusAndTheActionIsDelete(t *testing.T) {
-	r := newRig(t, serveFixtureThenEmpty(t))
+	r := newRig(t, serveFixture(t))
 
 	got := r.source.Gone()
 
@@ -453,10 +528,10 @@ func TestFetchFailsOnABadAnswerAndReturnsNoJob(t *testing.T) {
 }
 
 func TestFetchReturnsNoJobAndAnErrorWhenALaterPageIsBad(t *testing.T) {
-	good := oneJob("")
-	r := newRig(t, func(w http.ResponseWriter, req *http.Request, _ int) {
-		if req.URL.Query().Get("page") == "1" {
-			writeText(t, w, []byte(good))
+	walk := cursorFeed(t, 3)
+	r := newRig(t, func(w http.ResponseWriter, req *http.Request, call int) {
+		if call == 1 {
+			walk(w, req, call)
 			return
 		}
 		writeText(t, w, []byte(`<html>maintenance</html>`))
@@ -479,12 +554,12 @@ func TestFetchSeparatesAServerErrorFromARateLimit(t *testing.T) {
 	}
 }
 
-func TestFetchReturnsNoJobAndNoErrorForASearchWithNoMatch(t *testing.T) {
-	r := newRig(t, func(w http.ResponseWriter, _ *http.Request, _ int) { writeText(t, w, []byte(emptyPage)) })
+func TestFetchReturnsNoJobAndNoErrorForAnEmptyFeed(t *testing.T) {
+	r := newRig(t, serve(t, []byte(emptyPage)))
 
 	jobs, err := r.source.Fetch(context.Background())
 
 	if err != nil || len(jobs) != 0 {
-		t.Fatalf("jobs = %+v, err = %v, want none and no error for a search with no match", jobs, err)
+		t.Fatalf("jobs = %+v, err = %v, want none and no error for an empty feed", jobs, err)
 	}
 }
