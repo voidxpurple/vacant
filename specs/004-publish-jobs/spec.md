@@ -560,7 +560,10 @@ template and a small, stable set of tags. Milestone: M2.
     keeps the nine menus, and its text says that the choice was saved.
   - `/notify show` (`pt-BR`: `/notificar ver`): displays the member's
     stored filters (including `locations`), muted sources and options, or
-    `command.notify.empty` when no filter and no mute is stored.
+    `command.notify.empty` when no filter and no mute is stored. When the
+    member muted a source and saved no filter (all six empty), the reply
+    also shows the text of `command.notify.muted_only`, which says that
+    they receive nothing until they save a filter.
   - `/notify clear` (`pt-BR`: `/notificar limpar`): deletes the member's
     stored filters (all six dimensions), muted sources, options and pending
     DM deliveries, and replies with `command.notify.cleared`.
@@ -635,6 +638,12 @@ template and a small, stable set of tags. Milestone: M2.
     receive nothing and no confirmation DM.
   - Given `/notify show`, then it lists the muted sources; given `/notify
     clear`, then the mutes are deleted with the filters.
+  - Given a member with muted sources and no saved filter, when they run
+    `/notify show`, then the reply lists the muted sources and says that
+    they receive nothing until they save a filter, in `en` and `pt-BR`.
+    Given a member with at least one saved filter, then the reply has no
+    such notice. Given a member with no filter and no mute, then the reply
+    is `command.notify.empty`.
   - Given an existing database, then the migration keeps every stored filter
     and pending delivery, with no muted source.
   - Given a `listed` job that matches a member, then the DM holds its title,
@@ -1491,7 +1500,8 @@ template and a small, stable set of tags. Milestone: M2.
   and result words of an entry under `log.`. R-042 adds `guide.title` and
   `guide.body`. For v0.2.0, R-007 adds `post.unknown`, R-008 adds
   `post.tag.shared.operations`, `post.tag.area.data`, `post.tag.area.ai` and
-  `post.tag.area.dba`, R-037 adds the texts of the muted sources menu, and
+  `post.tag.area.dba`, R-037 adds the texts of the muted sources menu and
+  `command.notify.muted_only`, and
   R-046 adds `log.summary.title` and the labels of the summary. They enter
   the bundles with the code that uses them.
 - `contracts/tag-emoji.yaml`: the emoji of each forum tag, by bundle key, as

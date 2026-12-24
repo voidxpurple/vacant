@@ -57,6 +57,7 @@ func TestEveryConfiguredLocaleLoadsABundleThatBuildsTheRendererAndTheTags(t *tes
 				"command.notify.dm_blocked", "command.notify.confirm_dm",
 				"command.notify.empty", "command.notify.cleared",
 				"command.notify.show", "command.notify.any",
+				"command.notify.muted_only",
 				"command.notify.yes", "command.notify.no",
 				"dm.job_alert",
 				"guide.title", "guide.body",

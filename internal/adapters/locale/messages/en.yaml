@@ -115,6 +115,7 @@ command.notify.confirm_dm: Your job notification filters are active. You will re
 command.notify.empty: You have no notification filters saved. Use /notify set to configure them.
 command.notify.cleared: Your notification filters, muted sources and pending deliveries were cleared.
 command.notify.show: "Your saved notification filters:\n- **Stacks:** {stacks}\n- **Areas:** {areas}\n- **Levels:** {levels}\n- **Work models:** {work_models}\n- **Contract types:** {contract_types}\n- **Locations:** {locations}\n- **Muted sources:** {muted_sources}\n- **Include jobs without stack:** {include_no_stack}\n- **Include jobs with missing data:** {include_missing_data}"
+command.notify.muted_only: You receive no direct message until you save a filter with /notify set.
 command.notify.any: Any
 command.notify.no_source: None
 command.notify.yes: "Yes"

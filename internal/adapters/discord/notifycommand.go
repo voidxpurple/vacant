@@ -54,6 +54,7 @@ const (
 	MessageNotifyEmpty           = "command.notify.empty"
 	MessageNotifyCleared         = "command.notify.cleared"
 	MessageNotifyShow            = "command.notify.show"
+	MessageNotifyMutedOnly       = "command.notify.muted_only"
 	MessageNotifyAny             = "command.notify.any"
 	MessageNotifyNoSource        = "command.notify.no_source"
 	MessageNotifyYes             = "command.notify.yes"
@@ -116,6 +117,7 @@ func validateNotifyBundles(bundles map[string]app.Messages) (map[string]app.Mess
 		MessageNotifyEmpty,
 		MessageNotifyCleared,
 		MessageNotifyShow,
+		MessageNotifyMutedOnly,
 		MessageNotifyAny,
 		MessageNotifyNoSource,
 		MessageNotifyYes,
@@ -209,10 +211,14 @@ func handleNotifyShow(notify *app.Notify, bundles map[string]app.Messages, label
 		if !found {
 			return Reply{Key: MessageNotifyEmpty}, nil
 		}
-		return Reply{
+		reply := Reply{
 			Key:    MessageNotifyShow,
 			Values: formatNotifyFilterValues(filter, messages, label),
-		}, nil
+		}
+		if filter.IsEmpty() && len(filter.MutedSources) > 0 {
+			reply.Extra = []Reply{{Key: MessageNotifyMutedOnly}}
+		}
+		return reply, nil
 	}
 }
 
