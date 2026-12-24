@@ -192,7 +192,9 @@ func (r *JobRepository) PendingGoneActions(ctx context.Context, source string) (
 		if err != nil {
 			return nil, fmt.Errorf("list gone posts: rebuild %s: %w", row.fingerprint, err)
 		}
-		pending = append(pending, app.GoneJob{Job: job, ThreadID: row.threadID.String, Attempts: row.attempts})
+		pending = append(pending, app.GoneJob{
+			Job: job, ThreadID: row.threadID.String, ClassicPost: row.classicPost, Attempts: row.attempts,
+		})
 	}
 	return pending, nil
 }
@@ -215,6 +217,7 @@ type storedJob struct {
 	salaryMin, salaryMax, expiresAt                                        sql.NullInt64
 	publishedAt                                                            int64
 	attempts                                                               int
+	classicPost                                                            bool
 }
 
 func (s *storedJob) scanColumns(extra ...any) []any {
@@ -228,7 +231,7 @@ func (s *storedJob) scanColumns(extra ...any) []any {
 }
 
 func (r *JobRepository) pendingRows(ctx context.Context, source string) ([]storedJob, error) {
-	rows, err := r.db.QueryContext(ctx, `SELECT `+storedJobColumns+`, action_attempts
+	rows, err := r.db.QueryContext(ctx, `SELECT `+storedJobColumns+`, action_attempts, classic_post
 		FROM job
 		WHERE source_name = ? AND action_state = 'pending'
 		ORDER BY gone_at, fingerprint`, source)
@@ -238,7 +241,7 @@ func (r *JobRepository) pendingRows(ctx context.Context, source string) ([]store
 	var stored []storedJob
 	for rows.Next() {
 		var s storedJob
-		if err := rows.Scan(s.scanColumns(&s.attempts)...); err != nil {
+		if err := rows.Scan(s.scanColumns(&s.attempts, &s.classicPost)...); err != nil {
 			return nil, errors.Join(fmt.Errorf("list gone posts: scan: %w", err), rows.Close())
 		}
 		stored = append(stored, s)

@@ -283,15 +283,15 @@ func TestNoColumnHoldsThePostingText(t *testing.T) {
 func TestSummaryIsBoundedAtTheExcerptSize(t *testing.T) {
 	db := openMemory(t)
 	atBound := jobRow()
-	atBound["summary"] = strings.Repeat("a", 300)
+	atBound["summary"] = strings.Repeat("a", 1500)
 	if err := insert(db, "job", atBound); err != nil {
-		t.Fatalf("a summary of 300 characters: %v", err)
+		t.Fatalf("a summary of 1500 characters: %v", err)
 	}
 	overBound := jobRow()
 	overBound["fingerprint"], overBound["thread_id"] = "fingerprint-2", "1002"
-	overBound["summary"] = strings.Repeat("a", 301)
+	overBound["summary"] = strings.Repeat("a", 1501)
 	if err := insert(db, "job", overBound); err == nil {
-		t.Fatal("a summary of 301 characters was stored")
+		t.Fatal("a summary of 1501 characters was stored")
 	}
 }
 
@@ -318,6 +318,11 @@ func TestJobTableEnforcesTheShapeOfAJob(t *testing.T) {
 		{"salary range", func(r map[string]any) {
 			r["salary_kind"], r["salary_min"], r["salary_max"] = "range", 900000, 1200000
 		}, true},
+		{"classic post", func(r map[string]any) { r["classic_post"] = 1 }, true},
+		{"classic post without a thread id", func(r map[string]any) {
+			r["state"], r["thread_id"], r["classic_post"] = "pending", nil, 1
+		}, false},
+		{"classic post that is not a flag", func(r map[string]any) { r["classic_post"] = 2 }, false},
 		{"unknown state", func(r map[string]any) { r["state"] = "gone" }, false},
 		{"published without a thread id", func(r map[string]any) { r["thread_id"] = nil }, false},
 		{"pending with a thread id", func(r map[string]any) { r["state"] = "pending" }, false},
