@@ -549,3 +549,142 @@ Accessed 2026-12-12.
 - S10: README of `frontendbr/vagas`: <https://github.com/frontendbr/vagas>
 - S11: README of `rebase-network/who-is-hiring`:
   <https://github.com/rebase-network/who-is-hiring>
+
+## Amendment 2026-12-24: more repositories
+
+Amendment status: proposed until a maintainer merges it.
+
+This amendment answers issue #535. The salary is now optional (R-003), so
+the reason that deferred `frontendbr/vagas` is gone. It looks at seven
+repositories and changes the list of item 2 of the decision. The terms
+page still has effective date 2026-04-27 and the same API sentence about
+job boards [S1], and `api.github.com/robots.txt` still answers 404, so the
+gates of this ADR hold.
+
+### Amendment evidence
+
+Access date: 2026-12-24. Every request was unauthenticated, used the
+User-Agent of ADR-007, and was sent at least 5 seconds after the previous
+one. For each repository: its metadata [S12], the 50 newest issues of any
+state [S6], its file list [S13], its post template and its README [S14].
+Only counts, titles, labels and section names were read out of the posts,
+and nothing personal is kept here.
+
+"New" counts non-PR issues created since 2026-11-26 (28 days), open or
+closed. It differs from the first rounds of this ADR, which listed open
+issues only. Every window fits inside the first page of 50.
+
+| Repository | New | Still open | Newest post | License | Decision |
+| --- | --- | --- | --- | --- | --- |
+| frontendbr/vagas | 5 | 5 | 2026-12-14 | MIT | Approve |
+| dotnetdevbr/vagas | 1 | 1 | 2026-12-01 | MIT | Defer |
+| androiddevbr/vagas | 0 | 0 | 2026-10-30 | MIT | Defer |
+| flutterbr/vagas | 0 | 0 | 2026-08-05 | MIT | Defer |
+| phpdevbr/vagas | 4 | 0 | 2026-12-10 | MIT | Drop |
+| Gommunity/vagas | 0 | 0 | 2026-09-24 | MIT | Defer |
+| CocoaHeadsBrasil/vagas | 0 | 0 | 2026-10-14 | MIT | Defer |
+
+The license is the one the API reports for the repository [S12]. No
+repository is archived.
+
+Form of the posts, from the template [S14] and the 20 newest issues:
+
+| Repository | Template sections | Labels on posts | Salary field |
+| --- | --- | --- | --- |
+| frontendbr/vagas | Markdown headings | 19 of 20 | none |
+| dotnetdevbr/vagas | Markdown headings | 20 of 20 | none |
+| androiddevbr/vagas | Markdown headings | 17 of 20, 17 Stale | none |
+| flutterbr/vagas | Markdown headings | 17 of 20, all stale | none |
+| phpdevbr/vagas | Markdown headings | 0 of 20 | none |
+| Gommunity/vagas | Markdown headings | 2 of 20 | none |
+| CocoaHeadsBrasil/vagas | Markdown headings | 7 of 20 | none |
+
+All seven templates are free Markdown, not issue forms, so a poster may
+change or delete a section.
+
+### Amendment decisions
+
+- **frontendbr/vagas: approve.** It has 5 new posts, all open, the same
+  volume that approved `DevOps-Brasil/Vagas`. The sections are those of
+  the Portuguese form of `backend-br/vagas` in name (company, description,
+  location, requirements, hiring, how to apply), the title has the place
+  in brackets and the company after "na", and a workflow labels new issues
+  with the work model, regime and level. A stale workflow marks a post
+  after 60 days without activity and closes it 5 days later [S14]. The
+  label is `Stale`, which R-010 already rejects.
+- **dotnetdevbr/vagas: defer.** It has 1 new post, against 3 when it was
+  first deferred for volume.
+- **androiddevbr/vagas, flutterbr/vagas, Gommunity/vagas and
+  CocoaHeadsBrasil/vagas: defer.** None has a new post in 28 days.
+- **phpdevbr/vagas: drop.** PHP is banned everywhere (R-005), and the
+  repository asks for PHP posts only, so it mostly gives rejections or a
+  warning on a mixed stack. The 4 new posts were closed 5 to 14 days after
+  they opened.
+
+A deferred repository is reconsidered by a new amendment when its posts
+return, with at least the volume of an approved one.
+
+### Amendment consequences
+
+- The approved list of item 2 becomes, in priority order,
+  `backend-br/vagas`, `DevOps-Brasil/Vagas` and `frontendbr/vagas`. The
+  source name `github:frontendbr/vagas` fits the 40 characters of R-001.
+- `frontendbr/vagas` needs its own extractor (item 11), in an issue of its
+  own. Until that extractor exists, the source is not turned on. Its posts
+  have no salary section, so most jobs have the salary kind none.
+- The budget of item 9 grows from 2 to 3 requests per run at steady state,
+  still far under 60 an hour. The first run reads up to 2 pages.
+- The same job can be posted in two repositories. One title of 2026-12-01
+  appears in both `frontendbr/vagas` and `dotnetdevbr/vagas`. The
+  fingerprint of R-009 includes the canonical URL, and each issue has its
+  own, so item 8 does not hold for cross-posts: such a job is posted once
+  per repository. This amendment changes no rule about it.
+
+### Amendment checklist (ADR-007, section 10)
+
+```text
+Source:            github:frontendbr/vagas
+Host(s):           api.github.com
+Access date:       2026-12-24
+
+Terms
+[x] Terms page found: https://docs.github.com/en/site-policy/github-terms/github-terms-of-service
+[x] Quote that allows or forbids automated access: API use is allowed;
+    spam and sale of personal data to job boards are forbidden (section H)
+[x] Public API exists: https://docs.github.com/en/rest
+[x] No login, key form or bypass is needed
+
+robots.txt
+[x] Fetched api.github.com/robots.txt on the access date: 404 (allowed)
+[x] Paths needed by the adapter are allowed for "Vacant": /repos/*/issues
+[x] Crawl-delay: none
+
+Collection
+[x] Requests per run, at 1 per 5 s, fit the interval: 1 per run
+[x] Responses fit the 2 MiB limit: 330 KB for 50 issues, measured
+[x] Responses give ETag: yes
+[x] Fields of section 7 can be filled, keeping at most 1500 units of text
+[x] No personal data is read, or it is dropped by the extractor
+[ ] Fixture is hand-written, with no personal data: to do with the extractor
+
+Decision
+[x] Accepted with limits: open issues only
+[x] How to stop the source: set `Enabled` to false in `approvedSources`
+```
+
+### Amendment sources
+
+Accessed 2026-12-24. S1 and S6 are listed above.
+
+- S12: REST API endpoints for repositories:
+  <https://docs.github.com/en/rest/repos/repos>
+- S13: REST API endpoints for Git trees:
+  <https://docs.github.com/en/rest/git/trees>
+- S14: README, post template and workflows of the seven repositories:
+  <https://github.com/frontendbr/vagas>,
+  <https://github.com/dotnetdevbr/vagas>,
+  <https://github.com/androiddevbr/vagas>,
+  <https://github.com/flutterbr/vagas>,
+  <https://github.com/phpdevbr/vagas>,
+  <https://github.com/Gommunity/vagas> and
+  <https://github.com/CocoaHeadsBrasil/vagas>
