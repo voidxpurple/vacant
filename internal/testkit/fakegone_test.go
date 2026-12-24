@@ -48,9 +48,7 @@ func TestFakeRepositoryListsOnlyPostedPendingGoneActions(t *testing.T) {
 	if pending, err := repository.PendingGoneActions(ctx, job.SourceName()); err != nil || len(pending) != 0 {
 		t.Fatalf("pending without a post = %v, %v; want none", pending, err)
 	}
-	if err := repository.RecordThread(ctx, job.Fingerprint(), "thread-9"); err != nil {
-		t.Fatalf("RecordThread: %v", err)
-	}
+	testkit.MustRecordThread(t, repository, job.Fingerprint(), "thread-9")
 
 	pending, err := repository.PendingGoneActions(ctx, job.SourceName())
 	if err != nil || len(pending) != 1 || pending[0].ThreadID != "thread-9" {

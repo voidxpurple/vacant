@@ -11,6 +11,15 @@ import (
 	"vacant/internal/domain"
 )
 
+func recordThread(t *testing.T, repo app.JobRepository, fingerprint domain.Fingerprint, threadID string) int {
+	t.Helper()
+	queued, err := repo.RecordThread(t.Context(), fingerprint, threadID)
+	if err != nil {
+		t.Fatalf("RecordThread(%s): %v", threadID, err)
+	}
+	return queued
+}
+
 func migrationsUpToEleven(t *testing.T) fs.FS {
 	t.Helper()
 	files, err := fs.Sub(embeddedMigrations, "migrations")
@@ -134,9 +143,7 @@ func TestMigrateOptionalJobFieldsPreservesStoredJobsFiltersAndDMs(t *testing.T) 
 	if err := filters.ReplaceLocations(ctx, "member-1", nil); err != nil {
 		t.Fatalf("ReplaceLocations: %v", err)
 	}
-	if err := jobs.RecordThread(ctx, minimal.Fingerprint(), "thread-min"); err != nil {
-		t.Fatalf("RecordThread minimal: %v", err)
-	}
+	recordThread(t, jobs, minimal.Fingerprint(), "thread-min")
 
 	dms, err := filters.PendingDMs(ctx)
 	if err != nil || len(dms) != 2 {

@@ -127,9 +127,7 @@ func TestFakeRepositoryRemembersJobsAndThreads(t *testing.T) {
 	if err := repo.SaveJob(ctx, job); err != nil {
 		t.Fatalf("SaveJob of a pending job: %v", err)
 	}
-	if err := repo.RecordThread(ctx, fp, "thread-9"); err != nil {
-		t.Fatalf("RecordThread: %v", err)
-	}
+	testkit.MustRecordThread(t, repo, fp, "thread-9")
 	published, err = repo.IsPublished(ctx, fp)
 	if err != nil || !published {
 		t.Fatalf("IsPublished after RecordThread = %v, %v", published, err)
@@ -178,7 +176,7 @@ func TestFakeRepositoryFailsOnDemand(t *testing.T) {
 	if inserted, err := repo.SaveRejection(ctx, app.RawJob{}, domain.ReasonLanguageBanned); !errors.Is(err, errBoom) || inserted {
 		t.Fatalf("SaveRejection = %v, %v; want false, errBoom", inserted, err)
 	}
-	if err := repo.RecordThread(ctx, fp, "t"); !errors.Is(err, errBoom) {
+	if queued, err := repo.RecordThread(ctx, fp, "t"); !errors.Is(err, errBoom) || queued != 0 {
 		t.Fatalf("RecordThread error = %v", err)
 	}
 	if repo.JobCount() != 0 {
@@ -194,7 +192,7 @@ func TestFakeRepositoryCanFailOnlyTheThreadRecord(t *testing.T) {
 	if err := repo.SaveJob(ctx, job); err != nil {
 		t.Fatalf("SaveJob: %v", err)
 	}
-	if err := repo.RecordThread(ctx, job.Fingerprint(), "t"); !errors.Is(err, errBoom) {
+	if queued, err := repo.RecordThread(ctx, job.Fingerprint(), "t"); !errors.Is(err, errBoom) || queued != 0 {
 		t.Fatalf("RecordThread error = %v", err)
 	}
 	if len(repo.Threads()) != 0 {

@@ -95,7 +95,7 @@ func RunJobRepositoryContract(t *testing.T, open func(tb testing.TB) RepositoryH
 		job := ContractJob(t, "Backend Developer", "https://jobs.example/1")
 		mustNil(t, "SaveJob", h.Repository.SaveJob(ctx, job))
 		assertPublished(t, h.Repository, job.Fingerprint(), false)
-		mustNil(t, "RecordThread", h.Repository.RecordThread(ctx, job.Fingerprint(), "thread-1"))
+		MustRecordThread(t, h.Repository, job.Fingerprint(), "thread-1")
 		assertPublished(t, h.Repository, job.Fingerprint(), true)
 		assertPublished(t, h.Reopen(t), job.Fingerprint(), true)
 	})
@@ -111,7 +111,7 @@ func RunJobRepositoryContract(t *testing.T, open func(tb testing.TB) RepositoryH
 		first := ContractJob(t, "Backend Developer", "https://jobs.example/1")
 		second := ContractJob(t, "Backend Developer", "https://jobs.example/1")
 		mustNil(t, "SaveJob", h.Repository.SaveJob(ctx, first))
-		mustNil(t, "RecordThread", h.Repository.RecordThread(ctx, first.Fingerprint(), "thread-1"))
+		MustRecordThread(t, h.Repository, first.Fingerprint(), "thread-1")
 		assertPublished(t, h.Repository, second.Fingerprint(), true)
 	})
 
@@ -121,7 +121,7 @@ func RunJobRepositoryContract(t *testing.T, open func(tb testing.TB) RepositoryH
 		mustNil(t, "first SaveJob", h.Repository.SaveJob(ctx, job))
 		mustNil(t, "second SaveJob", h.Repository.SaveJob(ctx, job))
 		assertPublished(t, h.Repository, job.Fingerprint(), false)
-		mustNil(t, "RecordThread", h.Repository.RecordThread(ctx, job.Fingerprint(), "thread-1"))
+		MustRecordThread(t, h.Repository, job.Fingerprint(), "thread-1")
 		mustNil(t, "SaveJob of a published job", h.Repository.SaveJob(ctx, job))
 		assertPublished(t, h.Repository, job.Fingerprint(), true)
 	})
@@ -194,7 +194,7 @@ func runGoneContract(t *testing.T, open func(tb testing.TB) RepositoryHarness) {
 	savePublished := func(tb testing.TB, h RepositoryHarness, source, link string) domain.Fingerprint {
 		tb.Helper()
 		fingerprint := saveOpen(tb, h, source, link)
-		mustNil(tb, "RecordThread", h.Repository.RecordThread(ctx, fingerprint, "thread-"+link))
+		MustRecordThread(tb, h.Repository, fingerprint, "thread-"+link)
 		return fingerprint
 	}
 
@@ -515,7 +515,7 @@ func runPendingJobsContract(t *testing.T, open func(tb testing.TB) RepositoryHar
 		stale := savePendingAt(t, h, "fixture", "Stale", "https://jobs.example/stale", at)
 		tooOld := savePendingAt(t, h, "fixture", "Too Old", "https://jobs.example/old", at)
 
-		mustNil(t, "RecordThread", h.Repository.RecordThread(ctx, published.Fingerprint(), "thread-1"))
+		MustRecordThread(t, h.Repository, published.Fingerprint(), "thread-1")
 		mustNil(t, "MarkGone", h.Repository.MarkGone(ctx, gone.Fingerprint(), h.Clock.Now()))
 		insertedStale, err := h.Repository.SaveRejection(ctx,
 			app.RawJob{SourceName: "fixture", SourceURL: stale.SourceURL()}, domain.ReasonStale)

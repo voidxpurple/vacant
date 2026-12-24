@@ -229,9 +229,7 @@ func seedDatabase(t *testing.T, clock app.Clock, published ...seededJob) string 
 		if err := repo.SaveJob(t.Context(), item.job); err != nil {
 			t.Fatalf("SaveJob: %v", err)
 		}
-		if err := repo.RecordThread(t.Context(), item.job.Fingerprint(), item.threadID); err != nil {
-			t.Fatalf("RecordThread: %v", err)
-		}
+		recordThread(t, repo, item.job.Fingerprint(), item.threadID)
 	}
 	return dbPath
 }

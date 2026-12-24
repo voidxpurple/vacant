@@ -41,9 +41,7 @@ func TestSearchQueriesUseIndexes(t *testing.T) {
 		if err := repo.SaveJob(ctx, job); err != nil {
 			t.Fatalf("SaveJob: %v", err)
 		}
-		if err := repo.RecordThread(ctx, job.Fingerprint(), fmt.Sprintf("th-idx-%d", i)); err != nil {
-			t.Fatalf("RecordThread: %v", err)
-		}
+		testkit.MustRecordThread(t, repo, job.Fingerprint(), fmt.Sprintf("th-idx-%d", i))
 	}
 
 	cases := []struct {
@@ -171,9 +169,7 @@ func TestSearchJobsFindsJobsMigratedFromEarlierSchema(t *testing.T) {
 	if err := repo.SaveJob(ctx, job); err != nil {
 		t.Fatalf("SaveJob: %v", err)
 	}
-	if err := repo.RecordThread(ctx, job.Fingerprint(), "thread-migrated"); err != nil {
-		t.Fatalf("RecordThread: %v", err)
-	}
+	testkit.MustRecordThread(t, repo, job.Fingerprint(), "thread-migrated")
 	res, err := repo.SearchJobs(ctx, app.Query{Language: job.StackLanguages()[0], Page: 1})
 	if err != nil {
 		t.Fatalf("SearchJobs: %v", err)

@@ -73,7 +73,7 @@ func RunMemberFilterContract(t *testing.T, open func(tb testing.TB) MemberFilter
 
 		job := ContractJob(t, "Backend Engineer", "https://jobs.example/1")
 		mustNil(t, "SaveJob", h.Jobs.SaveJob(ctx, job))
-		mustNil(t, "RecordThread", h.Jobs.RecordThread(ctx, job.Fingerprint(), "thread-1"))
+		MustRecordThread(t, h.Jobs, job.Fingerprint(), "thread-1")
 
 		mustNil(t, "DeleteFilter m1", h.Filters.DeleteFilter(ctx, "member-1"))
 		deleted, found, err := h.Filters.ReadFilter(ctx, "member-1")
@@ -97,8 +97,16 @@ func RunMemberFilterContract(t *testing.T, open func(tb testing.TB) MemberFilter
 
 		job := ContractJob(t, "Backend Engineer", "https://jobs.example/1")
 		mustNil(t, "SaveJob", h.Jobs.SaveJob(ctx, job))
-		mustNil(t, "RecordThread first", h.Jobs.RecordThread(ctx, job.Fingerprint(), "thread-1"))
-		mustNil(t, "RecordThread second", h.Jobs.RecordThread(ctx, job.Fingerprint(), "thread-1"))
+		queued, err := h.Jobs.RecordThread(ctx, job.Fingerprint(), "thread-1")
+		mustNil(t, "RecordThread first", err)
+		if queued != 1 {
+			t.Fatalf("RecordThread first queued = %d, want 1", queued)
+		}
+		queuedSecond, err := h.Jobs.RecordThread(ctx, job.Fingerprint(), "thread-1")
+		mustNil(t, "RecordThread second", err)
+		if queuedSecond != 0 {
+			t.Fatalf("RecordThread second queued = %d, want 0", queuedSecond)
+		}
 
 		h = h.Reopen(t)
 		pending, err := h.Deliveries.PendingDMs(ctx)
@@ -112,7 +120,7 @@ func RunMemberFilterContract(t *testing.T, open func(tb testing.TB) MemberFilter
 		}
 
 		mustNil(t, "RemovePendingDM", h.Deliveries.RemovePendingDM(ctx, "member-1", job.Fingerprint()))
-		mustNil(t, "RecordThread after removal", h.Jobs.RecordThread(ctx, job.Fingerprint(), "thread-1"))
+		MustRecordThread(t, h.Jobs, job.Fingerprint(), "thread-1")
 
 		pending, err = h.Deliveries.PendingDMs(ctx)
 		mustNil(t, "PendingDMs after removal", err)
@@ -127,7 +135,7 @@ func RunMemberFilterContract(t *testing.T, open func(tb testing.TB) MemberFilter
 
 		job := ContractJob(t, "Backend Engineer", "https://jobs.example/1")
 		mustNil(t, "SaveJob", h.Jobs.SaveJob(ctx, job))
-		mustNil(t, "RecordThread", h.Jobs.RecordThread(ctx, job.Fingerprint(), "thread-1"))
+		MustRecordThread(t, h.Jobs, job.Fingerprint(), "thread-1")
 
 		h.Clock.Advance(23 * time.Hour)
 		pending, err := h.Deliveries.PendingDMs(ctx)

@@ -158,9 +158,7 @@ func seedPublished(t *testing.T, repo *testkit.FakeRepository, threadID string, 
 	if err := repo.SaveJob(ctx, job); err != nil {
 		t.Fatalf("SaveJob: %v", err)
 	}
-	if err := repo.RecordThread(ctx, job.Fingerprint(), threadID); err != nil {
-		t.Fatalf("RecordThread: %v", err)
-	}
+	testkit.MustRecordThread(t, repo, job.Fingerprint(), threadID)
 	return job
 }
 

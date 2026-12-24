@@ -324,9 +324,7 @@ func TestPendingDMsAreDeliveredOnRestartThroughStorage(t *testing.T) {
 	if err := repo.SaveJob(t.Context(), job); err != nil {
 		t.Fatalf("SaveJob: %v", err)
 	}
-	if err := repo.RecordThread(t.Context(), job.Fingerprint(), "7001"); err != nil {
-		t.Fatalf("RecordThread: %v", err)
-	}
+	recordThread(t, repo, job.Fingerprint(), "7001")
 	if err := db.Close(); err != nil {
 		t.Fatalf("db.Close: %v", err)
 	}
@@ -396,6 +394,15 @@ func TestPendingDMsAreDeliveredOnRestartThroughStorage(t *testing.T) {
 	if err != nil || len(remaining) != 0 {
 		t.Fatalf("remaining = %+v, %v; want 0 after delivery", remaining, err)
 	}
+}
+
+func recordThread(t *testing.T, repo app.JobRepository, fingerprint domain.Fingerprint, threadID string) int {
+	t.Helper()
+	queued, err := repo.RecordThread(t.Context(), fingerprint, threadID)
+	if err != nil {
+		t.Fatalf("RecordThread(%s): %v", threadID, err)
+	}
+	return queued
 }
 
 type notifyingPendingStore struct {
@@ -497,9 +504,7 @@ func TestRepublishingAlreadyPublishedJobQueuesNoSecondDM(t *testing.T) {
 	if err := repo.SaveJob(t.Context(), job); err != nil {
 		t.Fatalf("SaveJob: %v", err)
 	}
-	if err := repo.RecordThread(t.Context(), job.Fingerprint(), "7001"); err != nil {
-		t.Fatalf("RecordThread: %v", err)
-	}
+	recordThread(t, repo, job.Fingerprint(), "7001")
 	if err := filters.RemovePendingDM(t.Context(), "1001", job.Fingerprint()); err != nil {
 		t.Fatalf("RemovePendingDM: %v", err)
 	}
@@ -549,9 +554,7 @@ func TestNotifyClearDeletesFiltersAndPendingDMsInSQLite(t *testing.T) {
 	if err := repo.SaveJob(t.Context(), job); err != nil {
 		t.Fatalf("SaveJob: %v", err)
 	}
-	if err := repo.RecordThread(t.Context(), job.Fingerprint(), "7001"); err != nil {
-		t.Fatalf("RecordThread: %v", err)
-	}
+	recordThread(t, repo, job.Fingerprint(), "7001")
 
 	pending, err := filters.PendingDMs(t.Context())
 	if err != nil || len(pending) != 1 {
