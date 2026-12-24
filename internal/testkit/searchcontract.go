@@ -262,7 +262,7 @@ func runSearchContract(t *testing.T, open func(tb testing.TB) RepositoryHarness)
 		}
 	})
 
-	t.Run("search orders by priority language, salary kind and newest", func(t *testing.T) {
+	t.Run("search orders by priority language, missing fields, salary kind and newest", func(t *testing.T) {
 		h := open(t)
 		base := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
 
@@ -306,6 +306,21 @@ func runSearchContract(t *testing.T, open func(tb testing.TB) RepositoryHarness)
 			salary:    mustContractRangeSalary(t, 400000, 600000, "USD", domain.PeriodMonth),
 			published: base.Add(96 * time.Hour),
 		})
+		priorityFixedMissingLevel := seedSearchFixture(t, h.Repository, "t-o8", false, searchJobCandidate{
+			title: "PriorityFixedMissingLevel", url: "https://jobs.example/o8",
+			omitLevel: true,
+			stack:     []domain.ProgrammingLanguage{domain.LanguageGo},
+			salary:    mustContractFixedSalary(t, 500000, "USD", domain.PeriodMonth),
+			published: base.Add(120 * time.Hour),
+		})
+		priorityFixedMissingTwo := seedSearchFixture(t, h.Repository, "t-o9", false, searchJobCandidate{
+			title: "PriorityFixedMissingTwo", url: "https://jobs.example/o9",
+			omitLevel:    true,
+			omitContract: true,
+			stack:        []domain.ProgrammingLanguage{domain.LanguageGo},
+			salary:       mustContractFixedSalary(t, 500000, "USD", domain.PeriodMonth),
+			published:    base.Add(144 * time.Hour),
+		})
 
 		got, err := h.Repository.SearchJobs(ctx, app.Query{Page: 1})
 		mustNil(t, "SearchJobs order", err)
@@ -313,7 +328,9 @@ func runSearchContract(t *testing.T, open func(tb testing.TB) RepositoryHarness)
 			priorityFixedNewer.Fingerprint(),
 			priorityFixedOlder.Fingerprint(),
 			priorityRange.Fingerprint(),
+			priorityFixedMissingLevel.Fingerprint(),
 			priorityNone.Fingerprint(),
+			priorityFixedMissingTwo.Fingerprint(),
 			noPriorityFixed.Fingerprint(),
 			noPriorityRange.Fingerprint(),
 			noPriorityNone.Fingerprint(),
@@ -368,20 +385,24 @@ func runSearchContract(t *testing.T, open func(tb testing.TB) RepositoryHarness)
 }
 
 type searchJobCandidate struct {
-	title     string
-	company   string
-	summary   string
-	applyLink string
-	url       string
-	area      domain.Area
-	level     domain.Level
-	model     domain.WorkModel
-	contract  domain.ContractType
-	location  domain.Location
-	salary    domain.Salary
-	stack     []domain.ProgrammingLanguage
-	language  string
-	published time.Time
+	title        string
+	company      string
+	summary      string
+	applyLink    string
+	url          string
+	area         domain.Area
+	level        domain.Level
+	model        domain.WorkModel
+	contract     domain.ContractType
+	location     domain.Location
+	omitLevel    bool
+	omitModel    bool
+	omitContract bool
+	omitLocation bool
+	salary       domain.Salary
+	stack        []domain.ProgrammingLanguage
+	language     string
+	published    time.Time
 }
 
 func buildSearchJob(tb testing.TB, spec searchJobCandidate) domain.Job {
@@ -395,16 +416,16 @@ func buildSearchJob(tb testing.TB, spec searchJobCandidate) domain.Job {
 	if spec.area == "" {
 		spec.area = domain.AreaBackend
 	}
-	if spec.level == "" {
+	if spec.level == "" && !spec.omitLevel {
 		spec.level = domain.LevelSenior
 	}
-	if spec.model == "" {
+	if spec.model == "" && !spec.omitModel {
 		spec.model = domain.WorkModelRemote
 	}
-	if spec.contract == "" {
+	if spec.contract == "" && !spec.omitContract {
 		spec.contract = domain.ContractEmployee
 	}
-	if spec.location.IsZero() {
+	if spec.location.IsZero() && !spec.omitLocation {
 		spec.location = domain.RemoteLocation(domain.WorldwideScope())
 	}
 	if spec.published.IsZero() {

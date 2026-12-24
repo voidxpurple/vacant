@@ -143,6 +143,9 @@ func compareSearchHits(a, b app.SearchHit) int {
 		}
 		return 1
 	}
+	if missingDiff := cmp.Compare(a.Job.MissingFields(), b.Job.MissingFields()); missingDiff != 0 {
+		return missingDiff
+	}
 	if rankDiff := cmp.Compare(
 		app.SalaryKindRank(a.Job.Salary().Kind()),
 		app.SalaryKindRank(b.Job.Salary().Kind()),
