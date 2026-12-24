@@ -203,6 +203,12 @@ log.field.work_model: Modelo de trabalho
 log.field.salary: Salário
 log.field.country: País
 log.field.language: Idioma da vaga
+log.summary.title: Resumo diário das notificações
+log.summary.day: Dia (UTC)
+log.summary.members: Membros com filtro salvo
+log.summary.queued: Notificações colocadas na fila
+log.summary.delivered: Notificações entregues
+log.summary.refused: Notificações recusadas (mensagens diretas fechadas)
 log.reason.accepted: Aprovada pela política da comunidade
 log.reason.language-warning: Cita uma linguagem fora da política da comunidade
 log.reason.language-banned: Usa apenas linguagens proibidas pela política da comunidade
