@@ -242,9 +242,10 @@ pages and the 8 Ashby pages that answered held no readable content.
 
 Grow by ATS first, then by JSON-LD:
 
-1. Add the Lever companies of the list (issue #537). No code is needed. Of
-   the boards not yet listed that were read, the ones with an acceptable job
-   are 2.
+1. Add the Lever companies of the list (issue #537). Those with the hiring
+   evidence need no code; the others wait for the mark described below. Of
+   the boards not yet listed that were read, 2 have an acceptable job, and
+   only 1 of them has a job that a marked entry would take.
 2. Build a Greenhouse adapter once ADR-021 accepts it. It gives the most
    jobs, 81, from 16 companies, with little upkeep. The two objections of
    ADR-019, no salary period and no work model, no longer reject a job
@@ -252,7 +253,9 @@ Grow by ATS first, then by JSON-LD:
 3. Then a generic JSON-LD reader for listed companies only, starting with
    the companies that had an acceptable job. It unlocks the most companies,
    21, but gives half the jobs of Greenhouse and needs a terms check and
-   upkeep for each site, so it comes second.
+   upkeep for each site, so it comes second. That lead in jobs needs the
+   hiring evidence: with every entry marked, Greenhouse gives 7 jobs from 3
+   companies and JSON-LD gives 8 from 7.
 4. A Teamtailor adapter comes last: 1 company has an acceptable job.
 
 Do not build readers for Ashby, Workable, SmartRecruiters, careers-page.com,
@@ -268,27 +271,67 @@ the main rejection reasons.
 - Each adapter has its own list under `config/`, which only maintainers
   change (R-023), like `config/lever-companies.yaml`.
 - **Add:** a pull request shows that the board or page answers, robots.txt
-  allows the path, the terms do not forbid automated reading and the company
-  says it hires in Brazil, in Latin America or worldwide. A JSON-LD entry
-  also names the career page and how its job pages are found.
+  allows the path and the terms do not forbid automated reading. A JSON-LD
+  entry also names the career page and how its job pages are found.
+- **Hiring evidence (maintainer decision, 2026-12-24):** this replaces, for
+  every company board and career page list, the rule of ADR-019 that adds a
+  company only with public evidence that it hires in Brazil, in Latin America
+  or worldwide. A company with that evidence, shown in the pull request,
+  follows the normal filters. A company without it may be added: its entry
+  is marked, and the adapter then takes only the jobs whose own location
+  names Brazil, Latin America or worldwide. A job with no location is not
+  taken from a marked entry. Every adapter, the Lever one included, needs
+  this mark.
 - **Remove:** a pull request, when the company asks, robots.txt blocks the
   path, the terms change to forbid it, the address answers 404 or 410 for
-  three runs in a row, or it yields no acceptable job for 90 days. Once this
-  ADR is accepted, the 90 days replace the ten runs of rule 4 of ADR-019.
+  three runs in a row, or it yields no acceptable job for 90 days. For a
+  marked entry, only a job that the mark lets through counts. Once this ADR
+  is accepted, the 90 days replace the ten runs of rule 4 of ADR-019.
 - An adapter reads only its list and never discovers a company by itself.
   Section 8 of ADR-007 applies.
+
+### What qualifies under the hiring evidence rule
+
+The evidence was not collected company by company, so each method has two
+bounds. "Marked" takes every company as having no evidence: only jobs whose
+location names Brazil, Latin America or worldwide count. "With evidence"
+takes every company as having it: the normal filters apply.
+
+| Method | Marked: companies | Jobs | With evidence: companies | Jobs |
+| --- | --- | --- | --- | --- |
+| JSON-LD reader | 7 | 8 | 21 | 40 |
+| Greenhouse API | 3 | 7 | 16 | 81 |
+| Lever API | 2 | 4 | 4 | 23 |
+| Teamtailor RSS | 0 | 0 | 1 | 11 |
+| Total | 12 | 19 | 42 | 155 |
+
+Every readable company may be added under either mark; the table counts those
+with at least one job to take on 2026-12-24. The real figure lies between the
+two bounds. The methods that are not built qualify none. The Lever companies
+already in `config/lever-companies.yaml` were added with evidence, so they
+follow the normal filters.
+
+The survey matched the words for Brazil, Latin America, Sao Paulo, worldwide
+and anywhere, and the country code `BR`. A location that names only another
+Brazilian city was not matched, so the marked figures can be low. The adapter
+issue defines the exact match.
 
 ### Proposed implementation issues, in order
 
 1. ADR-021 (#534) decides the silent terms of Greenhouse and Teamtailor.
-2. #537: add the Lever companies of the list.
-3. Spec: bring company career boards into collection. R-012 and section 2 of
+2. #537: add the Lever companies of the list that have the evidence.
+3. Spec: bring company career boards into collection, with the mark of a
+   company without hiring evidence. R-012 and section 2 of
    `specs/005-collect-jobs/spec.md` place them in milestone M6, outside v1,
-   so this comes before any new adapter (ER-001).
-4. Greenhouse adapter for listed companies, with the body size measured.
-5. Add the Greenhouse companies of the list, with the evidence for each.
-6. JSON-LD career page adapter for listed companies.
-7. Teamtailor RSS adapter, only if ADR-021 accepts the product.
+   so this comes before any new code (ER-001).
+4. Lever adapter: read the mark and take only the matching jobs from a marked
+   entry. Then add the Lever companies without the evidence.
+5. Greenhouse adapter for listed companies, with the mark and with the body
+   size measured.
+6. Add the Greenhouse companies of the list, marked when without evidence.
+7. JSON-LD career page adapter for listed companies, with the mark.
+8. Teamtailor RSS adapter, with the mark, only if ADR-021 accepts the
+   product.
 
 ## Consequences
 
