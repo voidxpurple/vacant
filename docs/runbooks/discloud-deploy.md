@@ -87,11 +87,14 @@ Why: ADR-017 puts secrets in the Discloud environment variables, never in
 the image, the logs or the repository (R-016, ER-009). The keys below come
 from `internal/adapters/config/config.go`. Do not invent others.
 
-| Key                      | Set it? | Value                         |
-| ------------------------ | ------- | ----------------------------- |
-| `DISCORD_TOKEN`          | yes     | `<token>` of the bot          |
-| `GONE_AFTER_MISSED_RUNS` | no      | integer of at least 1, def. 3 |
-| `DATABASE_PATH`          | no      | set by the packaging script   |
+| Key                      | Set it?  | Value                               |
+| ------------------------ | -------- | ----------------------------------- |
+| `DISCORD_TOKEN`          | yes      | `<token>` of the bot                |
+| `GONE_AFTER_MISSED_RUNS` | no       | integer of at least 1, def. 3       |
+| `DATABASE_PATH`          | no       | set by the packaging script         |
+| `B2_KEY_ID`              | optional | `<key id>` for Backblaze B2         |
+| `B2_APPLICATION_KEY`     | optional | `<application key>` for B2          |
+| `B2_BUCKET`              | optional | `<bucket>` name (all 3 or none set) |
 
 - `DISCORD_TOKEN` is required. The process fails to start without it. Get
   the token as [discord-setup.md][discord] says. Reset it there if it ever
@@ -99,6 +102,10 @@ from `internal/adapters/config/config.go`. Do not invent others.
 - `DATABASE_PATH` is set in the `Dockerfile` of the zip. Do not set it in
   the dashboard unless the path stays under `/home/discloud`; anything else
   is lost on a rebuild (ADR-017).
+- `B2_KEY_ID`, `B2_APPLICATION_KEY` and `B2_BUCKET` are optional together and
+  enable off-host backup uploads to Backblaze B2 (see
+  [storage-backup.md][backup]). Set all three or leave all three unset;
+  setting only one or two stops the bot at start.
 - `DISCORD_APPLICATION_ID`, `DISCORD_FORUM_CHANNEL_ID`,
   `DISCORD_NOTIFY_ROLES` and `MESSAGE_LOCALE` are removed variables. The
   configuration code reports them when they are set, so leave them out.
@@ -160,9 +167,19 @@ files and the 24 hour run are still to be checked (ADR-017, note of
 [discord-setup.md][discord] and not the real forum. The maintainer records
 each result after the run, outside this runbook.
 
-### 5.1 A file written at run time survives a restart and a new upload
+### 5.1 What survives a restart, an upload and a change of host
 
-Why: R-013 (never publish a job twice) depends on the database file staying.
+Why: R-013 (never publish a job twice) depends on `/home/discloud/vacant.db`
+staying across restarts, uploads and host changes. On 2026-12-22 the bot
+started with an empty database after a deploy; whether that loss came from
+an upload or a change of host was not observed.
+
+Observed status on Discloud Platinum:
+
+- **Restart:** not observed.
+- **Upload (new zip or API commit):** not observed.
+- **Change of host (container moved or rebuilt on another node):** not
+  observed.
 
 The evidence is the setup record. The `/vacant setup` command stores the
 forum in the database, and at start the bot reads that record (`ReadSetup`
@@ -179,25 +196,35 @@ Check:
    need the record, in `RequireSetup`. With a stored setup it must not
    answer "The bot is not set up yet. An administrator must run the setup
    command first."
-3. Restart the app. Without running `/vacant setup` again, run
-   `/vacant preview` and check that it still does not answer the "not set up"
-   message.
-4. Upload the same zip again by hand, as in section 2. Again without
-   `/vacant setup`, run `/vacant preview` and check the same.
+3. **Observe a restart:** restart the app in the dashboard. Without running
+   `/vacant setup` again, run `/vacant preview` and record whether the setup
+   record survived.
+4. **Observe an upload:** upload the same zip again by hand (or push a
+   commit with automatic deploy). Again without `/vacant setup`, run
+   `/vacant preview` and record whether the setup record survived.
+5. **Observe a change of host:** when Discloud moves, recreates or assigns
+   the app to another host or node (for example shown in dashboard status,
+   deploy logs or platform notice), run `/vacant preview` without
+   `/vacant setup` and record whether the setup record survived.
+6. Update the three status lines above with the observed facts, and never
+   guess.
 
-Pass: after the restart and after the upload, the commands that need the
-setup still work without a new `/vacant setup`.
+Pass: after a restart and an upload, the commands that need the setup
+still work without a new `/vacant setup`. A change of host is recorded
+when it happens.
 
-If the "not set up" message comes back, the record was lost: the database
-file did not survive.
+If the "not set up" message comes back on any check, record which event
+lost `/home/discloud` and restore the latest snapshot from `<bucket>` as
+[storage-backup.md][backup] says.
 
-Second proof: note a job that the bot published on the test server, restart,
-upload the zip again, and check that the next collection does not publish
-that job twice.
+Second proof: note a job that the bot published on the test server, repeat
+the restart and upload checks, and confirm that the next collection does not
+publish that job twice.
 
-If it fails: the bot does not go live and ADR-017 is revisited (Render paid
-or Fly.io). Do not set the secret and the variable of section 4. Tell a
-maintainer in the session or on the issue of the follow-up.
+If `/home/discloud` is ephemeral across deploys or host changes, off-host
+backups in `<bucket>` (ADR-022) are required before going live, or ADR-017
+must be revisited (Render paid or Fly.io). Tell a maintainer in the session
+or on the issue.
 
 ### 5.2 The gateway connection stays up for 24 hours
 
@@ -265,11 +292,13 @@ maintainers can read and that is not the Discloud account:
 - the restore steps: create a Discloud account, build the zip (section 1),
   upload it (section 2), set the variables (section 3), restore the latest
   snapshot as [storage-backup.md][backup] says, and run the checklist again;
-- where the backup copy goes, once a maintainer decides it. That decision is
-  not made yet (see [storage-backup.md][backup]);
+- the backup destination is a private Backblaze B2 bucket `<bucket>`
+  readable by only one maintainer for now, with a 30 day lifecycle rule
+  on the prefix `vacant-` ([storage-backup.md][backup], ADR-022);
 - the date of the last monthly check.
 
-This runbook does not name the private place. The maintainers choose it.
+This runbook does not name the private place or `<bucket>`. The maintainers
+choose and keep them outside the repository.
 
 ## Not verified
 
@@ -277,7 +306,8 @@ This runbook does not name the private place. The maintainers choose it.
 - Where the dashboard shows the files, the RAM and the API token.
 - Whether the app is always on, and what auto restart covers.
 - Whether Discloud warns the owner before it deletes an app.
-- Run-time files on Platinum.
+- Whether `/home/discloud` on Platinum survives a restart, an upload or a
+  change of host (not observed).
 
 ## Sources
 
