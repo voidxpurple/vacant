@@ -115,6 +115,12 @@ func (s *FakeMemberFilterStore) ReplaceLocations(_ context.Context, userID strin
 	})
 }
 
+func (s *FakeMemberFilterStore) ReplaceMutedSources(_ context.Context, userID string, sourceNames []string) error {
+	return s.update(userID, func(f *app.MemberFilter) {
+		f.MutedSources = slices.Clone(sourceNames)
+	})
+}
+
 func (s *FakeMemberFilterStore) DeleteFilter(_ context.Context, userID string) error {
 	if err := app.ValidateUserID(userID); err != nil {
 		return fmt.Errorf("delete filter: %w", err)
@@ -158,5 +164,6 @@ func cloneFilter(f app.MemberFilter) app.MemberFilter {
 	f.WorkModels = slices.Clone(f.WorkModels)
 	f.ContractTypes = slices.Clone(f.ContractTypes)
 	f.Locations = slices.Clone(f.Locations)
+	f.MutedSources = slices.Clone(f.MutedSources)
 	return f
 }

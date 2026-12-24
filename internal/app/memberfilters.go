@@ -66,6 +66,7 @@ type MemberFilter struct {
 	WorkModels     []domain.WorkModel
 	ContractTypes  []domain.ContractType
 	Locations      []NotifyLocation
+	MutedSources   []string
 	IncludeNoStack bool
 
 	IncludeMissingData bool
@@ -85,7 +86,7 @@ func (f MemberFilter) IsEmpty() bool {
 }
 
 func (f MemberFilter) Matches(job domain.Job) bool {
-	if f.IsEmpty() {
+	if f.IsEmpty() || slices.Contains(f.MutedSources, job.SourceName()) {
 		return false
 	}
 	if !f.IncludeMissingData && job.HasMissingData() {
@@ -155,6 +156,7 @@ type MemberFilterStore interface {
 	ReplaceWorkModels(ctx context.Context, userID string, workModels []domain.WorkModel) error
 	ReplaceContractTypes(ctx context.Context, userID string, contractTypes []domain.ContractType) error
 	ReplaceLocations(ctx context.Context, userID string, locations []NotifyLocation) error
+	ReplaceMutedSources(ctx context.Context, userID string, sourceNames []string) error
 	DeleteFilter(ctx context.Context, userID string) error
 }
 
