@@ -383,8 +383,13 @@ func logRun(ctx context.Context, log *slog.Logger, name string, report app.Colle
 		log.ErrorContext(ctx, "collection run failed", "source", name, "error", err)
 	}
 	for _, source := range report.Sources {
+		counts := log.With(
+			"source", source.Source, "fetched", source.Fetched, "published", source.Published, "listed", source.Listed,
+			"duplicates", source.Duplicates, "rejected", source.Rejected)
 		if source.Err != nil {
-			log.ErrorContext(ctx, "source failed", "source", source.Source, "error", source.Err)
+			counts.ErrorContext(ctx, "source failed", "error", source.Err)
+		} else {
+			counts.InfoContext(ctx, "source collected")
 		}
 		if source.PublishErr != nil {
 			log.ErrorContext(ctx, "publish failed", "source", source.Source, "error", source.PublishErr)
@@ -392,8 +397,5 @@ func logRun(ctx context.Context, log *slog.Logger, name string, report app.Colle
 		if source.GoneErr != nil {
 			log.WarnContext(ctx, "gone jobs failed", "source", source.Source, "error", source.GoneErr)
 		}
-		log.InfoContext(ctx, "source collected",
-			"source", source.Source, "fetched", source.Fetched, "published", source.Published, "listed", source.Listed,
-			"duplicates", source.Duplicates, "rejected", source.Rejected)
 	}
 }
