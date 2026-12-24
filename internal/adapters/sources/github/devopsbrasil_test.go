@@ -378,7 +378,9 @@ func TestDevOpsBrasilExtractorResolvesLocationFromFormAndStateLabels(t *testing.
 		"### Cargo\n\nEngenheiro DevOps\n\n### Empresa\n\nEmpresa Zeta\n\n### Localiza\u00e7\u00e3o\n\nRemoto\n\n### Descri\u00e7\u00e3o da Vaga\n\nAtuar em nossa equipe com infraestrutura e automa\u00e7\u00e3o.",
 		"Pleno", "PJ", "Remoto", "Go", "DevOps",
 	)
-	rejectDevOpsReason(t, extractor, goLanguageNotState, domain.ReasonCountryMissing)
+	if loc := extractDevOpsJob(t, extractor, goLanguageNotState).Location(); !loc.IsZero() {
+		t.Fatalf("goLanguageNotState location = %+v, want zero", loc)
+	}
 
 	foreign := devOpsBrasilRaw(
 		"[Engenheiro DevOps] Empresa Zeta - Remoto",
@@ -443,7 +445,9 @@ func TestDevOpsBrasilExtractorHandlesSectionsConflictsAndSummaryBounds(t *testin
 		"### Cargo\n\nEngenheiro DevOps\n\n### Empresa\n\nEmpresa Theta\n\n### Tipo de Contrata\u00e7\u00e3o\n\nCLT ou PJ\n\n### Localiza\u00e7\u00e3o\n\nS\u00e3o Paulo/SP\n\n### Descri\u00e7\u00e3o da Vaga\n\nAtuar em nossa equipe com infraestrutura e automa\u00e7\u00e3o.",
 		"Pleno", "CLT", "PJ", "Remoto", "SP", "DevOps",
 	)
-	rejectDevOpsReason(t, extractor, ambiguousContract, domain.ReasonContractTypeMissing)
+	if ct := extractDevOpsJob(t, extractor, ambiguousContract).ContractType(); ct != "" {
+		t.Fatalf("ambiguousContract contract type = %q, want empty", ct)
+	}
 
 	freeform := devOpsBrasilRaw(
 		"[Remoto] Engenheiro DevOps na Empresa Theta",
@@ -453,7 +457,7 @@ func TestDevOpsBrasilExtractorHandlesSectionsConflictsAndSummaryBounds(t *testin
 	rejectDevOpsReason(t, extractor, freeform, domain.ReasonTitleMissing)
 
 	raws := fetchFromFixture(t, "devopsbrasil-issues.json")
-	source := testkit.NewFakeSource("github:DevOps-Brasil/Vagas", []app.RawJob{raws[0], ambiguousContract}, nil)
+	source := testkit.NewFakeSource("github:DevOps-Brasil/Vagas", []app.RawJob{raws[0], freeform}, nil)
 	repo := testkit.NewFakeRepository()
 	pub := testkit.NewFakePublisher()
 	renderer, err := app.NewPostRenderer(testPostMessages())
@@ -590,7 +594,9 @@ func TestDevOpsBrasilExtractorCoversAreaCurrencyAndFallbackBranches(t *testing.T
 		"### Cargo\n\nEngenheiro DevOps\n\n### Empresa\n\nEmpresa Lambda\n\n### Localiza\u00e7\u00e3o\n\nEuropa\n\n### Descri\u00e7\u00e3o da Vaga\n\nAtuar em nossa equipe com infraestrutura.",
 		"Pleno", "PJ", "Remoto", "SP", "DevOps",
 	)
-	rejectDevOpsReason(t, extractor, europeWithStrayUF, domain.ReasonCountryMissing)
+	if loc := extractDevOpsJob(t, extractor, europeWithStrayUF).Location(); !loc.IsZero() {
+		t.Fatalf("europeWithStrayUF location = %+v, want zero", loc)
+	}
 
 	noArea := devOpsBrasilRaw(
 		"[Platform Engineer] Empresa Lambda - Remoto",

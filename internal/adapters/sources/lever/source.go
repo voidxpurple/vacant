@@ -508,10 +508,10 @@ func (s *Source) filterPosting(
 		case domain.WorkModelHybrid, domain.WorkModelOnsite:
 			return filterCountryModel(model, countryCode)
 		default:
-			return "", "", domain.ReasonWorkModelMissing, false
+			return filterCountryModel("", countryCode)
 		}
 	default:
-		return "", "", domain.ReasonWorkModelMissing, false
+		return filterCountryModel("", countryCode)
 	}
 }
 
@@ -523,6 +523,9 @@ func (s *Source) filterRemote(
 			return "", "", domain.ReasonRemoteNotOpenToBrazil, false
 		}
 		return domain.WorkModelRemote, countryCode, "", true
+	}
+	if countryCode == "" {
+		return domain.WorkModelRemote, "", "", true
 	}
 	country, reason, ok := parseCountryCode(countryCode)
 	if !ok {
@@ -538,6 +541,9 @@ func (s *Source) filterRemote(
 func filterCountryModel(
 	model domain.WorkModel, countryCode string,
 ) (domain.WorkModel, string, domain.RejectionReason, bool) {
+	if countryCode == "" {
+		return model, "", "", true
+	}
 	country, reason, ok := parseCountryCode(countryCode)
 	if !ok {
 		return "", "", reason, false

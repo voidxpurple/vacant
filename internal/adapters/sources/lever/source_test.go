@@ -273,8 +273,8 @@ func TestFetchCallsOnlyListedCompanyOnGlobalHost(t *testing.T) {
 	if len(r.euHost.requests()) != 0 {
 		t.Fatalf("eu requests = %+v, want 0", r.euHost.requests())
 	}
-	if len(jobs) != 2 {
-		t.Fatalf("jobs = %d, want 2 passing jobs from fixture", len(jobs))
+	if len(jobs) != 3 {
+		t.Fatalf("jobs = %d, want 3 passing jobs from fixture", len(jobs))
 	}
 	wantFirst := app.RawJob{
 		SourceName:     "lever",
@@ -325,8 +325,8 @@ func TestFetchRoutesEUInstanceToEUHost(t *testing.T) {
 	if len(seen) != 1 || seen[0].path != "/v0/postings/eu-company" {
 		t.Fatalf("eu requests = %+v, want /v0/postings/eu-company", seen)
 	}
-	if len(jobs) != 2 || jobs[0].Company != "EU Company" {
-		t.Fatalf("jobs = %+v, want 2 jobs for EU Company", jobs)
+	if len(jobs) != 3 || jobs[0].Company != "EU Company" {
+		t.Fatalf("jobs = %+v, want 3 jobs for EU Company", jobs)
 	}
 }
 
@@ -416,11 +416,11 @@ func TestFilterRulesForWorkplaceTypes(t *testing.T) {
 		},
 		"remote without scope": {
 			postingJSON(2, "remote", "", "Remote", ""),
-			false, domain.ReasonCountryMissing,
+			true, "",
 		},
 		"remote with Remoto and no country": {
 			postingJSON(12, "remote", "", "Remoto", ""),
-			false, domain.ReasonCountryMissing,
+			true, "",
 		},
 		"remote with Remoto and country BR": {
 			postingJSON(13, "remote", "BR", "Remoto", ""),
@@ -464,15 +464,19 @@ func TestFilterRulesForWorkplaceTypes(t *testing.T) {
 		},
 		"onsite without country": {
 			postingJSON(6, "on-site", "", "Berlin", ""),
-			false, domain.ReasonCountryMissing,
+			true, "",
 		},
 		"hybrid without country": {
 			postingJSON(7, "hybrid", "", "Sao Paulo", ""),
-			false, domain.ReasonCountryMissing,
+			true, "",
 		},
 		"unspecified without work model": {
 			postingJSON(8, "unspecified", "BR", "Sao Paulo", ""),
-			false, domain.ReasonWorkModelMissing,
+			true, "",
+		},
+		"unspecified without work model or country": {
+			postingJSON(21, "unspecified", "", "Berlin", ""),
+			true, "",
 		},
 		"unspecified naming remote open to Brazil": {
 			postingJSON(9, "unspecified", "BR", "Remote, Brazil", ""),
@@ -758,13 +762,13 @@ func TestBoard404Or410YieldsErrorForThatCompanyAndRunsOthers(t *testing.T) {
 			if batches[0].Err == nil || !errors.Is(batches[0].Err, lever.ErrBoardNotFound) || batches[0].Complete {
 				t.Fatalf("first batch = %+v, want ErrBoardNotFound and incomplete", batches[0])
 			}
-			if batches[1].Err != nil || !batches[1].Complete || len(batches[1].Jobs) != 2 {
-				t.Fatalf("second batch = %+v, want complete with 2 jobs", batches[1])
+			if batches[1].Err != nil || !batches[1].Complete || len(batches[1].Jobs) != 3 {
+				t.Fatalf("second batch = %+v, want complete with 3 jobs", batches[1])
 			}
 
 			jobs, fetchErr := r.source.Fetch(context.Background())
-			if fetchErr == nil || !errors.Is(fetchErr, lever.ErrBoardNotFound) || len(jobs) != 2 {
-				t.Fatalf("Fetch = %d jobs, err = %v; want 2 jobs and ErrBoardNotFound", len(jobs), fetchErr)
+			if fetchErr == nil || !errors.Is(fetchErr, lever.ErrBoardNotFound) || len(jobs) != 3 {
+				t.Fatalf("Fetch = %d jobs, err = %v; want 3 jobs and ErrBoardNotFound", len(jobs), fetchErr)
 			}
 		})
 	}
@@ -1058,20 +1062,21 @@ func TestFetchRejectsMalformedResponsesAndDropsUnknownCountries(t *testing.T) {
 func TestOnDropLocationReportsTheLocationTextAndTheReasonOfEachDroppedPosting(t *testing.T) {
 	body := "[" + postingJSON(1, "remote", "US", "Remote - United States", "") + "," +
 		postingJSON(2, "remote", "BR", "Remote - Brazil", "") + "," +
-		postingJSON(3, "unspecified", "BR", "Sao Paulo", "") + "]"
+		postingJSON(3, "unspecified", "BR", "Sao Paulo", "") + "," +
+		postingJSON(4, "on-site", "ZZ", "Unknownland", "") + "]"
 	r := newRig(t, []lever.Company{globalCompany("loc-co", "Loc Co")},
 		func(w http.ResponseWriter, _ *http.Request, _ int) {
 			writeText(t, w, []byte(body))
 		}, nopRespond)
 
 	jobs, err := r.source.Fetch(context.Background())
-	if err != nil || len(jobs) != 1 {
-		t.Fatalf("Fetch = %d jobs, %v; want 1 job", len(jobs), err)
+	if err != nil || len(jobs) != 2 {
+		t.Fatalf("Fetch = %d jobs, %v; want 2 jobs", len(jobs), err)
 	}
 
 	want := []droppedLocation{
 		{"Remote - United States", domain.ReasonRemoteNotOpenToBrazil},
-		{"Sao Paulo", domain.ReasonWorkModelMissing},
+		{"Unknownland", domain.ReasonCountryUnknown},
 	}
 	if len(r.locations) != len(want) || r.locations[0] != want[0] || r.locations[1] != want[1] {
 		t.Fatalf("locations = %+v, want %+v", r.locations, want)

@@ -441,7 +441,20 @@ func TestBackendBRExtractorMapsBrazilianStatesAndCitiesToBRAndRejectsMissingLoca
 		"### Descri\u00e7\u00e3o da vaga\n\nAtuar em nossa equipe com Java para sistemas internos da empresa.\n\n### Local\n\nRemoto",
 		"Pleno", "CLT", "Remoto", "Java",
 	)
-	mustRejectReason(t, extractor, missingLoc, domain.ReasonCountryMissing)
+	missingJob := mustBuildJob(t, extractor, missingLoc)
+	if !missingJob.Location().IsZero() {
+		t.Fatalf("location for missingLoc = %+v, want zero", missingJob.Location())
+	}
+
+	minimal := portugueseRaw(
+		"Desenvolvedor Back-end Java na Empresa Theta",
+		"### Descri\u00e7\u00e3o da vaga\n\nAtuar em nossa equipe com Java para sistemas internos da empresa.",
+	)
+	minimalJob := mustBuildJob(t, extractor, minimal)
+	if minimalJob.ContractType() != "" || minimalJob.Level() != "" || minimalJob.WorkModel() != "" || !minimalJob.Location().IsZero() {
+		t.Fatalf("minimalJob = (%q, %q, %q, %+v), want all empty",
+			minimalJob.ContractType(), minimalJob.Level(), minimalJob.WorkModel(), minimalJob.Location())
+	}
 }
 
 func TestBackendBRExtractorShortensLongSummaryInUTF16Units(t *testing.T) {
@@ -566,12 +579,44 @@ func TestBackendBRExtractorHandlesRemoteScopesForeignLocationsAndConflicts(t *te
 	)
 	mustRejectReason(t, extractor, remoteUS, domain.ReasonRemoteNotOpenToBrazil)
 
+	workModelConflict := mustBuildJob(t, extractor, portugueseRaw(
+		"[Remoto] [Presencial] Dev Back-end na Acme",
+		"### Descri\u00e7\u00e3o da vaga\n\nBuscamos pessoa para nossa equipe em projeto de software.\n\n### Local\n\nBrasil",
+		"Pleno", "PJ", "Java",
+	))
+	if workModelConflict.WorkModel() != "" {
+		t.Fatalf("workModelConflict WorkModel = %q, want empty", workModelConflict.WorkModel())
+	}
+
+	levelConflict := mustBuildJob(t, extractor, portugueseRaw(
+		"[Remoto] Dev Back-end na Acme",
+		"### Descri\u00e7\u00e3o da vaga\n\nBuscamos pessoa para nossa equipe.\n\n### Local\n\nSP",
+		"Junior", "Pleno", "CLT", "Remoto", "Java",
+	))
+	if levelConflict.Level() != "" {
+		t.Fatalf("levelConflict Level = %q, want empty", levelConflict.Level())
+	}
+
+	contractConflict := mustBuildJob(t, extractor, portugueseRaw(
+		"[Remoto] Dev Back-end na Acme",
+		"### Descri\u00e7\u00e3o da vaga\n\nBuscamos pessoa para nossa equipe.\n\n### Local\n\nGoi\u00e2nia - GO",
+		"Pleno", "CLT", "PJ", "Remoto", "Java",
+	))
+	if contractConflict.ContractType() != "" {
+		t.Fatalf("contractConflict ContractType = %q, want empty", contractConflict.ContractType())
+	}
+
+	unknownLoc := mustBuildJob(t, extractor, portugueseRaw(
+		"[Remoto] Dev Back-end na Acme",
+		"### Descri\u00e7\u00e3o da vaga\n\nBuscamos pessoa para nossa equipe.\n\n### Local\n\nTo be defined",
+		"Pleno", "PJ", "Remoto", "Java",
+	))
+	if !unknownLoc.Location().IsZero() {
+		t.Fatalf("unknownLoc Location = %+v, want zero", unknownLoc.Location())
+	}
+
 	for _, bad := range []app.RawJob{
-		portugueseRaw("[Remoto] [Presencial] Dev Back-end na Acme", "### Descri\u00e7\u00e3o da vaga\n\nBuscamos pessoa para nossa equipe em projeto de software.\n\n### Local\n\nBrasil", "Pleno", "PJ", "Java"),
-		portugueseRaw("[Remoto] Dev Back-end na Acme", "### Descri\u00e7\u00e3o da vaga\n\nBuscamos pessoa para nossa equipe.\n\n### Local\n\nSP", "Junior", "Pleno", "CLT", "Remoto", "Java"),
-		portugueseRaw("[Remoto] Dev Back-end na Acme", "### Descri\u00e7\u00e3o da vaga\n\nBuscamos pessoa para nossa equipe.\n\n### Local\n\nGoi\u00e2nia - GO", "Pleno", "CLT", "PJ", "Remoto", "Java"),
 		portugueseRaw("[Remoto] Dev na Acme", "### Descri\u00e7\u00e3o da vaga\n\nBuscamos pessoa para nossa equipe.\n\n### Local\n\nBR", "Pleno", "PJ", "Remoto", "Backend", "Frontend"),
-		portugueseRaw("[Remoto] Dev Back-end na Acme", "### Descri\u00e7\u00e3o da vaga\n\nBuscamos pessoa para nossa equipe.\n\n### Local\n\nTo be defined", "Pleno", "PJ", "Remoto", "Java"),
 		portugueseRaw("[Remoto] Dev na Acme", "Texto livre sem secoes do formulario.", "Pleno", "PJ", "Remoto", "Java"),
 	} {
 		mustRejectReason(t, extractor, bad, "")
