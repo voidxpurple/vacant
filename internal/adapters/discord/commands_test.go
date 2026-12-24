@@ -13,6 +13,7 @@ import (
 	"sync"
 	"testing"
 
+	disgo "github.com/disgoorg/disgo/discord"
 	"github.com/disgoorg/disgo/gateway"
 	"github.com/disgoorg/snowflake/v2"
 	"go.yaml.in/yaml/v4"
@@ -216,11 +217,26 @@ func (d *discordRecorder) replyText(t *testing.T) string {
 	default:
 		t.Fatalf("unexpected callback type: %v", replies[0]["type"])
 	}
-	text, ok := message["content"].(string)
+	text, ok := messageText(t, message)
 	if !ok {
 		t.Fatalf("the reply has no content: %v", message)
 	}
 	return text
+}
+
+func messageText(t *testing.T, message map[string]any) (string, bool) {
+	t.Helper()
+	text, ok := message["content"].(string)
+	components, layout := message["components"].([]any)
+	if ok || !layout || len(components) != 1 {
+		return text, ok
+	}
+	if message["flags"] != float64(disgo.MessageFlagIsComponentsV2) {
+		t.Fatalf("a layout reply needs the Components V2 flag: %v", message)
+	}
+	display, _ := components[0].(map[string]any)
+	text, ok = display["content"].(string)
+	return text, ok
 }
 
 func (d *discordRecorder) deferredReply(t *testing.T, index int) string {
@@ -239,7 +255,7 @@ func (d *discordRecorder) deferredReply(t *testing.T, index int) string {
 	if flags, _ := data["flags"].(float64); int(flags)&64 == 0 {
 		t.Fatalf("callback %d flags = %v, want ephemeral", index, data["flags"])
 	}
-	text, ok := edits[index]["content"].(string)
+	text, ok := messageText(t, edits[index])
 	if !ok {
 		t.Fatalf("edit %d has no content: %v", index, edits[index])
 	}
