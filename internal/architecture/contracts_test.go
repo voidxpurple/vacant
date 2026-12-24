@@ -602,6 +602,20 @@ func TestPinnedGuidePostNamesNoNotifyOption(t *testing.T) {
 	}
 }
 
+func TestPortugueseGuideBodyRepeatsNoWordAndWritesBrasilInFull(t *testing.T) {
+	body := loadBundle(t, "pt-BR")["guide.body"]
+	words := strings.Fields(body)
+	for i := 1; i < len(words); i++ {
+		if words[i] == words[i-1] && strings.IndexFunc(words[i], unicode.IsLetter) >= 0 {
+			t.Errorf("guide.body repeats the word %q", words[i])
+		}
+	}
+	isNotLetter := func(r rune) bool { return !unicode.IsLetter(r) }
+	if slices.Contains(strings.FieldsFunc(body, isNotLetter), "BR") {
+		t.Error("guide.body abbreviates Brasil as BR")
+	}
+}
+
 const (
 	maxGuideTitleUnits = 100
 	maxGuideBodyUnits  = 2000
