@@ -105,9 +105,9 @@ command.notify.menu.locations: Select locations (leave empty for any)
 command.notify.location.brazil: Brazil
 command.notify.location.international: International
 command.notify.set_prompt: Choose your notification filters below. Empty filters match any value. Keep direct messages from server members enabled in your server privacy settings.
-command.notify.locations_prompt: Choose your location filter below (Brazil covers onsite or hybrid in BR and remote only for BR; International covers jobs abroad, worldwide, regional, or remote for other countries). Leave empty for any.
-command.notify.saved: Filters saved. Keep direct messages from server members enabled in your server privacy settings so job alerts can reach you.
-command.notify.dm_blocked: Filters saved, but the bot could not send you a direct message (error 50007). Enable direct messages from server members in your server privacy settings.
+command.notify.locations_prompt: "Locations: Brazil covers onsite or hybrid in BR and remote only for BR; International covers jobs abroad, worldwide, regional, or remote for other countries."
+command.notify.saved: Your choice was saved. You can still change the other filters in the menus below. Keep direct messages from server members enabled in your server privacy settings so job alerts can reach you.
+command.notify.dm_blocked: Your choice was saved, but the bot could not send you a direct message (error 50007). Enable direct messages from server members in your server privacy settings. You can still change the other filters in the menus below.
 command.notify.confirm_dm: Your job notification filters are active. You will receive a direct message here when a new matching job is published.
 command.notify.empty: You have no notification filters saved. Use /notify set to configure them.
 command.notify.cleared: Your notification filters and pending deliveries were cleared.

@@ -105,9 +105,9 @@ command.notify.menu.locations: Escolha as localizações (vazio = qualquer)
 command.notify.location.brazil: Brasil
 command.notify.location.international: Internacional
 command.notify.set_prompt: Escolha seus filtros de notificação abaixo. Filtros vazios aceitam qualquer valor. Mantenha as mensagens diretas de membros do servidor ativadas nas configurações de privacidade.
-command.notify.locations_prompt: Escolha seu filtro de localização abaixo (Brasil cobre vagas presenciais ou híbridas no BR e remotas só para o BR; Internacional cobre vagas no exterior, globais, regionais ou remotas para outros países). Vazio aceita qualquer localização.
-command.notify.saved: Filtros salvos. Mantenha as mensagens diretas de membros do servidor ativadas nas configurações de privacidade do servidor para receber os alertas.
-command.notify.dm_blocked: Filtros salvos, mas o bot não conseguiu enviar uma mensagem direta para você (erro 50007). Ative as mensagens diretas de membros do servidor nas configurações de privacidade.
+command.notify.locations_prompt: "Localizações: Brasil cobre vagas presenciais ou híbridas no BR e remotas só para o BR; Internacional cobre vagas no exterior, globais, regionais ou remotas para outros países."
+command.notify.saved: Sua escolha foi salva. Você ainda pode alterar os outros filtros nos menus abaixo. Mantenha as mensagens diretas de membros do servidor ativadas nas configurações de privacidade do servidor para receber os alertas.
+command.notify.dm_blocked: Sua escolha foi salva, mas o bot não conseguiu enviar uma mensagem direta para você (erro 50007). Ative as mensagens diretas de membros do servidor nas configurações de privacidade. Você ainda pode alterar os outros filtros nos menus abaixo.
 command.notify.confirm_dm: Seus filtros de notificação de vagas estão ativos. Você receberá uma mensagem direta aqui quando uma nova vaga compatível for publicada.
 command.notify.empty: Você não tem filtros de notificação salvos. Use /notificar definir para configurá-los.
 command.notify.cleared: Seus filtros de notificação e entregas pendentes foram removidos.

@@ -178,12 +178,7 @@ func handleNotifySet(notify *app.Notify, bundles map[string]app.Messages) Handle
 		if err != nil {
 			return Reply{}, fmt.Errorf("notify set: %w", err)
 		}
-		reply := notifySetReply(notify, messages, result)
-		reply.Followups = []Reply{{
-			Key:        MessageNotifyLocationsPrompt,
-			Components: buildNotifyLocationMenus(result.Filter, messages),
-		}}
-		return reply, nil
+		return notifySetReply(notify, messages, result), nil
 	}
 }
 
@@ -197,9 +192,6 @@ func handleNotifyComponent(notify *app.Notify, bundles map[string]app.Messages) 
 		result, err := notify.SetDimension(ctx, call.UserID, dimension, call.Values, call.Locale)
 		if err != nil {
 			return Reply{}, fmt.Errorf("notify component %s: %w", call.CustomID, err)
-		}
-		if dimension == app.NotifyLocations {
-			return notifyLocationsReply(messages, result), nil
 		}
 		return notifySetReply(notify, messages, result), nil
 	}
@@ -247,26 +239,10 @@ func notifyReplyKey(result app.NotifySetResult) string {
 func notifySetReply(notify *app.Notify, messages app.Messages, result app.NotifySetResult) Reply {
 	return Reply{
 		Key:        notifyReplyKey(result),
+		Extra:      []Reply{{Key: MessageNotifyLocationsPrompt}},
 		Components: buildNotifySelectMenus(notify.AllowedStacks(), result.Filter, messages),
+		Layout:     true,
 	}
-}
-
-func notifyLocationsReply(messages app.Messages, result app.NotifySetResult) Reply {
-	return Reply{
-		Key:        notifyReplyKey(result),
-		Components: buildNotifyLocationMenus(result.Filter, messages),
-	}
-}
-
-func buildNotifyLocationMenus(filter app.MemberFilter, messages app.Messages) []discord.LayoutComponent {
-	menu := buildMenu(
-		NotifySetLocationsID,
-		messages[MessageNotifyMenuLocations],
-		app.NotifyLocationsCatalog(),
-		filter.Locations,
-		func(l app.NotifyLocation) string { return notifyLocationLabel(l, messages) },
-	)
-	return []discord.LayoutComponent{discord.NewActionRow(menu)}
 }
 
 func notifyLocationLabel(location app.NotifyLocation, messages app.Messages) string {
@@ -320,12 +296,20 @@ func buildNotifySelectMenus(
 		filter.ContractTypes,
 		func(c domain.ContractType) string { return messages[app.ContractTagKey(c)] },
 	)
+	locationsMenu := buildMenu(
+		NotifySetLocationsID,
+		messages[MessageNotifyMenuLocations],
+		app.NotifyLocationsCatalog(),
+		filter.Locations,
+		func(l app.NotifyLocation) string { return notifyLocationLabel(l, messages) },
+	)
 	return []discord.LayoutComponent{
 		discord.NewActionRow(stacksMenu),
 		discord.NewActionRow(areasMenu),
 		discord.NewActionRow(levelsMenu),
 		discord.NewActionRow(workModelsMenu),
 		discord.NewActionRow(contractTypesMenu),
+		discord.NewActionRow(locationsMenu),
 	}
 }
 
