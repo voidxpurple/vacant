@@ -293,6 +293,10 @@ normal filters. The rest of rule 2 stands. The Lever adapter does not read
 the mark yet, so no company without the evidence is added until it does.
 See ADR-016.
 
+Note, 2026-12-24: ADR-021 accepts Greenhouse, which this ADR deferred. Its
+terms are silent, robots.txt allows the path and the API is documented. The
+rules below and the limits of this ADR apply to it.
+
 The rules below apply to Lever. Greenhouse would follow the same rules, with
 the extra cost given under Requests per run, if a maintainer accepts it.
 

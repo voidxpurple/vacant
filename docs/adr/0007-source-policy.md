@@ -8,6 +8,11 @@ UTF-16 units (R-001 of `specs/003-job-model/spec.md`). A posting of up to
 that length is therefore held whole as the summary, and the rest of a longer
 one is not stored. Section 7, the checklist and the consequences say so.
 
+Note, 2026-12-24: ADR-021 amends the last rule of section 3, criterion 1 of
+section 9 and the checklist of section 10. A source whose terms are silent is
+accepted when robots.txt allows it, a public path exists and no published
+text forbids automated reading or reuse.
+
 ## Question
 
 What rules must every source follow? The policy covers robots.txt, the
