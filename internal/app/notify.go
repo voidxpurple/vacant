@@ -133,7 +133,7 @@ func (n *Notify) SetDimension(
 		return NotifySetResult{}, errors.New("updated member filter missing after save")
 	}
 	dmBlocked := false
-	if !existed {
+	if prior.IsEmpty() && !updated.IsEmpty() {
 		dmBlocked = n.sendConfirmDM(ctx, locale, userID)
 	}
 	return NotifySetResult{

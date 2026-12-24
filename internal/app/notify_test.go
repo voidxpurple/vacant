@@ -250,6 +250,83 @@ func TestNotifyYesNoChoiceTakesExactlyOneOfYesOrNo(t *testing.T) {
 	}
 }
 
+func notifyYesNoDimensions() []app.NotifyDimension {
+	return []app.NotifyDimension{app.NotifyIncludeNoStack, app.NotifyIncludeMissingData}
+}
+
+func setNotify(t *testing.T, notify *app.Notify, dimension app.NotifyDimension, values ...string) app.NotifySetResult {
+	t.Helper()
+	res, err := notify.SetDimension(t.Context(), "user-1", dimension, values, app.LocaleEnglish)
+	if err != nil || !res.Saved {
+		t.Fatalf("SetDimension %s %v = (%+v, %v), want it saved", dimension, values, res, err)
+	}
+	return res
+}
+
+func TestNotifyYesNoChoiceWithoutFilterSendsNoDM(t *testing.T) {
+	for _, dimension := range notifyYesNoDimensions() {
+		for _, choice := range app.NotifyChoicesCatalog() {
+			t.Run(string(dimension)+"/"+string(choice), func(t *testing.T) {
+				sender := &fakeNotifyDMSender{}
+				notify := newTestNotify(t, testkit.NewFakeMemberFilterStore(), sender, nil)
+
+				setNotify(t, notify, dimension, string(choice))
+
+				if len(sender.sent) != 0 {
+					t.Fatalf("sent DMs = %+v, want none", sender.sent)
+				}
+			})
+		}
+	}
+}
+
+func TestNotifyClearedMenuAfterYesNoChoiceSendsNoDM(t *testing.T) {
+	sender := &fakeNotifyDMSender{}
+	notify := newTestNotify(t, testkit.NewFakeMemberFilterStore(), sender, nil)
+	setNotify(t, notify, app.NotifyIncludeNoStack, "no")
+
+	setNotify(t, notify, app.NotifyAreas)
+
+	if len(sender.sent) != 0 {
+		t.Fatalf("sent DMs = %+v, want none", sender.sent)
+	}
+}
+
+func TestNotifyFirstFilterAfterYesNoChoiceSendsOneConfirmationDM(t *testing.T) {
+	for _, dimension := range notifyYesNoDimensions() {
+		t.Run(string(dimension), func(t *testing.T) {
+			sender := &fakeNotifyDMSender{}
+			notify := newTestNotify(t, testkit.NewFakeMemberFilterStore(), sender, nil)
+			setNotify(t, notify, dimension, "no")
+			sender.sent = nil
+
+			setNotify(t, notify, app.NotifyAreas, "backend")
+			setNotify(t, notify, app.NotifyLevels, "senior")
+			setNotify(t, notify, dimension, "yes")
+
+			want := []notifySentDM{{
+				userID:  "user-1",
+				message: notifyBundles()[app.LocaleEnglish][app.MessageNotifyConfirmDM],
+			}}
+			if !slices.Equal(sender.sent, want) {
+				t.Fatalf("sent DMs = %+v, want %+v", sender.sent, want)
+			}
+		})
+	}
+}
+
+func TestNotifyFirstFilterAfterYesNoChoiceReportsBlockedDM(t *testing.T) {
+	sender := &fakeNotifyDMSender{err: app.ErrDMBlocked}
+	notify := newTestNotify(t, testkit.NewFakeMemberFilterStore(), sender, nil)
+
+	if res := setNotify(t, notify, app.NotifyIncludeNoStack, "no"); res.DMBlocked {
+		t.Fatalf("yes or no choice = %+v, want DMBlocked=false", res)
+	}
+	if res := setNotify(t, notify, app.NotifyAreas, "backend"); !res.DMBlocked {
+		t.Fatalf("first filter = %+v, want DMBlocked=true", res)
+	}
+}
+
 func TestNotifyReportsBlockedDMAndLogsTransientFailureWithoutUserID(t *testing.T) {
 	ctx := t.Context()
 
