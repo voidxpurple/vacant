@@ -23,9 +23,6 @@ const (
 	NotifyShowName  = "show"
 	NotifyClearName = "clear"
 
-	NotifyOptionIncludeNoStack     = "include_no_stack"
-	NotifyOptionIncludeMissingData = "include_missing_data"
-
 	NotifySetComponentPrefix = "notify:set:"
 	NotifySetStacksID        = NotifySetComponentPrefix + string(app.NotifyStacks)
 	NotifySetAreasID         = NotifySetComponentPrefix + string(app.NotifyAreas)
@@ -34,25 +31,32 @@ const (
 	NotifySetContractTypesID = NotifySetComponentPrefix + string(app.NotifyContractTypes)
 	NotifySetLocationsID     = NotifySetComponentPrefix + string(app.NotifyLocations)
 
+	NotifySetIncludeNoStackID     = NotifySetComponentPrefix + string(app.NotifyIncludeNoStack)
+	NotifySetIncludeMissingDataID = NotifySetComponentPrefix + string(app.NotifyIncludeMissingData)
+
 	MessageNotifyMenuStacks        = "command.notify.menu.stacks"
 	MessageNotifyMenuAreas         = "command.notify.menu.areas"
 	MessageNotifyMenuLevels        = "command.notify.menu.levels"
 	MessageNotifyMenuWorkModels    = "command.notify.menu.work_models"
 	MessageNotifyMenuContractTypes = "command.notify.menu.contract_types"
 	MessageNotifyMenuLocations     = "command.notify.menu.locations"
-	MessageNotifySetPrompt         = "command.notify.set_prompt"
-	MessageNotifyLocationsPrompt   = "command.notify.locations_prompt"
-	MessageNotifySaved             = "command.notify.saved"
-	MessageNotifyDMBlocked         = "command.notify.dm_blocked"
-	MessageNotifyConfirmDM         = app.MessageNotifyConfirmDM
-	MessageNotifyEmpty             = "command.notify.empty"
-	MessageNotifyCleared           = "command.notify.cleared"
-	MessageNotifyShow              = "command.notify.show"
-	MessageNotifyAny               = "command.notify.any"
-	MessageNotifyYes               = "command.notify.yes"
-	MessageNotifyNo                = "command.notify.no"
-	MessageNotifyLocationBrazil    = "command.notify.location.brazil"
-	MessageNotifyLocationIntl      = "command.notify.location.international"
+
+	MessageNotifyMenuIncludeNoStack     = "command.notify.menu.include_no_stack"
+	MessageNotifyMenuIncludeMissingData = "command.notify.menu.include_missing_data"
+
+	MessageNotifySetPrompt       = "command.notify.set_prompt"
+	MessageNotifyLocationsPrompt = "command.notify.locations_prompt"
+	MessageNotifySaved           = "command.notify.saved"
+	MessageNotifyDMBlocked       = "command.notify.dm_blocked"
+	MessageNotifyConfirmDM       = app.MessageNotifyConfirmDM
+	MessageNotifyEmpty           = "command.notify.empty"
+	MessageNotifyCleared         = "command.notify.cleared"
+	MessageNotifyShow            = "command.notify.show"
+	MessageNotifyAny             = "command.notify.any"
+	MessageNotifyYes             = "command.notify.yes"
+	MessageNotifyNo              = "command.notify.no"
+	MessageNotifyLocationBrazil  = "command.notify.location.brazil"
+	MessageNotifyLocationIntl    = "command.notify.location.international"
 )
 
 func NewNotifyCommands(notify *app.Notify, bundles map[string]app.Messages) ([]Command, error) {
@@ -68,12 +72,8 @@ func NewNotifyCommands(notify *app.Notify, bundles map[string]app.Messages) ([]C
 	}
 	return []Command{
 		{
-			Root: NotifyRoot,
-			Name: NotifySetName,
-			Options: []Option{
-				{Name: NotifyOptionIncludeNoStack, Kind: discord.ApplicationCommandOptionTypeBool},
-				{Name: NotifyOptionIncludeMissingData, Kind: discord.ApplicationCommandOptionTypeBool},
-			},
+			Root:             NotifyRoot,
+			Name:             NotifySetName,
 			Public:           true,
 			ComponentPrefix:  NotifySetComponentPrefix,
 			Handler:          handleNotifySet(notify, cloned),
@@ -102,6 +102,8 @@ func validateNotifyBundles(bundles map[string]app.Messages) (map[string]app.Mess
 		MessageNotifyMenuWorkModels,
 		MessageNotifyMenuContractTypes,
 		MessageNotifyMenuLocations,
+		MessageNotifyMenuIncludeNoStack,
+		MessageNotifyMenuIncludeMissingData,
 		MessageNotifySetPrompt,
 		MessageNotifyLocationsPrompt,
 		MessageNotifySaved,
@@ -162,28 +164,15 @@ func notifyBundleFor(bundles map[string]app.Messages, locale string) (app.Messag
 
 func handleNotifySet(notify *app.Notify, bundles map[string]app.Messages) Handler {
 	return func(ctx context.Context, call Call) (Reply, error) {
-		includeNoStack, err := boolOption(call.Options, NotifyOptionIncludeNoStack)
-		if err != nil {
-			return Reply{}, err
-		}
-		includeMissingData, err := boolOption(call.Options, NotifyOptionIncludeMissingData)
-		if err != nil {
-			return Reply{}, err
-		}
 		messages, err := notifyBundleFor(bundles, call.Locale)
 		if err != nil {
 			return Reply{}, err
 		}
-		result, err := notify.OpenSet(ctx, call.UserID, includeNoStack, includeMissingData, call.Locale)
+		result, err := notify.OpenSet(ctx, call.UserID)
 		if err != nil {
 			return Reply{}, fmt.Errorf("notify set: %w", err)
 		}
-		reply := notifySetReply(notify, messages, result)
-		reply.Followups = []Reply{{
-			Key:        MessageNotifyLocationsPrompt,
-			Components: buildNotifyLocationMenus(result.Filter, messages),
-		}}
-		return reply, nil
+		return notifySetReply(notify, messages, result), nil
 	}
 }
 
@@ -197,9 +186,6 @@ func handleNotifyComponent(notify *app.Notify, bundles map[string]app.Messages) 
 		result, err := notify.SetDimension(ctx, call.UserID, dimension, call.Values, call.Locale)
 		if err != nil {
 			return Reply{}, fmt.Errorf("notify component %s: %w", call.CustomID, err)
-		}
-		if dimension == app.NotifyLocations {
-			return notifyLocationsReply(messages, result), nil
 		}
 		return notifySetReply(notify, messages, result), nil
 	}
@@ -245,28 +231,15 @@ func notifyReplyKey(result app.NotifySetResult) string {
 }
 
 func notifySetReply(notify *app.Notify, messages app.Messages, result app.NotifySetResult) Reply {
-	return Reply{
+	reply := Reply{
 		Key:        notifyReplyKey(result),
 		Components: buildNotifySelectMenus(notify.AllowedStacks(), result.Filter, messages),
+		Layout:     true,
 	}
-}
-
-func notifyLocationsReply(messages app.Messages, result app.NotifySetResult) Reply {
-	return Reply{
-		Key:        notifyReplyKey(result),
-		Components: buildNotifyLocationMenus(result.Filter, messages),
+	if !result.Saved {
+		reply.Extra = []Reply{{Key: MessageNotifyLocationsPrompt}}
 	}
-}
-
-func buildNotifyLocationMenus(filter app.MemberFilter, messages app.Messages) []discord.LayoutComponent {
-	menu := buildMenu(
-		NotifySetLocationsID,
-		messages[MessageNotifyMenuLocations],
-		app.NotifyLocationsCatalog(),
-		filter.Locations,
-		func(l app.NotifyLocation) string { return notifyLocationLabel(l, messages) },
-	)
-	return []discord.LayoutComponent{discord.NewActionRow(menu)}
+	return reply
 }
 
 func notifyLocationLabel(location app.NotifyLocation, messages app.Messages) string {
@@ -320,13 +293,48 @@ func buildNotifySelectMenus(
 		filter.ContractTypes,
 		func(c domain.ContractType) string { return messages[app.ContractTagKey(c)] },
 	)
+	locationsMenu := buildMenu(
+		NotifySetLocationsID,
+		messages[MessageNotifyMenuLocations],
+		app.NotifyLocationsCatalog(),
+		filter.Locations,
+		func(l app.NotifyLocation) string { return notifyLocationLabel(l, messages) },
+	)
 	return []discord.LayoutComponent{
 		discord.NewActionRow(stacksMenu),
 		discord.NewActionRow(areasMenu),
 		discord.NewActionRow(levelsMenu),
 		discord.NewActionRow(workModelsMenu),
 		discord.NewActionRow(contractTypesMenu),
+		discord.NewActionRow(locationsMenu),
+		discord.NewActionRow(buildChoiceMenu(
+			NotifySetIncludeNoStackID, MessageNotifyMenuIncludeNoStack, filter.IncludeNoStack, messages,
+		)),
+		discord.NewActionRow(buildChoiceMenu(
+			NotifySetIncludeMissingDataID, MessageNotifyMenuIncludeMissingData, filter.IncludeMissingData, messages,
+		)),
 	}
+}
+
+func buildChoiceMenu(
+	customID string,
+	nameKey string,
+	include bool,
+	messages app.Messages,
+) discord.StringSelectMenuComponent {
+	selected := app.NotifyNo
+	if include {
+		selected = app.NotifyYes
+	}
+	label := func(choice app.NotifyChoice) string {
+		if choice == app.NotifyYes {
+			return messages[nameKey] + ": " + messages[MessageNotifyYes]
+		}
+		return messages[nameKey] + ": " + messages[MessageNotifyNo]
+	}
+	return buildMenu(customID, messages[nameKey], app.NotifyChoicesCatalog(), []app.NotifyChoice{selected}, label).
+		WithMinValues(1).
+		WithMaxValues(1)
 }
 
 func buildMenu[T ~string](

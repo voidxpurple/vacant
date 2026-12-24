@@ -515,20 +515,18 @@ template and a small, stable set of tags. Milestone: M2.
 - **Commands:** Any guild member can run `/notify` (`pt-BR`: `/notificar`);
   registration sets no `default_member_permissions`, and every reply is
   ephemeral (seen only by that member):
-  - `/notify set` (`pt-BR`: `/notificar definir`): takes the optional
-    boolean options `include_no_stack` and `include_missing_data` (R-045);
-    when one is omitted, its stored value stays, and each is `true` on the
-    first save. It replies with one ephemeral Components V2 message
+  - `/notify set` (`pt-BR`: `/notificar definir`): takes no command option.
+    Every setting is a menu of its reply, one ephemeral Components V2 message
     ([Discord, Components Reference](https://docs.discord.com/developers/components/reference))
-    that holds seven multi-select String Select menus (`type: 3`): `stacks`,
-    `areas`, `levels`, `work_models`, `contract_types`, `locations`
-    (`brazil` and `international`) and the muted sources. Its text is in Text
-    Display components. Each menu opens with the member's stored values
-    selected and accepts zero selections (`min_values: 0`), so it can be
-    cleared. Each selection replaces only that filter or the muted sources,
-    and is saved at once. The same message then keeps the seven menus, and
-    its text says that the choice was saved and that the others can still be
-    changed.
+    that holds nine String Select menus (`type: 3`). Seven are multi-select:
+    `stacks`, `areas`, `levels`, `work_models`, `contract_types`, `locations`
+    (`brazil` and `international`) and the muted sources. Each accepts zero
+    selections (`min_values: 0`), so it can be cleared. Two take exactly one
+    of yes or no: `include_no_stack` and `include_missing_data` (R-045), each
+    yes until the member changes it. Its text is in Text Display components.
+    Each menu opens with the member's stored values selected. Each selection
+    replaces only that setting and is saved at once. The same message then
+    keeps the nine menus, and its text says that the choice was saved.
   - `/notify show` (`pt-BR`: `/notificar ver`): displays the member's
     stored filters (including `locations`), muted sources and options, or
     `command.notify.empty` when no filter and no mute is stored.
@@ -577,19 +575,19 @@ template and a small, stable set of tags. Milestone: M2.
     receives no DM.
   - Given a member with no saved filters (all empty or cleared), when any
     job is published, then the member receives no DM.
-  - Given `/notify set`, then one ephemeral message holds seven menus: the
+  - Given the registration of `/notify set`, then it has no option.
+  - Given `/notify set`, then one ephemeral message holds nine menus: the
     `stacks` menu holds the 13 languages from `contracts/aliases.yaml`
     without `PHP` and `Ruby`; the `areas`, `levels`, `work_models` and
     `contract_types` menus hold their catalog values; the `locations` menu
-    holds `brazil` and `international`; the last holds the sources.
-  - Given a member who opens `/notify set`, then all seven menus show the
-    member's stored values selected and accept zero selections; when the
-    member submits the `areas` String Select menu, then only `areas` is
-    replaced, the other filters and the mutes keep their values, the same
-    message keeps the seven menus and its text says the choice was saved and
-    the others can still be changed, in `en` and `pt-BR`; when the member
-    clears a menu, then it becomes empty; when an option is omitted, then
-    its stored value stays unchanged.
+    holds `brazil` and `international`; one holds the sources; the
+    `include_no_stack` and `include_missing_data` menus hold yes and no.
+  - Given a member who opens `/notify set`, then all nine menus show the
+    member's stored values selected; when the member submits the `areas`
+    String Select menu, then only `areas` is replaced, every other setting
+    keeps its value, the same message keeps the nine menus and its text says
+    the choice was saved, in `en` and `pt-BR`; when the member clears a
+    filter menu, then it becomes empty.
   - Given blocked direct messages on the first filter save, then the message
     of `/notify set` says so.
   - Given a member who muted `lever`, when a Lever job matches all their
@@ -1280,7 +1278,7 @@ template and a small, stable set of tags. Milestone: M2.
   work model or location is not informed (R-001 of
   `specs/003-job-model/spec.md`). A salary of kind `none` alone is not
   missing data here; it counts only in the order of the jobs.
-- **Member choice:** the option `include_missing_data` of `/notify set`
+- **Member choice:** the menu `include_missing_data` of `/notify set`
   (R-037) says whether the member receives jobs with missing data. It is on
   by default, also for the members saved before this rule. When it is on, a
   field that is not informed passes the filter of that field, as

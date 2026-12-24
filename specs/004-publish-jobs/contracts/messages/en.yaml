@@ -88,10 +88,6 @@ command.name.notify: notify
 command.description.notify: Manage your job notification filters
 command.name.notify.set: set
 command.description.notify.set: Set your job notification filters
-command.name.notify.set.include_no_stack: include_no_stack
-command.description.notify.set.include_no_stack: Include jobs without a detected stack when filtering by stack
-command.name.notify.set.include_missing_data: include_missing_data
-command.description.notify.set.include_missing_data: Receive jobs with no contract, level, work model or location
 command.name.notify.show: show
 command.description.notify.show: Show your saved notification filters
 command.name.notify.clear: clear
@@ -102,12 +98,14 @@ command.notify.menu.levels: Select levels (leave empty for any)
 command.notify.menu.work_models: Select work models (leave empty for any)
 command.notify.menu.contract_types: Select contract types (leave empty for any)
 command.notify.menu.locations: Select locations (leave empty for any)
+command.notify.menu.include_no_stack: Jobs with no detected stack
+command.notify.menu.include_missing_data: Jobs with no contract, level, work model or location
 command.notify.location.brazil: Brazil
 command.notify.location.international: International
 command.notify.set_prompt: Choose your notification filters below. Empty filters match any value. Keep direct messages from server members enabled in your server privacy settings.
-command.notify.locations_prompt: Choose your location filter below (Brazil covers onsite or hybrid in BR and remote only for BR; International covers jobs abroad, worldwide, regional, or remote for other countries). Leave empty for any.
-command.notify.saved: Filters saved. Keep direct messages from server members enabled in your server privacy settings so job alerts can reach you.
-command.notify.dm_blocked: Filters saved, but the bot could not send you a direct message (error 50007). Enable direct messages from server members in your server privacy settings.
+command.notify.locations_prompt: "Locations: Brazil covers onsite or hybrid in BR and remote only for BR; International covers jobs abroad, worldwide, regional, or remote for other countries."
+command.notify.saved: Your choice was saved. Keep direct messages from server members enabled in your server privacy settings so job alerts can reach you.
+command.notify.dm_blocked: Your choice was saved, but the bot could not send you a direct message (error 50007). Enable direct messages from server members in your server privacy settings.
 command.notify.confirm_dm: Your job notification filters are active. You will receive a direct message here when a new matching job is published.
 command.notify.empty: You have no notification filters saved. Use /notify set to configure them.
 command.notify.cleared: Your notification filters and pending deliveries were cleared.
@@ -231,4 +229,4 @@ log.reason.language-unknown: Unknown posting language
 log.reason.too-old: Job is older than 30 days
 log.reason.stale: Job marked as stale by the source
 guide.title: How Vacant works
-guide.body: "**How jobs are collected and posted**\nVacant reads its job sources on a schedule, keeps the jobs that pass the community policy, and publishes each one once.\n\n**Post title**\nEach post title shows `[language · scope] level · area · stack languages | company` (stack languages are omitted when none are detected).\n\n**Forum tags**\nPosts are tagged with their area, work model, and contract type.\n\n**Notification filters**\nYou can receive job alerts by direct message using six filters: stacks, areas, levels, work models, contract types, and locations (Brazil covers onsite or hybrid jobs in BR and remote jobs open only to BR; International covers jobs abroad, worldwide, regional, or remote for other countries). Values inside a filter match with OR, and all non-empty filters match together with AND. Nothing is sent until you save at least one filter. The `include_missing_data` option, on by default, says whether you receive jobs with no contract type, level, work model or location. A job with little data has no post and arrives with its source link. You can view or delete your stored filters and pending deliveries at any time.\n\n**Commands**\n- `/notify set` — set or update your notification filters\n- `/notify show` — view your saved filters\n- `/notify clear` — delete your saved filters and pending deliveries\n- `/jobs search` — search published jobs by area, level, work model, contract, language, salary, country, or keyword"
+guide.body: "**How jobs are collected and posted**\nVacant reads its job sources on a schedule, keeps the jobs that pass the community policy, and publishes each one once.\n\n**Post title**\nEach post title shows `[language · scope] level · area · stack languages | company` (stack languages are omitted when none are detected).\n\n**Forum tags**\nPosts are tagged with their area, work model, and contract type.\n\n**Notification filters**\nYou can receive job alerts by direct message using six filters: stacks, areas, levels, work models, contract types, and locations (Brazil covers onsite or hybrid jobs in BR and remote jobs open only to BR; International covers jobs abroad, worldwide, regional, or remote for other countries). Values inside a filter match with OR, and all non-empty filters match together with AND. Nothing is sent until you save at least one filter. A yes or no menu, yes by default, says whether you receive jobs with no contract type, level, work model or location. A job with little data has no post and arrives with its source link. You can view or delete your stored filters and pending deliveries at any time.\n\n**Commands**\n- `/notify set` — set or update your notification filters\n- `/notify show` — view your saved filters\n- `/notify clear` — delete your saved filters and pending deliveries\n- `/jobs search` — search published jobs by area, level, work model, contract, language, salary, country, or keyword"

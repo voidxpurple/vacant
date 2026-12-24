@@ -11,16 +11,15 @@ import (
 func TestNotifySetStoresIncludeMissingData(t *testing.T) {
 	commands, recorder, store, sender := newNotifyCommandsHarness(t, app.LocaleEnglish)
 
-	if err := commands.Handle(t.Context(), adapter.Call{
+	if err := commands.HandleComponent(t.Context(), adapter.ComponentCall{
 		InteractionID: interactionID,
 		Token:         interactionTok,
-		Root:          "notify",
-		Subcommand:    "set",
+		CustomID:      adapter.NotifySetIncludeMissingDataID,
 		GuildID:       "1",
 		UserID:        "42",
-		Options:       map[string]string{"include_missing_data": "false"},
+		Values:        []string{"no"},
 	}); err != nil {
-		t.Fatalf("Handle set: %v", err)
+		t.Fatalf("HandleComponent: %v", err)
 	}
 	if sender == nil || len(recorder.edited()) != 1 {
 		t.Fatalf("edits = %v, want one reply", recorder.edited())

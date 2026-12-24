@@ -48,7 +48,7 @@ func TestEveryConfiguredLocaleLoadsABundleThatBuildsTheRendererAndTheTags(t *tes
 				discord.MessageSearchCooldown,
 				"command.name.notify", "command.description.notify",
 				"command.name.notify.set", "command.description.notify.set",
-				"command.name.notify.set.include_no_stack", "command.description.notify.set.include_no_stack",
+				"command.notify.menu.include_no_stack", "command.notify.menu.include_missing_data",
 				"command.name.notify.show", "command.description.notify.show",
 				"command.name.notify.clear", "command.description.notify.clear",
 				"command.notify.set_prompt", "command.notify.locations_prompt",

@@ -15,6 +15,7 @@ import (
 
 	disgo "github.com/disgoorg/disgo/discord"
 	"github.com/disgoorg/disgo/gateway"
+	"github.com/disgoorg/disgo/rest"
 	"github.com/disgoorg/snowflake/v2"
 	"go.yaml.in/yaml/v4"
 
@@ -865,8 +866,24 @@ func TestHandleComponentRepliesUnknownAndHandlesErrors(t *testing.T) {
 	if !errors.Is(err, boom) {
 		t.Fatalf("HandleComponent err = %v, want boom", err)
 	}
-	if got := recorder.edited()[0]["content"]; got != allBundles[app.LocaleEnglish][discord.MessageFailed] {
-		t.Fatalf("failed reply = %q", got)
+	if edits := recorder.edited(); len(edits) != 0 {
+		t.Fatalf("edits = %v, want the message with the menus untouched", edits)
+	}
+	followups := recorder.sentFollowups()
+	if len(followups) != 1 || followups[0]["content"] != allBundles[app.LocaleEnglish][discord.MessageFailed] {
+		t.Fatalf("followups = %v, want the failure text", followups)
+	}
+	if flags, _ := followups[0]["flags"].(float64); int(flags)&64 == 0 {
+		t.Fatalf("followup flags = %v, want ephemeral (64)", followups[0]["flags"])
+	}
+
+	recorder.failFollowups()
+	err = commands.HandleComponent(t.Context(), discord.ComponentCall{
+		InteractionID: interactionID, Token: interactionTok, CustomID: "test:x",
+	})
+	var refused *rest.Error
+	if !errors.Is(err, boom) || !errors.As(err, &refused) {
+		t.Fatalf("HandleComponent err = %v, want boom and the followup error", err)
 	}
 }
 
@@ -912,58 +929,35 @@ func TestHandleAppendsExtraRepliesInTheBotLocale(t *testing.T) {
 	}
 }
 
-func TestHandleSendsEphemeralFollowupsAndHandlesErrors(t *testing.T) {
-	messages := commandMessages()
-	messages["command.setup.followup"] = "Followup {item}."
-	h := newCommandHarness(t, messages, map[string]discord.Handler{
-		"setup": func(context.Context, discord.Call) (discord.Reply, error) {
-			return discord.Reply{
-				Key: discord.MessageSetupDone,
-				Followups: []discord.Reply{
-					{Key: "command.setup.followup", Values: map[string]string{"item": "menu"}},
-				},
-			}, nil
+func TestHandleComponentReportsAMissingMessageKeyInAFollowUp(t *testing.T) {
+	recorder := &discordRecorder{t: t}
+	srv := testkit.NewServer(t, recorder)
+	allBundles := bundles(t)
+	commands, err := discord.NewCommands(applicationID, app.LocaleEnglish, allBundles, clientFor(srv.URL), clientFor(srv.URL),
+		discord.Command{
+			Name:            "setup",
+			ComponentPrefix: "test:",
+			Handler: func(context.Context, discord.Call) (discord.Reply, error) {
+				return discord.Reply{Key: discord.MessageSetupDone}, nil
+			},
+			ComponentHandler: func(context.Context, discord.ComponentCall) (discord.Reply, error) {
+				return discord.Reply{Key: "command.setup.missing_key"}, nil
+			},
 		},
-	})
-	if err := h.commands.Handle(t.Context(), callBy("setup", true)); err != nil {
-		t.Fatalf("Handle: %v", err)
-	}
-	if got := h.recorder.replyText(t); got != "Tags are ready." {
-		t.Fatalf("reply = %q", got)
-	}
-	followups := h.recorder.sentFollowups()
-	if len(followups) != 1 || followups[0]["content"] != "Followup menu." {
-		t.Fatalf("followups = %+v", followups)
-	}
-	if flags, _ := followups[0]["flags"].(float64); int(flags)&64 == 0 {
-		t.Fatalf("followup flags = %v, want ephemeral (64)", followups[0]["flags"])
+	)
+	if err != nil {
+		t.Fatalf("NewCommands: %v", err)
 	}
 
-	hFail := newCommandHarness(t, messages, map[string]discord.Handler{
-		"setup": func(context.Context, discord.Call) (discord.Reply, error) {
-			return discord.Reply{
-				Key:       discord.MessageSetupDone,
-				Followups: []discord.Reply{{Key: "command.setup.followup", Values: map[string]string{"item": "menu"}}},
-			}, nil
-		},
+	err = commands.HandleComponent(t.Context(), discord.ComponentCall{
+		InteractionID: interactionID, Token: interactionTok, CustomID: "test:x",
 	})
-	hFail.recorder.failFollowups()
-	if err := hFail.commands.Handle(t.Context(), callBy("setup", true)); err == nil {
-		t.Fatal("expected followup error")
-	}
 
-	hBadKey := newCommandHarness(t, messages, map[string]discord.Handler{
-		"setup": func(context.Context, discord.Call) (discord.Reply, error) {
-			return discord.Reply{
-				Key:       discord.MessageSetupDone,
-				Followups: []discord.Reply{{Key: "command.setup.missing_key"}},
-			}, nil
-		},
-	})
-	if err := hBadKey.commands.Handle(t.Context(), callBy("setup", true)); !errors.Is(err, app.ErrMissingMessage) {
+	if !errors.Is(err, app.ErrMissingMessage) {
 		t.Fatalf("err = %v, want ErrMissingMessage", err)
 	}
-	if got := hBadKey.recorder.replyText(t); got != "The command failed." {
-		t.Fatalf("reply = %q, want failure text", got)
+	followups := recorder.sentFollowups()
+	if len(followups) != 1 || followups[0]["content"] != allBundles[app.LocaleEnglish][discord.MessageFailed] {
+		t.Fatalf("followups = %v, want the failure text", followups)
 	}
 }

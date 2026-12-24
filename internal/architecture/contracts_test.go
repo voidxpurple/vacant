@@ -556,6 +556,8 @@ func TestMessageBundlesCoverNotifyCommandMessages(t *testing.T) {
 		"command.notify.menu.work_models",
 		"command.notify.menu.contract_types",
 		"command.notify.menu.locations",
+		"command.notify.menu.include_no_stack",
+		"command.notify.menu.include_missing_data",
 		"command.notify.set_prompt",
 		"command.notify.locations_prompt",
 		"command.notify.saved",
@@ -584,6 +586,17 @@ func TestMessageBundlesCoverNotifyCommandMessages(t *testing.T) {
 		for _, token := range showTokens {
 			if !strings.Contains(show, token) {
 				t.Errorf("%s: command.notify.show lacks %s", locale, token)
+			}
+		}
+	}
+}
+
+func TestPinnedGuidePostNamesNoNotifyOption(t *testing.T) {
+	for _, locale := range []string{"pt-BR", "en"} {
+		body := loadBundle(t, locale)["guide.body"]
+		for _, option := range []string{"include_no_stack", "include_missing_data", "incluir_sem_stack", "incluir_dados_ausentes"} {
+			if strings.Contains(body, option) {
+				t.Errorf("%s: guide.body names %q, but /notify set takes no option (R-037)", locale, option)
 			}
 		}
 	}

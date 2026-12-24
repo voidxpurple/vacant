@@ -23,7 +23,21 @@ const (
 	NotifyWorkModels    NotifyDimension = "work_models"
 	NotifyContractTypes NotifyDimension = "contract_types"
 	NotifyLocations     NotifyDimension = "locations"
+
+	NotifyIncludeNoStack     NotifyDimension = "include_no_stack"
+	NotifyIncludeMissingData NotifyDimension = "include_missing_data"
 )
+
+type NotifyChoice string
+
+const (
+	NotifyYes NotifyChoice = "yes"
+	NotifyNo  NotifyChoice = "no"
+)
+
+func NotifyChoicesCatalog() []NotifyChoice {
+	return []NotifyChoice{NotifyYes, NotifyNo}
+}
 
 type NotifySetResult struct {
 	Filter    MemberFilter
@@ -74,13 +88,7 @@ func (n *Notify) AllowedStacks() []domain.ProgrammingLanguage {
 	return slices.Clone(n.allowedStacks)
 }
 
-func (n *Notify) OpenSet(
-	ctx context.Context,
-	userID string,
-	includeNoStack *bool,
-	includeMissingData *bool,
-	locale string,
-) (NotifySetResult, error) {
+func (n *Notify) OpenSet(ctx context.Context, userID string) (NotifySetResult, error) {
 	if err := ValidateUserID(userID); err != nil {
 		return NotifySetResult{}, fmt.Errorf("open notify set: %w", err)
 	}
@@ -88,38 +96,10 @@ func (n *Notify) OpenSet(
 	if err != nil {
 		return NotifySetResult{}, fmt.Errorf("read member filter: %w", err)
 	}
-	if includeNoStack == nil && includeMissingData == nil {
-		if !found {
-			current = NewMemberFilter(userID)
-		}
-		return NotifySetResult{Filter: current}, nil
-	}
-	if includeNoStack != nil {
-		if err := n.store.SetIncludeNoStack(ctx, userID, *includeNoStack); err != nil {
-			return NotifySetResult{}, fmt.Errorf("set include_no_stack: %w", err)
-		}
-	}
-	if includeMissingData != nil {
-		if err := n.store.SetIncludeMissingData(ctx, userID, *includeMissingData); err != nil {
-			return NotifySetResult{}, fmt.Errorf("set include_missing_data: %w", err)
-		}
-	}
-	updated, updatedFound, err := n.store.ReadFilter(ctx, userID)
-	if err != nil {
-		return NotifySetResult{}, fmt.Errorf("read updated member filter: %w", err)
-	}
-	if !updatedFound {
-		return NotifySetResult{}, errors.New("updated member filter missing after save")
-	}
-	dmBlocked := false
 	if !found {
-		dmBlocked = n.sendConfirmDM(ctx, locale, userID)
+		current = NewMemberFilter(userID)
 	}
-	return NotifySetResult{
-		Filter:    updated,
-		Saved:     true,
-		DMBlocked: dmBlocked,
-	}, nil
+	return NotifySetResult{Filter: current}, nil
 }
 
 func (n *Notify) SetDimension(
@@ -167,9 +147,39 @@ func (n *Notify) validateEmptyDimension(dimension NotifyDimension) error {
 	switch dimension {
 	case NotifyStacks, NotifyAreas, NotifyLevels, NotifyWorkModels, NotifyContractTypes, NotifyLocations:
 		return nil
+	case NotifyIncludeNoStack, NotifyIncludeMissingData:
+		return fmt.Errorf("%w: %s takes yes or no", ErrInvalidMemberFilter, dimension)
 	default:
 		return fmt.Errorf("%w: unknown dimension %q", ErrInvalidMemberFilter, dimension)
 	}
+}
+
+func parseNotifyChoice(values []string) (bool, error) {
+	if len(values) == 1 {
+		switch NotifyChoice(values[0]) {
+		case NotifyYes:
+			return true, nil
+		case NotifyNo:
+			return false, nil
+		}
+	}
+	return false, fmt.Errorf("%w: expected yes or no, got %q", ErrInvalidMemberFilter, values)
+}
+
+func saveNotifyChoice(
+	ctx context.Context,
+	userID string,
+	values []string,
+	save func(context.Context, string, bool) error,
+) error {
+	include, err := parseNotifyChoice(values)
+	if err != nil {
+		return err
+	}
+	if err := save(ctx, userID, include); err != nil {
+		return fmt.Errorf("save choice: %w", err)
+	}
+	return nil
 }
 
 func (n *Notify) replaceDimension(
@@ -227,6 +237,10 @@ func (n *Notify) replaceDimension(
 		if err := n.store.ReplaceLocations(ctx, userID, locations); err != nil {
 			return fmt.Errorf("replace locations: %w", err)
 		}
+	case NotifyIncludeNoStack:
+		return saveNotifyChoice(ctx, userID, values, n.store.SetIncludeNoStack)
+	case NotifyIncludeMissingData:
+		return saveNotifyChoice(ctx, userID, values, n.store.SetIncludeMissingData)
 	default:
 		return fmt.Errorf("%w: unknown dimension %q", ErrInvalidMemberFilter, dimension)
 	}

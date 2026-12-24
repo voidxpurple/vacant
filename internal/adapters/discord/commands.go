@@ -55,7 +55,6 @@ type Reply struct {
 	Text       string
 	Components []discord.LayoutComponent
 	Extra      []Reply
-	Followups  []Reply
 	Layout     bool
 }
 
@@ -537,17 +536,7 @@ func (c *Commands) Handle(ctx context.Context, call Call) error {
 	if err != nil {
 		return c.failed(ctx, call.InteractionID, call.Token, messages, fmt.Errorf("command %s: %w", name, err))
 	}
-	followups, err := renderFollowups(messages, reply.Followups)
-	if err != nil {
-		return c.failed(ctx, call.InteractionID, call.Token, messages, fmt.Errorf("command %s: %w", name, err))
-	}
-	if reply.Layout {
-		return c.replaceWithLayout(ctx, call.InteractionID, call.Token, text)
-	}
-	if err := c.replace(ctx, call.InteractionID, call.Token, text, reply.Components); err != nil {
-		return err
-	}
-	return c.sendFollowups(ctx, call.InteractionID, call.Token, followups)
+	return c.show(ctx, call.InteractionID, call.Token, text, reply)
 }
 
 func (c *Commands) HandleComponent(ctx context.Context, call ComponentCall) error {
@@ -564,56 +553,25 @@ func (c *Commands) HandleComponent(ctx context.Context, call ComponentCall) erro
 	call.Locale = locale
 	reply, err := c.commands[index].ComponentHandler(ctx, call)
 	if err != nil {
-		return c.failed(ctx, call.InteractionID, call.Token, messages, fmt.Errorf("component %s: %w", call.CustomID, err))
+		return c.componentFailed(ctx, call, messages, fmt.Errorf("component %s: %w", call.CustomID, err))
 	}
 	text, err := renderReplyText(messages, reply)
 	if err != nil {
-		return c.failed(ctx, call.InteractionID, call.Token, messages, fmt.Errorf("component %s: %w", call.CustomID, err))
+		return c.componentFailed(ctx, call, messages, fmt.Errorf("component %s: %w", call.CustomID, err))
 	}
-	return c.replace(ctx, call.InteractionID, call.Token, text, reply.Components)
+	return c.show(ctx, call.InteractionID, call.Token, text, reply)
 }
 
-type renderedFollowup struct {
-	text       string
-	components []discord.LayoutComponent
-}
-
-func renderFollowups(messages app.Messages, replies []Reply) ([]renderedFollowup, error) {
-	if len(replies) == 0 {
-		return nil, nil
+func (c *Commands) componentFailed(ctx context.Context, call ComponentCall, messages app.Messages, cause error) error {
+	message := discord.MessageCreate{Content: messages[MessageFailed], Flags: discord.MessageFlagEphemeral}
+	created, err := c.responder.CreateFollowupMessage(c.applicationID, call.Token, message, rest.WithCtx(ctx))
+	if err != nil {
+		return errors.Join(cause, fmt.Errorf("send followup to interaction %s: %w", call.InteractionID, err))
 	}
-	out := make([]renderedFollowup, len(replies))
-	for i, reply := range replies {
-		text, err := renderReplyText(messages, reply)
-		if err != nil {
-			return nil, err
-		}
-		out[i] = renderedFollowup{text: text, components: reply.Components}
+	if created == nil {
+		return errors.Join(cause, fmt.Errorf("send followup to interaction %s: discord returned no message", call.InteractionID))
 	}
-	return out, nil
-}
-
-func (c *Commands) sendFollowups(
-	ctx context.Context,
-	id snowflake.ID,
-	token string,
-	followups []renderedFollowup,
-) error {
-	for _, followup := range followups {
-		msg := discord.MessageCreate{
-			Content:    followup.text,
-			Components: followup.components,
-			Flags:      discord.MessageFlagEphemeral,
-		}
-		created, err := c.responder.CreateFollowupMessage(c.applicationID, token, msg, rest.WithCtx(ctx))
-		if err != nil {
-			return fmt.Errorf("send followup to interaction %s: %w", id, err)
-		}
-		if created == nil {
-			return fmt.Errorf("send followup to interaction %s: discord returned no message", id)
-		}
-	}
-	return nil
+	return cause
 }
 
 func renderReplyText(messages app.Messages, reply Reply) (string, error) {
@@ -700,9 +658,21 @@ func (c *Commands) replace(
 	return c.update(ctx, id, token, update)
 }
 
-func (c *Commands) replaceWithLayout(ctx context.Context, id snowflake.ID, token, text string) error {
+func (c *Commands) show(ctx context.Context, id snowflake.ID, token, text string, reply Reply) error {
+	if reply.Layout {
+		return c.replaceWithLayout(ctx, id, token, text, reply.Components)
+	}
+	return c.replace(ctx, id, token, text, reply.Components)
+}
+
+func (c *Commands) replaceWithLayout(
+	ctx context.Context,
+	id snowflake.ID,
+	token, text string,
+	below []discord.LayoutComponent,
+) error {
 	flags := discord.MessageFlagIsComponentsV2
-	components := []discord.LayoutComponent{discord.NewTextDisplay(text)}
+	components := append([]discord.LayoutComponent{discord.NewTextDisplay(text)}, below...)
 	return c.update(ctx, id, token, discord.MessageUpdate{Components: &components, Flags: &flags})
 }
 
