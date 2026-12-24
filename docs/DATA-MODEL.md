@@ -82,7 +82,7 @@ injected clock (ADR-006, "How it is used"). A Discord id is `TEXT`, as in
 |                    |         |      | catalog of 3; null when not informed |
 | `work_model`       | TEXT    | yes  | exists, migration 0012. 003 R-002:   |
 |                    |         |      | catalog of 3; null when not informed |
-| `area`             | TEXT    | no   | 003 R-002: catalog of 14             |
+| `area`             | TEXT    | no   | 003 R-002: catalog of 17             |
 | `level`            | TEXT    | yes  | exists, migration 0012. 003 R-002:   |
 |                    |         |      | catalog of 6; null when not informed |
 | `salary_kind`      | TEXT    | no   | 003 R-003: `fixed`, `range`, `none`  |
@@ -736,8 +736,9 @@ figure CHECKs of 0002 are domain constraints and do not change that.
 
 - 1NF to 5NF, ETNF: yes. Both keys are candidate keys and every
   dependency starts at one of them.
-- DKNF: no. The domain of `value` depends on `kind` (14 areas for `area`, 6
-  levels for `level`), so the check is a constraint across two columns.
+- DKNF: no. The domain of `value` depends on `kind` (the 14 areas of earlier
+  versions for `area`, 6 levels for `level`), so the check is a constraint
+  across two columns.
 - 6NF: yes. A key and one attribute (`role_id`).
 
 **Member filter (`member_filter` and its six child tables).**
@@ -1387,3 +1388,9 @@ Note, 2026-12-24: migration 0014 adds `log_post`, and migration 0015 adds
 `log_forum_id` (nullable, unique, non-empty when set) to `setup` and drops
 `log_channel_id`. A configured server keeps its setup row with no log forum
 until `/vacant setup` runs again. The old text channel stays in Discord.
+
+Note, 2026-12-24: migration 0016 adds `data`, `ai` and `dba` to the area
+CHECKs of `job` and `member_filter_area` (003 R-002). It rebuilds both
+tables and the direct child tables of `job`, keeping every row and index
+without changing keys, dependencies or normal forms. The `role` table keeps
+its CHECK, because no new role is recorded.

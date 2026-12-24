@@ -129,11 +129,25 @@ answers that the bot is not set up yet.
 
 Setup checks the six forum permissions of step 3 (View Channel, Send
 Messages, Send Messages in Threads, Embed Links, Manage Channels and
-Manage Threads), creates the 20 missing tags (14 areas, 3 work models and
-3 contract types) with their emojis without touching extra tags or
+Manage Threads), creates the 20 missing tags (14 area tags, 3 work models
+and 3 contract types) with their emojis without touching extra tags or
 existing emojis, saves one record (server, forum and locale), and registers
 the commands for that server in the chosen locale. Running setup again keeps
 exactly 20 tags.
+
+The 17 areas share the 14 area tags: DevOps, Cloud and Infra / SRE use
+`DevOps / Cloud / SRE`, and DBA uses the tag of Data (R-008).
+
+A forum set up before the `data`, `ai` and `dba` areas existed needs one
+step by hand. The bot renames its `DevOps` tag to `DevOps / Cloud / SRE` at
+start, keeping its posts. Then:
+
+1. Delete the tags `Cloud` and `Infra / SRE` in the forum settings. This
+   takes them off the old posts.
+2. Run `/vacant setup`. It creates the tags of `data` and `ai`.
+
+Until then, setup fails and names the two old tags, and jobs of `data`, `ai`
+and `dba` are posted with no area tag, with a warning in the log.
 
 Setup also creates two more things:
 
@@ -331,6 +345,10 @@ started as in section 6.
   Remove these tags by hand and run the command again: CLT, PJ.` and
   changes nothing (R-008). After a maintainer deletes both tags, setup
   succeeds and the forum has 20 tags.
+- [ ] On a forum set up with the 14 earlier areas, after the bot starts the
+  `DevOps` tag is named `DevOps / Cloud / SRE` and keeps its posts, and
+  `/vacant setup` names `Cloud` and `Infra / SRE`. After a maintainer deletes
+  both, setup creates the `Data` and `AI` tags (`Dados` and `IA` in `pt-BR`).
 - [ ] A member without the Administrator permission runs `/vacant setup` and
   the reply is `Only administrators can use this command.`; nothing changes.
 - [ ] With any of the six forum permissions of step 3 (`ViewChannel`,
