@@ -32,8 +32,18 @@ func TestBackendBRExtractorIgnoresDataAIAndDBAMentionsInTheDescription(t *testin
 				"[Remoto] Pessoa Desenvolvedora na Empresa Zeta", backendBRBody(mention), "Pleno", "CLT", "Remoto",
 			)
 			mustRejectReason(t, extractor, raw, domain.ReasonAreaMissing)
+		})
+	}
+}
 
-			raw.Body = backendBRBody("A equipe \u00e9 de backend. " + mention)
+func TestBackendBRExtractorKeepsBackendWhenTheDescriptionAlsoNamesDataAIOrDBA(t *testing.T) {
+	extractor := newTestBackendBRExtractor(t)
+	for name, mention := range dataAIAndDBAMentions() {
+		t.Run(name, func(t *testing.T) {
+			raw := portugueseRaw(
+				"[Remoto] Pessoa Desenvolvedora na Empresa Zeta",
+				backendBRBody("A equipe \u00e9 de backend. "+mention), "Pleno", "CLT", "Remoto",
+			)
 			if job := mustBuildJob(t, extractor, raw); job.Area() != domain.AreaBackend {
 				t.Fatalf("area = %q, want backend", job.Area())
 			}
@@ -49,8 +59,18 @@ func TestDevOpsBrasilExtractorIgnoresDataAIAndDBAMentionsInTheDescription(t *tes
 				"[Platform Engineer] Empresa Iota - Remoto", devOpsBrasilBody(mention), "Pleno", "CLT", "Remoto",
 			)
 			rejectDevOpsReason(t, extractor, raw, domain.ReasonAreaMissing)
+		})
+	}
+}
 
-			raw.Body = devOpsBrasilBody("A equipe \u00e9 de DevOps. " + mention)
+func TestDevOpsBrasilExtractorKeepsDevOpsWhenTheDescriptionAlsoNamesDataAIOrDBA(t *testing.T) {
+	extractor := newTestDevOpsBrasilExtractor(t)
+	for name, mention := range dataAIAndDBAMentions() {
+		t.Run(name, func(t *testing.T) {
+			raw := devOpsBrasilRaw(
+				"[Platform Engineer] Empresa Iota - Remoto",
+				devOpsBrasilBody("A equipe \u00e9 de DevOps. "+mention), "Pleno", "CLT", "Remoto",
+			)
 			if job := extractDevOpsJob(t, extractor, raw); job.Area() != domain.AreaDevops {
 				t.Fatalf("area = %q, want devops", job.Area())
 			}
