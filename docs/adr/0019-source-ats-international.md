@@ -362,6 +362,12 @@ rule 2. Every case fits the minimum interval of 1 hour (ADR-007, section 4).
 A company with more than 50 jobs costs one request per extra page. The EU
 instance of Lever is a second host with its own limit.
 
+Note, 2026-12-24: a page of Lever that times out is requested once more in
+the same run. The retry waits for the rate limit and counts toward the 200
+requests of a run (R-035), so the longest run does not change. A second
+timeout fails that company only, and none of its jobs is treated as gone.
+The timeout stays at 15 seconds: why Lever answered slowly is not measured.
+
 ### Proposed issue for Lever
 
 ```text
