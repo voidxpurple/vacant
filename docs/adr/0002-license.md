@@ -3,6 +3,10 @@
 Status: accepted
 Date: 2026-12-01
 
+Note, 2026-12-24: the amendment at the end of this ADR opens contributions
+to people outside the Void community. It replaces the limit stated in the
+context and in the decision. The license and the inbound terms do not change.
+
 ## Question
 
 Which license should Vacant use, and how are inbound contributions
@@ -165,3 +169,32 @@ All sources accessed 2026-12-01.
   <https://spdx.org/licenses/Apache-2.0.html>.
 - S8: Contributor Covenant, version 2.1:
   <https://www.contributor-covenant.org/version/2/1/code_of_conduct/>.
+
+## Amendment 2026-12-24: external contributors
+
+Amendment status: accepted
+
+This amendment answers issue #533. The decision above took contributions
+only from members of the Void community, "for now", as a process limit and
+not a license term. The maintainers decided to end that limit.
+
+### Amendment decisions
+
+- Anyone may contribute. Membership of the Void community is not a
+  condition, and maintainers no longer close a pull request because its
+  author is not a member.
+- An external contributor takes only an issue labeled `good first issue` or
+  `help wanted`, and only one that needs no protected file (R-023).
+- The inbound terms stay the same for everyone: a contribution is licensed
+  under Apache-2.0, with no CLA and no sign-off trailer.
+
+### Amendment consequences
+
+- Easier: a person who finds the repository can send a patch without
+  joining a Discord server first.
+- Harder: maintainers must keep enough issues with the two labels, and
+  must not put them on an issue that touches a protected file.
+- Watch: the conduct route is still a private ticket or thread on the Void
+  Discord server, so an external contributor who is not on that server has
+  no private way to report a conduct problem. This amendment does not
+  settle that limit; it makes the review promised above more pressing.
