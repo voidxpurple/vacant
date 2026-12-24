@@ -11,8 +11,10 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -363,7 +365,7 @@ func TestApprovedSourcesHoldTheSourcesInOrderAndEnableEveryEntryWithAnExtractor(
 			enabled = append(enabled, entry.Name)
 		}
 	}
-	want := "github:backend-br/vagas,github:DevOps-Brasil/Vagas,jobicy,himalayas,weworkremotely,lever"
+	want := "github:backend-br/vagas,github:DevOps-Brasil/Vagas,github:frontendbr/vagas,jobicy,himalayas,weworkremotely,lever"
 	if strings.Join(names, ",") != want {
 		t.Fatalf("names = %v, want %s", names, want)
 	}
@@ -1104,6 +1106,88 @@ func TestOpenDevOpsBrasilFromRejectsMissingContractsAndInvalidConfig(t *testing.
 	} {
 		t.Run(name, func(t *testing.T) {
 			kit, err := call()
+			if err == nil || !reflect.ValueOf(kit).IsZero() {
+				t.Fatalf("%s = (%+v, %v), want zero kit and error", name, kit, err)
+			}
+		})
+	}
+}
+
+func TestOpenFrontendBRFromPublishesTheReadablePostsAndRejectsTheStaleOne(t *testing.T) {
+	t.Chdir("../..")
+	fixture, err := os.ReadFile("internal/adapters/sources/github/testdata/frontendbr-issues.json")
+	if err != nil {
+		t.Fatalf("read fixture: %v", err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	var issuesServed atomic.Bool
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/repos/frontendbr/vagas/issues" {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		if written, writeErr := w.Write(fixture); writeErr != nil || written != len(fixture) {
+			t.Errorf("write fixture: %d of %d bytes: %v", written, len(fixture), writeErr)
+		}
+		issuesServed.Store(true)
+	}))
+	defer srv.Close()
+
+	repo := newRecordingRepository()
+	pub := &recordingPublisher{}
+	clock := &fixedClock{now: time.Date(2026, 11, 25, 12, 0, 0, 0, time.UTC)}
+	sleeps := 0
+	var out bytes.Buffer
+	err = startCollection(ctx, collectionDeps{
+		Setup:      recorded,
+		Bundles:    messagesFor(t),
+		Repository: repo,
+		Publisher:  pub,
+		Entries: []sourceEntry{{
+			Name:    "github:frontendbr/vagas",
+			Enabled: true,
+			Open: func(client *etiquette.Client) (sourceKit, error) {
+				return openFrontendBRFrom(client, srv.URL, classifierAliasesPath, languagePolicyPath, clock)
+			},
+		}},
+		Clock: clock,
+		Sleep: func(_ context.Context, d time.Duration) error {
+			clock.advance(d)
+			sleeps++
+			if issuesServed.Load() || sleeps > 10 {
+				cancel()
+			}
+			return nil
+		},
+		Random: func() float64 { return 0 },
+		Log:    slog.New(slog.NewJSONHandler(&out, nil)),
+	})
+
+	if err != nil {
+		t.Fatalf("startCollection err = %v, log:\n%s", err, out.String())
+	}
+	published, rejected := repo.stats()
+	if pub.count() != 3 || published != 3 || rejected != 2 {
+		t.Fatalf("posts = %d, published = %d, rejected = %d; want 3 published and 2 rejected; log:\n%s",
+			pub.count(), published, rejected, out.String())
+	}
+	want := []domain.RejectionReason{domain.ReasonTitleMissing, domain.ReasonStale}
+	if !slices.Equal(repo.rejections, want) {
+		t.Fatalf("rejections = %v, want %v", repo.rejections, want)
+	}
+}
+
+func TestOpenFrontendBRFromRejectsMissingContractsAndInvalidConfig(t *testing.T) {
+	t.Chdir("../..")
+	for name, c := range map[string]struct{ baseURL, aliases, policy string }{
+		"missing aliases": {githubBaseURL, "no/such/aliases.yaml", languagePolicyPath},
+		"missing policy":  {githubBaseURL, classifierAliasesPath, "no/such/policy.yaml"},
+		"empty baseURL":   {"", classifierAliasesPath, languagePolicyPath},
+	} {
+		t.Run(name, func(t *testing.T) {
+			kit, err := openFrontendBRFrom(testSourceClient(), c.baseURL, c.aliases, c.policy, systemClock{})
 			if err == nil || !reflect.ValueOf(kit).IsZero() {
 				t.Fatalf("%s = (%+v, %v), want zero kit and error", name, kit, err)
 			}
