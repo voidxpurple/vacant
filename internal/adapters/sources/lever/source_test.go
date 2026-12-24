@@ -113,16 +113,31 @@ func newRig(
 	euRespond func(http.ResponseWriter, *http.Request, int),
 ) *rig {
 	t.Helper()
+	return newRigWith(t, etiquette.DefaultClientConfig("1.2.3"), companies, globalRespond, euRespond)
+}
+
+func newRigWith(
+	t *testing.T,
+	clientConfig etiquette.ClientConfig,
+	companies []lever.Company,
+	globalRespond func(http.ResponseWriter, *http.Request, int),
+	euRespond func(http.ResponseWriter, *http.Request, int),
+) *rig {
+	t.Helper()
 	r := &rig{clock: testkit.NewFakeClock(testStart)}
 	r.globalHost = &host{clock: r.clock, respond: globalRespond}
 	r.globalHost.base = testkit.NewServer(t, r.globalHost).URL
 	r.euHost = &host{clock: r.clock, respond: euRespond}
 	r.euHost.base = testkit.NewServer(t, r.euHost).URL
 	sleep := func(_ context.Context, d time.Duration) error {
+		r.globalHost.mu.Lock()
+		defer r.globalHost.mu.Unlock()
+		r.euHost.mu.Lock()
+		defer r.euHost.mu.Unlock()
 		r.clock.Advance(d)
 		return nil
 	}
-	client := etiquette.NewClient(etiquette.DefaultClientConfig("1.2.3"), r.clock, sleep)
+	client := etiquette.NewClient(clientConfig, r.clock, sleep)
 	source, err := lever.NewSource(client, lever.Config{
 		Companies:     companies,
 		Classifier:    testClassifier(t),
@@ -823,6 +838,153 @@ func TestMiddlePageFailureMakesCompanyUnsuccessful(t *testing.T) {
 	}
 	if len(batches) != 1 || batches[0].Err == nil || batches[0].Complete || len(batches[0].Jobs) != 0 {
 		t.Fatalf("batch = %+v, want error, incomplete, and no partial jobs", batches)
+	}
+}
+
+func impatientClientConfig() etiquette.ClientConfig {
+	cfg := etiquette.DefaultClientConfig("1.2.3")
+	cfg.Timeout = 500 * time.Millisecond
+	return cfg
+}
+
+func hangBeforeHeaders(_ http.ResponseWriter, r *http.Request) {
+	<-r.Context().Done()
+}
+
+func hangInsideBody(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusOK)
+	if err := http.NewResponseController(w).Flush(); err != nil {
+		return
+	}
+	<-r.Context().Done()
+}
+
+func TestPageThatTimesOutOnceIsRetriedOnceAtTheRateLimit(t *testing.T) {
+	for name, hang := range map[string]http.HandlerFunc{
+		"before the headers": hangBeforeHeaders,
+		"inside the body":    hangInsideBody,
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := newRigWith(t, impatientClientConfig(), []lever.Company{globalCompany("slow-co", "Slow Co")},
+				func(w http.ResponseWriter, req *http.Request, call int) {
+					switch {
+					case req.URL.Query().Get("skip") == "0":
+						writeText(t, w, []byte(pageJSON(50, 1)))
+					case call == 2:
+						hang(w, req)
+					default:
+						writeText(t, w, []byte(pageJSON(10, 51)))
+					}
+				}, nopRespond)
+
+			batches, err := r.source.FetchCompanies(context.Background())
+
+			if err != nil {
+				t.Fatalf("FetchCompanies: %v", err)
+			}
+			if len(batches) != 1 || batches[0].Err != nil || !batches[0].Complete || len(batches[0].Jobs) != 60 {
+				t.Fatalf("batches = %+v, want one complete company with 60 jobs", batches)
+			}
+			seen := r.globalHost.requests()
+			if len(seen) != 3 || seen[2].query != seen[1].query {
+				t.Fatalf("requests = %+v, want the second page requested twice", seen)
+			}
+			if gap := seen[2].at.Sub(seen[1].at); gap < 5*time.Second {
+				t.Fatalf("gap before the retry = %v, want >= 5s", gap)
+			}
+		})
+	}
+}
+
+func TestPageThatTimesOutTwiceFailsOnlyItsCompanyAndNamesThePage(t *testing.T) {
+	r := newRigWith(t, impatientClientConfig(), []lever.Company{
+		globalCompany("stuck-co", "Stuck Co"),
+		globalCompany("live-co", "Live Co"),
+	}, func(w http.ResponseWriter, req *http.Request, _ int) {
+		switch {
+		case req.URL.Path == "/v0/postings/live-co":
+			writeText(t, w, []byte(pageJSON(3, 1)))
+		case req.URL.Query().Get("skip") == "0":
+			writeText(t, w, []byte(pageJSON(50, 1)))
+		default:
+			hangBeforeHeaders(w, req)
+		}
+	}, nopRespond)
+
+	batches, err := r.source.FetchCompanies(context.Background())
+
+	if err != nil {
+		t.Fatalf("FetchCompanies: %v", err)
+	}
+	if len(batches) != 2 {
+		t.Fatalf("batches = %d, want 2", len(batches))
+	}
+	stuck, live := batches[0], batches[1]
+	if !errors.Is(stuck.Err, context.DeadlineExceeded) || stuck.Complete || len(stuck.Jobs) != 0 {
+		t.Fatalf("stuck batch = %+v, want a timeout, incomplete and no jobs", stuck)
+	}
+	if !strings.Contains(stuck.Err.Error(), "page 2 of Stuck Co") {
+		t.Errorf("error = %q, want it to name page 2 of Stuck Co", stuck.Err)
+	}
+	if live.Err != nil || !live.Complete || len(live.Jobs) != 3 {
+		t.Fatalf("live batch = %+v, want complete with 3 jobs", live)
+	}
+	if got := len(r.globalHost.requests()); got != 4 {
+		t.Fatalf("requests = %d, want 3 for Stuck Co and 1 for Live Co", got)
+	}
+}
+
+func TestRetryAfterATimeoutCountsTowardTheRequestCap(t *testing.T) {
+	const requestCap = 200
+	companies := make([]lever.Company, 0, 20)
+	for i := range 20 {
+		companies = append(companies, globalCompany(fmt.Sprintf("co-%d", i), fmt.Sprintf("Co %d", i)))
+	}
+	r := newRigWith(t, impatientClientConfig(), companies,
+		func(w http.ResponseWriter, req *http.Request, call int) {
+			switch {
+			case call == requestCap:
+				hangBeforeHeaders(w, req)
+			case req.URL.Query().Get("skip") == "450":
+				writeText(t, w, []byte("[]"))
+			default:
+				writeText(t, w, []byte(pageJSON(50, 1)))
+			}
+		}, nopRespond)
+
+	batches, err := r.source.FetchCompanies(context.Background())
+
+	if err != nil {
+		t.Fatalf("FetchCompanies: %v", err)
+	}
+	last := batches[len(batches)-1]
+	if !errors.Is(last.Err, lever.ErrMaxRequests) || last.Complete {
+		t.Fatalf("last batch err = %v, complete = %v; want ErrMaxRequests and incomplete", last.Err, last.Complete)
+	}
+	if got := len(r.globalHost.requests()); got != requestCap {
+		t.Fatalf("requests = %d, want the cap of %d", got, requestCap)
+	}
+}
+
+func TestPageIsNotRetriedWhenTheRunIsOver(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	r := newRig(t, []lever.Company{globalCompany("slow-co", "Slow Co")},
+		func(_ http.ResponseWriter, req *http.Request, _ int) {
+			cancel()
+			<-req.Context().Done()
+		}, nopRespond)
+
+	batches, err := r.source.FetchCompanies(ctx)
+
+	if err != nil {
+		t.Fatalf("FetchCompanies: %v", err)
+	}
+	if len(batches) != 1 || !errors.Is(batches[0].Err, context.Canceled) || batches[0].Complete {
+		t.Fatalf("batches = %+v, want one canceled company", batches)
+	}
+	if got := len(r.globalHost.requests()); got != 1 {
+		t.Fatalf("requests = %d, want 1", got)
 	}
 }
 
