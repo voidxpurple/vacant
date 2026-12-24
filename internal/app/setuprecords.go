@@ -83,9 +83,15 @@ type SetupStore interface {
 	WriteSetup(ctx context.Context, record SetupRecord) error
 }
 
+type LogPostStore interface {
+	LogPostThread(ctx context.Context, source string) (string, bool, error)
+	RecordLogPostThread(ctx context.Context, source, threadID string) error
+}
+
 type RecordStore interface {
 	SetupStore
 	RoleStore
+	LogPostStore
 }
 
 type RoleReader interface {

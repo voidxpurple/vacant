@@ -18,6 +18,15 @@ func TestFakeSetupRecordsPassTheContract(t *testing.T) {
 	})
 }
 
+func TestFakeSetupRecordsPassTheLogPostContract(t *testing.T) {
+	testkit.RunLogPostContract(t, func(testing.TB) testkit.LogPostHarness {
+		fake := testkit.NewFakeSetupRecords()
+		harness := testkit.LogPostHarness{Posts: fake}
+		harness.Reopen = func(testing.TB) testkit.LogPostHarness { return harness }
+		return harness
+	})
+}
+
 func TestFakeSetupRecordsFailWithTheGivenError(t *testing.T) {
 	boom := errors.New("boom")
 	fake := testkit.NewFakeSetupRecords()
@@ -45,5 +54,11 @@ func TestFakeSetupRecordsFailWithTheGivenError(t *testing.T) {
 	}
 	if err := fake.DeleteRole(ctx, role.Kind, role.Value); !errors.Is(err, boom) {
 		t.Errorf("DeleteRole error = %v", err)
+	}
+	if got, found, err := fake.LogPostThread(ctx, "lever"); !errors.Is(err, boom) || found || got != "" {
+		t.Errorf("LogPostThread = %q %v %v", got, found, err)
+	}
+	if err := fake.RecordLogPostThread(ctx, "lever", "thread-1"); !errors.Is(err, boom) {
+		t.Errorf("RecordLogPostThread error = %v", err)
 	}
 }

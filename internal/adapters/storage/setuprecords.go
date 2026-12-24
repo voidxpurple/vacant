@@ -9,10 +9,7 @@ import (
 	"vacant/internal/app"
 )
 
-var (
-	_ app.SetupStore = (*SetupRecords)(nil)
-	_ app.RoleStore  = (*SetupRecords)(nil)
-)
+var _ app.RecordStore = (*SetupRecords)(nil)
 
 type SetupRecords struct {
 	db *sql.DB
