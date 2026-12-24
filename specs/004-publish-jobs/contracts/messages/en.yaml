@@ -38,6 +38,10 @@ post.tag.area.low-level: Low-level
 post.tag.area.crypto-web3: Crypto / Web3
 post.tag.area.architect: Architect
 post.tag.area.software-engineer: Software engineer
+post.tag.area.data: Data
+post.tag.area.ai: AI
+post.tag.area.dba: DBA
+post.tag.shared.operations: DevOps / Cloud / SRE
 post.tag.work_model.remote: Remote
 post.tag.work_model.hybrid: Hybrid
 post.tag.work_model.onsite: On-site
@@ -158,6 +162,9 @@ command.choice.jobs.search.area.low-level: Low-level
 command.choice.jobs.search.area.crypto-web3: Crypto / Web3
 command.choice.jobs.search.area.architect: Architect
 command.choice.jobs.search.area.software-engineer: Software engineer
+command.choice.jobs.search.area.data: Data
+command.choice.jobs.search.area.ai: AI
+command.choice.jobs.search.area.dba: DBA
 command.choice.jobs.search.level.intern: Intern
 command.choice.jobs.search.level.trainee: Trainee
 command.choice.jobs.search.level.junior: Junior

@@ -3,6 +3,7 @@ package app
 import (
 	"fmt"
 	"maps"
+	"slices"
 	"strings"
 
 	"vacant/internal/domain"
@@ -12,7 +13,20 @@ type TagNames struct {
 	messages Messages
 }
 
+const OperationsTagKey = "post.tag.shared.operations"
+
 func AreaTagKey(area domain.Area) string { return "post.tag.area." + string(area) }
+
+func ForumTagKey(area domain.Area) string {
+	switch area {
+	case domain.AreaDevops, domain.AreaCloud, domain.AreaInfraSRE:
+		return OperationsTagKey
+	case domain.AreaDBA:
+		return AreaTagKey(domain.AreaData)
+	default:
+		return AreaTagKey(area)
+	}
+}
 
 func WorkModelTagKey(workModel domain.WorkModel) string {
 	return "post.tag.work_model." + string(workModel)
@@ -25,7 +39,9 @@ func ContractTagKey(contract domain.ContractType) string {
 func TagMessageKeys() []string {
 	var keys []string
 	for _, area := range domain.Areas() {
-		keys = append(keys, AreaTagKey(area))
+		if key := ForumTagKey(area); !slices.Contains(keys, key) {
+			keys = append(keys, key)
+		}
 	}
 	for _, workModel := range domain.WorkModels() {
 		keys = append(keys, WorkModelTagKey(workModel))
@@ -45,8 +61,10 @@ func NewTagNames(messages Messages) (TagNames, error) {
 	return TagNames{messages: maps.Clone(messages)}, nil
 }
 
+func (n TagNames) OfArea(area domain.Area) string { return n.messages[ForumTagKey(area)] }
+
 func (n TagNames) Of(job domain.Job) []string {
-	tags := []string{n.messages[AreaTagKey(job.Area())]}
+	tags := []string{n.OfArea(job.Area())}
 	if wm := job.WorkModel(); wm != "" {
 		tags = append(tags, n.messages[WorkModelTagKey(wm)])
 	}

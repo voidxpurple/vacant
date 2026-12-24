@@ -29,7 +29,7 @@ func TestCatalogsHoldExactlyTheValuesOfR002(t *testing.T) {
 		{"area", names(domain.Areas()), []string{
 			"backend", "frontend", "fullstack", "gamedev", "mobile", "devops", "cloud",
 			"infra-sre", "security", "qa", "low-level", "crypto-web3", "architect",
-			"software-engineer",
+			"software-engineer", "data", "ai", "dba",
 		}},
 	}
 	for _, tt := range tests {
@@ -39,8 +39,8 @@ func TestCatalogsHoldExactlyTheValuesOfR002(t *testing.T) {
 			}
 		})
 	}
-	if n := len(domain.Areas()); n != 14 {
-		t.Fatalf("areas = %d, want 14", n)
+	if n := len(domain.Areas()); n != 17 {
+		t.Fatalf("areas = %d, want 17", n)
 	}
 }
 

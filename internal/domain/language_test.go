@@ -109,6 +109,12 @@ func TestEvaluateLanguages(t *testing.T) {
 		{"python mobile", "", domain.AreaMobile, langs{py}, nil, banned, langs{py}},
 		{"python devops", "", domain.AreaDevops, langs{py}, nil, "", nil},
 		{"python security", "", domain.AreaSecurity, langs{py}, nil, "", nil},
+		{"python data", "", domain.AreaData, langs{py}, nil, "", nil},
+		{"python ai", "", domain.AreaAI, langs{py}, nil, "", nil},
+		{"python dba", "", domain.AreaDBA, langs{py}, nil, "", nil},
+		{"ts ai", "", domain.AreaAI, langs{ts}, nil, banned, langs{ts}},
+		{"ts data nest", "", domain.AreaData, langs{ts}, nest, banned, langs{ts}},
+		{"js dba", "", domain.AreaDBA, langs{js}, nil, banned, langs{js}},
 
 		{"ts frontend", "", domain.AreaFrontend, langs{ts}, nil, "", nil},
 		{"js frontend", "", domain.AreaFrontend, langs{js}, nil, "", nil},

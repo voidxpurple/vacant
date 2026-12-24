@@ -10,11 +10,20 @@ import (
 	"vacant/internal/testkit"
 )
 
-func displayTags() []string {
-	tags := make([]string, 0, 20)
-	for _, area := range domain.Areas() {
-		tags = append(tags, testkit.TagName(string(area)))
+func areaTags() []string {
+	values := []string{
+		"backend", "frontend", "fullstack", "gamedev", "mobile", "operations", "security", "qa",
+		"low-level", "crypto-web3", "architect", "software-engineer", "data", "ai",
 	}
+	tags := make([]string, len(values))
+	for i, value := range values {
+		tags[i] = testkit.TagName(value)
+	}
+	return tags
+}
+
+func displayTags() []string {
+	tags := areaTags()
 	for _, workModel := range domain.WorkModels() {
 		tags = append(tags, testkit.TagName(string(workModel)))
 	}
@@ -113,14 +122,24 @@ func TestSyncTagsRefusesOneExtraTagBecauseTheCatalogFillsTheForum(t *testing.T) 
 }
 
 func tagsBeforeTheContractTypesChanged() []string {
-	tags := make([]string, 0, 19)
-	for _, area := range domain.Areas() {
-		tags = append(tags, testkit.TagName(string(area)))
-	}
+	tags := areaTags()
 	for _, workModel := range domain.WorkModels() {
 		tags = append(tags, testkit.TagName(string(workModel)))
 	}
 	return append(tags, "CLT", "PJ")
+}
+
+func tagsOfTheOldAreaCatalog() []string {
+	values := []string{
+		"backend", "frontend", "fullstack", "gamedev", "mobile", "devops", "cloud", "infra-sre",
+		"security", "qa", "low-level", "crypto-web3", "architect", "software-engineer",
+		"remote", "hybrid", "onsite",
+	}
+	tags := make([]string, len(values))
+	for i, value := range values {
+		tags[i] = testkit.TagName(value)
+	}
+	return tags
 }
 
 func TestSyncTagsRefusesAForumThatStillHasTheCLTAndPJTagsAndNamesThem(t *testing.T) {

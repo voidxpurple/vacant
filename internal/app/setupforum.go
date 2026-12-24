@@ -150,6 +150,13 @@ func (s *SetupForum) Run(ctx context.Context, request SetupRequest) (SetupReport
 			return SetupReport{}, err
 		}
 	}
+	current := names
+	if found {
+		current = s.names[recorded.Locale]
+	}
+	if err := RenameOperationsTag(ctx, forum, current); err != nil {
+		return SetupReport{}, err
+	}
 	changed := found && recorded.Locale != locale
 	if changed {
 		if err := s.renameTags(ctx, forum, s.names[recorded.Locale], names); err != nil {

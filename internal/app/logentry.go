@@ -169,6 +169,9 @@ func LogMessageKeys() []string {
 	for _, level := range domain.Levels() {
 		keys = append(keys, RoleKey(RoleKindLevel, string(level)))
 	}
+	for _, area := range domain.Areas() {
+		keys = append(keys, AreaTagKey(area))
+	}
 	for _, reason := range domain.RejectionReasons() {
 		keys = append(keys, LogReasonKey(string(reason)))
 	}

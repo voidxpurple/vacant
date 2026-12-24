@@ -2,6 +2,7 @@ package app_test
 
 import (
 	"errors"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -37,10 +38,68 @@ func TestTagMessageKeysAreTheTwentyDistinctKeysUnderPostTag(t *testing.T) {
 		}
 		seen[key] = true
 	}
-	for _, want := range []string{"post.tag.area.infra-sre", "post.tag.work_model.remote", "post.tag.contract.employee"} {
+	for _, want := range []string{
+		"post.tag.shared.operations", "post.tag.area.data", "post.tag.area.ai",
+		"post.tag.work_model.remote", "post.tag.contract.employee",
+	} {
 		if !seen[want] {
 			t.Errorf("keys lack %q", want)
 		}
+	}
+	for _, shared := range []string{
+		"post.tag.area.devops", "post.tag.area.cloud", "post.tag.area.infra-sre", "post.tag.area.dba",
+	} {
+		if seen[shared] {
+			t.Errorf("%q has a tag of its own, want a shared tag", shared)
+		}
+	}
+}
+
+func TestAreasThatShareATagPostWithItAndKeepTheirDisplayNames(t *testing.T) {
+	tests := []struct {
+		area domain.Area
+		tag  string
+	}{
+		{domain.AreaDevops, "T-operations"},
+		{domain.AreaCloud, "T-operations"},
+		{domain.AreaInfraSRE, "T-operations"},
+		{domain.AreaData, "T-data"},
+		{domain.AreaDBA, "T-data"},
+		{domain.AreaAI, "T-ai"},
+	}
+	for _, tt := range tests {
+		t.Run(string(tt.area), func(t *testing.T) {
+			job := jobWith(t, func(c *domain.JobCandidate) {
+				c.Area, c.StackLanguages = tt.area, []domain.ProgrammingLanguage{domain.LanguageJava}
+			})
+
+			post := render(t, rendererFor(t, englishMessages()), job, domain.LanguageEvaluation{})
+
+			if len(post.Tags) == 0 || post.Tags[0] != tt.tag || post.AreaTag != tt.tag {
+				t.Fatalf("tags = %v, area tag %q, want %q first", post.Tags, post.AreaTag, tt.tag)
+			}
+			name := testkit.TagName(string(tt.area))
+			if !strings.Contains(post.Title, name) || !strings.Contains(post.Body, name) {
+				t.Fatalf("title %q and body do not show %q:\n%s", post.Title, name, post.Body)
+			}
+		})
+	}
+}
+
+func TestRenderersRequireTheDisplayNameOfEveryArea(t *testing.T) {
+	for _, area := range domain.Areas() {
+		t.Run(string(area), func(t *testing.T) {
+			post := englishMessages()
+			delete(post, app.AreaTagKey(area))
+			if r, err := app.NewPostRenderer(post); !errors.Is(err, app.ErrMissingMessage) || !reflect.ValueOf(r).IsZero() {
+				t.Fatalf("NewPostRenderer = %+v, %v; want zero and ErrMissingMessage", r, err)
+			}
+			log := logEnglishMessages()
+			delete(log, app.AreaTagKey(area))
+			if r, err := app.NewLogRenderer(log); !errors.Is(err, app.ErrMissingMessage) || !reflect.ValueOf(r).IsZero() {
+				t.Fatalf("NewLogRenderer = %+v, %v; want zero and ErrMissingMessage", r, err)
+			}
+		})
 	}
 }
 

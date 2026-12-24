@@ -349,6 +349,11 @@ func TestNotifySetShowsEightSelectMenusInOneEphemeralMessageWithStoredDefaultsAn
 	if areaLabels["security"] != ptBR["post.tag.area.security"] {
 		t.Fatalf("security label = %q, want %q", areaLabels["security"], ptBR["post.tag.area.security"])
 	}
+	for _, area := range []string{"data", "ai", "dba", "devops", "cloud", "infra-sre"} {
+		if label := areaLabels[area]; label == "" || label != ptBR["post.tag.area."+area] {
+			t.Fatalf("%s label = %q, want %q", area, label, ptBR["post.tag.area."+area])
+		}
+	}
 	for i, key := range map[int]string{
 		6: adapter.MessageNotifyMenuIncludeNoStack,
 		7: adapter.MessageNotifyMenuIncludeMissingData,

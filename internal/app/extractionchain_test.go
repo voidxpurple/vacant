@@ -749,7 +749,7 @@ func TestChainFallsBackToTextWhenStructuredFieldsMapToNothing(t *testing.T) {
 	raw := chainRaw()
 	raw.Level = "Midweight"
 	raw.Type = "Full-Time"
-	raw.Category = "Data Science & Analytics"
+	raw.Category = "Science & Analytics"
 
 	job := mustAccept(t, raw).job
 

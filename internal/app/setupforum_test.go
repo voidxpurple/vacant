@@ -341,6 +341,71 @@ func TestSetupForumNamesTheCLTAndPJTagsOfAnOldForum(t *testing.T) {
 	}
 }
 
+func TestSetupForumRenamesTheDevOpsTagAndNamesTheTagsThatTakeTheSlotsOfDataAndAI(t *testing.T) {
+	old := append(tagsOfTheOldAreaCatalog(),
+		testkit.TagName("employee"), testkit.TagName("contractor"), testkit.TagName("internship"))
+	h := newSetupHarness(t, old...)
+
+	err := h.fails(t, app.SetupRequest{GuildID: guildOne, ForumID: forumOne})
+
+	var tooMany *app.TooManyTagsError
+	want := []string{testkit.TagName("cloud"), testkit.TagName("infra-sre")}
+	if !errors.As(err, &tooMany) || !slices.Equal(tooMany.Extra, want) {
+		t.Fatalf("Run error = %v, want a TooManyTagsError naming %v", err, want)
+	}
+	if h.forum.AddCalls() != 0 || !slices.Contains(h.forum.TagNames(), testkit.TagName("operations")) ||
+		slices.Contains(h.forum.TagNames(), testkit.TagName("devops")) {
+		t.Fatalf("forum tags = %v after %d adds, want devops renamed and nothing created",
+			h.forum.TagNames(), h.forum.AddCalls())
+	}
+
+	kept := slices.DeleteFunc(h.forum.TagNames(), func(name string) bool { return slices.Contains(want, name) })
+	removed := newSetupHarness(t, kept...)
+
+	removed.mustRun(t, app.SetupRequest{GuildID: guildOne, ForumID: forumOne})
+
+	names := removed.forum.TagNames()
+	if len(names) != 20 || !slices.Contains(names, testkit.TagName("data")) || !slices.Contains(names, testkit.TagName("ai")) {
+		t.Fatalf("forum tags = %v, want 20 with data and ai", names)
+	}
+}
+
+func TestSetupForumNamesEveryTagLeftFromTheNineteenTagForum(t *testing.T) {
+	h := newSetupHarness(t, append(tagsOfTheOldAreaCatalog(), "CLT", "PJ")...)
+
+	err := h.fails(t, app.SetupRequest{GuildID: guildOne, ForumID: forumOne})
+
+	var tooMany *app.TooManyTagsError
+	want := []string{testkit.TagName("cloud"), testkit.TagName("infra-sre"), "CLT", "PJ"}
+	if !errors.As(err, &tooMany) || !slices.Equal(tooMany.Extra, want) {
+		t.Fatalf("Run error = %v, want a TooManyTagsError naming %v", err, want)
+	}
+	if h.forum.AddCalls() != 0 || len(h.forum.TagNames()) != 19 {
+		t.Fatalf("setup added or deleted tags: %v", h.forum.TagNames())
+	}
+}
+
+func TestSetupForumRenamesTheDevOpsTagBeforeItRenamesForANewLocale(t *testing.T) {
+	h := newSetupHarness(t)
+	tags := portugueseTags(t, "pt-"+testkit.TagName("operations"))
+	tags = slices.DeleteFunc(tags, func(tag app.ForumTag) bool { return tag.Name == "pt-"+testkit.TagName("ai") })
+	tags = append(tags, app.ForumTag{Name: "pt-" + testkit.TagName("devops"), Emoji: "x", HasEmoji: true})
+	h.recordPortuguese(t, tags...)
+
+	report, err := h.setup.Run(t.Context(), app.SetupRequest{GuildID: guildOne, Locale: app.LocaleEnglish})
+	if err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+
+	if !slices.Equal(report.Tags.Created, []string{testkit.TagName("ai")}) || len(h.forum.TagNames()) != 20 {
+		t.Fatalf("created %v, forum has %v; want only ai and 20", report.Tags.Created, h.forum.TagNames())
+	}
+	want := app.ForumTag{Name: testkit.TagName("operations"), Emoji: "x", HasEmoji: true}
+	if !slices.Contains(h.forum.ForumTags(), want) {
+		t.Fatalf("tags = %v, want %+v", h.forum.ForumTags(), want)
+	}
+}
+
 func TestSetupForumReportsAnInspectionFailureAndRecordsNothing(t *testing.T) {
 	boom := errors.New("boom")
 	h := newSetupHarness(t)

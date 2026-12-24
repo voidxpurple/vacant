@@ -20,6 +20,7 @@ func TagMessages() app.Messages {
 	for _, area := range domain.Areas() {
 		messages[app.AreaTagKey(area)] = TagName(string(area))
 	}
+	messages[app.OperationsTagKey] = TagName("operations")
 	for _, workModel := range domain.WorkModels() {
 		messages[app.WorkModelTagKey(workModel)] = TagName(string(workModel))
 	}
