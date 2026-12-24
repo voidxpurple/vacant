@@ -159,6 +159,17 @@ func planRenamesFromPairs(current []ForumTag, oldNames, newNames []string) ([]Ta
 	return renames, nil
 }
 
+func renamedTags(current []ForumTag, renames []TagRename) []ForumTag {
+	renamed := slices.Clone(current)
+	for i, tag := range current {
+		found := slices.IndexFunc(renames, func(rename TagRename) bool { return rename.From == tag.Name })
+		if found >= 0 {
+			renamed[i].Name = renames[found].To
+		}
+	}
+	return renamed
+}
+
 func duplicates(names []string) []string {
 	seen := map[string]bool{}
 	var repeated []string

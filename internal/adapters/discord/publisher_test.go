@@ -416,6 +416,77 @@ func TestForumPublisherStillRejectsAnUnknownTagThatIsNotTheAreaTag(t *testing.T)
 	}
 }
 
+func portugueseTagNames(t *testing.T) app.TagNames {
+	t.Helper()
+	names, err := app.NewTagNames(testkit.PrefixedTagMessages("pt-"))
+	if err != nil {
+		t.Fatalf("NewTagNames: %v", err)
+	}
+	return names
+}
+
+func fullPortugueseForumWithoutTheAITag(t *testing.T) *tagServer {
+	t.Helper()
+	records := []tagRecord{{ID: "1", Name: "legacy"}}
+	for i, name := range portugueseTagNames(t).All() {
+		if name != "pt-"+testkit.TagName("ai") {
+			records = append(records, tagRecord{ID: fmt.Sprint(10 + i), Name: name})
+		}
+	}
+	return newTagServer(records...)
+}
+
+func failSetupInEnglish(t *testing.T, store app.SetupStore, forum app.TagForum) {
+	t.Helper()
+	opener := testkit.NewFakeForumOpener()
+	opener.Add(fmt.Sprint(forumID), testkit.NewFakeForumInspector(), forum)
+	setup, err := app.NewSetupForum(store, opener, testkit.NewFakeForumCreator(opener, "77"), map[string]app.Messages{
+		app.LocaleEnglish:    testkit.TagMessages(),
+		app.LocalePortuguese: testkit.PrefixedTagMessages("pt-"),
+	}, testkit.TagEmoji(t))
+	if err != nil {
+		t.Fatalf("NewSetupForum: %v", err)
+	}
+	report, err := setup.Run(t.Context(), app.SetupRequest{GuildID: "1", Locale: app.LocaleEnglish})
+	if !errors.Is(err, app.ErrTooManyTags) {
+		t.Fatalf("Run = %+v, %v; want ErrTooManyTags", report, err)
+	}
+}
+
+func TestForumPublisherStillPublishesInTheRecordedLocaleAfterAFailedSetup(t *testing.T) {
+	store := setupStore(t, app.LocalePortuguese)
+	setupServer := fullPortugueseForumWithoutTheAITag(t)
+	failSetupInEnglish(t, store, newForumTags(t, setupServer))
+	tags := map[string]string{}
+	for _, tag := range setupServer.snapshot() {
+		tags[tag.Name] = tag.ID
+	}
+	server := &forumServer{t: t, tags: tags}
+	client := clientFor(testkit.NewServer(t, server).URL)
+	publisher, err := discord.NewForumPublisher(store, client, client, defaultRetry(), (&waits{}).wait,
+		slog.New(slog.DiscardHandler))
+	if err != nil {
+		t.Fatalf("NewForumPublisher: %v", err)
+	}
+	names := portugueseTagNames(t)
+	job := testkit.ContractJob(t, "Backend Developer", "https://jobs.example/1")
+	post := app.Post{Title: "t", Body: "b", Tags: names.Of(job), AreaTag: names.OfArea(job.Area())}
+
+	got, err := publisher.Publish(t.Context(), post)
+	if err != nil || got != threadID {
+		t.Fatalf("Publish = %q, %v, want thread %q", got, err, threadID)
+	}
+
+	want := make([]string, len(post.Tags))
+	for i, name := range post.Tags {
+		want[i] = tags[name]
+	}
+	slices.Sort(want)
+	if applied := appliedTags(t, server.createdPosts()[0]); len(want) != 3 || !slices.Equal(applied, want) {
+		t.Fatalf("applied tags = %v, want %v", applied, want)
+	}
+}
+
 func TestForumPublisherRejectsAnUnknownTagAndCreatesNothing(t *testing.T) {
 	tags := standardTags()
 	delete(tags, "remote")

@@ -157,13 +157,14 @@ func (s *SetupForum) Run(ctx context.Context, request SetupRequest) (SetupReport
 	if err := RenameOperationsTag(ctx, forum, current); err != nil {
 		return SetupReport{}, err
 	}
+	syncTags := NewSyncTags(forum, names, s.emoji)
 	changed := found && recorded.Locale != locale
 	if changed {
-		if err := s.renameTags(ctx, forum, s.names[recorded.Locale], names); err != nil {
+		if err := renameTagsForSync(ctx, forum, s.names[recorded.Locale], syncTags); err != nil {
 			return SetupReport{}, err
 		}
 	}
-	tags, err := NewSyncTags(forum, names, s.emoji).Run(ctx)
+	tags, err := syncTags.Run(ctx)
 	if err != nil {
 		return SetupReport{}, fmt.Errorf("sync the forum tags: %w", err)
 	}
@@ -222,17 +223,20 @@ func (s *SetupForum) ensureLogForum(ctx context.Context, record SetupRecord) (st
 	return channelID, nil, ""
 }
 
-func (s *SetupForum) renameTags(ctx context.Context, forum TagForum, from, to TagNames) error {
+func renameTagsForSync(ctx context.Context, forum TagForum, from TagNames, syncTags *SyncTags) error {
 	current, err := forum.Tags(ctx)
 	if err != nil {
 		return fmt.Errorf("read forum tags: %w", err)
 	}
-	renames, err := PlanTagRenames(current, from, to)
+	renames, err := PlanTagRenames(current, from, syncTags.names)
 	if err != nil {
 		return err
 	}
 	if len(renames) == 0 {
 		return nil
+	}
+	if err := syncTags.plan(renamedTags(current, renames)).checkRoom(); err != nil {
+		return fmt.Errorf("sync the forum tags: %w", err)
 	}
 	if err := forum.RenameTags(ctx, renames); err != nil {
 		return fmt.Errorf("rename %d forum tags: %w", len(renames), err)
