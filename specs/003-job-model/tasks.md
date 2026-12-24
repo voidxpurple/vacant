@@ -107,3 +107,12 @@ numbers are filled in when the issues are created on GitHub.
 - #492
   Keep the Himalayas apply link unchanged and remove its expired jobs
   Size M. Milestone M5. Blocked by: none.
+- #523
+  SQL is a complement and does not save a job from the language policy
+  Size M. Milestone v0.2.0. Blocked by: #529.
+- #526
+  Accept jobs with missing data and rank them lower
+  Size M. Milestone v0.2.0. Blocked by: #529.
+- #532
+  Add the data, AI and DBA areas
+  Size M. Milestone v0.2.0. Blocked by: #526, #529.

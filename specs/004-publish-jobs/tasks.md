@@ -189,3 +189,31 @@ numbers are filled in when the issues are created on GitHub.
 - #498
   Filter notifications by Brazil or international jobs
   Size M. Milestone M5. Blocked by: none.
+- #529
+  Amend the feature specs for v0.2.0
+  Size M. Milestone v0.2.0. Blocked by: none.
+- #520
+  /notify set shows all the filters in one message
+  Size S. Milestone v0.2.0. Blocked by: #529.
+- #524
+  One log message per job, formatted like a forum post
+  Size S. Milestone v0.2.0. Blocked by: #529.
+- #525
+  Log forum with one post per source
+  Size M. Milestone v0.2.0. Blocked by: #524, #529.
+- #527
+  The post summary uses all the room left in the message
+  Size M. Milestone v0.2.0. Blocked by: #529.
+- #530
+  Members choose whether to get jobs with missing data, and the forum needs
+  a minimum
+  Size M. Milestone v0.2.0. Blocked by: #526, #529.
+- #531
+  Count active subscribers and delivered notifications
+  Size S. Milestone v0.2.0. Blocked by: #525, #526, #529.
+- #538
+  Members can mute sources in their notifications
+  Size S. Milestone v0.2.0. Blocked by: #520, #529, #530.
+- #522
+  Review the pt-BR text of the pinned guide post
+  Size XS. Milestone v0.2.0. Blocked by: none.

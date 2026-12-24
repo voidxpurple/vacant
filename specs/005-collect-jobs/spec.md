@@ -38,7 +38,7 @@ pending, posts it and records the thread id, which makes it published.
   values is already stored, it is updated, so its time becomes the time of
   the new rejection, and no new row is added. A posting rejected later for
   another reason is a new row. Only a new row gives an entry in the log
-  channel (R-041 of `specs/004-publish-jobs/spec.md`).
+  forum (R-041 of `specs/004-publish-jobs/spec.md`).
 - **Acceptance of the log entry:** Given a rejection stored as a new row,
   then it gives one log entry. Given the same rejection in a later run,
   then it gives none.
@@ -49,16 +49,21 @@ pending, posts it and records the thread id, which makes it published.
   Given a posting rejected for a different reason after the source changed
   it, then the new rejection is a new row, and the first row stays.
 - **Order of saving and publishing:** `CollectJobs` decides whether an
-  accepted job is a duplicate and saves every accepted job that is not
-  `published` as `pending` before the cap is applied (see Cap per run), then
-  hands the chosen jobs to `PublishJob` (feature 004). `PublishJob` owns the
-  order of its own steps and stays safe on its own, so it does not rely on
-  that save. For a job that is not `published` (R-009 of
+  accepted job is a duplicate and saves every accepted job that is neither
+  `published` nor `listed` as `pending` before the cap is applied (see Cap
+  per run), then hands the chosen jobs at or above the forum minimum to
+  `PublishJob`
+  (feature 004). `PublishJob` owns the order of its own steps and stays safe
+  on its own, so it does not rely on that save. For such a job (R-009 of
   `specs/003-job-model/spec.md`), it runs three steps in this order: save
   the job as `pending` (saving a job that is already `pending` changes
   nothing and succeeds), publish it, then record the thread id with
   `RecordThread`, the one operation that moves a job from `pending` to
   `published`.
+- **Listed jobs:** a chosen job below the forum minimum (R-045 of
+  `specs/004-publish-jobs/spec.md`) is not handed to `PublishJob`. It moves
+  from `pending` to `listed`, and its direct messages are queued in the same
+  storage operation. A `listed` job is not a candidate.
 - **Failure:** When the publish fails, the job stays `pending`, the error is
   returned and counted as a publish failure, separate from the failures of
   the source (fetch or extraction), so a Discord outage never counts against
@@ -85,25 +90,27 @@ pending, posts it and records the thread id, which makes it published.
   before is not too old. The age is never counted from the time the bot
   first saw the job. A too old job is rejected with the reason code
   `too-old`, stored once as in Rejections stored once, and never published.
-  The limit applies only to a job that is not `published`: a job already
-  published is a duplicate, and its post is never touched by the age.
+  The limit applies only to a job that is neither `published` nor `listed`:
+  such a job is a duplicate, and its post is never touched by the age.
 - **Stale postings:** A GitHub issue that has the label `Stale` is rejected
   with the reason code `stale`, stored once, and never published. A label of
   another name, or in another case, does not make a job stale. A source that
   has no such label never rejects a job as `stale`.
-- **Cap per run:** A run publishes at most 15 jobs for each source. Each
-  publish attempt counts, whether it succeeds or fails. The candidates are
-  the accepted jobs that are not `published`: the jobs the source returned
+- **Cap per run:** A run publishes or lists at most 15 jobs for each source,
+  the two counted together, so it queues direct messages for at most 15 jobs
+  of a source. Each publish or list attempt counts, whether it succeeds or
+  fails. The candidates are the accepted jobs that are neither `published`
+  nor `listed`: the jobs the source returned
   in this run and the `pending` jobs of that source in the repository, each
   fingerprint once. The age limit is applied first, so a job that is too old
   never uses a place of the cap. The 15 newest candidates by published date
   are chosen; on a tie the lower fingerprint comes first. The chosen jobs
-  are then published in the order of R-038 of `specs/004-publish-jobs/spec.md`.
-  Before the cap is applied, every accepted job that is not `published` is
-  saved as `pending`, chosen or not, so a job over the cap is already stored
-  when the run ends. Saving a job that is already `pending` changes
-  nothing. A candidate that is not chosen stays `pending`, with nothing
-  else stored for it.
+  are then published or listed, in the order of R-038 of
+  `specs/004-publish-jobs/spec.md`.
+  Before the cap is applied, every candidate is saved as `pending`, chosen
+  or not, so a job over the cap is already stored when the run ends. Saving
+  a job that is already `pending` changes nothing. A candidate that is not
+  chosen stays `pending`, with nothing else stored for it.
 - **Pending jobs:** A `pending` job is a candidate in every run of its
   source, from the repository, whether or not the source returns it again.
   Its post is built from the stored fields (R-013), never from the text of
@@ -148,6 +155,11 @@ pending, posts it and records the thread id, which makes it published.
     chosen first.
   - Given the 15 chosen jobs, then their posts follow R-038, not the order
     of the published dates.
+  - Given a source that returns 20 new accepted jobs below the forum
+    minimum, then 15 are `listed` and queue direct messages, and 5 stay
+    `pending`, queue none and are listed by a later run. Given 10 such jobs
+    and 10 at or above the minimum, then the 15 newest of the 20 are
+    published or listed.
   - Given 5 `pending` jobs in the repository and a source that returns none
     of them, when the run happens, then the 5 jobs are published and their
     thread ids are recorded.
@@ -209,11 +221,14 @@ pending, posts it and records the thread id, which makes it published.
 ### R-013 — Persistence
 
 - **Requirement:** The bot stores jobs, fingerprints, forum thread ids and
-  rejections. Only structured fields, a short excerpt and the source link are
-  kept; the full text of a posting is not stored. The storage technology is
-  decided in ADR-006.
-- **Acceptance:** Given a restart, then published jobs are not published
-  again. Given a stored job, then no field holds the full posting text.
+  rejections. Only structured fields, the short summary and the source link
+  are kept. The summary holds at most 1500 UTF-16 code units (R-001 of
+  `specs/003-job-model/spec.md`): a shorter posting is held whole, and the
+  rest of a longer one is not stored. No other copy of the posting is kept.
+  The storage technology is decided in ADR-006.
+- **Acceptance:** Given a restart, then published and listed jobs are not
+  published or listed again. Given a posting longer than the bound of the
+  summary, then no field holds its full text.
 
 ### R-039 — Jobs that are gone
 
@@ -243,9 +258,9 @@ pending, posts it and records the thread id, which makes it published.
 - **After the job is gone:** the job stays in storage, marked gone with the
   time from the injected clock. It is never published again, whatever the
   source lists later: a source that lists a gone job as open again changes
-  nothing, and the job stays gone. A job that was `pending` and never had a
-  post becomes gone with no action on any post. A post of a job that is not
-  gone is never touched.
+  nothing, and the job stays gone. A job that was `pending` or `listed` and
+  never had a post becomes gone with no action on any post. A post of a job
+  that is not gone is never touched.
 - **Acceptance:**
   - Given a source that declares gone by status and says a job is closed or
     expired, then the job is gone.

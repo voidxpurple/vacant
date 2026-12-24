@@ -16,12 +16,19 @@ Milestone: M4.
 - **Requirement:** `/jobs search` filters by area, level, work model,
   contract, programming language, currency, country, minimum salary and
   keyword. Results are ephemeral, limited to ten per page, and link to the
-  forum posts. Only `published` jobs (R-009 of
-  `specs/003-job-model/spec.md`) are returned; `pending` jobs and gone
-  jobs (R-039 of `specs/005-collect-jobs/spec.md`) are never returned,
-  whatever the filters. Results are sorted by three keys in this order:
-  priority languages first, then the salary kind (`fixed`, then `range`,
-  then `none`), then newest first. A 5-second per-user cooldown applies.
+  forum post, or to the source for a `listed` job. Only `published` and
+  `listed` jobs (R-009 of `specs/003-job-model/spec.md`) are returned;
+  `pending` jobs and gone jobs (R-039 of `specs/005-collect-jobs/spec.md`)
+  are never returned, whatever the filters. Results are sorted by four keys
+  in this order: priority languages first, then the count of missing fields,
+  lowest first (R-001 of `specs/003-job-model/spec.md`), then the salary
+  kind (`fixed`, then `range`, then `none`), then newest first. A 5-second
+  per-user cooldown applies.
+- **Jobs with missing data:** the boolean option `include_missing_data`
+  works as in R-045 of `specs/004-publish-jobs/spec.md`, for that search. It
+  is on when omitted: a job whose contract type, level, work model or
+  location is not informed passes the filter of that field. When it is off,
+  no job with missing data is returned.
 - **Filter rules:**
   - `country` matches an onsite or hybrid job whose country is that
     country, and a remote job whose scope is `worldwide`, a region whose
@@ -38,16 +45,21 @@ Milestone: M4.
     is at or above the minimum. A job with salary kind `none` never matches.
   - `keyword` matches title, company and summary, ignoring case and
     accents.
-- **Result format:** the message is plain text of at most 2000 UTF-16 code
-  units (ADR-005). Each hit is one line `<number>. <#thread_id> · <salary>`,
-  numbered across pages (page 2 starts at 11), where `<salary>` follows
-  R-007 of `specs/004-publish-jobs/spec.md` or the bundle key
-  `post.salary.none` when the job has no salary. The last line is the page
+- **Result format:** the message is a Components V2 message whose text is
+  at most 4000 UTF-16 code units (R-007 of
+  `specs/004-publish-jobs/spec.md`). Each hit is one line, numbered across
+  pages (page 2 starts at 11): `<number>. <#thread_id> · <salary>` for a
+  posted job, and `<number>. [<title>](<source URL>) · <source> · <salary>`
+  for a `listed` job, where `<source>` is the source name and `<title>` has
+  its Markdown marks escaped. `<salary>` follows R-007 or the bundle key
+  `post.salary.none` when the job has no salary. When a page would pass the
+  limit, the titles of the `listed` hits are cut, ending with `…`, and never
+  a number, a link, a source or a salary. The last line is the page
   indicator from the bundle key `search.page`, where `pages` is
   `ceil(total / 10)`. When `total` is zero, the output is only the text of
   `search.none`. When `total` is above zero and `page` is past `pages`, the
   output is only the text of `search.page_out_of_range`. A rendered page over
-  2000 UTF-16 code units fails.
+  4000 UTF-16 code units fails.
 - **Names:** the command follows the locale recorded by `/vacant setup`,
   like every command (R-018 of `specs/004-publish-jobs/spec.md`): it is
   `/jobs search` in `en`, and without a record, and `/vagas buscar` in
@@ -65,7 +77,18 @@ Milestone: M4.
     matching jobs return, in the documented order.
   - Given three jobs that all match, A with no priority language and a fixed
     salary, B with a priority language and no salary, C with a priority
-    language and a fixed salary, then the results are C, B, A.
+    language and a fixed salary, and no other missing field, then the results
+    are C, B, A.
+  - Given two jobs with a priority language, one with a fixed salary and no
+    level and one with a range salary and every field, then the second comes
+    first.
+  - Given a search by level `senior`, then a job with no level is returned
+    after the `senior` jobs of the same priority that miss nothing; with
+    `include_missing_data` off, then it is not returned.
+  - Given a `listed` job that matches, then its line has the number, the
+    title linked to the source URL, the source name and the salary. Given
+    ten `listed` jobs with titles and links at their bounds, then the page
+    is at most 4000 and every link is whole.
   - Given two matching jobs with the same priority and a `range` salary, the
     second newer, then the newer comes first. Given a job with a `range`
     and one with a `fixed` salary, both with a priority language and the
@@ -96,9 +119,10 @@ Milestone: M4.
   - Given a record in `pt-BR` and a member whose client is in English, then
     the command is `/vagas buscar` and the results come from the `pt-BR`
     bundle.
-  - Given ten jobs on page 2, then the output is at most 2000 UTF-16 code
-    units, lines are numbered 11 to 20 as `<number>. <#thread_id> · <salary>`
-    with no title, company, level or area, and a job without a salary shows
+  - Given ten posted jobs on page 2, then the output is at most 4000 UTF-16
+    code units, lines are numbered 11 to 20 as
+    `<number>. <#thread_id> · <salary>` with no title, company, level or
+    area, and a job without a salary shows
     `post.salary.none` in the recorded locale.
   - Given matching jobs across multiple pages, then the last line is the
     page indicator from `search.page` with `page`, `pages` and `total`.

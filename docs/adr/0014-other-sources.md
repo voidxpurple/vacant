@@ -14,6 +14,10 @@ Note, 2026-12-22: to meet the API terms of Himalayas, its adapter keeps the
 passes, even if the search no longer lists it (R-039 of
 `specs/005-collect-jobs/spec.md`).
 
+Note, 2026-12-23: the maintainer raised the short summary to 1500 UTF-16
+units (ADR-007), so item 3 of the Jobicy source cuts the excerpt there. The
+source still uses the excerpt and not the description.
+
 ## Question
 
 Which other global sources have an official API or feed, allow reuse, and
@@ -235,7 +239,7 @@ Model points for the Jobicy source:
    Retry-After is obeyed as in section 6 of ADR-007.
 3. **Fields.** Title, company, URL, level, type, category, excerpt,
    publication date, salary, currency and period come from the API fields. The
-   extractor cuts the excerpt to 300 units. The URL is the Jobicy page and is
+   extractor cuts the excerpt to 1500 units. The URL is the Jobicy page and is
    also the apply link (the free API gives no other).
 4. **Credit.** The post names Jobicy as the source and links to its page, as
    the terms require. A job is never presented as an own posting.
