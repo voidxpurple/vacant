@@ -423,6 +423,12 @@ template and a small, stable set of tags. Milestone: M2.
     who filter by `stacks` only if they keep the `include_no_stack` option
     on. That option is on by default. When a member's `stacks` filter is
     empty, any job matches on stack regardless of whether it has a stack.
+  - **SQL in `stacks`:** SQL is a complement (R-005). When a job names
+    SQL and another language, its area is not `data`, `ai` or `dba`, and
+    it is not a SQL job by the title exception of R-005, a saved `SQL`
+    does not match it: only another saved language of the job does. A job
+    whose only language is SQL, or that names SQL and is a SQL job by that
+    exception, matches a saved `SQL` in any area.
   - **Examples:**
     - A member saves `stacks: [Java, Go]`, `areas: [backend]`, other
       filters empty, `include_no_stack: true`:
@@ -598,6 +604,13 @@ template and a small, stable set of tags. Milestone: M2.
   - Given a member with `stacks: [Java]` and `include_no_stack: false`,
     when a `backend` job with no stack is published, then the member
     receives no DM.
+  - Given a `backend` job titled "Software Engineer" with `[C#, SQL]`,
+    then a member with `stacks: [C#]` is notified, and a member with
+    `stacks: [SQL]` or `stacks: [Java, SQL]` is not. Given a `data`, `ai`
+    or `dba` job with `[C#, SQL]`, or a job in any area with only `[SQL]`,
+    then a member with `stacks: [SQL]` is notified.
+  - Given a `backend` job titled "SQL Developer" with `[C#, SQL]`, then a
+    member with `stacks: [SQL]` is notified.
   - Given a member with no saved filters (all empty or cleared), when any
     job is published, then the member receives no DM.
   - Given the registration of `/notify set`, then it has no option.
