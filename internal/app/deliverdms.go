@@ -45,6 +45,10 @@ type DMSender interface {
 	SendDM(ctx context.Context, userID, message string) error
 }
 
+type JobDMSender interface {
+	SendJobDM(ctx context.Context, userID, message string) error
+}
+
 type DMNotifier interface {
 	NotifyPendingDMs()
 }
@@ -65,7 +69,7 @@ type DeliverDMs struct {
 	queue   PendingDMStore
 	setup   SetupReader
 	bundles map[string]Messages
-	sender  DMSender
+	sender  JobDMSender
 	clock   Clock
 	wait    DMWait
 	logger  *slog.Logger
@@ -76,7 +80,7 @@ func NewDeliverDMs(
 	queue PendingDMStore,
 	setup SetupReader,
 	bundles map[string]Messages,
-	sender DMSender,
+	sender JobDMSender,
 	clock Clock,
 	wait DMWait,
 	logger *slog.Logger,
@@ -208,7 +212,7 @@ func (d *DeliverDMs) isExpired(dm PendingDM) bool {
 }
 
 func (d *DeliverDMs) deliverOne(ctx context.Context, dm PendingDM, text string) (bool, error) {
-	err := d.sender.SendDM(ctx, dm.UserID, text)
+	err := d.sender.SendJobDM(ctx, dm.UserID, text)
 	if err == nil {
 		if rmErr := d.queue.SettlePendingDM(ctx, dm.UserID, dm.Fingerprint, DMDelivered); rmErr != nil {
 			d.logError(ctx, "DM sent but queue entry was not removed", dm, rmErr)

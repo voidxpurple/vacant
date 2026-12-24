@@ -49,7 +49,7 @@ type workerSender struct {
 	delivered chan string
 }
 
-func (s *workerSender) SendDM(_ context.Context, userID, message string) error {
+func (s *workerSender) SendJobDM(_ context.Context, userID, message string) error {
 	s.mu.Lock()
 	if s.failOnce != nil {
 		err := s.failOnce

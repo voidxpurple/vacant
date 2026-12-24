@@ -1131,8 +1131,9 @@ func TestBotStartDeliversPendingDMsAndStopsOnClose(t *testing.T) {
 
 	select {
 	case msg := <-delivered:
-		if !strings.Contains(msg.content, "Senior Go") || !strings.Contains(msg.content, app.ForumPostLink("1", "777")) {
-			t.Fatalf("DM content = %q, want title and link", msg.content)
+		text := msg.containerText(t)
+		if !strings.Contains(text, "Senior Go") || !strings.Contains(text, app.ForumPostLink("1", "777")) {
+			t.Fatalf("DM text = %q, want title and link", text)
 		}
 	case <-time.After(2 * time.Second):
 		t.Fatal("timed out waiting for DM delivery on bot.Start")

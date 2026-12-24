@@ -38,7 +38,7 @@ func newFakeDMSender() *fakeDMSender {
 	}
 }
 
-func (s *fakeDMSender) SendDM(ctx context.Context, userID, message string) error {
+func (s *fakeDMSender) SendJobDM(ctx context.Context, userID, message string) error {
 	if s.onSend != nil {
 		if err := s.onSend(ctx, userID, message); err != nil {
 			return err
