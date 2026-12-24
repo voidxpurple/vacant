@@ -54,3 +54,4 @@ What gets easier, what gets harder, what to watch.
 - ADR-017: where the bot runs (002-foundations, milestone M2).
 - ADR-021: sources whose terms are silent (005-collect-jobs).
 - ADR-022: off-host backup destination (005-collect-jobs).
+- ADR-023: SponsorJobs and ZipRecruiter (005-collect-jobs).
