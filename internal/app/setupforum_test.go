@@ -521,6 +521,49 @@ func TestSetupForumRenamesTheTagsWhenTheLocaleChanges(t *testing.T) {
 	}
 }
 
+func TestSetupForumWithNoRoomForAMissingTagRenamesNothingForTheNewLocale(t *testing.T) {
+	h := newSetupHarness(t)
+	tags := append(portugueseTags(t, "pt-"+testkit.TagName("ai")), app.ForumTag{Name: "legacy"})
+	h.recordPortuguese(t, tags...)
+	before := h.recorded(t)
+
+	err := h.fails(t, app.SetupRequest{GuildID: guildOne, Locale: app.LocaleEnglish})
+
+	var tooMany *app.TooManyTagsError
+	if !errors.As(err, &tooMany) || !slices.Equal(tooMany.Extra, []string{"legacy"}) {
+		t.Fatalf("Run error = %v, want a TooManyTagsError naming legacy", err)
+	}
+	if h.forum.RenameCalls() != 0 || !slices.Equal(h.forum.ForumTags(), tags) {
+		t.Fatalf("forum tags = %v after %d renames, want them unchanged", h.forum.TagNames(), h.forum.RenameCalls())
+	}
+	if record := h.recorded(t); record != before {
+		t.Fatalf("record = %+v, want %+v", record, before)
+	}
+}
+
+func TestSetupForumWithRoomForAMissingTagRenamesCreatesAndRecordsTheNewLocale(t *testing.T) {
+	h := newSetupHarness(t)
+	h.recordPortuguese(t, portugueseTags(t, "pt-"+testkit.TagName("ai"))...)
+
+	report, err := h.setup.Run(t.Context(), app.SetupRequest{GuildID: guildOne, Locale: app.LocaleEnglish})
+	if err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+
+	if !slices.Equal(report.Tags.Created, []string{testkit.TagName("ai")}) {
+		t.Fatalf("created %v, want only ai", report.Tags.Created)
+	}
+	got, want := h.forum.TagNames(), mustTagNames(t, testkit.TagMessages()).All()
+	slices.Sort(got)
+	slices.Sort(want)
+	if !slices.Equal(got, want) {
+		t.Fatalf("forum tags = %v, want %v", got, want)
+	}
+	if record := h.recorded(t); record.Locale != app.LocaleEnglish {
+		t.Fatalf("record locale = %q, want en", record.Locale)
+	}
+}
+
 func TestSetupForumNamesTheTagsThatWouldGetTheSameNameAndChangesNothing(t *testing.T) {
 	h := newSetupHarness(t)
 	tags := append(portugueseTags(t, ""), app.ForumTag{Name: testkit.TagName("backend")})
