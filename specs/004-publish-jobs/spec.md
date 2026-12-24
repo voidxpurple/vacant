@@ -456,10 +456,35 @@ template and a small, stable set of tags. Milestone: M2.
   filter records and queues one direct message per matching member and job
   in the same storage operation that records the post thread id or lists the
   job, so a job queues DMs only once. Queuing never delays forum
-  publication. Each DM carries the job title and the link to the forum post,
-  or, for a `listed` job, the source link labelled with the name of the
-  source. The waiting messages are sent in the order of the count of missing
-  fields of their jobs (R-001), then in the order they were queued.
+  publication. Each DM carries the job title, the matched filters and the
+  link to the forum post, or, for a `listed` job, the source link labelled
+  with the name of the source. The waiting messages are sent in the order of
+  the count of missing fields of their jobs (R-001), then in the order they
+  were queued.
+  - **Matched filters:** The DM shows one line for each filter in which the
+    member saved a value, in the order `stacks`, `areas`, `levels`, `work
+    models`, `contract types`, `locations`. The line has the field label of
+    the post (R-007) and the job value that matched. For `stacks` these are
+    all the languages of the job that the member saved, in the order of the
+    job, and no other language of the job. For `locations` it is the job
+    location class. A language keeps its catalog name, and every other value
+    uses its bundle display name (R-018). An empty filter, a muted source and
+    an option have no line.
+  - **Matched with no value:** When the job passed a saved filter because it
+    has no stack (`include_no_stack`) or because the field is not informed
+    (R-045), the line of that filter stays and shows the text of the bundle
+    key `post.unknown` in place of a value.
+  - **Filters changed later:** The DM shows the match as it was when the
+    message was queued. The bot records it with the queue entry, so a later
+    change in `/notify set` neither changes nor removes a waiting message. An
+    entry queued before this rule has no recorded match: it is still sent,
+    with no filter line.
+  - **Separate messages:** Discord groups messages in a row from one author
+    and trims leading blank lines, so each DM about a job is a Components V2
+    message with all its text inside one Container
+    ([Discord, Container](https://docs.discord.com/developers/components/reference#container)).
+    The box of the Container shows where each message starts and ends. A forum
+    post and a `listed` job use the same form; only the link differs.
   - **Queue durability and removal:** The DM queue survives a restart. An
     entry is removed from the queue when sent, when Discord returns `403`
     with `50007`, when the member runs `/notify clear`, or after 24 hours
@@ -536,8 +561,8 @@ template and a small, stable set of tags. Milestone: M2.
 - **Storage and privacy:** The stored data is the Discord user id, the
   member's filters (`stacks`, `areas`, `levels`, `work_models`,
   `contract_types`, `locations`, `include_no_stack`), the muted sources,
-  `include_missing_data` and the pending DM deliveries in the storage of
-  R-013 / ADR-006. No other personal data
+  `include_missing_data` and the pending DM deliveries, each with its matched
+  filters, in the storage of R-013 / ADR-006. No other personal data
   (such as username or display name) is stored, and **no log carries the
   Discord user id**. Deleting filters via `/notify clear` removes the
   member's filter record and pending deliveries from storage. Members with
@@ -599,8 +624,24 @@ template and a small, stable set of tags. Milestone: M2.
     clear`, then the mutes are deleted with the filters.
   - Given an existing database, then the migration keeps every stored filter
     and pending delivery, with no muted source.
-  - Given a `listed` job that matches a member, then the DM holds its title
-    and its source link labelled with the source name.
+  - Given a `listed` job that matches a member, then the DM holds its title,
+    the matched filters and its source link labelled with the source name.
+  - Given a member with `stacks: [SQL, Java]` and `areas: [data]`, when a
+    `data` `senior` job with `[C#, SQL]` matches, then the DM has a stack
+    line with only `SQL` and an area line with the display name of `data`,
+    and no line for the level or any other empty filter.
+  - Given a member with `stacks: [Java]` and `levels: [senior]` and both
+    options on, when a job with no stack and no level matches, then the stack
+    line and the level line both show the text of `post.unknown`.
+  - Given a DM queued by the filter `stacks: [SQL]`, when the member changes
+    `stacks` to `[Java]` before it is sent, then the DM is sent and its stack
+    line shows `SQL`.
+  - Given an existing database, then the migration keeps every pending
+    delivery, and one queued before the matched filters were recorded is sent
+    with its title and link and no filter line.
+  - Given two DMs in a row, one for a forum post and one for a `listed` job,
+    then each is a Components V2 message with all its text in its own
+    Container.
   - Given a member with `locations: [brazil]`, then an onsite, hybrid or
     remote job classed as `brazil` notifies them and an `international`
     one does not. Given `locations: [international]`, then the opposite
@@ -1393,7 +1434,9 @@ template and a small, stable set of tags. Milestone: M2.
 - Changed for v0.2.0: `/notify set` is one Components V2 message (R-037);
   posts are Components V2 messages whose summary uses the room left (R-007);
   the log is a forum with one post per source and one message per job
-  (R-041); members can mute sources (R-037); jobs with missing data have a
+  (R-041); members can mute sources (R-037); a direct message shows the
+  filters that matched when it was queued and is one Container, which
+  separates it from the next (R-037); jobs with missing data have a
   member choice and a forum minimum (R-045); notifications are counted per
   day (R-046); the data, ai and dba areas share the 20 tags (R-008).
 - Decided by the maintainer (2026-12-22): the pinned guide post; a post
