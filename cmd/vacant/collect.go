@@ -27,6 +27,7 @@ type sourceKit struct {
 
 type sourceEntry struct {
 	Name    string
+	Label   string
 	Enabled bool
 	Open    func(*etiquette.Client) (sourceKit, error)
 }
@@ -45,14 +46,22 @@ const (
 
 func approvedSources() []sourceEntry {
 	return []sourceEntry{
-		{Name: "github:backend-br/vagas", Enabled: true, Open: openBackendBR},
-		{Name: "github:DevOps-Brasil/Vagas", Enabled: true, Open: openDevOpsBrasil},
-		{Name: "github:frontendbr/vagas", Enabled: true, Open: openFrontendBR},
-		{Name: "jobicy", Enabled: true, Open: openJobicy},
-		{Name: "himalayas", Enabled: true, Open: openHimalayas},
-		{Name: "weworkremotely", Enabled: true, Open: openWeWorkRemotely},
-		{Name: "lever", Enabled: true, Open: openLever},
+		{Name: "github:backend-br/vagas", Label: "Back-End Brasil (GitHub)", Enabled: true, Open: openBackendBR},
+		{Name: "github:DevOps-Brasil/Vagas", Label: "DevOps Brasil (GitHub)", Enabled: true, Open: openDevOpsBrasil},
+		{Name: "github:frontendbr/vagas", Label: "Front-end Brasil (GitHub)", Enabled: true, Open: openFrontendBR},
+		{Name: "jobicy", Label: "Jobicy", Enabled: true, Open: openJobicy},
+		{Name: "himalayas", Label: "Himalayas", Enabled: true, Open: openHimalayas},
+		{Name: "weworkremotely", Label: "We Work Remotely", Enabled: true, Open: openWeWorkRemotely},
+		{Name: "lever", Label: "Lever", Enabled: true, Open: openLever},
 	}
+}
+
+func sourceOptions(entries []sourceEntry) []app.SourceOption {
+	options := make([]app.SourceOption, len(entries))
+	for i, entry := range entries {
+		options[i] = app.SourceOption{Name: entry.Name, Label: entry.Label}
+	}
+	return options
 }
 
 func newSourceClient(clock app.Clock, sleep scheduler.Sleep) *etiquette.Client {

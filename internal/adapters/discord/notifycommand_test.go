@@ -45,6 +45,14 @@ func testNotifyPolicy(t *testing.T) domain.LanguagePolicy {
 	return policy
 }
 
+func testNotifySources() []app.SourceOption {
+	return []app.SourceOption{
+		{Name: "github:backend-br/vagas", Label: "Back-End Brasil (GitHub)"},
+		{Name: "weworkremotely", Label: "We Work Remotely"},
+		{Name: "lever", Label: "Lever"},
+	}
+}
+
 func newNotifyCommandsHarness(t *testing.T, locale string) (
 	*adapter.Commands,
 	*discordRecorder,
@@ -57,7 +65,7 @@ func newNotifyCommandsHarness(t *testing.T, locale string) (
 	allBundles := bundles(t)
 	store := testkit.NewFakeMemberFilterStore()
 	sender := &fakeNotifySender{}
-	notify, err := app.NewNotify(store, sender, allBundles, testNotifyPolicy(t), nil)
+	notify, err := app.NewNotify(store, sender, allBundles, testNotifyPolicy(t), testNotifySources(), nil)
 	if err != nil {
 		t.Fatalf("NewNotify: %v", err)
 	}
@@ -75,7 +83,7 @@ func newNotifyCommandsHarness(t *testing.T, locale string) (
 func TestNotifyCommandsDeclareSetShowClearPublicWithoutOptions(t *testing.T) {
 	allBundles := bundles(t)
 	store := testkit.NewFakeMemberFilterStore()
-	notify, err := app.NewNotify(store, &fakeNotifySender{}, allBundles, testNotifyPolicy(t), nil)
+	notify, err := app.NewNotify(store, &fakeNotifySender{}, allBundles, testNotifyPolicy(t), testNotifySources(), nil)
 	if err != nil {
 		t.Fatalf("NewNotify: %v", err)
 	}
@@ -161,12 +169,16 @@ func notifyMenuIDs() []string {
 		adapter.NotifySetWorkModelsID,
 		adapter.NotifySetContractTypesID,
 		adapter.NotifySetLocationsID,
+		adapter.NotifySetMutedSourcesID,
 		adapter.NotifySetIncludeNoStackID,
 		adapter.NotifySetIncludeMissingDataID,
 	}
 }
 
-const notifyFilterMenus = 6
+const (
+	notifyFilterMenus      = 6
+	notifyMultiSelectMenus = 7
+)
 
 type notifyView struct {
 	text  string
@@ -201,7 +213,7 @@ func notifyMessage(t *testing.T, msg map[string]any) notifyView {
 			t.Fatalf("menu[%d] type = %v, want StringSelectMenu", i, menu["type"])
 		}
 		wantMin := 0
-		if i >= notifyFilterMenus {
+		if i >= notifyMultiSelectMenus {
 			wantMin = 1
 			if menu["max_values"] != float64(1) {
 				t.Fatalf("menu[%d] max_values = %v, want 1", i, menu["max_values"])
@@ -251,7 +263,7 @@ func menuValues(menu map[string]any) []string {
 	return values
 }
 
-func TestNotifySetShowsEightSelectMenusInOneEphemeralMessageWithStoredDefaultsAndNoBannedStacks(t *testing.T) {
+func TestNotifySetShowsNineSelectMenusInOneEphemeralMessageWithStoredDefaultsAndNoBannedStacks(t *testing.T) {
 	commands, recorder, store, sender := newNotifyCommandsHarness(t, app.LocalePortuguese)
 	if len(sender.sent) != 0 {
 		t.Fatalf("unexpected DMs: %+v", sender.sent)
@@ -275,6 +287,9 @@ func TestNotifySetShowsEightSelectMenusInOneEphemeralMessageWithStoredDefaultsAn
 	}
 	if err := store.ReplaceLocations(t.Context(), "42", []app.NotifyLocation{app.NotifyLocationBrazil}); err != nil {
 		t.Fatalf("ReplaceLocations: %v", err)
+	}
+	if err := store.ReplaceMutedSources(t.Context(), "42", []string{"weworkremotely"}); err != nil {
+		t.Fatalf("ReplaceMutedSources: %v", err)
 	}
 	if err := store.SetIncludeNoStack(t.Context(), "42", false); err != nil {
 		t.Fatalf("SetIncludeNoStack: %v", err)
@@ -330,8 +345,9 @@ func TestNotifySetShowsEightSelectMenusInOneEphemeralMessageWithStoredDefaultsAn
 		3: string(workModel),
 		4: string(contractType),
 		5: string(app.NotifyLocationBrazil),
-		6: "no",
-		7: "yes",
+		6: "weworkremotely",
+		7: "no",
+		8: "yes",
 	} {
 		if !slices.Equal(menuDefaults(menus[i]), []string{want}) {
 			t.Fatalf("menu[%d] defaults = %v, want [%s]", i, menuDefaults(menus[i]), want)
@@ -339,6 +355,10 @@ func TestNotifySetShowsEightSelectMenusInOneEphemeralMessageWithStoredDefaultsAn
 	}
 	if !slices.Equal(menuValues(menus[5]), []string{"brazil", "international"}) {
 		t.Fatalf("location menu values = %v, want [brazil international]", menuValues(menus[5]))
+	}
+	if !slices.Equal(menuValues(menus[6]), []string{"github:backend-br/vagas", "weworkremotely", "lever"}) ||
+		!slices.Equal(menuLabels(menus[6]), []string{"Back-End Brasil (GitHub)", "We Work Remotely", "Lever"}) {
+		t.Fatalf("sources menu = %v %q, want every source with its label", menuValues(menus[6]), menuLabels(menus[6]))
 	}
 
 	areaLabels := map[string]string{}
@@ -355,8 +375,8 @@ func TestNotifySetShowsEightSelectMenusInOneEphemeralMessageWithStoredDefaultsAn
 		}
 	}
 	for i, key := range map[int]string{
-		6: adapter.MessageNotifyMenuIncludeNoStack,
-		7: adapter.MessageNotifyMenuIncludeMissingData,
+		7: adapter.MessageNotifyMenuIncludeNoStack,
+		8: adapter.MessageNotifyMenuIncludeMissingData,
 	} {
 		want := []string{
 			ptBR[key] + ": " + ptBR[adapter.MessageNotifyYes],
@@ -384,7 +404,7 @@ func TestNotifySetShowsYesInBothChoicesToAMemberWithNothingStored(t *testing.T) 
 
 	for i, menu := range notifyMessage(t, recorder.edited()[0]).menus {
 		var want []string
-		if i >= notifyFilterMenus {
+		if i >= notifyMultiSelectMenus {
 			want = []string{"yes"}
 		}
 		if !slices.Equal(menuDefaults(menu), want) {
@@ -397,7 +417,7 @@ func TestNotifySetShowsYesInBothChoicesToAMemberWithNothingStored(t *testing.T) 
 	}
 }
 
-func TestNotifyChoiceInAnyMenuSavesThatSettingAndKeepsTheEightMenusInTheSameMessage(t *testing.T) {
+func TestNotifyChoiceInAnyMenuSavesThatSettingAndKeepsTheNineMenusInTheSameMessage(t *testing.T) {
 	values := []string{
 		string(domain.LanguageGo),
 		string(domain.AreaBackend),
@@ -405,6 +425,7 @@ func TestNotifyChoiceInAnyMenuSavesThatSettingAndKeepsTheEightMenusInTheSameMess
 		string(domain.WorkModels()[0]),
 		string(domain.ContractTypes()[0]),
 		string(app.NotifyLocationInternational),
+		"lever",
 		"no",
 		"no",
 	}
@@ -438,13 +459,16 @@ func TestNotifyChoiceInAnyMenuSavesThatSettingAndKeepsTheEightMenusInTheSameMess
 				if i < notifyFilterMenus && (saved.IsEmpty() || len(sender.sent) != 1) {
 					t.Fatalf("saved = %+v and %d DMs, want a saved filter and 1 DM", saved, len(sender.sent))
 				}
+				if i >= notifyFilterMenus && (!saved.IsEmpty() || len(sender.sent) != 0) {
+					t.Fatalf("saved = %+v and %d DMs, want no filter and no DM", saved, len(sender.sent))
+				}
 				view := notifyMessage(t, recorder.edited()[0])
 				if want := bundles(t)[locale][adapter.MessageNotifySaved]; view.text != want {
 					t.Fatalf("text = %q, want %q", view.text, want)
 				}
 				for j, menu := range view.menus {
 					var want []string
-					if j >= notifyFilterMenus {
+					if j >= notifyMultiSelectMenus {
 						want = []string{"yes"}
 					}
 					if j == i {
@@ -645,8 +669,55 @@ func TestNotifyYesNoChoiceReplacesOnlyThatSettingAndStaysSelectedOnReopen(t *tes
 	if want := notifyPrompt(bundles(t)[app.LocaleEnglish]); view.text != want {
 		t.Fatalf("text = %q, want %q", view.text, want)
 	}
-	if !slices.Equal(menuDefaults(view.menus[7]), []string{"no"}) {
-		t.Fatalf("include_missing_data defaults = %v, want [no]", menuDefaults(view.menus[7]))
+	if !slices.Equal(menuDefaults(view.menus[8]), []string{"no"}) {
+		t.Fatalf("include_missing_data defaults = %v, want [no]", menuDefaults(view.menus[8]))
+	}
+}
+
+func TestNotifyShowNamesTheMutedSourcesInBothLocales(t *testing.T) {
+	for _, tc := range []struct {
+		locale string
+		root   string
+		show   string
+	}{
+		{app.LocaleEnglish, "notify", "show"},
+		{app.LocalePortuguese, "notificar", "ver"},
+	} {
+		t.Run(tc.locale, func(t *testing.T) {
+			commands, recorder, store, sender := newNotifyCommandsHarness(t, tc.locale)
+			messages := bundles(t)[tc.locale]
+			show := func() {
+				t.Helper()
+				if err := commands.Handle(t.Context(), adapter.Call{
+					InteractionID: interactionID, Token: interactionTok, Root: tc.root, Subcommand: tc.show, UserID: "42",
+				}); err != nil {
+					t.Fatalf("Handle show: %v", err)
+				}
+			}
+
+			muted := []string{"weworkremotely", "lever", "removed-source"}
+			if err := store.ReplaceMutedSources(t.Context(), "42", muted); err != nil {
+				t.Fatalf("ReplaceMutedSources: %v", err)
+			}
+			show()
+			if got := recorder.deferredReply(t, 0); !strings.Contains(got, "We Work Remotely, Lever, removed-source") {
+				t.Fatalf("show = %q, want the label of each muted source", got)
+			}
+
+			if err := store.ReplaceMutedSources(t.Context(), "42", nil); err != nil {
+				t.Fatalf("ReplaceMutedSources: %v", err)
+			}
+			if err := store.ReplaceAreas(t.Context(), "42", []domain.Area{domain.AreaBackend}); err != nil {
+				t.Fatalf("ReplaceAreas: %v", err)
+			}
+			show()
+			if got := recorder.deferredReply(t, 1); !strings.Contains(got, messages[adapter.MessageNotifyNoSource]) {
+				t.Fatalf("show = %q, want %q for no muted source", got, messages[adapter.MessageNotifyNoSource])
+			}
+			if len(sender.sent) != 0 {
+				t.Fatalf("sent DMs = %+v, want none", sender.sent)
+			}
+		})
 	}
 }
 
@@ -726,7 +797,7 @@ func TestNotifyShowAndClearInBothLocales(t *testing.T) {
 func TestNewNotifyCommandsValidatesInputsAndBundles(t *testing.T) {
 	allBundles := bundles(t)
 	store := testkit.NewFakeMemberFilterStore()
-	notify, err := app.NewNotify(store, &fakeNotifySender{}, allBundles, testNotifyPolicy(t), nil)
+	notify, err := app.NewNotify(store, &fakeNotifySender{}, allBundles, testNotifyPolicy(t), testNotifySources(), nil)
 	if err != nil {
 		t.Fatalf("NewNotify: %v", err)
 	}
@@ -747,7 +818,7 @@ func TestNotifyRequiresSetupWhenWrapped(t *testing.T) {
 	allBundles := bundles(t)
 	setupStore := testkit.NewFakeSetupRecords()
 	store := testkit.NewFakeMemberFilterStore()
-	notify, err := app.NewNotify(store, &fakeNotifySender{}, allBundles, testNotifyPolicy(t), nil)
+	notify, err := app.NewNotify(store, &fakeNotifySender{}, allBundles, testNotifyPolicy(t), testNotifySources(), nil)
 	if err != nil {
 		t.Fatalf("NewNotify: %v", err)
 	}

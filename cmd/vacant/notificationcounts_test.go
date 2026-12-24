@@ -116,6 +116,7 @@ func runUntilSummary(
 	var out bytes.Buffer
 	code := runWith(ctx, nil, lookupFrom(env), &out, serve,
 		collectionRuntime{
+			Entries: approvedSources(),
 			Clock:   clock,
 			DayWait: wait,
 			Starter: func(context.Context, collectionDeps) error { return nil },
