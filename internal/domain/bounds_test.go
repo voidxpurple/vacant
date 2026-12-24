@@ -8,7 +8,7 @@ import (
 	"vacant/internal/domain"
 )
 
-const postBudget = 2000
+const postBudget = 4000
 
 const fixedPartAndCatalogFieldsWithoutStack = 448
 
@@ -202,6 +202,12 @@ func TestApplyLinkAndSummaryAreOptional(t *testing.T) {
 	}
 	if job.ApplyLink() != "" || job.Summary() != "" {
 		t.Fatalf("apply link %q and summary %q, want both empty", job.ApplyLink(), job.Summary())
+	}
+}
+
+func TestSummaryHoldsFifteenHundredUnits(t *testing.T) {
+	if domain.MaxSummaryLength != 1500 {
+		t.Fatalf("summary bound = %d, want 1500", domain.MaxSummaryLength)
 	}
 }
 

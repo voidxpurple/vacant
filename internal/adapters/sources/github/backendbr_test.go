@@ -459,7 +459,7 @@ func TestBackendBRExtractorMapsBrazilianStatesAndCitiesToBRAndRejectsMissingLoca
 
 func TestBackendBRExtractorShortensLongSummaryInUTF16Units(t *testing.T) {
 	extractor := newTestBackendBRExtractor(t)
-	longDesc := strings.Repeat("\U0001F600 ", 120) + "Buscamos pessoa desenvolvedora para trabalhar em nossa equipe com Java."
+	longDesc := strings.Repeat("\U0001F600 ", 600) + "Buscamos pessoa desenvolvedora para trabalhar em nossa equipe com Java."
 	raw := portugueseRaw(
 		"[Remoto] Desenvolvedor Back-end Java na Empresa Iota",
 		"### Descri\u00e7\u00e3o da vaga\n\n"+longDesc+"\n\n### Local\n\nBrasil",

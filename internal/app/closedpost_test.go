@@ -100,10 +100,12 @@ func TestRenderClosedKeepsTheBodyInsideTheLimitAndTheApplyLinkWhole(t *testing.T
 	}
 
 	if units(post.Body) > maxBodyUnits || units(post.Title) > maxTitleUnits {
-		t.Fatalf("title %d units and body %d units, want at most 100 and 2000", units(post.Title), units(post.Body))
+		t.Fatalf("title %d units and body %d units, want at most 100 and 4000", units(post.Title), units(post.Body))
 	}
-	if !strings.Contains(post.Body, job.ApplyLink()) {
-		t.Fatalf("body = %q, want the whole apply link", post.Body)
+	for _, whole := range []string{job.ApplyLink(), job.SourceURL(), job.Summary()} {
+		if !strings.Contains(post.Body, whole) {
+			t.Fatalf("body = %q, want %q whole", post.Body, whole)
+		}
 	}
 }
 

@@ -247,7 +247,7 @@ func TestPublishJobTreatsThreadAsRecordedWhenDMsNotQueued(t *testing.T) {
 func TestPublishJobStopsWhenThePostCannotBeRendered(t *testing.T) {
 	h := newPublishHarness(t)
 	job, evaluation := maximumJob(t)
-	renderer := rendererFor(t, messagesWithLabelsOf(200))
+	renderer := rendererFor(t, messagesWithLabelsOf(300))
 	useCase := app.NewPublishJob(testkit.FixedRenderer(renderer), h.repository, h.publisher,
 		slog.New(slog.NewTextHandler(h.logs, nil)))
 

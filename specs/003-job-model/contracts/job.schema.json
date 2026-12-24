@@ -28,7 +28,7 @@
       "maxLength": 400,
       "pattern": "^https?://[\\x21-\\x7e]+$"
     },
-    "summary": { "type": "string", "maxLength": 300 },
+    "summary": { "type": "string", "maxLength": 1500 },
     "contract_type": { "enum": ["employee", "contractor", "internship"] },
     "work_model": { "enum": ["remote", "hybrid", "onsite"] },
     "area": {

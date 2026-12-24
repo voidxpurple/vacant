@@ -46,7 +46,7 @@ const (
 
 const (
 	maxPostTitleUnits   = 100
-	maxPostBodyUnits    = 2000
+	maxPostBodyUnits    = 4000
 	maxClassicBodyUnits = 2000
 	maxTitleLanguages   = 3
 	maxScopeCountries   = 3

@@ -12,7 +12,7 @@ const (
 	MaxSourceNameLength = 40
 	MaxSourceURLLength  = 300
 	MaxApplyLinkLength  = 400
-	MaxSummaryLength    = 300
+	MaxSummaryLength    = 1500
 )
 
 func utf16Length(s string) int {
