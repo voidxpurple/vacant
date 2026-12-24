@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strconv"
 	"strings"
 
 	"golang.org/x/text/language"
@@ -13,26 +14,28 @@ import (
 )
 
 const (
-	MessageLogUnknown         = "log.unknown"
-	MessageLogResultPublished = "log.result.published"
-	MessageLogResultRejected  = "log.result.rejected"
-	MessageLogFieldJobLink    = "log.field.job_link"
-	MessageLogFieldApplyLink  = "log.field.apply_link"
-	MessageLogFieldResult     = "log.field.result"
-	MessageLogFieldReason     = "log.field.reason"
-	MessageLogFieldCompany    = "log.field.company"
-	MessageLogFieldLevel      = "log.field.level"
-	MessageLogFieldArea       = "log.field.area"
-	MessageLogFieldContract   = "log.field.contract"
-	MessageLogFieldWorkModel  = "log.field.work_model"
-	MessageLogFieldSalary     = "log.field.salary"
-	MessageLogFieldCountry    = "log.field.country"
-	MessageLogFieldLanguage   = "log.field.language"
+	MessageLogUnknown            = "log.unknown"
+	MessageLogResultPublished    = "log.result.published"
+	MessageLogResultRejected     = "log.result.rejected"
+	MessageLogFieldRole          = "log.field.role"
+	MessageLogFieldJobLink       = "log.field.job_link"
+	MessageLogFieldApplyLink     = "log.field.apply_link"
+	MessageLogFieldResult        = "log.field.result"
+	MessageLogFieldReason        = "log.field.reason"
+	MessageLogFieldNotifications = "log.field.notifications"
+	MessageLogFieldCompany       = "log.field.company"
+	MessageLogFieldLevel         = "log.field.level"
+	MessageLogFieldArea          = "log.field.area"
+	MessageLogFieldContract      = "log.field.contract"
+	MessageLogFieldWorkModel     = "log.field.work_model"
+	MessageLogFieldSalary        = "log.field.salary"
+	MessageLogFieldCountry       = "log.field.country"
+	MessageLogFieldLanguage      = "log.field.language"
 )
 
 const (
 	LogReasonAccepted  = "accepted"
-	maxLogMessageUnits = 2000
+	logReasonKeyPrefix = "log.reason."
 )
 
 type LogResult string
@@ -43,26 +46,39 @@ const (
 )
 
 type LogEntry struct {
-	Result       LogResult
-	Reason       string
-	SourceURL    string
-	ApplyLink    string
-	Company      string
-	Level        domain.Level
-	Area         domain.Area
-	ContractType domain.ContractType
-	WorkModel    domain.WorkModel
-	Salary       domain.Salary
-	Location     domain.Location
-	Language     domain.ContentLanguage
+	Result         LogResult
+	Reason         string
+	QueuedDMs      int
+	QueuedDMsKnown bool
+	Title          string
+	SourceURL      string
+	ApplyLink      string
+	Company        string
+	Level          domain.Level
+	Area           domain.Area
+	ContractType   domain.ContractType
+	WorkModel      domain.WorkModel
+	Salary         domain.Salary
+	Location       domain.Location
+	Language       domain.ContentLanguage
+	StackLanguages []domain.ProgrammingLanguage
 }
 
-func PublishedLogEntry(job domain.Job, evaluation domain.LanguageEvaluation) LogEntry {
+func LogReasonKey(code string) string {
+	return logReasonKeyPrefix + code
+}
+
+func PublishedLogEntry(
+	job domain.Job, evaluation domain.LanguageEvaluation, queuedDMs int, queuedDMsKnown bool,
+) LogEntry {
 	reason := LogReasonAccepted
 	if evaluation.Reason == domain.ReasonLanguageWarning {
 		reason = string(domain.ReasonLanguageWarning)
 	}
-	return jobLogEntry(LogResultPublished, reason, job)
+	entry := jobLogEntry(LogResultPublished, reason, job)
+	entry.QueuedDMs = queuedDMs
+	entry.QueuedDMsKnown = queuedDMsKnown
+	return entry
 }
 
 func RejectedJobLogEntry(job domain.Job, reason domain.RejectionReason) LogEntry {
@@ -71,18 +87,20 @@ func RejectedJobLogEntry(job domain.Job, reason domain.RejectionReason) LogEntry
 
 func jobLogEntry(result LogResult, reason string, job domain.Job) LogEntry {
 	return LogEntry{
-		Result:       result,
-		Reason:       reason,
-		SourceURL:    job.SourceURL(),
-		ApplyLink:    job.ApplyLink(),
-		Company:      job.Company(),
-		Level:        job.Level(),
-		Area:         job.Area(),
-		ContractType: job.ContractType(),
-		WorkModel:    job.WorkModel(),
-		Salary:       job.Salary(),
-		Location:     job.Location(),
-		Language:     job.Language(),
+		Result:         result,
+		Reason:         reason,
+		Title:          job.Title(),
+		SourceURL:      job.SourceURL(),
+		ApplyLink:      job.ApplyLink(),
+		Company:        job.Company(),
+		Level:          job.Level(),
+		Area:           job.Area(),
+		ContractType:   job.ContractType(),
+		WorkModel:      job.WorkModel(),
+		Salary:         job.Salary(),
+		Location:       job.Location(),
+		Language:       job.Language(),
+		StackLanguages: job.StackLanguages(),
 	}
 }
 
@@ -91,19 +109,29 @@ func RejectedCandidateLogEntry(raw RawJob, candidate domain.JobCandidate, reason
 	if sourceURL == "" {
 		sourceURL = strings.TrimSpace(raw.SourceURL)
 	}
+	title := strings.TrimSpace(candidate.Title)
+	if title == "" {
+		title = strings.TrimSpace(raw.Title)
+	}
+	company := strings.TrimSpace(candidate.Company)
+	if company == "" {
+		company = strings.TrimSpace(raw.Company)
+	}
 	return LogEntry{
-		Result:       LogResultRejected,
-		Reason:       string(reason),
-		SourceURL:    sourceURL,
-		ApplyLink:    candidate.ApplyLink,
-		Company:      candidate.Company,
-		Level:        candidate.Level,
-		Area:         candidate.Area,
-		ContractType: candidate.ContractType,
-		WorkModel:    candidate.WorkModel,
-		Salary:       candidate.Salary,
-		Location:     candidate.Location,
-		Language:     candidate.Language,
+		Result:         LogResultRejected,
+		Reason:         string(reason),
+		Title:          title,
+		SourceURL:      sourceURL,
+		ApplyLink:      candidate.ApplyLink,
+		Company:        company,
+		Level:          candidate.Level,
+		Area:           candidate.Area,
+		ContractType:   candidate.ContractType,
+		WorkModel:      candidate.WorkModel,
+		Salary:         candidate.Salary,
+		Location:       candidate.Location,
+		Language:       candidate.Language,
+		StackLanguages: domain.OrderLanguages(candidate.StackLanguages),
 	}
 }
 
@@ -112,10 +140,12 @@ func LogMessageKeys() []string {
 		MessageLogUnknown,
 		MessageLogResultPublished,
 		MessageLogResultRejected,
+		MessageLogFieldRole,
 		MessageLogFieldJobLink,
 		MessageLogFieldApplyLink,
 		MessageLogFieldResult,
 		MessageLogFieldReason,
+		MessageLogFieldNotifications,
 		MessageLogFieldCompany,
 		MessageLogFieldLevel,
 		MessageLogFieldArea,
@@ -126,12 +156,16 @@ func LogMessageKeys() []string {
 		MessageLogFieldLanguage,
 		MessageTitleWorldwide,
 		MessageLocale,
+		LogReasonKey(LogReasonAccepted),
 	}
 	for _, period := range domain.Periods() {
 		keys = append(keys, PeriodKey(period))
 	}
 	for _, level := range domain.Levels() {
 		keys = append(keys, RoleKey(RoleKindLevel, string(level)))
+	}
+	for _, reason := range domain.RejectionReasons() {
+		keys = append(keys, LogReasonKey(string(reason)))
 	}
 	return keys
 }
@@ -180,53 +214,78 @@ func (r LogRenderer) RenderMessages(entries []LogEntry) []string {
 	if len(entries) == 0 {
 		return nil
 	}
-	var messages []string
-	var current strings.Builder
-	currentUnits := 0
-	for _, entry := range entries {
-		rendered := r.RenderEntry(entry)
-		entryUnits := units(rendered)
-		if current.Len() == 0 {
-			current.WriteString(rendered)
-			currentUnits = entryUnits
-			continue
-		}
-		if currentUnits+2+entryUnits <= maxLogMessageUnits {
-			current.WriteString("\n\n")
-			current.WriteString(rendered)
-			currentUnits += 2 + entryUnits
-			continue
-		}
-		messages = append(messages, current.String())
-		current.Reset()
-		current.WriteString(rendered)
-		currentUnits = entryUnits
-	}
-	if current.Len() > 0 {
-		messages = append(messages, current.String())
+	messages := make([]string, len(entries))
+	for i, entry := range entries {
+		messages[i] = r.RenderEntry(entry)
 	}
 	return messages
 }
 
 func (r LogRenderer) RenderEntry(entry LogEntry) string {
-	reason := strings.TrimSpace(entry.Reason)
-	if reason == "" {
-		reason = r.messages[MessageLogUnknown]
-	}
-	return strings.Join([]string{
-		r.line(MessageLogFieldJobLink, r.formatURL(entry.SourceURL, domain.MaxSourceURLLength)),
-		r.line(MessageLogFieldApplyLink, r.formatURL(entry.ApplyLink, domain.MaxApplyLinkLength)),
-		r.line(MessageLogFieldResult, r.resultText(entry.Result)),
-		r.line(MessageLogFieldReason, reason),
-		r.line(MessageLogFieldCompany, r.formatCompany(entry.Company)),
+	block1 := strings.Join([]string{
+		r.line(MessageLogFieldRole, r.formatPlainText(entry.Title, domain.MaxTitleLength)),
+		r.line(MessageLogFieldCompany, r.formatPlainText(entry.Company, domain.MaxCompanyLength)),
+	}, "\n")
+	block2 := strings.Join([]string{
 		r.line(MessageLogFieldLevel, r.levelText(entry.Level)),
 		r.line(MessageLogFieldArea, r.areaText(entry.Area)),
 		r.line(MessageLogFieldContract, r.contractText(entry.ContractType)),
 		r.line(MessageLogFieldWorkModel, r.workModelText(entry.WorkModel)),
 		r.line(MessageLogFieldSalary, r.salaryText(entry.Salary)),
+	}, "\n")
+	block3 := strings.Join([]string{
 		r.line(MessageLogFieldCountry, r.countryText(entry.Location)),
 		r.line(MessageLogFieldLanguage, r.languageText(entry.Language)),
 	}, "\n")
+	block4Lines := []string{
+		r.line(MessageLogFieldResult, r.resultText(entry.Result)),
+		r.line(MessageLogFieldReason, r.reasonText(entry.Reason)),
+	}
+	if entry.Result == LogResultPublished {
+		block4Lines = append(block4Lines, r.line(MessageLogFieldNotifications, r.notificationsText(entry)))
+	}
+	block4 := strings.Join(block4Lines, "\n")
+	block5 := strings.Join([]string{
+		r.line(MessageLogFieldJobLink, r.formatURL(entry.SourceURL, domain.MaxSourceURLLength)),
+		r.line(MessageLogFieldApplyLink, r.formatURL(entry.ApplyLink, domain.MaxApplyLinkLength)),
+	}, "\n")
+	return strings.Join([]string{
+		"**" + r.renderTitle(entry) + "**",
+		block1,
+		block2,
+		block3,
+		block4,
+		block5,
+	}, "\n\n")
+}
+
+func (r LogRenderer) renderTitle(entry LogEntry) string {
+	head := buildTitleHead(
+		r.messages, "", entry.Language, entry.Location,
+		entry.Level, entry.Area, entry.StackLanguages,
+	)
+	company := strings.Join(strings.Fields(entry.Company), " ")
+	if company == "" {
+		company = r.messages[MessageLogUnknown]
+	}
+	return head + r.truncateEscaped(company, maxPostTitleUnits-units(head))
+}
+
+func (r LogRenderer) truncateEscaped(raw string, limit int) string {
+	limit = max(limit, 2)
+	escaped := r.escape(raw)
+	if units(escaped) <= limit {
+		return escaped
+	}
+	var kept strings.Builder
+	for _, ch := range raw {
+		next := kept.String() + string(ch)
+		if units(r.escape(next))+units(ellipsis) > limit {
+			break
+		}
+		kept.WriteRune(ch)
+	}
+	return r.escape(kept.String()) + ellipsis
 }
 
 func (r LogRenderer) line(key, value string) string {
@@ -248,16 +307,38 @@ func (r LogRenderer) resultText(result LogResult) string {
 	return r.messages[MessageLogResultRejected]
 }
 
-func (r LogRenderer) formatCompany(raw string) string {
+func (r LogRenderer) reasonText(raw string) string {
+	code := strings.TrimSpace(raw)
+	if code == "" {
+		return r.messages[MessageLogUnknown]
+	}
+	sentence := strings.TrimSpace(r.messages[LogReasonKey(code)])
+	if sentence == "" {
+		return code
+	}
+	return sentence + " (" + code + ")"
+}
+
+func (r LogRenderer) notificationsText(entry LogEntry) string {
+	if !entry.QueuedDMsKnown {
+		return r.messages[MessageLogUnknown]
+	}
+	return strconv.Itoa(entry.QueuedDMs)
+}
+
+func (r LogRenderer) formatPlainText(raw string, maxUnits int) string {
 	cleaned := strings.Join(strings.Fields(raw), " ")
 	if cleaned == "" {
 		return r.messages[MessageLogUnknown]
 	}
-	truncated := truncateTo(cleaned, domain.MaxCompanyLength)
+	return r.escape(truncateTo(cleaned, maxUnits))
+}
+
+func (r LogRenderer) escape(text string) string {
 	if r.escaper == nil {
-		return truncated
+		return text
 	}
-	return r.escaper.Replace(truncated)
+	return r.escaper.Replace(text)
 }
 
 func (r LogRenderer) levelText(level domain.Level) string {

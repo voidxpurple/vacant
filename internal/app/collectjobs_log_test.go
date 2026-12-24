@@ -30,14 +30,15 @@ func (f *fakeResultLog) WriteBatch(_ context.Context, contents []string) error {
 }
 
 type logCollectHarness struct {
-	repository *testkit.FakeRepository
-	publisher  *testkit.FakePublisher
-	setup      *testkit.FakeSetupRecords
-	resultLog  *fakeResultLog
-	clock      *testkit.FakeClock
-	logs       *bytes.Buffer
-	publish    *app.PublishJob
-	useCase    *app.CollectJobs
+	repository    *testkit.FakeRepository
+	memberFilters *testkit.FakeMemberFilterStore
+	publisher     *testkit.FakePublisher
+	setup         *testkit.FakeSetupRecords
+	resultLog     *fakeResultLog
+	clock         *testkit.FakeClock
+	logs          *bytes.Buffer
+	publish       *app.PublishJob
+	useCase       *app.CollectJobs
 }
 
 func newLogCollectHarness(
@@ -49,7 +50,9 @@ func newLogCollectHarness(
 ) logCollectHarness {
 	t.Helper()
 	clock := testkit.NewFakeClock(time.Date(2026, 12, 19, 12, 0, 0, 0, time.UTC))
+	memberFilters := testkit.NewFakeMemberFilterStore()
 	repository := testkit.NewFakeRepositoryWithClock(clock)
+	repository.WithMemberFilters(memberFilters)
 	publisher := testkit.NewFakePublisher()
 	setup := testkit.NewFakeSetupRecords()
 	record, err := app.NewSetupRecord("1", "100", locale)
@@ -74,23 +77,22 @@ func newLogCollectHarness(
 		app.WithResultLog(resultLog, setup, bundles),
 	)
 	return logCollectHarness{
-		repository: repository,
-		publisher:  publisher,
-		setup:      setup,
-		resultLog:  resultLog,
-		clock:      clock,
-		logs:       logs,
-		publish:    publish,
-		useCase:    useCase,
+		repository:    repository,
+		memberFilters: memberFilters,
+		publisher:     publisher,
+		setup:         setup,
+		resultLog:     resultLog,
+		clock:         clock,
+		logs:          logs,
+		publish:       publish,
+		useCase:       useCase,
 	}
 }
 
 func (h logCollectHarness) entries() []string {
 	var out []string
 	for _, batch := range h.resultLog.batches {
-		for _, msg := range batch {
-			out = append(out, strings.Split(msg, "\n\n")...)
-		}
+		out = append(out, batch...)
 	}
 	return out
 }
@@ -112,6 +114,12 @@ func TestCollectJobsLogsPublishedAndNewlyRejectedJobs(t *testing.T) {
 		warnURL: warn,
 		rejURL:  rej,
 	}, "9900", app.LocaleEnglish, source)
+	if err := h.memberFilters.ReplaceAreas(t.Context(), "member-1", []domain.Area{domain.AreaBackend}); err != nil {
+		t.Fatalf("ReplaceAreas member-1: %v", err)
+	}
+	if err := h.memberFilters.ReplaceAreas(t.Context(), "member-2", []domain.Area{domain.AreaBackend}); err != nil {
+		t.Fatalf("ReplaceAreas member-2: %v", err)
+	}
 
 	report, err := h.useCase.Run(t.Context())
 	if err != nil {
@@ -121,25 +129,30 @@ func TestCollectJobsLogsPublishedAndNewlyRejectedJobs(t *testing.T) {
 		t.Fatalf("report = %+v, want 2 published and 1 rejected", report.Sources[0])
 	}
 
-	entries := h.entries()
-	if len(entries) != 3 {
-		t.Fatalf("got %d entries, want 3:\n%v", len(entries), entries)
+	if len(h.resultLog.batches) != 1 || len(h.resultLog.batches[0]) != 3 {
+		t.Fatalf("batches = %+v, want 1 batch with 3 messages (one per job)", h.resultLog.batches)
 	}
+	entries := h.entries()
 	if !strings.Contains(entries[0], "Job link: "+rejURL) ||
-		!strings.Contains(entries[0], "Result: rejected") ||
-		!strings.Contains(entries[0], "Reason: area-missing") ||
-		!strings.Contains(entries[0], "Area: Unknown") {
+		!strings.Contains(entries[0], "Result: Rejected") ||
+		!strings.Contains(entries[0], "Reason: Sentence for area-missing (area-missing)") ||
+		!strings.Contains(entries[0], "Area: Unknown") ||
+		strings.Contains(entries[0], "Notifications queued:") {
 		t.Fatalf("unexpected rejected entry:\n%s", entries[0])
 	}
 	if !strings.Contains(entries[1], "Job link: "+pubURL) ||
 		!strings.Contains(entries[1], "Apply link: https://apply.example/pub") ||
-		!strings.Contains(entries[1], "Result: published") ||
-		!strings.Contains(entries[1], "Reason: accepted") {
+		!strings.Contains(entries[1], "Result: Published") ||
+		!strings.Contains(entries[1], "Reason: Passed the community policy (accepted)") ||
+		!strings.Contains(entries[1], "Notifications queued: 2") ||
+		strings.Contains(entries[1], "member-1") ||
+		strings.Contains(entries[1], "member-2") {
 		t.Fatalf("unexpected published entry:\n%s", entries[1])
 	}
 	if !strings.Contains(entries[2], "Job link: "+warnURL) ||
-		!strings.Contains(entries[2], "Result: published") ||
-		!strings.Contains(entries[2], "Reason: language-warning") {
+		!strings.Contains(entries[2], "Result: Published") ||
+		!strings.Contains(entries[2], "Reason: Names a language outside the community policy (language-warning)") ||
+		!strings.Contains(entries[2], "Notifications queued: 2") {
 		t.Fatalf("unexpected warned entry:\n%s", entries[2])
 	}
 }
@@ -173,12 +186,12 @@ func TestCollectJobsDoesNotLogRepeatedRejectionForSameReasonAndLogsNewReason(t *
 		t.Fatalf("third Run: %+v, %v", report, err)
 	}
 	entries := h.entries()
-	if len(entries) != 2 || !strings.Contains(entries[1], "Reason: language-banned") {
+	if len(entries) != 2 || !strings.Contains(entries[1], "(language-banned)") {
 		t.Fatalf("third run entries = %+v, want second entry with language-banned", entries)
 	}
 }
 
-func TestCollectJobsGroupsManyEntriesWithinLimitAndContinuesOnWriteFailure(t *testing.T) {
+func TestCollectJobsSendsOneMessagePerEntryAndContinuesOnWriteFailure(t *testing.T) {
 	candidates := map[string]app.Candidate{}
 	var raws []app.RawJob
 	for i := range 10 {
@@ -199,8 +212,8 @@ func TestCollectJobsGroupsManyEntriesWithinLimitAndContinuesOnWriteFailure(t *te
 	if report.Sources[0].Published != 10 {
 		t.Fatalf("published = %d, want 10", report.Sources[0].Published)
 	}
-	if len(h.resultLog.batches) != 1 || len(h.resultLog.batches[0]) < 2 {
-		t.Fatalf("batches = %+v, want 1 batch split into multiple messages", h.resultLog.batches)
+	if len(h.resultLog.batches) != 1 || len(h.resultLog.batches[0]) != 10 {
+		t.Fatalf("batches = %+v, want 1 batch with 10 individual messages", h.resultLog.batches)
 	}
 	for _, msg := range h.resultLog.batches[0] {
 		if n := len(utf16.Encode([]rune(msg))); n > 2000 {
@@ -233,8 +246,10 @@ func TestCollectJobsLogsPostCreatedWhenRecordThreadFailsAndSkipsRetryRun(t *test
 	if first.Sources[0].PublishFailed != 1 {
 		t.Fatalf("first PublishFailed = %d, want 1", first.Sources[0].PublishFailed)
 	}
-	if got := len(h.entries()); got != 1 || !strings.Contains(h.entries()[0], "Result: published") {
-		t.Fatalf("first run entries = %+v, want 1 published entry", h.entries())
+	if got := len(h.entries()); got != 1 ||
+		!strings.Contains(h.entries()[0], "Result: Published") ||
+		!strings.Contains(h.entries()[0], "Notifications queued: Unknown") {
+		t.Fatalf("first run entries = %+v, want 1 published entry with unknown queued count", h.entries())
 	}
 
 	h.repository.FailRecordThreadWith(nil)
@@ -247,6 +262,27 @@ func TestCollectJobsLogsPostCreatedWhenRecordThreadFailsAndSkipsRetryRun(t *test
 	}
 	if got := len(h.entries()); got != 1 {
 		t.Fatalf("entries after retry = %d, want still 1 (no new entry)", got)
+	}
+}
+
+func TestCollectJobsLogsUnknownCountWhenDMsAreNotQueued(t *testing.T) {
+	url := "https://jobs.example/unqueued"
+	source := testkit.NewFakeSource("fake", []app.RawJob{rawAt(url)}, nil)
+	h := newLogCollectHarness(t, map[string]app.Candidate{
+		url: candidateFor(t, url, domain.LanguageGo),
+	}, "9900", app.LocaleEnglish, source)
+	h.repository.FailRecordThreadWith(app.ErrDMsNotQueued)
+
+	report, err := h.useCase.Run(t.Context())
+	if err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	if report.Sources[0].Published != 1 {
+		t.Fatalf("Published = %d, want 1", report.Sources[0].Published)
+	}
+	entries := h.entries()
+	if len(entries) != 1 || !strings.Contains(entries[0], "Notifications queued: Unknown") {
+		t.Fatalf("entries = %+v, want 1 published entry with unknown queued count", entries)
 	}
 }
 
@@ -326,7 +362,7 @@ func TestCollectJobsLogsPendingTooOldOnceAndSkipsOverCapAndFailedPublish(t *test
 	if len(entries) != 16 {
 		t.Fatalf("entries = %d, want 16 (1 pending too-old + 15 published, 16th over cap skipped)", len(entries))
 	}
-	if !strings.Contains(entries[0], "Job link: "+oldURL) || !strings.Contains(entries[0], "Reason: too-old") {
+	if !strings.Contains(entries[0], "Job link: "+oldURL) || !strings.Contains(entries[0], "(too-old)") {
 		t.Fatalf("first entry = %s, want pending too-old", entries[0])
 	}
 
@@ -365,7 +401,7 @@ func TestCollectJobsLogsPendingRejectedByLanguagePolicy(t *testing.T) {
 	entries := h.entries()
 	if len(entries) != 1 ||
 		!strings.Contains(entries[0], "Job link: "+url) ||
-		!strings.Contains(entries[0], "Reason: language-banned") {
+		!strings.Contains(entries[0], "(language-banned)") {
 		t.Fatalf("entries = %+v, want one language-banned entry for %s", entries, url)
 	}
 }
@@ -383,8 +419,8 @@ func TestCollectJobsUsesPortugueseBundleWhenSetupLocaleIsPortuguese(t *testing.T
 	}
 	entries := h.entries()
 	if len(entries) != 1 ||
-		!strings.Contains(entries[0], "Resultado: publicada") ||
-		!strings.Contains(entries[0], "Motivo: accepted") {
+		!strings.Contains(entries[0], "Resultado: Publicada") ||
+		!strings.Contains(entries[0], "Motivo: Aprovada pela pol\u00edtica da comunidade (accepted)") {
 		t.Fatalf("entries = %+v, want Portuguese labels with stable reason", entries)
 	}
 }

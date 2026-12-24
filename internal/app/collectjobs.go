@@ -243,7 +243,7 @@ func (c *CollectJobs) publishInOrder(
 		if res.created {
 			entriesBySource[queued.source] = append(
 				entriesBySource[queued.source],
-				PublishedLogEntry(queued.job, queued.evaluation),
+				PublishedLogEntry(queued.job, queued.evaluation, res.queuedDMs, res.queuedDMsKnown),
 			)
 		}
 		if err != nil {

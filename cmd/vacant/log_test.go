@@ -144,7 +144,7 @@ func TestCompositionRootWiresResultLogAndSendsApartFromRun(t *testing.T) {
 	seedLogChannel(t, dbPath, "9900")
 
 	published := make(chan struct{})
-	delivered := make(chan logFlowMessage, 1)
+	delivered := make(chan logFlowMessage, 2)
 	srv := &logFlowServer{
 		t:         t,
 		published: published,
@@ -268,10 +268,12 @@ func TestCompositionRootWiresResultLogAndSendsApartFromRun(t *testing.T) {
 			collectionEndedBeforeLog = len(srv.logMessages) == 0
 			srv.mu.Unlock()
 			close(release429)
-			select {
-			case <-delivered:
-			case <-time.After(2 * time.Second):
-				t.Error("timed out waiting for log delivery")
+			for range 2 {
+				select {
+				case <-delivered:
+				case <-time.After(2 * time.Second):
+					t.Error("timed out waiting for log delivery")
+				}
 			}
 			cancel()
 			return <-collectErr
@@ -296,18 +298,20 @@ func TestCompositionRootWiresResultLogAndSendsApartFromRun(t *testing.T) {
 	srv.mu.Lock()
 	msgs := slices.Clone(srv.logMessages)
 	srv.mu.Unlock()
-	if len(msgs) != 1 {
-		t.Fatalf("logMessages = %+v, want 1 grouped message", msgs)
+	if len(msgs) != 2 {
+		t.Fatalf("logMessages = %+v, want 2 messages (one per job)", msgs)
 	}
-	if !strings.Contains(msgs[0].content, "Result: rejected\nReason: area-missing") ||
-		!strings.Contains(msgs[0].content, "Result: published\nReason: accepted") {
-		t.Fatalf("unexpected log content:\n%s", msgs[0].content)
+	if !strings.Contains(msgs[0].content, "Result: Rejected\nReason: Missing job area (area-missing)") ||
+		!strings.Contains(msgs[1].content, "Result: Published\nReason: Passed the community policy (accepted)\nNotifications queued: 0") {
+		t.Fatalf("unexpected log content:\n%s\n---\n%s", msgs[0].content, msgs[1].content)
 	}
 	const wantFlags = (1 << 2) | (1 << 12)
-	if msgs[0].flags != wantFlags {
-		t.Fatalf("flags = %d, want %d", msgs[0].flags, wantFlags)
-	}
-	if parse, ok := msgs[0].allowed["parse"].([]any); !ok || len(parse) != 0 {
-		t.Fatalf("allowed_mentions.parse = %v, want []", msgs[0].allowed["parse"])
+	for i, msg := range msgs {
+		if msg.flags != wantFlags {
+			t.Fatalf("message %d flags = %d, want %d", i, msg.flags, wantFlags)
+		}
+		if parse, ok := msg.allowed["parse"].([]any); !ok || len(parse) != 0 {
+			t.Fatalf("message %d allowed_mentions.parse = %v, want []", i, msg.allowed["parse"])
+		}
 	}
 }

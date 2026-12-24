@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode"
 	"unicode/utf16"
 
 	"vacant/internal/adapters/discord"
@@ -500,5 +501,56 @@ func TestEveryLocaleRendersAbroadWarningRightAfterLocation(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+func startsUpper(s string) bool {
+	letters := []rune(s)
+	return len(letters) > 0 && unicode.IsUpper(letters[0])
+}
+
+func TestEveryLocaleCapitalizesLogResultsAndReasonsAndRendersPostStyleLogEntries(t *testing.T) {
+	for _, name := range []string{app.LocaleEnglish, app.LocalePortuguese} {
+		t.Run(name, func(t *testing.T) {
+			messages, err := locale.Load(name)
+			if err != nil {
+				t.Fatalf("Load %s: %v", name, err)
+			}
+			for _, key := range []string{
+				app.MessageLogResultPublished,
+				app.MessageLogResultRejected,
+				app.LogReasonKey(app.LogReasonAccepted),
+			} {
+				if !startsUpper(messages[key]) {
+					t.Errorf("%s[%s] = %q does not start with an uppercase letter", name, key, messages[key])
+				}
+			}
+			for _, reason := range domain.RejectionReasons() {
+				key := app.LogReasonKey(string(reason))
+				if !startsUpper(messages[key]) {
+					t.Errorf("%s[%s] = %q does not start with an uppercase letter", name, key, messages[key])
+				}
+			}
+
+			renderer, err := app.NewLogRenderer(messages)
+			if err != nil {
+				t.Fatalf("NewLogRenderer %s: %v", name, err)
+			}
+			job := salaryJob(t, domain.Salary{})
+			entry := renderer.RenderEntry(app.PublishedLogEntry(job, domain.LanguageEvaluation{}, 2, true))
+			blocks := strings.Split(entry, "\n\n")
+			if len(blocks) != 6 {
+				t.Fatalf("%s: got %d blocks (title + 5 blocks), want 6:\n%s", name, len(blocks), entry)
+			}
+			if !strings.HasPrefix(blocks[0], "**") || !strings.HasSuffix(blocks[0], "**") {
+				t.Fatalf("%s: first block = %q, want bold title", name, blocks[0])
+			}
+			wantResult := messages[app.MessageLogFieldResult] + ": " + messages[app.MessageLogResultPublished]
+			wantReason := messages[app.MessageLogFieldReason] + ": " + messages[app.LogReasonKey(app.LogReasonAccepted)] + " (accepted)"
+			wantQueued := messages[app.MessageLogFieldNotifications] + ": 2"
+			if !strings.Contains(blocks[4], wantResult) || !strings.Contains(blocks[4], wantReason) || !strings.Contains(blocks[4], wantQueued) {
+				t.Fatalf("%s: block 4 = %q, want result, reason and count", name, blocks[4])
+			}
+		})
 	}
 }

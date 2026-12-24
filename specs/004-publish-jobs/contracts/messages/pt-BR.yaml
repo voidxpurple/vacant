@@ -176,12 +176,14 @@ command.jobs.missing_option: "Informe a opção {option} ao filtrar por salário
 command.jobs.cooldown: "Aguarde {seconds}s antes de buscar de novo."
 dm.job_alert: "Nova vaga para os seus filtros: **{title}**\n{link}"
 log.unknown: Desconhecido
-log.result.published: publicada
-log.result.rejected: rejeitada
+log.result.published: Publicada
+log.result.rejected: Rejeitada
+log.field.role: Cargo
 log.field.job_link: Link da vaga
 log.field.apply_link: Link para se candidatar
 log.field.result: Resultado
 log.field.reason: Motivo
+log.field.notifications: Notificações na fila
 log.field.company: Empresa
 log.field.level: Nível
 log.field.area: Área
@@ -190,5 +192,38 @@ log.field.work_model: Modelo de trabalho
 log.field.salary: Salário
 log.field.country: País
 log.field.language: Idioma da vaga
+log.reason.accepted: Aprovada pela política da comunidade
+log.reason.language-warning: Cita uma linguagem fora da política da comunidade
+log.reason.language-banned: Usa apenas linguagens proibidas pela política da comunidade
+log.reason.title-missing: Título da vaga ausente
+log.reason.company-missing: Nome da empresa ausente
+log.reason.source-name-missing: Nome da fonte ausente
+log.reason.source-url-missing: Link da fonte ausente
+log.reason.source-url-invalid: Link da fonte inválido
+log.reason.contract-type-missing: Tipo de contrato ausente
+log.reason.work-model-missing: Modelo de trabalho ausente
+log.reason.area-missing: Área da vaga ausente
+log.reason.level-missing: Nível de senioridade ausente
+log.reason.published-date-missing: Data de publicação ausente
+log.reason.title-too-long: Título da vaga excede o limite de tamanho
+log.reason.company-too-long: Nome da empresa excede o limite de tamanho
+log.reason.source-name-too-long: Nome da fonte excede o limite de tamanho
+log.reason.source-url-too-long: Link da fonte excede o limite de tamanho
+log.reason.apply-link-too-long: Link para se candidatar excede o limite de tamanho
+log.reason.apply-link-invalid: Link para se candidatar inválido
+log.reason.summary-too-long: Resumo excede o limite de tamanho
+log.reason.salary-currency-missing: Moeda do salário ausente
+log.reason.salary-currency-unknown: Moeda do salário desconhecida
+log.reason.salary-amount-negative: Valor de salário negativo
+log.reason.salary-range-invalid: Faixa salarial inválida
+log.reason.salary-period-missing: Período do salário ausente
+log.reason.salary-period-unknown: Período do salário desconhecido
+log.reason.country-missing: País ausente
+log.reason.country-unknown: País desconhecido
+log.reason.remote-not-open-to-brazil: Vaga remota não aberta para o Brasil
+log.reason.language-missing: Idioma da vaga ausente
+log.reason.language-unknown: Idioma da vaga desconhecido
+log.reason.too-old: Vaga com mais de 30 dias
+log.reason.stale: Vaga marcada como obsoleta pela fonte
 guide.title: Como o Vacant funciona
 guide.body: "**Como as vagas são coletadas e publicadas**\nO Vacant lê suas fontes periodicamente, mantém as vagas que passam pela política da comunidade e publica cada uma uma única vez.\n\n**Título dos posts**\nO título de cada post mostra `[idioma · alcance] nível · área · linguagens da stack | empresa` (as linguagens da stack são omitidas quando nenhuma é detectada).\n\n**Tags do fórum**\nCada post recebe tags de área, modelo de trabalho e tipo de contrato.\n\n**Filtros de notificação**\nVocê pode receber alertas de vagas por mensagem direta usando seis filtros: stacks, áreas, níveis, modelos de trabalho, tipos de contrato e localizações (Brasil cobre vagas presenciais ou híbridas no BR e remotas exclusivas para o BR; Internacional cobre vagas no exterior, globais, regionais ou remotas para outros países). Valores dentro do mesmo filtro combinam com OU, e todos os filtros preenchidos combinam entre si com E. Nada é enviado até você salvar algum filtro. Você pode ver ou apagar seus filtros salvos e entregas pendentes a qualquer momento.\n\n**Comandos**\n- `/notificar definir` — escolher ou atualizar seus filtros de notificação\n- `/notificar ver` — ver seus filtros salvos\n- `/notificar limpar` — apagar seus filtros salvos e entregas pendentes\n- `/vagas buscar` — buscar vagas publicadas por área, nível, modelo de trabalho, contrato, linguagem, salário, país ou palavra-chave"
