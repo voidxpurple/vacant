@@ -67,6 +67,22 @@ type fakePendingDMStore struct {
 	entries   []app.PendingDM
 	listErr   error
 	removeErr error
+	settled   []settledDM
+}
+
+type settledDM struct {
+	userID  string
+	outcome app.DMOutcome
+}
+
+func (q *fakePendingDMStore) SettlePendingDM(
+	ctx context.Context, userID string, fingerprint domain.Fingerprint, outcome app.DMOutcome,
+) error {
+	if err := q.RemovePendingDM(ctx, userID, fingerprint); err != nil {
+		return err
+	}
+	q.settled = append(q.settled, settledDM{userID: userID, outcome: outcome})
+	return nil
 }
 
 func (q *fakePendingDMStore) PendingDMs(context.Context) ([]app.PendingDM, error) {
@@ -224,6 +240,50 @@ func TestDeliverDMsRemovesBlockedMemberWithoutUserIDInLogsAndContinuesOthers(t *
 	}
 	if strings.Contains(logOutput, blockedUser) {
 		t.Fatalf("logs leaked user id %q: %s", blockedUser, logOutput)
+	}
+}
+
+func TestDeliverDMsSettlesOnlyDeliveredAndBlockedEntries(t *testing.T) {
+	h := newDMHarness(t)
+	now := h.clock.Now()
+	h.queue.entries = []app.PendingDM{
+		{UserID: "expired", Fingerprint: "fp-1", Title: "Go", ThreadID: "1", CreatedAt: now.Add(-app.PendingDMRetention)},
+		{UserID: "open", Fingerprint: "fp-1", Title: "Go", ThreadID: "1", CreatedAt: now},
+		{UserID: "blocked", Fingerprint: "fp-1", Title: "Go", ThreadID: "1", CreatedAt: now},
+		{UserID: "failing", Fingerprint: "fp-1", Title: "Go", ThreadID: "1", CreatedAt: now},
+		{UserID: "limited", Fingerprint: "fp-1", Title: "Go", ThreadID: "1", CreatedAt: now},
+	}
+	h.sender.errFor["blocked"] = app.ErrDMBlocked
+	h.sender.errFor["failing"] = errors.New("discord 500")
+	h.sender.errFor["limited"] = &app.RateLimitError{RetryAfter: time.Second}
+
+	if err := h.useCase.DeliverPending(t.Context()); !errors.Is(err, app.ErrDMRateLimited) {
+		t.Fatalf("DeliverPending = %v, want ErrDMRateLimited", err)
+	}
+
+	want := []settledDM{{"open", app.DMDelivered}, {"blocked", app.DMRefused}}
+	if !slices.Equal(h.queue.settled, want) {
+		t.Fatalf("settled = %v, want %v", h.queue.settled, want)
+	}
+	if h.queue.len() != 2 {
+		t.Fatalf("queue = %d entries, want the failing and the limited one kept", h.queue.len())
+	}
+}
+
+func TestDeliverDMsReportsAnEntryThatCannotBeSettled(t *testing.T) {
+	h := newDMHarness(t)
+	h.queue.entries = []app.PendingDM{
+		{UserID: "open", Fingerprint: "fp-1", Title: "Go", ThreadID: "1", CreatedAt: h.clock.Now()},
+		{UserID: "blocked", Fingerprint: "fp-1", Title: "Go", ThreadID: "1", CreatedAt: h.clock.Now()},
+	}
+	h.sender.errFor["blocked"] = app.ErrDMBlocked
+	h.queue.removeErr = errBoom
+
+	if err := h.useCase.DeliverPending(t.Context()); !errors.Is(err, errBoom) {
+		t.Fatalf("DeliverPending = %v, want the store error", err)
+	}
+	if len(h.queue.settled) != 0 || h.queue.len() != 2 {
+		t.Fatalf("settled = %v, queue = %d; want nothing settled", h.queue.settled, h.queue.len())
 	}
 }
 

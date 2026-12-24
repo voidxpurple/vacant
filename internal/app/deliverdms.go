@@ -207,7 +207,7 @@ func (d *DeliverDMs) isExpired(dm PendingDM) bool {
 func (d *DeliverDMs) deliverOne(ctx context.Context, dm PendingDM, text string) (bool, error) {
 	err := d.sender.SendDM(ctx, dm.UserID, text)
 	if err == nil {
-		if rmErr := d.queue.RemovePendingDM(ctx, dm.UserID, dm.Fingerprint); rmErr != nil {
+		if rmErr := d.queue.SettlePendingDM(ctx, dm.UserID, dm.Fingerprint, DMDelivered); rmErr != nil {
 			d.logError(ctx, "DM sent but queue entry was not removed", dm, rmErr)
 			return false, fmt.Errorf("remove delivered pending DM: %w", rmErr)
 		}
@@ -215,7 +215,7 @@ func (d *DeliverDMs) deliverOne(ctx context.Context, dm PendingDM, text string) 
 	}
 	if errors.Is(err, ErrDMBlocked) {
 		d.logWarn(ctx, "skipping DM: member blocks direct messages", dm, nil)
-		if rmErr := d.queue.RemovePendingDM(ctx, dm.UserID, dm.Fingerprint); rmErr != nil {
+		if rmErr := d.queue.SettlePendingDM(ctx, dm.UserID, dm.Fingerprint, DMRefused); rmErr != nil {
 			d.logError(ctx, "cannot remove blocked DM queue entry", dm, rmErr)
 			return false, fmt.Errorf("remove blocked pending DM: %w", rmErr)
 		}
