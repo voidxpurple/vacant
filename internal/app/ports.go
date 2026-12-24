@@ -84,6 +84,10 @@ type GoneDeclarer interface {
 	Gone() GoneDeclaration
 }
 
+type StoredJobChecker interface {
+	ClosedURLs(ctx context.Context, sourceURLs []string) ([]string, error)
+}
+
 type GoneActionState string
 
 const (
@@ -95,6 +99,11 @@ const (
 type MissedJob struct {
 	Fingerprint domain.Fingerprint
 	Misses      int
+}
+
+type OpenJob struct {
+	Fingerprint domain.Fingerprint
+	SourceURL   string
 }
 
 type GoneJob struct {
@@ -128,6 +137,7 @@ type GoneRepository interface {
 	RecordCollection(ctx context.Context, source string, seen []domain.Fingerprint) ([]MissedJob, error)
 	RecordExpiry(ctx context.Context, job domain.Job) error
 	ExpiredJobs(ctx context.Context, source string, now time.Time) ([]domain.Fingerprint, error)
+	OpenJobs(ctx context.Context, source string) ([]OpenJob, error)
 	PendingGoneActions(ctx context.Context, source string) ([]GoneJob, error)
 	RecordGoneAction(ctx context.Context, fingerprint domain.Fingerprint, state GoneActionState, attempts int) error
 }

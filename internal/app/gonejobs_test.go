@@ -35,6 +35,14 @@ const goneSourceName = "fake"
 
 func newGoneHarness(t *testing.T, declaration app.GoneDeclaration, missedRuns int, urls ...string) goneHarness {
 	t.Helper()
+	asIs := func(source goneSource) app.JobSource { return source }
+	return newGoneHarnessWith(t, asIs, declaration, missedRuns, urls...)
+}
+
+func newGoneHarnessWith(
+	t *testing.T, wrap func(goneSource) app.JobSource, declaration app.GoneDeclaration, missedRuns int, urls ...string,
+) goneHarness {
+	t.Helper()
 	candidates := map[string]app.Candidate{}
 	raws := make([]app.RawJob, len(urls))
 	for i, url := range urls {
@@ -52,7 +60,7 @@ func newGoneHarness(t *testing.T, declaration app.GoneDeclaration, missedRuns in
 		t.Fatalf("NewGoneJobs: %v", err)
 	}
 	useCase := app.NewCollectJobs(
-		[]app.JobSource{goneSource{FakeSource: fake, declaration: declaration}},
+		[]app.JobSource{wrap(goneSource{FakeSource: fake, declaration: declaration})},
 		extractorFrom(candidates), newPolicy(t), repository, publishJobFor(t, repository, publisher), gone,
 		clock, slog.New(slog.NewTextHandler(io.Discard, nil)),
 	)

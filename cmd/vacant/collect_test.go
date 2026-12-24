@@ -328,8 +328,6 @@ var (
 	errEntryEnabledWithoutExtract = errors.New("entry is enabled without an extractor")
 )
 
-var heldOffSources = map[string]bool{"jobicy": true}
-
 func checkApprovedSourceStates(entries []sourceEntry, client *etiquette.Client) error {
 	for _, entry := range entries {
 		if entry.Open == nil {
@@ -343,7 +341,7 @@ func checkApprovedSourceStates(entries []sourceEntry, client *etiquette.Client) 
 			return fmt.Errorf("open %s: %w", entry.Name, err)
 		}
 		hasExtractor := kit.Source != nil && kit.Extract != nil
-		if hasExtractor && !entry.Enabled && !heldOffSources[entry.Name] {
+		if hasExtractor && !entry.Enabled {
 			return fmt.Errorf("%s: %w", entry.Name, errEntryDisabledWithExtractor)
 		}
 		if !hasExtractor && entry.Enabled {
@@ -372,9 +370,8 @@ func TestApprovedSourcesHoldTheSourcesInOrderAndEnableEveryEntryWithAnExtractor(
 	if err := checkApprovedSourceStates(got, testSourceClient()); err != nil {
 		t.Fatalf("checkApprovedSourceStates: %v", err)
 	}
-	wantEnabled := "github:backend-br/vagas,github:DevOps-Brasil/Vagas,himalayas,weworkremotely,lever"
-	if strings.Join(enabled, ",") != wantEnabled {
-		t.Fatalf("enabled = %v, want %s", enabled, wantEnabled)
+	if strings.Join(enabled, ",") != want {
+		t.Fatalf("enabled = %v, want %s", enabled, want)
 	}
 }
 
@@ -517,8 +514,8 @@ func TestTheJobicyEntryOpensTheSourceNamedJobicyThatDeclaresItsJobsGoneByStatus(
 			entry = candidate
 		}
 	}
-	if entry.Open == nil || entry.Enabled {
-		t.Fatalf("entry = %+v, want one with a function that opens it and held off", entry)
+	if entry.Open == nil || !entry.Enabled {
+		t.Fatalf("entry = %+v, want one with a function that opens it and enabled", entry)
 	}
 
 	kit, err := entry.Open(testSourceClient())
@@ -1120,7 +1117,7 @@ func TestOpenJobicyFromExtractsAndPublishesWithSourceCredit(t *testing.T) {
 		"jobs": [
 			{
 				"id": 910001,
-				"url": "https://jobs.example/listing/senior-backend",
+				"url": "https://jobs.example/jobs/910001-senior-backend",
 				"jobTitle": "Backend Engineer (Go)",
 				"companyName": "Example Corp",
 				"jobIndustry": ["Software Engineering"],
@@ -1136,7 +1133,7 @@ func TestOpenJobicyFromExtractsAndPublishesWithSourceCredit(t *testing.T) {
 			},
 			{
 				"id": 910002,
-				"url": "https://jobs.example/listing/platform-weekly",
+				"url": "https://jobs.example/jobs/910002-platform-weekly",
 				"jobTitle": "Platform Engineer (Go)",
 				"companyName": "Example Two",
 				"jobIndustry": ["DevOps & Infrastructure"],
@@ -1152,7 +1149,7 @@ func TestOpenJobicyFromExtractsAndPublishesWithSourceCredit(t *testing.T) {
 			},
 			{
 				"id": 910003,
-				"url": "https://jobs.example/listing/no-salary",
+				"url": "https://jobs.example/jobs/910003-no-salary",
 				"jobTitle": "Junior Security Engineer",
 				"companyName": "Example Three",
 				"jobIndustry": ["Software Engineering"],
@@ -1200,7 +1197,7 @@ func TestOpenJobicyFromExtractsAndPublishesWithSourceCredit(t *testing.T) {
 	if first.Title != "Backend Engineer (Go)" || first.Company != "Example Corp" ||
 		first.Level != domain.LevelSenior || first.ContractType != domain.ContractContractor ||
 		first.Area != domain.AreaBackend || first.WorkModel != domain.WorkModelRemote ||
-		first.ApplyLink != "https://jobs.example/listing/senior-backend" ||
+		first.ApplyLink != "https://jobs.example/jobs/910001-senior-backend" ||
 		first.Salary.Period() != domain.PeriodYear || first.Salary.Min().Currency().Code() != "USD" {
 		t.Fatalf("first candidate = %+v", first)
 	}

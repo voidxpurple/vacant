@@ -38,6 +38,7 @@ func (goneRepository) RecordExpiry(context.Context, domain.Job) error { return n
 func (goneRepository) ExpiredJobs(context.Context, string, time.Time) ([]domain.Fingerprint, error) {
 	return nil, nil
 }
+func (goneRepository) OpenJobs(context.Context, string) ([]app.OpenJob, error) { return nil, nil }
 func (goneRepository) PendingGoneActions(context.Context, string) ([]app.GoneJob, error) {
 	return nil, nil
 }

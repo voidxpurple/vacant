@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"path"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -34,8 +36,9 @@ var (
 )
 
 var (
-	_ app.JobSource    = (*Source)(nil)
-	_ app.GoneDeclarer = (*Source)(nil)
+	_ app.JobSource        = (*Source)(nil)
+	_ app.GoneDeclarer     = (*Source)(nil)
+	_ app.StoredJobChecker = (*Source)(nil)
 )
 
 type Config struct {
@@ -105,7 +108,7 @@ func (s *Source) Fetch(ctx context.Context) ([]app.RawJob, error) {
 	var found []feedJob
 	cursor := ""
 	for requests := 0; requests < maxFeedRequests; requests++ {
-		answer, err := s.get(ctx, s.feedURL(cursor))
+		answer, err := s.get(ctx, s.feedURL(cursor), s.client.Get)
 		if err != nil {
 			return nil, fmt.Errorf("fetch %s: %w", sourceName, err)
 		}
@@ -140,11 +143,13 @@ func (s *Source) feedURL(cursor string) string {
 	return target
 }
 
-func (s *Source) get(ctx context.Context, target string) (etiquette.Response, error) {
+type request func(ctx context.Context, target string) (etiquette.Response, error)
+
+func (s *Source) get(ctx context.Context, target string, send request) (etiquette.Response, error) {
 	if until, blocked := s.blocked(); blocked {
 		return etiquette.Response{}, fmt.Errorf("%w: no request before %s", ErrRateLimited, until.Format(time.RFC3339))
 	}
-	resp, err := s.client.Get(ctx, target)
+	resp, err := send(ctx, target)
 	if err != nil {
 		return etiquette.Response{}, fmt.Errorf("request %s: %w", target, err)
 	}
@@ -219,6 +224,10 @@ func (l listing) toRawJob() (app.RawJob, error) {
 	if l.ID == "" || l.URL == "" || strings.TrimSpace(l.Title) == "" {
 		return app.RawJob{}, errors.New("no id, URL or title")
 	}
+	// why: the stored URL is the only record of the id that the status check needs
+	if id, ok := jobID(l.URL); !ok || id != l.ID.String() {
+		return app.RawJob{}, fmt.Errorf("URL %s does not hold the id %s", l.URL, l.ID)
+	}
 	published, err := time.Parse(time.RFC3339, l.PubDate)
 	if err != nil {
 		return app.RawJob{}, fmt.Errorf("publication date: %w", err)
@@ -264,48 +273,80 @@ func cutExcerpt(text string) string {
 	return string(units[:maxExcerptUnits])
 }
 
-func (s *Source) withStatus(ctx context.Context, found []feedJob) ([]app.RawJob, error) {
-	jobs := make([]app.RawJob, 0, len(found))
-	for _, item := range found {
-		jobs = append(jobs, item.raw)
+func jobID(jobURL string) (string, bool) {
+	parsed, err := url.Parse(jobURL)
+	if err != nil {
+		return "", false
 	}
-	for start := 0; start < len(found); start += statusBatchSize {
-		end := min(start+statusBatchSize, len(found))
-		ids := make([]string, 0, end-start)
-		for _, item := range found[start:end] {
-			ids = append(ids, item.id)
+	id := strings.Split(path.Base(parsed.Path), "-")[0]
+	number, err := strconv.ParseUint(id, 10, 64)
+	return id, err == nil && number > 0
+}
+
+func (s *Source) ClosedURLs(ctx context.Context, sourceURLs []string) ([]string, error) {
+	var ids []string
+	for _, sourceURL := range sourceURLs {
+		if id, ok := jobID(sourceURL); ok {
+			ids = append(ids, id)
 		}
-		closed, err := s.closedIn(ctx, ids)
-		if err != nil {
-			return nil, err
+	}
+	closed, err := s.closedAmong(ctx, ids)
+	if err != nil {
+		return nil, fmt.Errorf("check stored jobs of %s: %w", sourceName, err)
+	}
+	var closedURLs []string
+	for _, sourceURL := range sourceURLs {
+		if id, ok := jobID(sourceURL); ok && closed[id] {
+			closedURLs = append(closedURLs, sourceURL)
 		}
-		for i := start; i < end; i++ {
-			jobs[i].Closed = closed[found[i].id]
-		}
+	}
+	return closedURLs, nil
+}
+
+func (s *Source) withStatus(ctx context.Context, found []feedJob) ([]app.RawJob, error) {
+	ids := make([]string, len(found))
+	for i, item := range found {
+		ids[i] = item.id
+	}
+	closed, err := s.closedAmong(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	jobs := make([]app.RawJob, len(found))
+	for i, item := range found {
+		jobs[i] = item.raw
+		jobs[i].Closed = closed[item.id]
 	}
 	return jobs, nil
 }
 
-func (s *Source) closedIn(ctx context.Context, ids []string) (map[string]bool, error) {
-	resp, err := s.get(ctx, s.base+"/api/jobs/status?ids="+strings.Join(ids, ","))
-	if err != nil {
-		return nil, fmt.Errorf("status check: %w", err)
+func (s *Source) closedAmong(ctx context.Context, ids []string) (map[string]bool, error) {
+	closed := map[string]bool{}
+	for batch := range slices.Chunk(ids, statusBatchSize) {
+		if err := s.addClosed(ctx, batch, closed); err != nil {
+			return nil, err
+		}
 	}
-	if resp.NotModified {
-		return nil, nil
+	return closed, nil
+}
+
+func (s *Source) addClosed(ctx context.Context, ids []string, closed map[string]bool) error {
+	// why: a 304 would hide a closed answer that an earlier failed run did not store
+	resp, err := s.get(ctx, s.base+"/api/jobs/status?ids="+strings.Join(ids, ","), s.client.GetWithoutValidators)
+	if err != nil {
+		return fmt.Errorf("status check: %w", err)
 	}
 	var answer statusAnswer
 	if err := json.Unmarshal(resp.Body, &answer); err != nil {
-		return nil, fmt.Errorf("%w: decode status answer: %w", ErrUnexpected, err)
+		return fmt.Errorf("%w: decode status answer: %w", ErrUnexpected, err)
 	}
 	if answer.Jobs == nil {
-		return nil, fmt.Errorf("%w: status answer has no jobs list", ErrUnexpected)
+		return fmt.Errorf("%w: status answer has no jobs list", ErrUnexpected)
 	}
-	closed := make(map[string]bool)
 	for _, item := range *answer.Jobs {
 		if item.Status == statusClosed {
 			closed[item.ID.String()] = true
 		}
 	}
-	return closed, nil
+	return nil
 }
