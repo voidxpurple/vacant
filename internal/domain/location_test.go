@@ -220,17 +220,51 @@ func TestOnsiteAndHybridJobsKeepOneCountry(t *testing.T) {
 	}
 }
 
-func TestAJobWhoseLocationCannotBeDeterminedIsRejectedWithCountryMissing(t *testing.T) {
+func TestAJobWithoutLocationIsAccepted(t *testing.T) {
+	for _, model := range []domain.WorkModel{"", domain.WorkModelOnsite, domain.WorkModelHybrid, domain.WorkModelRemote} {
+		t.Run("work_model="+string(model), func(t *testing.T) {
+			job, err := domain.NewJob(candidateIn(t, model, domain.Location{}))
+			if err != nil {
+				t.Fatalf("NewJob: %v", err)
+			}
+			if !job.Location().IsZero() {
+				t.Fatalf("Location = %+v, want zero", job.Location())
+			}
+		})
+	}
+}
+
+func TestAJobWithoutWorkModelAcceptsACountryLocation(t *testing.T) {
+	want := domain.CountryLocation(mustCountry(t, "PT"))
+	job, err := domain.NewJob(candidateIn(t, "", want))
+	if err != nil {
+		t.Fatalf("NewJob: %v", err)
+	}
+	if got := job.Location(); !reflect.DeepEqual(got, want) {
+		t.Fatalf("Location = %+v, want %+v", got, want)
+	}
+}
+
+func TestRemoteJobWithoutBrazilIsStillRejectedWhenOptionalFieldsAreMissing(t *testing.T) {
+	c := candidateIn(t, domain.WorkModelRemote, domain.RemoteLocation(countriesScope(t, "US", "CA")))
+	c.ContractType = ""
+	c.Level = ""
+	err := reject(t, c)
+	var je *domain.JobError
+	if !errors.As(err, &je) || je.Reason != domain.ReasonRemoteNotOpenToBrazil {
+		t.Fatalf("error = %v, want %s", err, domain.ReasonRemoteNotOpenToBrazil)
+	}
+}
+
+func TestAJobWithMismatchedWorkModelAndLocationIsRejectedWithCountryMissing(t *testing.T) {
 	tests := []struct {
 		name     string
 		model    domain.WorkModel
 		location domain.Location
 	}{
-		{"onsite with no location", domain.WorkModelOnsite, domain.Location{}},
-		{"hybrid with no location", domain.WorkModelHybrid, domain.Location{}},
-		{"remote with no location", domain.WorkModelRemote, domain.Location{}},
 		{"onsite with a remote scope", domain.WorkModelOnsite, domain.RemoteLocation(domain.WorldwideScope())},
 		{"hybrid with a remote scope", domain.WorkModelHybrid, domain.RemoteLocation(domain.WorldwideScope())},
+		{"unknown work model with a remote scope", "", domain.RemoteLocation(domain.WorldwideScope())},
 		{"remote with only a country", domain.WorkModelRemote, domain.CountryLocation(mustCountry(t, "BR"))},
 	}
 	for _, tt := range tests {

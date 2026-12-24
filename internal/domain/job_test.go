@@ -123,11 +123,7 @@ func TestNewJobRejectsAMissingField(t *testing.T) {
 		{"company", func(c *domain.JobCandidate) { c.Company = "" }, domain.ReasonCompanyMissing},
 		{"source name", func(c *domain.JobCandidate) { c.SourceName = "" }, domain.ReasonSourceNameMissing},
 		{"source url", func(c *domain.JobCandidate) { c.SourceURL = "" }, domain.ReasonSourceURLMissing},
-		{"contract type", func(c *domain.JobCandidate) { c.ContractType = "" }, domain.ReasonContractTypeMissing},
-		{"work model", func(c *domain.JobCandidate) { c.WorkModel = "" }, domain.ReasonWorkModelMissing},
 		{"area", func(c *domain.JobCandidate) { c.Area = "" }, domain.ReasonAreaMissing},
-		{"level", func(c *domain.JobCandidate) { c.Level = "" }, domain.ReasonLevelMissing},
-		{"location", func(c *domain.JobCandidate) { c.Location = domain.Location{} }, domain.ReasonCountryMissing},
 		{"language", func(c *domain.JobCandidate) { c.Language = domain.ContentLanguage{} }, domain.ReasonLanguageMissing},
 		{"published date", func(c *domain.JobCandidate) { c.PublishedAt = time.Time{} }, domain.ReasonPublishedDateMissing},
 	}
@@ -150,6 +146,38 @@ func TestNewJobRejectsAMissingField(t *testing.T) {
 				t.Fatal("a rejected candidate produced a job")
 			}
 		})
+	}
+}
+
+func TestNewJobAcceptsMissingOptionalFieldsAndCountsThem(t *testing.T) {
+	c := validCandidate(t)
+	complete, err := domain.NewJob(c)
+	if err != nil {
+		t.Fatalf("NewJob complete: %v", err)
+	}
+	if got := complete.MissingFields(); got != 0 {
+		t.Fatalf("complete MissingFields = %d, want 0", got)
+	}
+
+	c.ContractType = ""
+	c.WorkModel = ""
+	c.Level = ""
+	c.Location = domain.Location{}
+	fourMissing, err := domain.NewJob(c)
+	if err != nil {
+		t.Fatalf("NewJob without four optional fields: %v", err)
+	}
+	if got := fourMissing.MissingFields(); got != 4 {
+		t.Fatalf("fourMissing MissingFields = %d, want 4", got)
+	}
+
+	c.Salary = domain.Salary{}
+	fiveMissing, err := domain.NewJob(c)
+	if err != nil {
+		t.Fatalf("NewJob without five optional fields: %v", err)
+	}
+	if got := fiveMissing.MissingFields(); got != 5 {
+		t.Fatalf("fiveMissing MissingFields = %d, want 5", got)
 	}
 }
 

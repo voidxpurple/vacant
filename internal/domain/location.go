@@ -94,6 +94,9 @@ func (l Location) IsZero() bool {
 }
 
 func checkLocation(workModel WorkModel, location Location) error {
+	if location.IsZero() {
+		return nil
+	}
 	if workModel == WorkModelRemote {
 		scope, ok := location.Scope()
 		switch {

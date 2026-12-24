@@ -9,11 +9,7 @@
     "company",
     "source_name",
     "source_url",
-    "contract_type",
-    "work_model",
     "area",
-    "level",
-    "location",
     "language",
     "published_at"
   ],
