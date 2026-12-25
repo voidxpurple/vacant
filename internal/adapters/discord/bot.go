@@ -42,6 +42,7 @@ type botSettings struct {
 	sources        []app.SourceOption
 	dmWait         Wait
 	onDMNotifier   func(app.DMNotifier)
+	onDMsDelivered func()
 	logWait        Wait
 	onResultLog    func(app.ResultLogWriter)
 	startWait      Wait
@@ -83,6 +84,10 @@ func WithDMWait(wait Wait) BotOption {
 
 func WithOnDMNotifier(onDMNotifier func(app.DMNotifier)) BotOption {
 	return func(s *botSettings) { s.onDMNotifier = onDMNotifier }
+}
+
+func WithOnDMsDelivered(onDMsDelivered func()) BotOption {
+	return func(s *botSettings) { s.onDMsDelivered = onDMsDelivered }
 }
 
 func WithLogWait(wait Wait) BotOption {
@@ -327,7 +332,7 @@ func NewBot(
 		}
 		deliver, err := app.NewDeliverDMs(
 			settings.pendingDMs, store, bundles, dmClient, settings.clock, app.DMWait(wait), log,
-			app.WithDMPace(dmSendPace),
+			app.WithDMPace(dmSendPace), app.WithOnDelivered(settings.onDMsDelivered),
 		)
 		if err != nil {
 			return nil, fmt.Errorf("deliver DMs: %w", err)

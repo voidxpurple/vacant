@@ -1107,6 +1107,7 @@ func TestBotStartDeliversPendingDMsAndStopsOnClose(t *testing.T) {
 		return gw
 	}
 	var notifier app.DMNotifier
+	passEnded := make(chan struct{}, 1)
 	bot, err := discord.NewBot(
 		t.Context(),
 		botConfig(),
@@ -1120,6 +1121,7 @@ func TestBotStartDeliversPendingDMsAndStopsOnClose(t *testing.T) {
 		discord.WithPendingDMStore(queue),
 		discord.WithDMWait(func(context.Context, time.Duration) error { return nil }),
 		discord.WithOnDMNotifier(func(n app.DMNotifier) { notifier = n }),
+		discord.WithOnDMsDelivered(func() { passEnded <- struct{}{} }),
 	)
 	if err != nil || notifier == nil {
 		t.Fatalf("NewBot = (%v, %v), notifier = %v", bot, err, notifier)
@@ -1137,6 +1139,11 @@ func TestBotStartDeliversPendingDMsAndStopsOnClose(t *testing.T) {
 		}
 	case <-time.After(2 * time.Second):
 		t.Fatal("timed out waiting for DM delivery on bot.Start")
+	}
+	select {
+	case <-passEnded:
+	case <-time.After(2 * time.Second):
+		t.Fatal("timed out waiting for the end of the delivery")
 	}
 }
 
