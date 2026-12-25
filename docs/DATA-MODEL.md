@@ -104,7 +104,8 @@ injected clock (ADR-006, "How it is used"). A Discord id is `TEXT`, as in
 | `expires_at`       | INTEGER | yes  | exists, migration 0010. 005 R-039:   |
 |                    |         |      | the expiry date the source gives;    |
 |                    |         |      | null when it gives none              |
-| `state`            | TEXT    | no   | 003 R-009: `pending`, `published`    |
+| `state`            | TEXT    | no   | 003 R-009: `pending`, `published`,   |
+|                    |         |      | `listed` (migration 0013, 004 R-045) |
 | `thread_id`        | TEXT    | yes  | 003 R-009: set by `RecordThread`     |
 | `classic_post`     | INTEGER | no   | exists, migration 0017. 004 R-007:   |
 |                    |         |      | 1 for a post created as a classic    |
@@ -220,10 +221,12 @@ is a function of `kind`, `value` and the locale of `setup`.
 
 ### 2.8 Table member_filter (exists, migration 0007)
 
-| Attribute          | Type    | Null | Rule that gives it                    |
-| ------------------ | ------- | ---- | ------------------------------------- |
-| `user_id`          | TEXT    | no   | 004 R-037: Discord user id of member  |
-| `include_no_stack` | INTEGER | no   | 004 R-037: `1` (default) or `0`       |
+| Attribute              | Type    | Null | Rule that gives it                |
+| ---------------------- | ------- | ---- | --------------------------------- |
+| `user_id`              | TEXT    | no   | 004 R-037: Discord user id        |
+| `include_no_stack`     | INTEGER | no   | 004 R-037: `1` (default) or `0`   |
+| `include_missing_data` | INTEGER | no   | exists, migration 0013. 004       |
+|                        |         |      | R-045: `1` (default) or `0`       |
 
 No other personal data (such as username or display name) is stored (004
 R-037).
@@ -304,6 +307,7 @@ the migration, not of the logical model: migration 0002 adds one on
 filters of the search, and migration 0005 adds partial indexes on `job`
 for `state = 'published' AND gone_at IS NULL` covering publication time,
 area, level, work model, contract type, salary, country and remote scope.
+Migration 0013 widens them to `state IN ('published', 'listed')`.
 
 ### 2.12 Diagram of the logical model
 
@@ -318,6 +322,7 @@ erDiagram
     MEMBER_FILTER ||--o{ MEMBER_FILTER_LEVEL : filters
     MEMBER_FILTER ||--o{ MEMBER_FILTER_WORK_MODEL : filters
     MEMBER_FILTER ||--o{ MEMBER_FILTER_CONTRACT_TYPE : filters
+    MEMBER_FILTER ||--o{ MEMBER_FILTER_LOCATION : filters
     MEMBER_FILTER ||--o{ MEMBER_FILTER_MUTED_SOURCE : mutes
     MEMBER_FILTER ||--o{ PENDING_DM : receives
     PENDING_DM ||--o{ PENDING_DM_MATCH : "matched by"
@@ -343,6 +348,7 @@ erDiagram
         text remote_region "null"
         text language
         int published_at
+        int expires_at "null"
         text state
         text thread_id "null, unique"
         int classic_post
@@ -386,6 +392,7 @@ erDiagram
     MEMBER_FILTER {
         text user_id PK
         int include_no_stack
+        int include_missing_data
     }
     MEMBER_FILTER_STACK {
         text user_id PK, FK
@@ -406,6 +413,10 @@ erDiagram
     MEMBER_FILTER_CONTRACT_TYPE {
         text user_id PK, FK
         text contract_type PK
+    }
+    MEMBER_FILTER_LOCATION {
+        text user_id PK, FK
+        text location PK
     }
     MEMBER_FILTER_MUTED_SOURCE {
         text user_id PK, FK
@@ -507,8 +518,8 @@ Candidate keys:
 - `{thread_id}`: 003 R-009 and 005 R-010 record one thread id per job, and
   0001 makes it `UNIQUE` (kept by 0002). It is a key only for a published
   job: SQLite
-  allows many nulls in a `UNIQUE` column, so a pending job has no key value
-  here. This matters for the dependency of `state` below.
+  allows many nulls in a `UNIQUE` column, so a pending or listed job has no
+  key value here. This matters for the rule of `state` below.
 - `{company, title, source_url}`: **ASSUMED** (AS-3). The fingerprint is a
   function of these three columns (NewFingerprint in
   `internal/domain/fingerprint.go` gets exactly their stored values), so
@@ -537,9 +548,11 @@ key dependencies in one line.
   `remote_country`, a rule across tables that stays in the code (5.2).
   Rule: 003 R-004. In migration 0001 the dependency held, with
   `remote_countries` as a third column.
-- **F6**: `thread_id is null -> state`. A condition on a column, not a
-  column. Rule: 003 R-009; a job is pending until its thread id is
-  recorded.
+- **F6**: `thread_id is null -> state` does **not** hold after migration
+  0013: a `pending` job and a `listed` job both have no thread id. It held
+  before, when a job was pending until its thread id was recorded. What
+  remains is a rule across two columns, kept by a CHECK: `state` is
+  `published` if and only if `thread_id` is set. Rule: 003 R-009.
 - **F7**: `action_state` is set if and only if `gone_at` is set and
   `thread_id` is set. Rule: 005 R-039 and 004 R-040; the action acts on a
   post, so a gone job with no post has a null `action_state`.
@@ -638,7 +651,8 @@ dependency.
 ### 3.6 Table member_filter and its child tables
 
 Candidate key of `member_filter`: `{user_id}`, with the single functional
-dependency `user_id -> include_no_stack`. No multivalued dependency.
+dependency `user_id -> include_no_stack, include_missing_data`. No
+multivalued dependency.
 
 Candidate key of each of the seven child tables: all of its columns
 (`{user_id, language}`, `{user_id, area}`, `{user_id, level}`,
@@ -730,7 +744,7 @@ not in BCNF is not in that form either.
 | ETNF | no      | no       | yes   | yes    | yes       | yes   | yes  | yes | yes      | yes        |
 | 5NF  | no      | no       | yes   | yes    | yes       | yes   | yes  | yes | yes      | yes        |
 | DKNF | no      | no       | yes   | no     | yes       | yes   | no   | yes | yes      | yes        |
-| 6NF  | no      | no       | yes   | yes    | yes       | no    | yes  | yes | yes      | yes        |
+| 6NF  | no      | no       | yes   | yes    | yes       | no    | yes  | no  | yes      | yes        |
 
 "Stack" is `stack_language` and "remote" is `remote_country`. They differ
 only in DKNF: the rule of the scope `countries` (decision A) concerns
@@ -769,17 +783,18 @@ changed with it (key, DKNF and 6NF are re-checked in 4.3).
 
 **Job next (migration 0002).** The lists left the table, so 1NF holds.
 The rest is as for "job now" for `salary_kind` and `state`, which stay
-(B1), and for the gone group of migration 0004. `remote_scope` is no
+(B1), and for the gone group of migration 0004. Migration 0013 ends F6
+(3.1) and keeps its CHECK. `remote_scope` is no
 longer a function of the columns of `job`: with the countries in
 `remote_country`, the same row (country null, region null) can be
 `worldwide` or `countries`, so F5 no longer holds and the scope becomes an
 attribute of its own, tied to the child rows by a constraint across tables
 (decision A, kept in the code, 5.2). So the failures of 3NF, EKNF, BCNF and
-4NF come from F4 and F6 (and from F7 and F8, members of the same
-family). DKNF still fails: the CHECKs of the salary shape, the
-location shape, `state` with `thread_id` and the work model with the
-location relate several columns. The catalog, length, ASCII and positive
-figure CHECKs of 0002 are domain constraints and do not change that.
+4NF come from F4 (and from F7 and F8, members of the same family). DKNF
+still fails: the CHECKs of the salary shape, the location shape, `state`
+with `thread_id` and the work model with the location relate several
+columns. The catalog, length, ASCII and positive figure CHECKs of 0002 are
+domain constraints and do not change that.
 
 **Child tables.**
 
@@ -839,11 +854,13 @@ figure CHECKs of 0002 are domain constraints and do not change that.
   dimension and the muted sources have their own child table, and no join
   dependency exists beyond the keys.
 - DKNF: yes. Every constraint is a key constraint, a single-column domain
-  CHECK (`user_id <> ''`, `include_no_stack IN (0, 1)`, `language <> ''`,
+  CHECK (`user_id <> ''`, `include_no_stack IN (0, 1)`,
+  `include_missing_data IN (0, 1)`, `language <> ''`,
   `source_name <> ''`, catalog CHECKs on `area`, `level`, `work_model`,
   `contract_type`, `location`), or a foreign key to `member_filter`.
-- 6NF: yes. `member_filter` has a key and one attribute (`include_no_stack`),
-  and each child table is all key.
+- 6NF of the child tables: yes. Each is all key.
+- 6NF of `member_filter`: no, accepted. Since migration 0013 it has two
+  attributes besides the key, `include_no_stack` and `include_missing_data`.
 
 **Pending DM (`pending_dm`).**
 
@@ -863,25 +880,25 @@ figure CHECKs of 0002 are domain constraints and do not change that.
 |                        | a `salary` table (B)   | value impossible      |
 | `remote_scope` (F5)    | none needed: A ends    | a CHECK, and a check  |
 |                        | the dependency         | in the repository (A) |
-| `state` (F6)           | a generated column, or | a CHECK makes a wrong |
-|                        | a `post` table (B)     | value impossible      |
+| `state` and            | a `post` table (B)     | a CHECK makes a wrong |
+| `thread_id`            |                        | pair impossible       |
 | gone group (F7, F8)    | a `post` table (B)     | CHECKs on the group   |
 | DKNF of `job`          | one table per null     | the CHECKs are the    |
 |                        | group (B3)             | constraints           |
 | DKNF of `role`         | one table per kind     | one CHECK on the      |
 |                        |                        | pair, and a parity    |
 |                        |                        | test                  |
-| 6NF of `job` and       | split every attribute  | no history is kept;   |
-| `setup`                | into its own table     | 6NF is made for       |
+| 6NF of `job`, `setup`  | split every attribute  | no history is kept;   |
+| and `member_filter`    | into its own table     | 6NF is made for       |
 |                        |                        | temporal data         |
 
 What each accepted exception costs, and what keeps it safe:
 
-- **F4, F6 (derived columns).** F5 is no longer one (3.1). Cost: two
-  writes could disagree (an update anomaly) if the CHECK were missing; the
-  code must write the derived column with its source. Constraint that
-  keeps it safe: the CHECK on the salary shape (kind with the figures), the
-  CHECK on the location shape and the CHECK
+- **F4 and the pair of `state` and `thread_id`.** F5 and F6 no longer
+  hold (3.1). Cost: two writes could disagree (an update anomaly) if the
+  CHECK were missing; the code must write the derived column with its
+  source. Constraint that keeps it safe: the CHECK on the salary shape
+  (kind with the figures), the CHECK on the location shape and the CHECK
   `(state = 'published') = (thread_id is not null)`, all in 0001, rebuilt
   in 0002 and tested by `TestJobTableEnforcesTheShapeOfAJob`. The decision
   of each is B.
@@ -916,7 +933,7 @@ Done by migration 0001 or 0002 (the tables as 0002 leaves them):
   (3.5) come from migration 0003.
 - `NOT NULL` of every required column of 003 R-001.
 - `salary_kind`, `salary_period`, `remote_scope` and `state` are in their
-  lists.
+  lists; `state` has `listed` since migration 0013.
 - The small catalogs of decision C: `contract_type`, `work_model`, `area`
   and `level` are in their lists, and `remote_region` is `latam`. A test
   ties each list to the Go catalog.
@@ -954,9 +971,10 @@ Done by migration 0001 or 0002 (the tables as 0002 leaves them):
   filters, `position` not below 0, null or non-empty `value`, and
   `ON DELETE CASCADE` from `pending_dm`.
 - `member_filter`, its seven child tables and `pending_dm` (migrations 0007,
-  0011 and 0019, 004 R-037): non-empty `user_id`, `include_no_stack` in
-  `(0, 1)`, catalog CHECKs on `area`, `level`, `work_model`,
-  `contract_type` and `location`, non-empty `language` and `source_name`,
+  0011, 0013 and 0019, 004 R-037, R-045): non-empty `user_id`,
+  `include_no_stack` and `include_missing_data` in `(0, 1)`, catalog CHECKs
+  on `area`, `level`, `work_model`, `contract_type` and `location`,
+  non-empty `language` and `source_name`,
   unique `{user_id, fingerprint}` in `pending_dm`, and `ON DELETE CASCADE`
   from `member_filter` and `job`.
 
@@ -977,10 +995,10 @@ and set if and only if `gone_at` and `thread_id` are set (F7),
   UTF-16 code units after trimming (5.3), and the trimming itself.
 - The fingerprint: its normalization and its hash (decision D).
 - The rule that `RecordThread` is the only operation that moves a job from
-  `pending` to `published` (003 R-009), and that a gone job is never
-  published again and never stops being gone (005 R-039). A trigger could
-  guard the direction of a change; this model proposes none, and one
-  connection writes (ADR-006).
+  `pending` to `published`, that a `listed` job stays `listed` (003 R-009),
+  and that a gone job is never published again and never stops being gone
+  (005 R-039). A trigger could guard the direction of a change; this model
+  proposes none, and one connection writes (ADR-006).
 - The count of `missed_runs`: reset to zero on a listing, unchanged on a
   failed collection, gone at `GONE_AFTER_MISSED_RUNS` (005 R-039).
 - The steps and the retries of the action of a gone job (004 R-040).
@@ -1479,6 +1497,11 @@ It rebuilds `job` and its direct child tables (`stack_language`,
 `remote_country`, `job_framework`, `pending_dm`) in one transaction under
 `foreign_keys(1)`, keeping every stored job, child row, filter and index
 intact without changing keys, dependencies or normal forms.
+
+Note, 2026-12-24: migration 0013 adds `include_missing_data` to
+`member_filter` and the state `listed` to `job` (004 R-045). It rebuilds
+`job` and its direct child tables and widens the partial search indexes. No
+key changes; F6 no longer holds, and `member_filter` leaves 6NF.
 
 Note, 2026-12-24: migration 0014 adds `log_post`, and migration 0015 adds
 `log_forum_id` (nullable, unique, non-empty when set) to `setup` and drops
