@@ -322,6 +322,7 @@ type collectionDeps struct {
 	Clock      app.Clock
 	Sleep      scheduler.Sleep
 	Random     scheduler.Random
+	LastRuns   app.LastRunStore
 	Log        *slog.Logger
 
 	GonePoster          app.GonePoster
@@ -399,7 +400,7 @@ func startCollection(ctx context.Context, deps collectionDeps) error {
 		deps.Log.InfoContext(ctx, "collection is off: no source is enabled")
 		return nil
 	}
-	runner, err := scheduler.New(deps.Clock, deps.Sleep, deps.Random, sources)
+	runner, err := scheduler.New(deps.Clock, deps.Sleep, deps.Random, deps.LastRuns, deps.Log, sources)
 	if err != nil {
 		return fmt.Errorf("scheduler: %w", err)
 	}

@@ -130,6 +130,18 @@ type noPublisher struct{}
 
 func (noPublisher) Publish(context.Context, app.Post) (string, error) { return "", nil }
 
+type memoryRuns map[string]time.Time
+
+func (m memoryRuns) ReadLastRun(_ context.Context, source string) (time.Time, bool, error) {
+	at, found := m[source]
+	return at, found, nil
+}
+
+func (m memoryRuns) RecordLastRun(_ context.Context, source string, at time.Time) error {
+	m[source] = at
+	return nil
+}
+
 func messagesFor(t *testing.T) map[string]app.Messages {
 	t.Helper()
 	bundles, emoji, err := loadTexts()
@@ -166,9 +178,42 @@ func runCollection(
 		Clock:      clock,
 		Sleep:      scheduler.Sleep(sleep),
 		Random:     func() float64 { return 0 },
+		LastRuns:   memoryRuns{},
 		Log:        log,
 	})
 	return out.String(), err
+}
+
+func TestCollectionTakesTheFirstRunFromTheLastRecordedRun(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	now := time.Date(2026, 12, 19, 12, 0, 0, 0, time.UTC)
+	clock := &fixedClock{now: now}
+	lastRuns := memoryRuns{"on": now.Add(-10 * time.Minute)}
+	var waits []time.Duration
+	sleep := func(_ context.Context, d time.Duration) error {
+		waits = append(waits, d)
+		cancel()
+		return nil
+	}
+	source := emptySource("on")
+
+	err := startCollection(ctx, collectionDeps{
+		Setup:      recorded,
+		Bundles:    messagesFor(t),
+		Repository: noRepository{},
+		Publisher:  noPublisher{},
+		Entries:    []sourceEntry{entryOf(source, true)},
+		Clock:      clock,
+		Sleep:      scheduler.Sleep(sleep),
+		Random:     func() float64 { return 0 },
+		LastRuns:   lastRuns,
+		Log:        slog.New(slog.DiscardHandler),
+	})
+
+	if err != nil || source.fetched() != 0 || !slices.Equal(waits, []time.Duration{50 * time.Minute}) {
+		t.Fatalf("err = %v, fetches = %d, waits = %v; want one wait of 50m and no fetch", err, source.fetched(), waits)
+	}
 }
 
 var recorded = fakeSetup{
@@ -726,6 +771,7 @@ func runHostCollection(
 		Clock:      clock,
 		Sleep:      scheduler.Sleep(sleep),
 		Random:     func() float64 { return 0 },
+		LastRuns:   memoryRuns{},
 		Log:        slog.New(slog.NewJSONHandler(&out, nil)),
 	})
 	if err != nil {
@@ -962,6 +1008,7 @@ func TestOpenBackendBRFromRunsCollectionAgainstLocalServer(t *testing.T) {
 		Clock:      clock,
 		Sleep:      scheduler.Sleep(sleep),
 		Random:     func() float64 { return 0 },
+		LastRuns:   memoryRuns{},
 		Log:        slog.New(slog.NewJSONHandler(&out, nil)),
 	})
 
@@ -1095,6 +1142,7 @@ func TestOpenDevOpsBrasilFromRunsCollectionAgainstLocalServer(t *testing.T) {
 		Clock:      clock,
 		Sleep:      scheduler.Sleep(sleep),
 		Random:     func() float64 { return 0 },
+		LastRuns:   memoryRuns{},
 		Log:        slog.New(slog.NewJSONHandler(&out, nil)),
 	})
 
@@ -1185,8 +1233,9 @@ func TestOpenFrontendBRFromPublishesTheReadablePostsAndRejectsTheStaleOne(t *tes
 			}
 			return nil
 		},
-		Random: func() float64 { return 0 },
-		Log:    slog.New(slog.NewJSONHandler(&out, nil)),
+		Random:   func() float64 { return 0 },
+		LastRuns: memoryRuns{},
+		Log:      slog.New(slog.NewJSONHandler(&out, nil)),
 	})
 
 	if err != nil {
