@@ -227,32 +227,145 @@ pending, posts it and records the thread id, which makes it published.
   rest of a longer one is not stored. No other copy of the posting is kept.
   The storage technology is decided in ADR-006.
 - **Backups:** While running, the bot writes a consistent SQLite snapshot
-  with `VACUUM INTO` at startup and then once every 24 hours, keeping the
-  newest seven snapshots in `backups/` next to the database. When
-  `B2_KEY_ID`, `B2_APPLICATION_KEY` and `B2_BUCKET` are set (R-016 of
+  with `VACUUM INTO` at the times of Snapshot triggers, keeping the newest
+  seven snapshots in `backups/` next to the database. When `B2_KEY_ID`,
+  `B2_APPLICATION_KEY` and `B2_BUCKET` are set (R-016 of
   `specs/002-foundations/spec.md`), after each snapshot is written the bot
   uploads a copy to the root of that private Backblaze B2 bucket under its
   local file name (`vacant-<UTC time>.db`) over the B2 Native API using the
-  Go standard library (ADR-022). A bucket lifecycle rule on the prefix
-  `vacant-` removes copies older than 30 days; the bot never deletes objects
-  from the bucket. An upload failure is logged at level error without
-  credentials, Discord user ids or job data, leaves the local snapshot in
-  place and never stops the bot. When all three B2 variables are unset, the
-  bot writes only local snapshots and logs one warning at level warn at
-  start.
+  Go standard library (ADR-022), unless uploads are blocked (see Blocked
+  uploads). An upload failure is logged at level error without credentials,
+  Discord user ids or job data, leaves the local snapshot in place and
+  never stops the bot. When all three B2 variables are unset, the bot writes
+  only local snapshots, restores nothing and logs one warning at level warn
+  at start.
+- **Empty database:** the bot never takes a snapshot, and so never uploads a
+  copy, of a database that has no setup record and no job. So an empty
+  database never becomes the newest copy.
+- **Snapshot triggers:** the bot takes a snapshot:
+  - at start;
+  - every 24 hours after the start;
+  - after a collection run that stored a new job or published at least one;
+  - after a setup record is saved;
+  - after a member filter is saved or removed;
+  - after a delivery of direct messages that sent at least one;
+  - when it receives the signal to stop.
+- **Gap between uploads:** two uploads of one process are at least 5 minutes
+  apart (a proposal), counted from the start of the last attempt, whether it
+  succeeded or failed. A trigger inside that window is held, and the
+  snapshot and its upload happen when the window ends. Several triggers held
+  in one window give one snapshot. The same gap holds between snapshots when
+  nothing is uploaded.
+- **Signal to stop:** its snapshot and upload are not held. They are a best
+  effort that takes at most 8 seconds in total (a proposal). When the bound
+  passes, the bot abandons them, logs one line at level error and stops.
+- **Bucket and key:** the key can list, read and write the files of that one
+  bucket, and cannot delete them (ADR-024). The bot never deletes objects
+  from the bucket. A lifecycle rule on the prefix `vacant-` works by the age
+  of each copy: a copy is hidden 30 days after its upload and deleted 30
+  days after it is hidden (ADR-024). The number of copies does not change
+  this.
+- **Restore at start:** when the three B2 variables are set and the database
+  file does not exist or is empty, the bot restores before it opens the
+  database and runs the migrations. Opening creates the file, which would
+  hide that it was missing, and the migrations run after the restore bring
+  an older copy up to date. A database file with content is never replaced,
+  and then the bot restores nothing.
+  - The bot lists every copy with the prefix `vacant-`, all pages of the
+    listing included, and takes the newest by name that qualifies: SQLite
+    opens it, `PRAGMA integrity_check` answers `ok`, and it holds at least
+    one setup record or one job. A copy that does not qualify is skipped for
+    the next older one.
+  - A copy reaches the path of the database only when it is complete and
+    qualifies. No journal file left beside that path is applied to it.
+  - When the bucket cannot be listed, or a download fails or cannot be
+    written to disk, the restore fails: the bot tries no older copy.
+  - When no copy qualifies or the restore fails, the bot logs one line at
+    level error without credentials, Discord user ids or job data, starts
+    with an empty database and does not stop for this.
+- **Blocked uploads:** when the restore fails, the bot takes no upload, so
+  that a new and almost empty copy never becomes the newest one. Local
+  snapshots go on.
+  - The block is a file beside the database, named as the database file plus
+    `.upload-block` (`vacant.db.upload-block` by default). The bot creates it
+    before it opens the database. So the block survives a restart and a new
+    setup. No variable holds it.
+  - While the file exists, the bot uploads nothing and logs one warning at
+    level warn at start that names the file. When the file cannot be
+    created, the bot logs one line at level error and uploads nothing until
+    it stops.
+  - A maintainer releases the block by deleting the file and restarting the
+    bot.
+  - A restore that succeeds also deletes the file. Because a file with
+    content is never replaced, a maintainer who wants the restore to run
+    again removes the database file and restarts the bot.
+  - A listing that succeeds and holds no copy that qualifies, with no failed
+    download, creates no block, so a new bucket receives its first copy. It
+    does not delete an existing block.
 - **Acceptance:** Given a restart, then published and listed jobs are not
   published or listed again. Given a posting longer than the bound of the
   summary, then no field holds its full text.
-  - Given a start, then a local snapshot is written at startup and again
-    every 24 hours, keeping the newest seven.
-  - Given a new snapshot and B2 configured, then a copy is uploaded to the
-    root of the bucket under its local name (`vacant-<UTC time>.db`) over
-    the B2 Native API (tested against a local test server, R-020).
+  - Given a database with a setup record or a job, when the bot starts, then
+    a local snapshot is written at start and again 24 hours later, and only
+    the newest seven are kept.
+  - Given a new snapshot, B2 configured and no block, then a copy is uploaded
+    to the root of the bucket under its local name (`vacant-<UTC time>.db`)
+    over the B2 Native API (tested against a local test server, R-020).
   - Given an upload failure, then an error is logged without credentials,
     Discord user ids or job data, the local snapshot stays and the bot keeps
     running.
-  - Given B2 unset at start, then local snapshots still run and one warning
-    is logged at start.
+  - Given B2 unset at start, then local snapshots still run, nothing is
+    restored and one warning is logged at start.
+  - Given a database with no setup record and no job, when any trigger
+    happens, then no snapshot is written and nothing is uploaded.
+- **Acceptance of the triggers**, each with a fake clock and a fake bucket,
+  on a database that has data and more than 5 minutes after the last upload:
+  - Given a collection run that stored a new job, or one that published a
+    job, when it ends, then one copy is uploaded.
+  - Given a collection run that stored and published nothing, when it ends,
+    then no snapshot is taken.
+  - Given a setup record or a member filter, when it is saved, then one copy
+    is uploaded.
+  - Given a member filter, when it is removed, then one copy is uploaded.
+  - Given a delivery of direct messages that sent at least one, when it ends,
+    then one copy is uploaded.
+  - Given an upload at 10:00 and two triggers at 10:01 and 10:03, then
+    nothing is uploaded before 10:05, and one copy is uploaded at 10:05.
+  - Given an upload that failed at 10:00 and a trigger at 10:01, then the
+    next attempt is at 10:05.
+  - Given an upload at 10:00 and the signal to stop at 10:01, then a copy is
+    uploaded at 10:01.
+  - Given a bucket that does not answer, when the signal to stop arrives and
+    8 seconds pass on the clock, then the bot logs one error and stops.
+- **Acceptance of the restore**, each with a fake bucket:
+  - Given no database file, or an empty one, and copies that qualify, when
+    the bot starts, then the newest by name is at the path of the database
+    before the migrations run.
+  - Given a copy made with an older schema, when it is restored, then the
+    migrations bring it up to date and its data stays.
+  - Given a database file with content, when the bot starts, then the bucket
+    is not listed and the file is not replaced.
+  - Given a newest copy that is not a valid database, or has no setup record
+    and no job, and an older one that qualifies, then the older one is
+    restored.
+  - Given more copies than one page of the listing holds, then the newest of
+    all of them is restored.
+  - Given a listing that succeeds with no copies, or with none that
+    qualifies, then one error is logged, the bot starts empty and no block is
+    created. When a setup record is then saved, a copy is uploaded.
+  - Given a listing or a download that fails, then one error is logged
+    without credentials, no partial file is at the path of the database, the
+    bot starts empty and the block is created.
+  - Given a block, when the bot restarts, a new setup record is saved and a
+    job is published, then nothing is uploaded and local snapshots are
+    written.
+  - Given a block whose file a maintainer deleted, when the bot restarts,
+    then uploads happen again.
+  - Given a block, no database file and a restore that succeeds, then the
+    block is deleted and uploads happen.
+  - Given a block, no database file and a listing with no copy that
+    qualifies, then the block stays.
+  - Given any of these cases, then the bot deletes no object of the bucket.
 
 ### R-039 — Jobs that are gone
 
@@ -457,6 +570,7 @@ adapter and no interval.
 - ADR-009 to ADR-014: TabNews, GitHub, GitLab, LinkedIn, APInfo, others.
 - ADR-015: scheduler.
 - ADR-022: off-host backup destination.
+- ADR-024: backup key that can restore.
 
 ## 6. Contracts
 

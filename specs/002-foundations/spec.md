@@ -89,8 +89,9 @@ release. Milestones: M1 and M5.
   cannot be opened or written stops the start with an error that names
   the variable. The path is not a secret.
   `B2_KEY_ID`, `B2_APPLICATION_KEY` and `B2_BUCKET` are optional together
-  and configure the off-host backup copy to a private Backblaze B2 bucket
-  (R-013 of `specs/005-collect-jobs/spec.md`, ADR-022). `B2_APPLICATION_KEY`
+  and configure the off-host backup copies to a private Backblaze B2 bucket
+  and the restore from it at start (R-013 of
+  `specs/005-collect-jobs/spec.md`, ADR-022, ADR-024). `B2_APPLICATION_KEY`
   is a secret; `B2_KEY_ID` and `B2_BUCKET` are non-empty strings. No log
   line or error ever prints `B2_KEY_ID` or `B2_APPLICATION_KEY`. When all
   three are missing or empty, configuration loads with off-host backups
