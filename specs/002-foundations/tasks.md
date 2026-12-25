@@ -126,3 +126,8 @@ numbers are filled in when the issues are created on GitHub.
 - #487
   The deploy checks that the bot connected to Discord
   Size S. Milestone M5. Blocked by: #481, #482.
+- #552
+  Architecture review and the v0.2.0 tag
+  Size S. Milestone v0.2.0. Blocked by: #102, #519, #520, #521, #522, #525,
+  #527, #528, #531, #532, #533, #534, #535, #537, #538, #545, #561, #562,
+  #563, #564, #566, #572, #589.

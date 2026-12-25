@@ -228,6 +228,10 @@ shell or in the secret store of the host.
 - `GONE_AFTER_MISSED_RUNS`. Optional. Not a secret. Positive integer (at
   least 1): consecutive successful runs of a source that miss a job before
   it is marked gone. Default: `3`.
+- `B2_KEY_ID`, `B2_APPLICATION_KEY` and `B2_BUCKET`. Optional, set all three
+  or none. The first two are secrets and are never printed. They turn on the
+  copy of each backup to Backblaze B2; see
+  [storage-backup.md](storage-backup.md).
 
 The variables `DISCORD_APPLICATION_ID`, `DISCORD_FORUM_CHANNEL_ID`,
 `MESSAGE_LOCALE` and `DISCORD_NOTIFY_ROLES` are no longer read. When any

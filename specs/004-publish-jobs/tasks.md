@@ -217,3 +217,21 @@ numbers are filled in when the issues are created on GitHub.
 - #522
   Review the pt-BR text of the pinned guide post
   Size XS. Milestone v0.2.0. Blocked by: none.
+- #545
+  Send the notification confirmation on the first filter value
+  Size S. Milestone v0.2.0. Blocked by: #520.
+- #562
+  Matched filters and separation in job direct messages
+  Size XS. Milestone v0.2.0. Blocked by: none.
+- #563
+  Show the matched filters and separate job direct messages
+  Size S. Milestone v0.2.0. Blocked by: #562.
+- #566
+  SQL does not match a stack filter outside data, AI and DBA
+  Size S. Milestone v0.2.0. Blocked by: #532.
+- #572
+  A failed setup leaves the forum tags renamed to the new locale
+  Size S. Milestone v0.2.0. Blocked by: #532.
+- #589
+  Say in /notify show that mutes alone receive nothing
+  Size XS. Milestone v0.2.0. Blocked by: #562.
