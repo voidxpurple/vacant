@@ -208,6 +208,7 @@ func TestRunWithB2ConfiguredDoesNotWarnAndUploadsStartupSnapshot(t *testing.T) {
 		"B2_APPLICATION_KEY": "b2-app-key",
 		"B2_BUCKET":          "vacant-backups",
 	})
+	seedSetupFile(t, env["DATABASE_PATH"], "guild")
 	serve := func(
 		ctx context.Context,
 		cfg config.Config,

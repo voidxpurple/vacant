@@ -61,6 +61,9 @@ func reportBackupStop(ctx context.Context, log *slog.Logger, err error) {
 
 func backupOnce(ctx context.Context, deps backupDeps) {
 	path, err := storage.Backup(ctx, deps.DB, deps.Clock, deps.Dir)
+	if errors.Is(err, storage.ErrEmptyDatabase) {
+		return
+	}
 	if err != nil {
 		deps.Log.ErrorContext(ctx, "backup failed", "error", err)
 		return
