@@ -39,6 +39,30 @@ func TestJobRepositoryPassesTheContract(t *testing.T) {
 	})
 }
 
+func TestCountJobsCountsTheStoredJobsAndReportsAFailure(t *testing.T) {
+	db := openFile(t, filepath.Join(t.TempDir(), "vacant.db"))
+	repository := storage.NewJobRepository(db, testkit.NewFakeClock(time.Date(2026, 12, 2, 8, 0, 0, 0, time.UTC)))
+	before, err := repository.CountJobs(t.Context())
+	if err != nil || before != 0 {
+		t.Fatalf("CountJobs = %d, %v; want 0", before, err)
+	}
+	job := testkit.ContractJob(t, "Go Engineer", "https://jobs.example/1")
+	if err := repository.SaveJob(t.Context(), job); err != nil {
+		t.Fatalf("SaveJob: %v", err)
+	}
+
+	after, err := repository.CountJobs(t.Context())
+
+	if err != nil || after != 1 {
+		t.Fatalf("CountJobs = %d, %v; want 1", after, err)
+	}
+	canceled, cancel := context.WithCancel(t.Context())
+	cancel()
+	if got, err := repository.CountJobs(canceled); err == nil || got != 0 {
+		t.Fatalf("CountJobs = %d, %v; want an error", got, err)
+	}
+}
+
 func storedGoneAt(tb testing.TB, db *sql.DB, fingerprint domain.Fingerprint) time.Time {
 	tb.Helper()
 	var at sql.NullInt64
