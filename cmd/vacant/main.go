@@ -100,6 +100,8 @@ type collectionRuntime struct {
 	HTTPServe   func(context.Context, string, *app.Health, *slog.Logger) error
 	B2AuthURL   string
 	B2Transport http.RoundTripper
+	BackupClock app.Clock
+	BackupSleep scheduler.Sleep
 }
 
 func defaultCollectionRuntime() collectionRuntime {
@@ -189,9 +191,12 @@ func runWith(
 		}
 	}()
 
-	records := storage.NewSetupRecords(db)
+	requests := newSnapshotRequests()
+	records := triggeringRecords{SetupRecords: storage.NewSetupRecords(db), request: requests.request}
 	repository := storage.NewJobRepository(db, clock)
 	memberFilters := storage.NewMemberFilterRepository(db, clock)
+	savedFilters := triggeringFilters{MemberFilterRepository: memberFilters, request: requests.request}
+	onRun := collectionTrigger(ctx, repository, log, requests.request)
 	var dmNotifier app.DMNotifier
 	var resultLog app.ResultLogWriter
 	stopSummaries := func() {}
@@ -221,6 +226,7 @@ func runWith(
 			GoneAfterMissedRuns: cfg.GoneAfterMissedRuns,
 			DMNotifier:          dmNotifier,
 			ResultLog:           resultLog,
+			OnRun:               onRun,
 		})
 		if err != nil {
 			log.ErrorContext(ctx, "collection stopped", "error", err)
@@ -232,10 +238,18 @@ func runWith(
 		Dir:      backupDir(cfg.DatabasePath),
 		Interval: backupInterval,
 		Keep:     backupKeep,
-		Clock:    systemClock{},
-		Sleep:    scheduler.SleepContext,
+		Clock:    runtime.BackupClock,
+		Sleep:    runtime.BackupSleep,
 		Log:      log,
 		Upload:   uploadBackup,
+		Requests: requests,
+		Signal:   ctx.Done(),
+	}
+	if backups.Clock == nil {
+		backups.Clock = systemClock{}
+	}
+	if backups.Sleep == nil {
+		backups.Sleep = scheduler.SleepContext
 	}
 	stopBackups := scheduler.Background(ctx, func(ctx context.Context) error {
 		return runBackups(ctx, backups)
@@ -258,7 +272,8 @@ func runWith(
 	log.InfoContext(ctx, "bot starting")
 	if err := serve(ctx, cfg, records, bundles, emoji, log, collect,
 		discord.WithSearchRepository(repository),
-		discord.WithMemberFilterStore(memberFilters),
+		discord.WithMemberFilterStore(savedFilters),
+		discord.WithOnDMsDelivered(requests.request),
 		discord.WithSources(sourceOptions(runtime.Entries)),
 		discord.WithLanguagePolicy(policy),
 		discord.WithClock(clock),

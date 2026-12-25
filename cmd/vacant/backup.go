@@ -17,9 +17,11 @@ import (
 )
 
 const (
-	backupFolder   = "backups"
-	backupInterval = 24 * time.Hour
-	backupKeep     = 7
+	backupFolder    = "backups"
+	backupInterval  = 24 * time.Hour
+	backupKeep      = 7
+	backupGap       = 5 * time.Minute
+	backupStopBound = 8 * time.Second
 )
 
 type backupDeps struct {
@@ -31,7 +33,13 @@ type backupDeps struct {
 	Sleep    scheduler.Sleep
 	Log      *slog.Logger
 	Upload   func(context.Context, string) error
+	Requests snapshotRequests
+	Signal   <-chan struct{}
 }
+
+type secondLater struct{ app.Clock }
+
+func (c secondLater) Now() time.Time { return c.Clock.Now().Add(time.Second) }
 
 func backupDir(databasePath string) string {
 	return filepath.Join(filepath.Dir(databasePath), backupFolder)
@@ -41,15 +49,51 @@ func runBackups(ctx context.Context, deps backupDeps) error {
 	if err := os.MkdirAll(deps.Dir, 0o700); err != nil {
 		return fmt.Errorf("backup folder: %w", err)
 	}
-	if err := ctx.Err(); err != nil {
-		return fmt.Errorf("backup wait: %w", err)
-	}
-	backupOnce(ctx, deps)
+	daily := deps.Clock.Now().Add(deps.Interval)
+	var last time.Time
+	pending := true
 	for {
-		if err := deps.Sleep(ctx, deps.Interval); err != nil {
+		if err := ctx.Err(); err != nil {
+			backupOnStop(ctx, deps)
 			return fmt.Errorf("backup wait: %w", err)
 		}
+		now := deps.Clock.Now()
+		for !now.Before(daily) {
+			daily = daily.Add(deps.Interval)
+			pending = true
+		}
+		wait := daily.Sub(now)
+		if pending {
+			held := last.Add(backupGap).Sub(now)
+			if last.IsZero() || held <= 0 {
+				deps.Requests.discard()
+				if backupOnce(ctx, deps) {
+					last = now
+				}
+				pending = false
+				continue
+			}
+			wait = min(wait, held)
+		}
+		requested, err := scheduler.SleepUnlessWoken(ctx, deps.Sleep, wait, deps.Requests)
+		if err != nil && ctx.Err() == nil {
+			return fmt.Errorf("backup wait: %w", err)
+		}
+		pending = pending || requested
+	}
+}
+
+func backupOnStop(ctx context.Context, deps backupDeps) {
+	select {
+	case <-deps.Signal:
+	default:
+		return
+	}
+	err := scheduler.RunWithin(context.WithoutCancel(ctx), deps.Sleep, backupStopBound, func(ctx context.Context) {
 		backupOnce(ctx, deps)
+	})
+	if err != nil {
+		deps.Log.ErrorContext(ctx, "backup on stop abandoned", "bound", backupStopBound, "error", err)
 	}
 }
 
@@ -84,24 +128,37 @@ func prepareOffHostBackups(
 	return storage.NewB2Uploader(b2).Upload
 }
 
-func backupOnce(ctx context.Context, deps backupDeps) {
+func backupOnce(ctx context.Context, deps backupDeps) bool {
 	path, err := storage.Backup(ctx, deps.DB, deps.Clock, deps.Dir)
+	if errors.Is(err, storage.ErrBackupTargetExists) {
+		path, err = storage.Backup(ctx, deps.DB, secondLater{deps.Clock}, deps.Dir)
+	}
 	if errors.Is(err, storage.ErrEmptyDatabase) {
-		return
+		return false
 	}
 	if err != nil {
-		deps.Log.ErrorContext(ctx, "backup failed", "error", err)
-		return
+		logBackupFailure(ctx, deps.Log, "backup failed", "error", err)
+		return true
 	}
 	deps.Log.InfoContext(ctx, "backup written", "file", filepath.Base(path))
 	if deps.Upload != nil {
 		if err := deps.Upload(ctx, path); err != nil {
-			deps.Log.ErrorContext(ctx, "backup upload failed", "file", filepath.Base(path), "error", err)
+			logBackupFailure(ctx, deps.Log, "backup upload failed", "file", filepath.Base(path), "error", err)
 		} else {
 			deps.Log.InfoContext(ctx, "backup uploaded", "file", filepath.Base(path))
 		}
 	}
+	if ctx.Err() != nil {
+		return true
+	}
 	if err := storage.PruneBackups(deps.Dir, deps.Keep); err != nil {
 		deps.Log.ErrorContext(ctx, "backup pruning failed", "error", err)
+	}
+	return true
+}
+
+func logBackupFailure(ctx context.Context, log *slog.Logger, message string, args ...any) {
+	if ctx.Err() == nil {
+		log.ErrorContext(ctx, message, args...)
 	}
 }
