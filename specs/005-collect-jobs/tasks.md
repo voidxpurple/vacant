@@ -208,3 +208,9 @@ numbers are filled in when the issues are created on GitHub.
 - #537
   Add Lever companies from the career page list
   Size XS. Milestone v0.2.0. Blocked by: none.
+- #561
+  Extract jobs from frontendbr/vagas
+  Size S. Milestone v0.2.0. Blocked by: #535.
+- #564
+  ADR-023: evaluate SponsorJobs and ZipRecruiter
+  Size S. Milestone v0.2.0. Blocked by: none.
