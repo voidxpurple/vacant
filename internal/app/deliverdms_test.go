@@ -429,6 +429,28 @@ func TestDeliverDMsPacesBetweenConsecutiveSends(t *testing.T) {
 	}
 }
 
+func TestDeliverDMsReportsOnceAPassThatSentAtLeastOne(t *testing.T) {
+	passes := 0
+	h := newDMHarness(t, app.WithOnDelivered(func() { passes++ }))
+	now := h.clock.Now()
+	h.queue.entries = []app.PendingDM{
+		{UserID: "blocked", Fingerprint: "fp-1", Title: "Go", ThreadID: "1", CreatedAt: now},
+	}
+	h.sender.errFor["blocked"] = app.ErrDMBlocked
+
+	if err := h.useCase.DeliverPending(t.Context()); err != nil || passes != 0 {
+		t.Fatalf("nothing sent: err = %v, reports = %d; want none", err, passes)
+	}
+	h.queue.entries = []app.PendingDM{
+		{UserID: "user-1", Fingerprint: "fp-1", Title: "Go", ThreadID: "1", CreatedAt: now},
+		{UserID: "user-2", Fingerprint: "fp-1", Title: "Go", ThreadID: "1", CreatedAt: now},
+	}
+
+	if err := h.useCase.DeliverPending(t.Context()); err != nil || passes != 1 {
+		t.Fatalf("two sent: err = %v, reports = %d; want one", err, passes)
+	}
+}
+
 func TestDeliverDMsSendsFewerMissingFieldsFirstThenQueueOrder(t *testing.T) {
 	h := newDMHarness(t)
 	now := h.clock.Now()

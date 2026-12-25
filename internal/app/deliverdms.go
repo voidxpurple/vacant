@@ -65,15 +65,20 @@ func WithDMPace(pace time.Duration) DeliverDMsOption {
 	}
 }
 
+func WithOnDelivered(onDelivered func()) DeliverDMsOption {
+	return func(d *DeliverDMs) { d.onDelivered = onDelivered }
+}
+
 type DeliverDMs struct {
-	queue   PendingDMStore
-	setup   SetupReader
-	bundles map[string]Messages
-	sender  JobDMSender
-	clock   Clock
-	wait    DMWait
-	logger  *slog.Logger
-	pace    time.Duration
+	queue       PendingDMStore
+	setup       SetupReader
+	bundles     map[string]Messages
+	sender      JobDMSender
+	clock       Clock
+	wait        DMWait
+	logger      *slog.Logger
+	pace        time.Duration
+	onDelivered func()
 }
 
 func NewDeliverDMs(
@@ -166,6 +171,7 @@ func (d *DeliverDMs) DeliverPending(ctx context.Context) error {
 	template := messages[MessageDMJobAlert]
 	var failures []error
 	sentAttempted := false
+	delivered := false
 	for _, dm := range pending {
 		if err := ctx.Err(); err != nil {
 			failures = append(failures, fmt.Errorf("deliver DMs: %w", err))
@@ -193,13 +199,17 @@ func (d *DeliverDMs) DeliverPending(ctx context.Context) error {
 			link = markdownLink(dm.SourceName, dm.SourceURL)
 		}
 		text := formatDMAlert(template, dm.Title, matchedFilterLines(messages, dm.Matched), link)
-		stop, err := d.deliverOne(ctx, dm, text)
+		sent, stop, err := d.deliverOne(ctx, dm, text)
+		delivered = delivered || sent
 		if err != nil {
 			failures = append(failures, err)
 		}
 		if stop {
 			break
 		}
+	}
+	if delivered && d.onDelivered != nil {
+		d.onDelivered()
 	}
 	return errors.Join(failures...)
 }
@@ -211,15 +221,20 @@ func (d *DeliverDMs) isExpired(dm PendingDM) bool {
 	return !dm.CreatedAt.Add(PendingDMRetention).After(d.clock.Now())
 }
 
-func (d *DeliverDMs) deliverOne(ctx context.Context, dm PendingDM, text string) (bool, error) {
-	err := d.sender.SendJobDM(ctx, dm.UserID, text)
+func (d *DeliverDMs) deliverOne(ctx context.Context, dm PendingDM, text string) (sent, stop bool, err error) {
+	err = d.sender.SendJobDM(ctx, dm.UserID, text)
 	if err == nil {
 		if rmErr := d.queue.SettlePendingDM(ctx, dm.UserID, dm.Fingerprint, DMDelivered); rmErr != nil {
 			d.logError(ctx, "DM sent but queue entry was not removed", dm, rmErr)
-			return false, fmt.Errorf("remove delivered pending DM: %w", rmErr)
+			return true, false, fmt.Errorf("remove delivered pending DM: %w", rmErr)
 		}
-		return false, nil
+		return true, false, nil
 	}
+	stop, err = d.handleSendFailure(ctx, dm, err)
+	return false, stop, err
+}
+
+func (d *DeliverDMs) handleSendFailure(ctx context.Context, dm PendingDM, err error) (bool, error) {
 	if errors.Is(err, ErrDMBlocked) {
 		d.logWarn(ctx, "skipping DM: member blocks direct messages", dm, nil)
 		if rmErr := d.queue.SettlePendingDM(ctx, dm.UserID, dm.Fingerprint, DMRefused); rmErr != nil {
