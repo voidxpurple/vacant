@@ -178,7 +178,8 @@ The result is one of these lines, written before `"msg":"bot starting"`:
 
 The last line gives the cause in `error`. In the last two cases the bot
 starts with an empty database and keeps running. Only a failed restore
-blocks the uploads.
+creates the upload block. A start that finds no copy to restore creates no
+block and does not delete an existing one.
 
 ## Blocked uploads
 
