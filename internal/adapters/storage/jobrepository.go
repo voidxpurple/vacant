@@ -35,6 +35,14 @@ func (r *JobRepository) IsDuplicate(ctx context.Context, fingerprint domain.Fing
 	return duplicate, nil
 }
 
+func (r *JobRepository) CountJobs(ctx context.Context) (int, error) {
+	var count int
+	if err := r.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM job").Scan(&count); err != nil {
+		return 0, fmt.Errorf("count jobs: %w", err)
+	}
+	return count, nil
+}
+
 func (r *JobRepository) SaveJob(ctx context.Context, job domain.Job) error {
 	return r.SavePending(ctx, job, nil)
 }

@@ -328,6 +328,7 @@ type collectionDeps struct {
 	GoneAfterMissedRuns int
 	DMNotifier          app.DMNotifier
 	ResultLog           app.ResultLogWriter
+	OnRun               func(context.Context, app.CollectReport)
 }
 
 func newGoneJobs(deps collectionDeps) (*app.GoneJobs, error) {
@@ -404,6 +405,9 @@ func startCollection(ctx context.Context, deps collectionDeps) error {
 	}
 	runner.Observe(func(name string, report app.CollectReport, err error) {
 		logRun(ctx, deps.Log, name, report, err)
+		if deps.OnRun != nil {
+			deps.OnRun(ctx, report)
+		}
 	})
 	if err := runner.Run(ctx); err != nil {
 		return fmt.Errorf("collection: %w", err)

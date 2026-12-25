@@ -26,8 +26,9 @@ Decided:
 - A snapshot is never overwritten. SQLite needs the target to be a file
   that does not exist or is empty [S1], and `Backup` returns
   `ErrBackupTargetExists` when the file is not empty.
-- The bot takes a snapshot at startup and then every 24 hours while it runs,
-  and keeps the newest seven (`cmd/vacant/backup.go`).
+- The bot takes a snapshot at startup, every 24 hours, after each event that
+  changes data and when it is told to stop (Snapshot triggers of R-013), and
+  keeps the newest seven (`cmd/vacant/backup.go`).
 - A copy of each snapshot is uploaded outside the host over the Backblaze B2
   Native API when `B2_KEY_ID`, `B2_APPLICATION_KEY` and `B2_BUCKET` are set
   (ADR-006, ADR-017, ADR-022).
@@ -54,6 +55,12 @@ database, and creates that folder with the mode 0700. On Discloud that is
 
 1. The bot takes the first snapshot at startup, and then one every 24 hours.
    A restart triggers a fresh snapshot at start and resets the 24 hour timer.
+   It also takes one after a collection run that stored or published a job,
+   after a setup record is saved, after a member filter is saved or removed,
+   and after a delivery that sent a direct message. Two snapshots are at
+   least 5 minutes apart, so an event inside that time is held until it ends.
+   The signal to stop is not held: its snapshot and upload have 8 seconds,
+   and past that the bot logs `"msg":"backup on stop abandoned"`.
 2. Each snapshot gives the log line `"msg":"backup written"` with the file
    name. A failure gives `"msg":"backup failed"`. After a failure, the
    folder may hold a partial file with the name of that snapshot. Delete it

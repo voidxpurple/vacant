@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http/httptest"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -125,8 +126,9 @@ func runUntilSummary(
 	if code != 0 {
 		t.Fatalf("code = %d, output:\n%s", code, out.String())
 	}
+	clockValues := regexp.MustCompile(`"(time|file)":"[^"]*"`)
 	for _, userID := range []string{"1001", "1002"} {
-		if strings.Contains(out.String()+summary, userID) {
+		if strings.Contains(clockValues.ReplaceAllString(out.String(), "")+summary, userID) {
 			t.Fatalf("user id %s leaked in %q or %s", userID, summary, out.String())
 		}
 	}

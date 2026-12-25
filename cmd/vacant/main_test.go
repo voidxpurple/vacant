@@ -103,7 +103,7 @@ func TestRunInvalidGoneAfterMissedRunsStopsTheStartAndNamesIt(t *testing.T) {
 	}
 }
 
-func localB2Server(t *testing.T, bucketName string, uploaded chan<- string) *httptest.Server {
+func localB2Server(t *testing.T, uploaded chan<- string) *httptest.Server {
 	t.Helper()
 	var srv *httptest.Server
 	srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -117,7 +117,7 @@ func localB2Server(t *testing.T, bucketName string, uploaded chan<- string) *htt
 						"apiUrl":      srv.URL,
 						"downloadUrl": srv.URL,
 						"allowed": map[string]any{
-							"buckets": []map[string]string{{"id": "b-1", "name": bucketName}},
+							"buckets": []map[string]string{{"id": "b-1", "name": "vacant-backups"}},
 						},
 					},
 				},
@@ -155,7 +155,7 @@ func localB2Server(t *testing.T, bucketName string, uploaded chan<- string) *htt
 
 func TestRunWithRemovedVariablesWarnsOnceNamingThemAndNoValue(t *testing.T) {
 	const value = "value-that-must-not-leak"
-	srv := localB2Server(t, "vacant-backups", nil)
+	srv := localB2Server(t, nil)
 	rt := defaultCollectionRuntime()
 	rt.B2AuthURL = srv.URL + "/b2api/v4/b2_authorize_account"
 	rt.B2Transport = srv.Client().Transport
@@ -205,7 +205,7 @@ func TestRunWithB2UnsetWarnsOnceAtStart(t *testing.T) {
 
 func TestRunWithB2ConfiguredDoesNotWarnAndUploadsStartupSnapshot(t *testing.T) {
 	uploaded := make(chan string, 1)
-	srv := localB2Server(t, "vacant-backups", uploaded)
+	srv := localB2Server(t, uploaded)
 	rt := defaultCollectionRuntime()
 	rt.B2AuthURL = srv.URL + "/b2api/v4/b2_authorize_account"
 	rt.B2Transport = srv.Client().Transport
@@ -345,7 +345,7 @@ func (s *messageSignal) String() string {
 
 func TestRunWithAnUploadBlockWritesSnapshotsAndUploadsNothing(t *testing.T) {
 	uploaded := make(chan string, 1)
-	srv := localB2Server(t, "vacant-backups", uploaded)
+	srv := localB2Server(t, uploaded)
 	rt := defaultCollectionRuntime()
 	rt.B2AuthURL = srv.URL + "/b2api/v4/b2_authorize_account"
 	rt.B2Transport = srv.Client().Transport
