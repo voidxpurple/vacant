@@ -84,16 +84,17 @@ expired key would stop backup and restore without anyone asking for it.
 - **Object Lock:** off. It cannot be turned off once on [S8], and the bot
   has no delete right for it to restrain.
 - **Lifecycle rule:** prefix `vacant-`,
-  `daysFromUploadingToHiding` 30 and `daysFromHidingToDeleting` 7 [S9].
+  `daysFromUploadingToHiding` 30 and `daysFromHidingToDeleting` 30 [S9].
 
 The rule works by the age of each copy, not by a count, so it holds however
 many copies a day brings. A copy is listed for 30 days, then hidden, and
-deleted 7 days later. The 7 days give a maintainer time to recover copies
-that a leaked key has hidden. Rules run once a day [S9].
+deleted 30 days later, so it is stored for about 60 days. The second 30 days
+give a maintainer time to recover copies that a leaked key has hidden. Rules
+run once a day [S9].
 
 The rule also hides the newest copy. A bot that uploads nothing for more
-than 30 days finds no copy to restore, and has 7 days to recover one by
-hand.
+than 30 days finds no copy to restore, and a maintainer has 30 more days to
+recover one by hand.
 
 ### Copies per day
 
@@ -103,9 +104,9 @@ sources, only runs that change data count, and runs close together share one
 upload. The 5 minute gap bounds the timed and event copies at 288 per day;
 copies at the signal to stop come on top.
 
-With 37 days stored, 50 copies a day is about 1850 copies, which fits in
-10 GB while a copy averages under 5 MB. At 288 a day the average must stay
-under 0.9 MB.
+With 60 days stored, 50 copies a day is about 3000 copies, which fits in
+10 GB while a copy averages under 3.3 MB. At 288 a day the average must stay
+under 0.57 MB.
 
 ### Cost
 
@@ -124,12 +125,17 @@ Someone who holds the key can, in this one bucket:
 
 - **read every copy**, including hidden ones, which means job data, the
   setup record and the Discord user ids of members with filters or pending
-  messages;
+  messages, for as long as each copy is stored, about 60 days;
 - **upload a forged copy** with a newer name, which the next restore would
   take, so the forger chooses the setup record, the member filters and the
   publication history of the bot;
+- **send direct messages through the bot**: a forged copy can fill
+  `pending_dm`, so after a restore the bot sends direct messages with an
+  attacker-chosen title and link to member ids. The forger marks the job
+  `listed`, so that the link is the one in the copy, and dates the rows so
+  that they are not older than the 24 hours after which the bot drops them;
 - **hide the copies**, so that a restore finds none until a maintainer
-  recovers them, within the 7 days above [S12];
+  recovers them, within the 30 days above [S12];
 - **fill the free storage or use up the daily caps**, so that uploads and
   restores fail.
 
@@ -145,8 +151,32 @@ maintainer does this:
 - on any doubt, deletes the key, which cannot be undone, and creates a new
   one [S5];
 - then removes the copies the bot did not write and unhides the good ones,
-  with a maintainer credential, before the next deploy;
+  with a maintainer credential, before the next deploy, telling them apart
+  as below;
 - treats the user ids in the copies as exposed.
+
+### Telling forged copies apart
+
+The maintainer lists the file versions of the bucket, which gives each
+version its name, id, action and upload time in UTC [S13], and compares them
+with the `backup uploaded` lines of the bot log. Each line has its own time
+and names the file in `file`.
+
+- A genuine copy has a line with its name, and an upload time close to the
+  time of that line.
+- A version whose name has no line is suspect.
+- A second version under a logged name is suspect unless its upload time
+  matches the line. A forger can reuse a real name, so a matching name alone
+  proves nothing.
+- A hide marker on a copy younger than 30 days was not made by the lifecycle
+  rule.
+
+A missing line is not proof of forgery: an upload that reached the bucket but
+whose answer was lost is logged as `backup upload failed`. A copy older than
+the log that is left cannot be checked this way, so save the log before a
+deploy that may discard it. A host that is itself compromised can also write
+false log lines. Before the next deploy, no copy that cannot be confirmed
+stays where a restore would take it.
 
 ## Consequences
 
@@ -154,7 +184,7 @@ maintainer does this:
 - Harder: the host now holds a key that reads every copy, and a restore
   trusts what is in the bucket.
 - Watch: the size of a snapshot against the limits under "Copies per day".
-  Lower the 30 days if it grows.
+  Lower the two 30 day values if it grows.
 - Watch: the new bucket starts empty. The maintainer uploads the newest copy
   from the old bucket before the first deploy that relies on the restore,
   then deletes the old write-only key.
@@ -204,3 +234,5 @@ Accessed 2026-12-25.
   <https://www.backblaze.com/cloud-storage/transaction-pricing>
 - [S12] Backblaze, `b2_hide_file`:
   <https://www.backblaze.com/apidocs/b2-hide-file>
+- [S13] Backblaze, `b2_list_file_versions`:
+  <https://www.backblaze.com/apidocs/b2-list-file-versions>
