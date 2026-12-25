@@ -276,6 +276,8 @@ func TestRestoreTakesTheNewestCopyThatQualifies(t *testing.T) {
 		"truncated database": setupCopy(t, "newer")[:200],
 		"foreign database":   foreignCopy(t),
 		"no bytes":           {},
+		"corrupt database":   patchedCopy(t, 100, 0xff),
+		"failed integrity":   unsoundCopy(t),
 	}
 	for name, newest := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -291,8 +293,61 @@ func TestRestoreTakesTheNewestCopyThatQualifies(t *testing.T) {
 			}
 			rig.assertFolder(t, "vacant.db")
 			rig.assertGuild(t, "older")
-			rig.assertLevels(t, 0, 0)
+			rig.assertLevels(t, 0, 1)
+			rig.assertSkipped(t, newerName)
 		})
+	}
+}
+
+func (r *restoreRig) assertSkipped(t *testing.T, names ...string) {
+	t.Helper()
+	got := r.logs.String()
+	for _, name := range names {
+		if n := strings.Count(got, `"file":"`+name+`"`); n != 1 {
+			t.Errorf("lines naming %s = %d, want 1:\n%s", name, n, got)
+		}
+	}
+}
+
+func patchedCopy(t *testing.T, offset int, value byte) []byte {
+	t.Helper()
+	content := setupCopy(t, "newer")
+	content[offset] = value
+	return content
+}
+
+func unsoundCopy(t *testing.T) []byte {
+	t.Helper()
+	return databaseBytes(t, func(db *sql.DB) {
+		execAll(t, db,
+			"INSERT INTO setup (guild_id, forum_id, locale) VALUES ('newer', 'forum', 'en')",
+			"CREATE TABLE checked (value)",
+			"INSERT INTO checked VALUES (NULL)",
+			"PRAGMA writable_schema = ON",
+			"UPDATE sqlite_master SET sql = 'CREATE TABLE checked (value NOT NULL)' WHERE name = 'checked'")
+	})
+}
+
+func TestRestoreFailsWhenACopyCannotBeChecked(t *testing.T) {
+	const schemaFormatByte, unsupportedFormat = 47, 5
+	bucket := newFakeBucket(map[string][]byte{
+		olderName: setupCopy(t, "older"),
+		newerName: patchedCopy(t, schemaFormatByte, unsupportedFormat),
+	})
+	rig := newRestoreRig(t, bucket)
+
+	allowed := rig.restore()
+
+	if allowed {
+		t.Fatal("allowed = true, want uploads blocked")
+	}
+	rig.assertFolder(t, "vacant.db.upload-block")
+	rig.assertLevels(t, 1, 1)
+	if want := []string{newerName}; !slices.Equal(bucket.downloadNames, want) {
+		t.Errorf("downloads = %v, want %v", bucket.downloadNames, want)
+	}
+	if !strings.Contains(rig.logs.String(), "unsupported file format") {
+		t.Errorf("logs do not give the cause: %s", rig.logs)
 	}
 }
 
@@ -487,7 +542,10 @@ func TestRestoreWithoutAQualifyingCopyDoesNotBlock(t *testing.T) {
 				t.Fatal("allowed = false, want uploads")
 			}
 			rig.assertFolder(t)
-			rig.assertLevels(t, 1, 0)
+			rig.assertLevels(t, 1, len(copies))
+			for copyName := range copies {
+				rig.assertSkipped(t, copyName)
+			}
 		})
 	}
 }
