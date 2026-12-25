@@ -103,9 +103,10 @@ from `internal/adapters/config/config.go`. Do not invent others.
   the dashboard unless the path stays under `/home/discloud`; anything else
   is lost on a rebuild (ADR-017).
 - `B2_KEY_ID`, `B2_APPLICATION_KEY` and `B2_BUCKET` are optional together and
-  enable off-host backup uploads to Backblaze B2 (see
-  [storage-backup.md][backup]). Set all three or leave all three unset;
-  setting only one or two stops the bot at start.
+  enable off-host backup uploads to Backblaze B2 and the restore at start
+  (see [storage-backup.md][backup], which gives the rights the key needs).
+  Set all three or leave all three unset; setting only one or two stops the
+  bot at start.
 - `DISCORD_APPLICATION_ID`, `DISCORD_FORUM_CHANNEL_ID`,
   `DISCORD_NOTIFY_ROLES` and `MESSAGE_LOCALE` are removed variables. The
   configuration code reports them when they are set, so leave them out.
@@ -185,7 +186,13 @@ The evidence is the setup record. The `/vacant setup` command stores the
 forum in the database, and at start the bot reads that record (`ReadSetup`
 in `internal/adapters/discord/bot.go`).
 
-Check:
+With the three B2 variables set, a lost database is restored at start, so a
+setup record that is still there does not prove that the file stayed. Before
+you record "survived", check that the log of that start has no
+`"msg":"database restored"` line. That line means the file was lost.
+
+Check (in a server set to Portuguese, the commands are `/vacant configurar`
+and `/vacant previa`):
 
 1. Let the bot run, then run `/vacant setup` on the test server with a forum
    channel. The bot answers that the setup is done. The text of the answer
@@ -214,8 +221,7 @@ still work without a new `/vacant setup`. A change of host is recorded
 when it happens.
 
 If the "not set up" message comes back on any check, record which event
-lost `/home/discloud` and restore the latest snapshot from `<bucket>` as
-[storage-backup.md][backup] says.
+lost `/home/discloud` and follow "If the setup is asked for again" below.
 
 Second proof: note a job that the bot published on the test server, repeat
 the restart and upload checks, and confirm that the next collection does not
@@ -225,6 +231,55 @@ If `/home/discloud` is ephemeral across deploys or host changes, off-host
 backups in `<bucket>` (ADR-022) are required before going live, or ADR-017
 must be revisited (Render paid or Fly.io). Tell a maintainer in the session
 or on the issue.
+
+#### Test that a deploy keeps the data
+
+Result: **Not observed yet.** Change this only when the maintainer has run
+the test and said the result.
+
+Before the test, the three B2 variables are set, the key and the bucket are
+as [storage-backup.md][backup] says, and the log has no
+`"msg":"backup uploads are blocked until this file is deleted"` line.
+
+1. **Note that the bot is set up.** `/vacant preview` answers with a sample
+   post. Check that the log has a `"msg":"backup uploaded"` line later than
+   the setup, and write down its `file`. After a setup, the upload can take
+   up to 5 minutes.
+2. **Deploy.** Upload a new zip by hand, or let the automatic deploy run.
+3. **Check the log.** Before the last `"msg":"bot starting"` line there must
+   be `"msg":"database restored"`, with a `file` at least as new as the one
+   you wrote down.
+4. **Check the setup.** `/vacant preview` answers with the sample post, and
+   nobody is asked to run `/vacant setup` (`/vacant configurar`) again.
+
+Pass: both checks of steps 3 and 4. If the setup is there but the log has no
+restore line, the database file survived the deploy. The data was kept, but
+the restore was not tested: record that, and do not count it as a pass of the
+restore.
+
+#### If the setup is asked for again
+
+Do not run `/vacant setup` yet: a new setup on an empty database can upload
+a copy that becomes the newest one. Save the log, then read the lines before
+the last `"msg":"bot starting"`:
+
+| Log line                             | What to do                        |
+| ------------------------------------ | --------------------------------- |
+| `restore failed; ...`                | Fix the cause in `error`          |
+| `no copy to restore; ...`            | Check `B2_BUCKET` and the copies  |
+| `off-host backups disabled; ...`     | Set the three variables           |
+| `database restored`                  | Check which copy `file` names     |
+| none of these                        | The file was not missing or empty |
+
+- After a failed restore, follow "Blocked uploads" in
+  [storage-backup.md][backup].
+- For copies hidden by age or a restored copy without the setup, follow
+  "Manual restore" there.
+- The restore runs again only when the database file is missing or empty. An
+  earlier start may have created it, so a restart alone may not be enough.
+
+Tell a maintainer which line you found, without any key, bucket name or
+snapshot content.
 
 ### 5.2 The gateway connection stays up for 24 hours
 
@@ -290,11 +345,12 @@ maintainers can read and that is not the Discloud account:
   the GitHub variable `DISCLOUD_APP_ID` and the private place of the owner
   hold it;
 - the restore steps: create a Discloud account, build the zip (section 1),
-  upload it (section 2), set the variables (section 3), restore the latest
-  snapshot as [storage-backup.md][backup] says, and run the checklist again;
-- the backup destination is a private Backblaze B2 bucket `<bucket>`
-  readable by only one maintainer for now, with a 30 day lifecycle rule
-  on the prefix `vacant-` ([storage-backup.md][backup], ADR-022);
+  upload it (section 2), set all the variables at once, including the three
+  B2 ones (section 3), so that the first start restores the newest copy, check
+  the log as [storage-backup.md][backup] says, and run the checklist again;
+- the backup destination is a private Backblaze B2 bucket `<bucket>` that one
+  maintainer manages, where a copy is hidden after 30 days and deleted 30
+  days later ([storage-backup.md][backup], ADR-022, ADR-024);
 - the date of the last monthly check.
 
 This runbook does not name the private place or `<bucket>`. The maintainers
