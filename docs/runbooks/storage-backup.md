@@ -164,14 +164,26 @@ content is never replaced, and then there is no log line about a restore.
 It lists every copy with the prefix `vacant-` and tries them from the newest
 name to the oldest. It takes the first that SQLite opens, whose
 `PRAGMA integrity_check` answers `ok` and that holds a setup record or a
-job. A copy that does not qualify is skipped without a log line. A hidden
-copy is not listed. When a listing or a download fails, the bot tries no
-older copy. Each request to B2 has 30 seconds.
+job. A hidden copy is not listed. Each request to B2 has 30 seconds.
 
-The result is one of these lines, written before `"msg":"bot starting"`:
+A copy that does not qualify has one of two outcomes:
+
+- It is proven bad: SQLite reports that it is not a database or is corrupt,
+  `PRAGMA integrity_check` answers other than `ok`, or it holds no setup
+  record and no job. The bot logs a warning with its name and tries the next
+  older copy.
+- It cannot be checked: the check gives any other error, such as a read
+  error. The restore fails and the bot tries no older copy, because this one
+  may be good.
+
+A failed listing or download also fails the restore.
+
+The log has these lines, written before `"msg":"bot starting"`. There is one
+warning for each skipped copy and then one line with the result:
 
 | Level | `msg`                                                 |
 | ----- | ----------------------------------------------------- |
+| warn  | `copy skipped; it does not qualify`, with `file`      |
 | info  | `database restored`, with the copy name in `file`     |
 | error | `no copy to restore; starting with an empty database` |
 | error | `restore failed; starting with an empty database`     |
@@ -203,6 +215,9 @@ To release it:
 
 1. Read the `error` field of the restore line and fix the cause, such as a
    wrong variable, a missing right of the key or a daily cap of the account.
+   An `error` that starts with `restore: check` names a copy that could not
+   be checked. If a new restore gives it again, use
+   [Manual restore](#manual-restore).
 2. Decide which data to keep. The bot has run on an empty database since the
    failure, and this database has content now, so a plain restart restores
    nothing.

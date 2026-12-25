@@ -11,6 +11,9 @@ import (
 	"path/filepath"
 	"slices"
 
+	"modernc.org/sqlite"
+	sqlite3 "modernc.org/sqlite/lib"
+
 	"vacant/internal/app"
 )
 
@@ -30,7 +33,7 @@ func RestoreAtStart(
 	block := path + uploadBlockSuffix
 	if needsRestore(path) {
 		temp := path + restoreTempSuffix + clock.Now().UTC().Format(backupNameLayout)
-		name, err := restoreNewest(ctx, NewB2Uploader(cfg), path, temp)
+		name, err := restoreNewest(ctx, NewB2Uploader(cfg), path, temp, log)
 		switch {
 		case err != nil:
 			log.ErrorContext(ctx, "restore failed; starting with an empty database", "error", err)
@@ -86,7 +89,12 @@ func createUploadBlock(block string) (retErr error) {
 	return nil
 }
 
-func restoreNewest(ctx context.Context, client *B2Uploader, path, temp string) (restored string, retErr error) {
+func restoreNewest(
+	ctx context.Context,
+	client *B2Uploader,
+	path, temp string,
+	log *slog.Logger,
+) (restored string, retErr error) {
 	auth, err := client.authorize(ctx)
 	if err != nil {
 		return "", err
@@ -106,9 +114,15 @@ func restoreNewest(ctx context.Context, client *B2Uploader, path, temp string) (
 		if err := downloadCopy(ctx, client, auth, name, dir, filepath.Base(temp)); err != nil {
 			return "", errors.Join(err, removeIfPresent(dir, filepath.Base(temp)))
 		}
-		if qualifies(ctx, temp) {
+		good, err := qualifies(ctx, temp)
+		if err != nil {
+			err = fmt.Errorf("restore: check %s: %w", name, err)
+			return "", errors.Join(err, removeIfPresent(dir, filepath.Base(temp)))
+		}
+		if good {
 			return name, publishCopy(dir, filepath.Base(temp), filepath.Base(path))
 		}
+		log.WarnContext(ctx, "copy skipped; it does not qualify", "file", name)
 		if err := removeIfPresent(dir, filepath.Base(temp)); err != nil {
 			return "", err
 		}
@@ -141,16 +155,39 @@ func downloadCopy(
 	return nil
 }
 
-func qualifies(ctx context.Context, path string) bool {
+func qualifies(ctx context.Context, path string) (bool, error) {
 	db, err := sql.Open("sqlite", DSN(path)+"?immutable=1")
 	if err != nil {
+		return false, fmt.Errorf("open: %w", err)
+	}
+	holds, checkErr := soundWithData(ctx, db)
+	if provenBad(checkErr) {
+		holds, checkErr = false, nil
+	}
+	if err := errors.Join(checkErr, db.Close()); err != nil {
+		return false, err
+	}
+	return holds, nil
+}
+
+func soundWithData(ctx context.Context, db *sql.DB) (bool, error) {
+	var integrity string
+	if err := db.QueryRowContext(ctx, "PRAGMA integrity_check").Scan(&integrity); err != nil {
+		return false, fmt.Errorf("integrity check: %w", err)
+	}
+	if integrity != "ok" {
+		return false, nil
+	}
+	return holdsData(ctx, db)
+}
+
+func provenBad(err error) bool {
+	var sqliteErr *sqlite.Error
+	if !errors.As(err, &sqliteErr) {
 		return false
 	}
-	var integrity string
-	checkErr := db.QueryRowContext(ctx, "PRAGMA integrity_check").Scan(&integrity)
-	holds, holdsErr := holdsData(ctx, db)
-	closeErr := db.Close()
-	return errors.Join(checkErr, holdsErr, closeErr) == nil && integrity == "ok" && holds
+	code := sqliteErr.Code() & 0xff
+	return code == sqlite3.SQLITE_CORRUPT || code == sqlite3.SQLITE_NOTADB
 }
 
 func publishCopy(dir *os.Root, temp, database string) error {
