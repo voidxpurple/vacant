@@ -1,9 +1,11 @@
 package scheduler_test
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"slices"
 	"testing"
 	"testing/synctest"
@@ -25,20 +27,37 @@ type run struct {
 }
 
 type harness struct {
-	clock  *testkit.FakeClock
-	runs   []run
-	cancel context.CancelFunc
-	ctx    context.Context
-	limit  int
+	clock    *testkit.FakeClock
+	lastRuns *testkit.FakeLastRuns
+	logs     bytes.Buffer
+	runs     []run
+	cancel   context.CancelFunc
+	ctx      context.Context
+	limit    int
 }
 
 func newHarness(limit int) *harness {
-	ctx, cancel := context.WithCancel(context.Background())
-	return &harness{
-		clock:  testkit.NewFakeClock(start),
-		cancel: cancel,
-		ctx:    ctx,
-		limit:  limit,
+	h := &harness{
+		clock:    testkit.NewFakeClock(start),
+		lastRuns: testkit.NewFakeLastRuns(),
+	}
+	h.restart(limit)
+	return h
+}
+
+func (h *harness) restart(limit int) {
+	h.ctx, h.cancel = context.WithCancel(context.Background())
+	h.limit = limit
+}
+
+func (h *harness) log() *slog.Logger {
+	return slog.New(slog.NewJSONHandler(&h.logs, nil))
+}
+
+func (h *harness) seedAtStart(t *testing.T, names ...string) {
+	t.Helper()
+	for _, name := range names {
+		h.seed(t, name, start)
 	}
 }
 
@@ -76,7 +95,7 @@ func (h *harness) source(name string, interval time.Duration, results ...app.Col
 
 func (h *harness) build(t *testing.T, random func() float64, sources ...scheduler.Source) *scheduler.Scheduler {
 	t.Helper()
-	s, err := scheduler.New(h.clock, h.sleep, random, sources)
+	s, err := scheduler.New(h.clock, h.sleep, random, h.lastRuns, h.log(), sources)
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
@@ -118,22 +137,11 @@ func TestSourcesRunAtTheirOwnTimes(t *testing.T) {
 	if err := s.Run(h.ctx); err != nil {
 		t.Fatalf("Run: %v", err)
 	}
-	if got, want := offsets(h, "fast"), []time.Duration{time.Hour, 2 * time.Hour, 3 * time.Hour, 4 * time.Hour}; !equal(got, want) {
+	if got, want := offsets(h, "fast"), []time.Duration{0, time.Hour, 2 * time.Hour}; !equal(got, want) {
 		t.Errorf("fast ran at %v, want %v", got, want)
 	}
-	if got, want := offsets(h, "slow"), []time.Duration{2 * time.Hour}; !equal(got, want) {
+	if got, want := offsets(h, "slow"), []time.Duration{0, 2 * time.Hour}; !equal(got, want) {
 		t.Errorf("slow ran at %v, want %v", got, want)
-	}
-}
-
-func TestNoSourceRunsBeforeOneInterval(t *testing.T) {
-	h := newHarness(1)
-	s := h.build(t, lowest, h.source("a", time.Hour))
-	if err := s.Run(h.ctx); err != nil {
-		t.Fatalf("Run: %v", err)
-	}
-	if got := h.runs[0].at.Sub(start); got != time.Hour {
-		t.Errorf("first run after %v, want 1h", got)
 	}
 }
 
@@ -143,7 +151,7 @@ func TestDeclaredNoIntervalRunsEveryHour(t *testing.T) {
 	if err := s.Run(h.ctx); err != nil {
 		t.Fatalf("Run: %v", err)
 	}
-	if got, want := offsets(h, "a"), []time.Duration{time.Hour, 2 * time.Hour}; !equal(got, want) {
+	if got, want := offsets(h, "a"), []time.Duration{0, time.Hour}; !equal(got, want) {
 		t.Errorf("ran at %v, want %v", got, want)
 	}
 }
@@ -159,7 +167,7 @@ func TestIntervalBelowOneHourIsAnErrorAndRunsNothing(t *testing.T) {
 }
 
 func rejects(h *harness, sources ...scheduler.Source) bool {
-	s, err := scheduler.New(h.clock, h.sleep, lowest, sources)
+	s, err := scheduler.New(h.clock, h.sleep, lowest, h.lastRuns, h.log(), sources)
 	return err != nil && s == nil
 }
 
@@ -191,13 +199,13 @@ func TestJitterAfterSuccessIsBetweenZeroAndTenPercent(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			h := newHarness(1)
+			h := newHarness(2)
 			s := h.build(t, tt.random, h.source("a", time.Hour))
 			if err := s.Run(h.ctx); err != nil {
 				t.Fatalf("Run: %v", err)
 			}
-			if got := h.runs[0].at.Sub(start); got != tt.want {
-				t.Errorf("first run after %v, want %v", got, tt.want)
+			if got := h.runs[1].at.Sub(h.runs[0].at); got != tt.want {
+				t.Errorf("delay after a success %v, want %v", got, tt.want)
 			}
 		})
 	}
@@ -295,7 +303,7 @@ func TestPublishFailureAloneKeepsTheInterval(t *testing.T) {
 	if err := s.Run(h.ctx); err != nil {
 		t.Fatalf("Run: %v", err)
 	}
-	if got, want := offsets(h, "a"), []time.Duration{time.Hour, 2 * time.Hour, 3 * time.Hour}; !equal(got, want) {
+	if got, want := offsets(h, "a"), []time.Duration{0, time.Hour, 2 * time.Hour}; !equal(got, want) {
 		t.Errorf("ran at %v, want %v", got, want)
 	}
 }
@@ -311,6 +319,7 @@ func TestEarliestDueRunsFirstAfterALongRun(t *testing.T) {
 			return succeeded(), nil
 		},
 	}
+	h.seedAtStart(t, "a", "b")
 	s := h.build(t, lowest, h.source("b", time.Hour), long)
 	if err := s.Run(h.ctx); err != nil {
 		t.Fatalf("Run: %v", err)
@@ -335,7 +344,7 @@ func TestLongRunDelaysTheOthersAndDelayCountsFromItsEnd(t *testing.T) {
 	if err := s.Run(h.ctx); err != nil {
 		t.Fatalf("Run: %v", err)
 	}
-	if got, want := offsets(h, "a")[:2], []time.Duration{time.Hour, 2*time.Hour + 30*time.Minute}; !equal(got, want) {
+	if got, want := offsets(h, "a")[:2], []time.Duration{0, time.Hour + 30*time.Minute}; !equal(got, want) {
 		t.Errorf("ran at %v, want %v", got, want)
 	}
 }
@@ -362,6 +371,7 @@ func TestSourcesDueDuringARunKeepTheEarliestFirst(t *testing.T) {
 			return succeeded(), nil
 		},
 	}
+	h.seedAtStart(t, "a", "b", "c")
 	s := h.build(t, lowest,
 		h.source("a", 2*time.Hour),
 		h.source("b", 90*time.Minute),
@@ -424,10 +434,10 @@ func TestCancelledRunDoesNotCountAsAFailure(t *testing.T) {
 }
 
 func TestSleepErrorWithLiveContextIsReturned(t *testing.T) {
-	h := newHarness(1)
+	h := newHarness(2)
 	boom := errors.New("sleep broke")
 	s, err := scheduler.New(h.clock, func(context.Context, time.Duration) error { return boom }, lowest,
-		[]scheduler.Source{h.source("a", time.Hour)})
+		h.lastRuns, h.log(), []scheduler.Source{h.source("a", time.Hour)})
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
@@ -456,7 +466,7 @@ func TestRunErrorIsObservedAndDoesNotCountAsFailure(t *testing.T) {
 	if len(seen) != 3 || !errors.Is(seen[0], boom) {
 		t.Errorf("observed %v, want three %v", seen, boom)
 	}
-	if got, want := offsets(h, "a"), []time.Duration{time.Hour, 2 * time.Hour, 3 * time.Hour}; !equal(got, want) {
+	if got, want := offsets(h, "a"), []time.Duration{0, time.Hour, 2 * time.Hour}; !equal(got, want) {
 		t.Errorf("ran at %v, want %v", got, want)
 	}
 }

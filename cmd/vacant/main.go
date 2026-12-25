@@ -220,6 +220,7 @@ func runWith(
 			Clock:      clock,
 			Sleep:      runtime.Sleep,
 			Random:     runtime.Random,
+			LastRuns:   storage.NewCollectionRuns(db),
 			Log:        log,
 
 			GonePoster:          gone,

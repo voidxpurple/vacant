@@ -442,4 +442,8 @@ func TestCompositionRootClosesPostWhenStatusGoneSourceReportsJobClosed(t *testin
 	if err != nil || len(pending) != 0 {
 		t.Fatalf("PendingGoneActions = %+v, %v; want none (done)", pending, err)
 	}
+	ranAt, found, err := storage.NewCollectionRuns(db).ReadLastRun(t.Context(), "fake-status")
+	if err != nil || !found {
+		t.Fatalf("ReadLastRun = %v, %v, %v; want the run recorded in the database", ranAt, found, err)
+	}
 }

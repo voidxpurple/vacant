@@ -65,6 +65,7 @@ func TestAChangeOfLocaleReachesTheNextPublishWithoutARestart(t *testing.T) {
 		Clock:      clock,
 		Sleep:      scheduler.Sleep(sleep),
 		Random:     func() float64 { return 0 },
+		LastRuns:   memoryRuns{},
 		Log:        slog.New(slog.DiscardHandler),
 	})
 

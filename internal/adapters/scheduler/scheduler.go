@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"sort"
 	"time"
 
@@ -41,12 +42,21 @@ type Scheduler struct {
 	clock    app.Clock
 	sleep    Sleep
 	random   Random
+	runs     app.LastRunStore
+	log      *slog.Logger
 	cap      time.Duration
 	observer Observer
 	entries  []*entry
 }
 
-func New(clock app.Clock, sleep Sleep, random Random, sources []Source) (*Scheduler, error) {
+func New(
+	clock app.Clock,
+	sleep Sleep,
+	random Random,
+	runs app.LastRunStore,
+	log *slog.Logger,
+	sources []Source,
+) (*Scheduler, error) {
 	entries := make([]*entry, 0, len(sources))
 	names := map[string]bool{}
 	largest := time.Duration(0)
@@ -77,6 +87,8 @@ func New(clock app.Clock, sleep Sleep, random Random, sources []Source) (*Schedu
 		clock:   clock,
 		sleep:   sleep,
 		random:  random,
+		runs:    runs,
+		log:     log,
 		cap:     min(BackoffCap, largest),
 		entries: entries,
 	}, nil
@@ -87,9 +99,12 @@ func (s *Scheduler) Observe(observer Observer) {
 }
 
 func (s *Scheduler) Run(ctx context.Context) error {
-	now := s.clock.Now()
+	start := s.clock.Now()
 	for _, e := range s.entries {
-		e.due = now.Add(s.delay(e.interval, false))
+		if stopped(ctx) {
+			return nil
+		}
+		e.due = s.firstDue(ctx, e, start)
 	}
 	for {
 		if stopped(ctx) || len(s.entries) == 0 {
@@ -105,7 +120,11 @@ func (s *Scheduler) Run(ctx context.Context) error {
 		if stopped(ctx) {
 			return nil
 		}
+		s.recordRun(ctx, next.source.Name)
 		report, err := next.source.Run(ctx)
+		if !stopped(ctx) {
+			s.recordRun(ctx, next.source.Name)
+		}
 		if s.observer != nil {
 			s.observer(next.source.Name, report, err)
 		}
@@ -113,6 +132,29 @@ func (s *Scheduler) Run(ctx context.Context) error {
 			return nil
 		}
 		s.reschedule(next, outcomeOf(report))
+	}
+}
+
+func (s *Scheduler) firstDue(ctx context.Context, e *entry, start time.Time) time.Time {
+	last, found, err := s.runs.ReadLastRun(ctx, e.source.Name)
+	if err != nil {
+		s.log.ErrorContext(ctx, "cannot read the last run", "source", e.source.Name)
+		return time.Time{}
+	}
+	if !found {
+		return time.Time{}
+	}
+	if last.After(start) {
+		last = start
+	}
+	return last.Add(e.interval)
+}
+
+func (s *Scheduler) recordRun(ctx context.Context, name string) {
+	// why: the store drops fractions of a second, which would shorten the next interval
+	at := s.clock.Now().Add(time.Second - time.Nanosecond).Truncate(time.Second)
+	if err := s.runs.RecordLastRun(ctx, name, at); err != nil {
+		s.log.ErrorContext(ctx, "cannot record the last run", "source", name)
 	}
 }
 
