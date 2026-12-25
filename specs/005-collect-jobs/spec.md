@@ -327,10 +327,11 @@ pending, posts it and records the thread id, which makes it published.
   default of 1 hour. An interval below 1 hour, the minimum of ADR-007, is
   an error when the scheduler starts, and the bot does not start.
 - **Jitter:** each delay gets a jitter drawn by the injected random
-  function, where `J` is 10% of that delay. After a success or a start,
-  the delay is the interval and the jitter is uniform in `[0, +J]`, so a
-  source is never called faster than its interval. After a failure, the
-  delay is the backoff and the jitter is uniform in `[-J, +J]`.
+  function, where `J` is 10% of that delay. After a success, the delay is
+  the interval and the jitter is uniform in `[0, +J]`, so a source is
+  never called faster than its interval. After a failure, the delay is
+  the backoff and the jitter is uniform in `[-J, +J]`. No jitter is added
+  to the first run after a start.
 - **Backoff:** a failed collection (a `SourceReport.Err`, from the fetch or
   the extraction) adds one to the count of consecutive failures of the
   source, and the next run is due after `min(base * 2^(count-1), cap)`,
@@ -338,12 +339,25 @@ pending, posts it and records the thread id, which makes it published.
   ADR-007. The cap is never above the largest interval of any source. A
   success sets the count to zero and the source returns to its interval. A
   publish failure (R-010) never counts and never resets the count.
-- **First run after a start:** the scheduler keeps nothing in storage. At
-  every start, each source waits one interval, with jitter, before its
-  first run, and its failure count is zero, so a loop of restarts never
-  calls a source faster than its interval. A source that never ran is
-  treated the same way: it runs one interval after the start, never at
-  once.
+- **Last run record:** the bot keeps one moment for each source in its
+  database. It records the moment a run starts, before the first request
+  of the run, and records again the moment the run ends, whether it
+  succeeded or failed. The later moment replaces the earlier one. So a run
+  cut short by a stop leaves the moment it started, and still counts for
+  the interval. The record lives in the same database as the jobs, so when
+  the database is lost, every source runs at start.
+- **First run after a start:** the first run of a source is due at the
+  moment of its record plus its interval. A due moment that is not after
+  the time of the start is kept as it is, and the source is due at once.
+  A source with no record is due at once too, and its due moment is before
+  that of every source that has a record. So the order below runs the
+  sources with no record first, then the most overdue one. A record later
+  than the time of the start counts as a record made at the start. The
+  count of failures is not stored: it is zero at every start. So a restart
+  never makes a source be called sooner than its interval after its
+  previous run ended, or after it started when a stop cut it short, and a
+  loop of restarts never calls it faster than that. The backoff applies
+  only between runs of the same process.
 - **Longest run:** every request of a run takes at most the 15 second
   timeout of R-011, and the 5 second rate limit only waits after a request
   that took less, so a run takes at most its request count times 15
@@ -382,9 +396,9 @@ adapter and no interval.
   - Given a source that declares no interval, then it runs every hour.
   - Given a source that declares an interval of 59 minutes, then the
     scheduler returns an error at start and runs nothing.
-  - Given an interval of 1 hour after a success or a start, and a random
-    function that returns the lowest value, then the delay is 1 hour;
-    given the highest value, then it is 1 hour 6 minutes.
+  - Given an interval of 1 hour after a success, and a random function
+    that returns the lowest value, then the delay is 1 hour; given the
+    highest value, then it is 1 hour 6 minutes.
   - Given a first failure, and a random function that returns the lowest
     value, then the delay is 54 seconds; given the highest value, then it
     is 66 seconds.
@@ -398,8 +412,39 @@ adapter and no interval.
     interval again.
   - Given a run with a publish failure and no source failure, then the
     count of failures of the source does not change.
-  - Given a start, then no source runs before one interval has passed, and
-    a source that never ran waits the same.
+  - Given a run that starts at 09:55, then the record of the source is
+    09:55 before its first request. Given that the run ends at 10:00 with
+    success, then the record is 10:00. Given that it ends at 10:00 with a
+    failure, then the record is 10:00 too.
+  - Given a run that starts at 09:55 and is cut short by a stop, and a
+    start at 10:10, with an interval of 1 hour, then the record is 09:55
+    and the first run is at 10:55.
+  - Given a clock at 10:00, an interval of 1 hour and no record, when the
+    scheduler starts, then the first run is at 10:00.
+  - Given a clock at 10:00, an interval of 1 hour and a record at 09:50,
+    and a random function that returns the highest value, then the first
+    run is at 10:50.
+  - Given a clock at 10:00, an interval of 1 hour and a record at 09:00,
+    then the first run is at 10:00. Given a record at 07:00, then the due
+    moment is 08:00, the first run is at 10:00, and it runs once.
+  - Given a clock at 10:00, intervals of 1 hour, `a` with a record at
+    08:30 and `b` with a record at 07:00, then `b` runs first and `a` runs
+    when the run of `b` ends.
+  - Given a clock at 10:00, `a` with a record at 05:00 and `b` with no
+    record, then `b` runs first.
+  - Given a clock at 10:00, an interval of 1 hour and a record at 12:00,
+    then the first run is at 11:00.
+  - Given sources `b` and `a` with no record, then `a` runs at the start
+    and `b` runs when the run of `a` ends.
+  - Given a source that failed three times in a row and a restart, when it
+    fails again, then its delay is 1 minute within 10% jitter either way.
+  - Given a clock at 10:00 and a record at 09:50 of a failed run, with an
+    interval of 1 hour, then the first run is at 10:50.
+  - Given restarts at 10:10 and 10:20 after a run that ended at 10:00,
+    with an interval of 1 hour, then the source is not called before
+    11:00.
+  - Given a database with no records, when the scheduler starts, then
+    every source is due at once.
   - Given sources `b` due at 10:00 and `a` due at 10:05, both waiting while
     a run ends at 10:10, then `b` runs first, because its due time is the
     earliest.
