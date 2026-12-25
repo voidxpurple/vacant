@@ -131,3 +131,7 @@ numbers are filled in when the issues are created on GitHub.
   Size S. Milestone v0.2.0. Blocked by: #102, #519, #520, #521, #522, #525,
   #527, #528, #531, #532, #533, #534, #535, #537, #538, #545, #561, #562,
   #563, #564, #566, #572, #589.
+- #608
+  v0.2.1 review
+  Size S. Milestone v0.2.1. Blocked by: #600, #601, #602, #603, #604, #605,
+  #606, #607, #618.

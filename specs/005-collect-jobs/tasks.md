@@ -214,3 +214,33 @@ numbers are filled in when the issues are created on GitHub.
 - #564
   ADR-023: evaluate SponsorJobs and ZipRecruiter
   Size S. Milestone v0.2.0. Blocked by: none.
+- #600
+  ADR-024: the backup key can read the bucket, so the bot can restore
+  Size S. Milestone v0.2.1. Blocked by: none.
+- #601
+  Backups: restore the newest copy at start and take copies after the events
+  that change data
+  Size S. Milestone v0.2.1. Blocked by: #600.
+- #602
+  Scheduler: record the last run of each source and use it at start
+  Size S. Milestone v0.2.1. Blocked by: none.
+- #603
+  Restore the newest valid copy from the bucket when the database file is
+  missing
+  Size M. Milestone v0.2.1. Blocked by: #601.
+- #604
+  Take a snapshot after each event that changes data, and when the bot is told
+  to stop
+  Size M. Milestone v0.2.1. Blocked by: #601, #603.
+- #605
+  Table and port for the last run of each source
+  Size S. Milestone v0.2.1. Blocked by: #602.
+- #606
+  Scheduler: the first run of each source comes from its last recorded run
+  Size M. Milestone v0.2.1. Blocked by: #602, #605.
+- #607
+  Runbooks: restore from the bucket, the key, and the deploy test
+  Size S. Milestone v0.2.1. Blocked by: #603, #604.
+- #618
+  A read error during the restore must not skip the newest copy
+  Size S. Milestone v0.2.1. Blocked by: none.

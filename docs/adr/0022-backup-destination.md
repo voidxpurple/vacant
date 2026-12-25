@@ -3,6 +3,10 @@
 Status: accepted
 Date: 2026-12-23
 
+Note (2026-12-25): ADR-024 replaces the write-only part of this decision.
+The key of the bot can list, read and write one bucket, and cannot delete.
+The rest of this ADR stays.
+
 ## Question
 
 Where does Vacant store the off-host copy of the SQLite snapshots required by
