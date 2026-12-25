@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -14,6 +15,7 @@ import (
 	"time"
 
 	"vacant/internal/adapters/storage"
+	"vacant/internal/app"
 )
 
 type backupRig struct {
@@ -40,6 +42,7 @@ func newBackupRig(t *testing.T, allowed int) *backupRig {
 	})
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
+	writeSetupRecord(t, db, "guild")
 	rig := &backupRig{
 		ctx:     ctx,
 		cancel:  cancel,
@@ -57,6 +60,52 @@ func newBackupRig(t *testing.T, allowed int) *backupRig {
 		Log:      slog.New(slog.NewTextHandler(rig.logs, nil)),
 	}
 	return rig
+}
+
+func writeSetupRecord(t *testing.T, db *sql.DB, guild string) {
+	t.Helper()
+	err := storage.NewSetupRecords(db).WriteSetup(context.Background(), app.SetupRecord{
+		GuildID: guild, ForumID: "forum", Locale: app.LocaleEnglish,
+	})
+	if err != nil {
+		t.Fatalf("WriteSetup: %v", err)
+	}
+}
+
+func seedSetupFile(t *testing.T, path, guild string) {
+	t.Helper()
+	db, err := storage.Open(context.Background(), storage.DSN(path))
+	if err != nil {
+		t.Fatalf("open: %v", err)
+	}
+	writeSetupRecord(t, db, guild)
+	if err := db.Close(); err != nil {
+		t.Fatalf("close: %v", err)
+	}
+}
+
+func TestRunBackupsSkipsADatabaseWithNoSetupRecordAndNoJob(t *testing.T) {
+	rig := newBackupRig(t, 1)
+	result, err := rig.deps.DB.ExecContext(context.Background(), "DELETE FROM setup")
+	if err != nil || result == nil {
+		t.Fatalf("delete: %v, %v", result, err)
+	}
+	uploads := 0
+	rig.deps.Upload = func(context.Context, string) error {
+		uploads++
+		return nil
+	}
+
+	if err := runBackups(rig.ctx, rig.deps); !errors.Is(err, context.Canceled) {
+		t.Fatalf("runBackups: %v", err)
+	}
+
+	if got := backupNames(t, rig.deps.Dir); len(got) != 0 || uploads != 0 {
+		t.Fatalf("snapshots = %v, uploads = %d; want none", got, uploads)
+	}
+	if strings.Contains(rig.logs.String(), "level=ERROR") {
+		t.Fatalf("logs = %s, want no error", rig.logs)
+	}
 }
 
 func (r *backupRig) sleep(_ context.Context, d time.Duration) error {

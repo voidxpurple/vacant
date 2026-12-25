@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"time"
 
+	"vacant/internal/adapters/config"
 	"vacant/internal/adapters/scheduler"
 	"vacant/internal/adapters/storage"
 	"vacant/internal/app"
@@ -59,8 +60,35 @@ func reportBackupStop(ctx context.Context, log *slog.Logger, err error) {
 	log.ErrorContext(ctx, "backups stopped", "error", err)
 }
 
+func prepareOffHostBackups(
+	ctx context.Context,
+	cfg config.Config,
+	runtime collectionRuntime,
+	clock app.Clock,
+	log *slog.Logger,
+) func(context.Context, string) error {
+	if cfg.B2Bucket == "" {
+		log.WarnContext(ctx, "off-host backups disabled; B2 variables are not set")
+		return nil
+	}
+	b2 := storage.B2Config{
+		KeyID:          cfg.B2KeyID.Reveal(),
+		ApplicationKey: cfg.B2ApplicationKey.Reveal(),
+		Bucket:         cfg.B2Bucket,
+		AuthURL:        runtime.B2AuthURL,
+		Transport:      runtime.B2Transport,
+	}
+	if !storage.RestoreAtStart(ctx, cfg.DatabasePath, b2, clock, log) {
+		return nil
+	}
+	return storage.NewB2Uploader(b2).Upload
+}
+
 func backupOnce(ctx context.Context, deps backupDeps) {
 	path, err := storage.Backup(ctx, deps.DB, deps.Clock, deps.Dir)
+	if errors.Is(err, storage.ErrEmptyDatabase) {
+		return
+	}
 	if err != nil {
 		deps.Log.ErrorContext(ctx, "backup failed", "error", err)
 		return

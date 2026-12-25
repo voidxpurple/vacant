@@ -172,6 +172,12 @@ func runWith(
 		log.WarnContext(ctx, "removed variables are set and not used", "variables", removed)
 	}
 
+	clock := runtime.Clock
+	if clock == nil {
+		clock = systemClock{}
+	}
+	uploadBackup := prepareOffHostBackups(ctx, cfg, runtime, clock, log)
+
 	db, err := storage.Open(ctx, storage.DSN(cfg.DatabasePath))
 	if err != nil {
 		log.ErrorContext(ctx, "cannot open the database", "variable", envDatabasePath, "error", err)
@@ -183,10 +189,6 @@ func runWith(
 		}
 	}()
 
-	clock := runtime.Clock
-	if clock == nil {
-		clock = systemClock{}
-	}
 	records := storage.NewSetupRecords(db)
 	repository := storage.NewJobRepository(db, clock)
 	memberFilters := storage.NewMemberFilterRepository(db, clock)
@@ -224,20 +226,6 @@ func runWith(
 			log.ErrorContext(ctx, "collection stopped", "error", err)
 		}
 	})
-
-	var uploadBackup func(context.Context, string) error
-	if cfg.B2Bucket == "" {
-		log.WarnContext(ctx, "off-host backups disabled; B2 variables are not set")
-	} else {
-		uploader := storage.NewB2Uploader(storage.B2Config{
-			KeyID:          cfg.B2KeyID.Reveal(),
-			ApplicationKey: cfg.B2ApplicationKey.Reveal(),
-			Bucket:         cfg.B2Bucket,
-			AuthURL:        runtime.B2AuthURL,
-			Transport:      runtime.B2Transport,
-		})
-		uploadBackup = uploader.Upload
-	}
 
 	backups := backupDeps{
 		DB:       db,

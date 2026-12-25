@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"log/slog"
 	"maps"
 	"net/http"
@@ -14,6 +15,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 
 	"vacant/internal/adapters/config"
@@ -112,7 +114,8 @@ func localB2Server(t *testing.T, bucketName string, uploaded chan<- string) *htt
 				"authorizationToken": "acct-token",
 				"apiInfo": map[string]any{
 					"storageApi": map[string]any{
-						"apiUrl": srv.URL,
+						"apiUrl":      srv.URL,
+						"downloadUrl": srv.URL,
 						"allowed": map[string]any{
 							"buckets": []map[string]string{{"id": "b-1", "name": bucketName}},
 						},
@@ -120,6 +123,10 @@ func localB2Server(t *testing.T, bucketName string, uploaded chan<- string) *htt
 				},
 			}); err != nil {
 				t.Errorf("encode authorize: %v", err)
+			}
+		case "/b2api/v4/b2_list_file_names":
+			if err := json.NewEncoder(w).Encode(map[string]any{"files": []any{}}); err != nil {
+				t.Errorf("encode list: %v", err)
 			}
 		case "/b2api/v4/b2_get_upload_url":
 			if err := json.NewEncoder(w).Encode(map[string]string{
@@ -208,6 +215,7 @@ func TestRunWithB2ConfiguredDoesNotWarnAndUploadsStartupSnapshot(t *testing.T) {
 		"B2_APPLICATION_KEY": "b2-app-key",
 		"B2_BUCKET":          "vacant-backups",
 	})
+	seedSetupFile(t, env["DATABASE_PATH"], "guild")
 	serve := func(
 		ctx context.Context,
 		cfg config.Config,
@@ -237,6 +245,156 @@ func TestRunWithB2ConfiguredDoesNotWarnAndUploadsStartupSnapshot(t *testing.T) {
 		if strings.Contains(out.String(), secret) {
 			t.Errorf("output leaks %q", secret)
 		}
+	}
+}
+
+type transportFunc func(*http.Request) (*http.Response, error)
+
+func (f transportFunc) RoundTrip(req *http.Request) (*http.Response, error) { return f(req) }
+
+func b2Env(t *testing.T) map[string]string {
+	t.Helper()
+	return validEnv(t, map[string]string{
+		"B2_KEY_ID":          "b2-key-id",
+		"B2_APPLICATION_KEY": "b2-app-key",
+		"B2_BUCKET":          "vacant-backups",
+	})
+}
+
+func TestRunRestoresTheNewestCopyBeforeItOpensTheDatabase(t *testing.T) {
+	dir := t.TempDir()
+	seedSetupFile(t, filepath.Join(dir, "copy.db"), "restored-guild")
+	content, err := fs.ReadFile(os.DirFS(dir), "copy.db")
+	if err != nil {
+		t.Fatalf("read copy: %v", err)
+	}
+	var srv *httptest.Server
+	srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/b2api/v4/b2_list_file_names":
+			writeJSON(t, w, map[string]any{"files": []map[string]string{
+				{"fileName": "vacant-20261201T000000Z.db", "action": "upload"},
+			}})
+		case "/file/vacant-backups/vacant-20261201T000000Z.db":
+			written, err := w.Write(content)
+			if err != nil || written != len(content) {
+				t.Errorf("write copy: %d of %d bytes, %v", written, len(content), err)
+			}
+		case "/b2api/v4/b2_authorize_account":
+			writeJSON(t, w, map[string]any{
+				"authorizationToken": "acct-token",
+				"apiInfo": map[string]any{"storageApi": map[string]any{
+					"apiUrl":      srv.URL,
+					"downloadUrl": srv.URL,
+					"allowed": map[string]any{
+						"buckets": []map[string]string{{"id": "b-1", "name": "vacant-backups"}},
+					},
+				}},
+			})
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	t.Cleanup(srv.Close)
+	rt := defaultCollectionRuntime()
+	rt.B2AuthURL = srv.URL + "/b2api/v4/b2_authorize_account"
+	rt.B2Transport = srv.Client().Transport
+	fake := &serveCall{}
+	var out bytes.Buffer
+
+	code := runWith(context.Background(), nil, lookupFrom(b2Env(t)), &out, fake.serve, rt)
+
+	if code != 0 || !fake.recorded || fake.record.GuildID != "restored-guild" {
+		t.Fatalf("code = %d, record = %+v, output %q; want the restored record", code, fake.record, out.String())
+	}
+}
+
+func writeJSON(t *testing.T, w http.ResponseWriter, v any) {
+	t.Helper()
+	if err := json.NewEncoder(w).Encode(v); err != nil {
+		t.Errorf("encode: %v", err)
+	}
+}
+
+type messageSignal struct {
+	message string
+	seen    chan struct{}
+	once    sync.Once
+	mu      sync.Mutex
+	out     bytes.Buffer
+}
+
+func (s *messageSignal) Write(p []byte) (int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if bytes.Contains(p, []byte(s.message)) {
+		s.once.Do(func() { close(s.seen) })
+	}
+	n, err := s.out.Write(p)
+	if err != nil {
+		return n, fmt.Errorf("record log: %w", err)
+	}
+	return n, nil
+}
+
+func (s *messageSignal) String() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.out.String()
+}
+
+func TestRunWithAnUploadBlockWritesSnapshotsAndUploadsNothing(t *testing.T) {
+	uploaded := make(chan string, 1)
+	srv := localB2Server(t, "vacant-backups", uploaded)
+	rt := defaultCollectionRuntime()
+	rt.B2AuthURL = srv.URL + "/b2api/v4/b2_authorize_account"
+	rt.B2Transport = srv.Client().Transport
+	env := b2Env(t)
+	seedSetupFile(t, env["DATABASE_PATH"], "guild")
+	if err := os.WriteFile(env["DATABASE_PATH"]+".upload-block", nil, 0o600); err != nil {
+		t.Fatalf("write block: %v", err)
+	}
+	out := &messageSignal{message: "backup written", seen: make(chan struct{})}
+	serve := func(
+		ctx context.Context,
+		_ config.Config,
+		_ app.RecordStore,
+		_ map[string]app.Messages,
+		_ app.TagEmoji,
+		_ *slog.Logger,
+		_ ...discord.BotOption,
+	) error {
+		select {
+		case <-out.seen:
+			return nil
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
+
+	code := runWith(context.Background(), nil, lookupFrom(env), out, serve, rt)
+
+	if code != 0 || len(uploaded) != 0 {
+		t.Fatalf("code = %d, uploads = %d, output %q; want no upload", code, len(uploaded), out.String())
+	}
+	if n := strings.Count(out.String(), `"level":"WARN"`); n != 1 {
+		t.Fatalf("output has %d warnings, want 1:\n%s", n, out.String())
+	}
+}
+
+func TestRunWithB2UnsetNeverCallsTheBucket(t *testing.T) {
+	rt := defaultCollectionRuntime()
+	calls := 0
+	rt.B2Transport = transportFunc(func(*http.Request) (*http.Response, error) {
+		calls++
+		return nil, errBoom
+	})
+	var out bytes.Buffer
+
+	code := runWith(context.Background(), nil, lookupFrom(validEnv(t, nil)), &out, (&serveCall{}).serve, rt)
+
+	if code != 0 || calls != 0 {
+		t.Fatalf("code = %d, calls = %d, output %q; want no call", code, calls, out.String())
 	}
 }
 

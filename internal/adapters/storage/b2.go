@@ -78,19 +78,21 @@ func (u *B2Uploader) Upload(ctx context.Context, snapshotPath string) error {
 }
 
 type b2Auth struct {
-	apiURL   string
-	token    string
-	bucketID string
+	apiURL      string
+	downloadURL string
+	token       string
+	bucketID    string
 }
 
 type b2AuthResponse struct {
 	AuthorizationToken string `json:"authorizationToken"`
 	APIInfo            struct {
 		StorageAPI struct {
-			APIURL     string `json:"apiUrl"`
-			BucketID   string `json:"bucketId"`
-			BucketName string `json:"bucketName"`
-			Allowed    struct {
+			APIURL      string `json:"apiUrl"`
+			DownloadURL string `json:"downloadUrl"`
+			BucketID    string `json:"bucketId"`
+			BucketName  string `json:"bucketName"`
+			Allowed     struct {
 				Buckets []struct {
 					ID   string `json:"id"`
 					Name string `json:"name"`
@@ -128,9 +130,10 @@ func (u *B2Uploader) authorize(ctx context.Context) (b2Auth, error) {
 		return b2Auth{}, errors.New("b2 authorize: bucket id not present in response")
 	}
 	return b2Auth{
-		apiURL:   storageAPI.APIURL,
-		token:    parsed.AuthorizationToken,
-		bucketID: bucketID,
+		apiURL:      storageAPI.APIURL,
+		downloadURL: storageAPI.DownloadURL,
+		token:       parsed.AuthorizationToken,
+		bucketID:    bucketID,
 	}, nil
 }
 

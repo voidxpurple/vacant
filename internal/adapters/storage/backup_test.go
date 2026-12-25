@@ -3,6 +3,7 @@ package storage_test
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -98,9 +99,34 @@ func TestRestoredSnapshotIsIntactAndNeedsNoMigration(t *testing.T) {
 	}
 }
 
+func openWithData(t *testing.T) *sql.DB {
+	t.Helper()
+	db := openMemory(t)
+	repo := storage.NewJobRepository(db, testkit.NewFakeClock(time.Unix(1, 0)))
+	job := testkit.ContractJob(t, "Backend Developer", "https://jobs.example/1")
+	if err := repo.SaveJob(context.Background(), job); err != nil {
+		t.Fatalf("SaveJob: %v", err)
+	}
+	return db
+}
+
+func TestBackupSkipsADatabaseWithNoSetupRecordAndNoJob(t *testing.T) {
+	dir := t.TempDir()
+
+	path, err := storage.Backup(context.Background(), openMemory(t), testkit.NewFakeClock(time.Unix(1, 0)), dir)
+
+	if !errors.Is(err, storage.ErrEmptyDatabase) || path != "" {
+		t.Fatalf("Backup = %q, %v; want ErrEmptyDatabase", path, err)
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil || len(entries) != 0 {
+		t.Fatalf("folder = %v, %v; want empty", entries, err)
+	}
+}
+
 func TestBackupNameFollowsTheInjectedClock(t *testing.T) {
 	ctx := context.Background()
-	db := openMemory(t)
+	db := openWithData(t)
 	dir := t.TempDir()
 	first, err := storage.Backup(ctx, db, testkit.NewFakeClock(time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)), dir)
 	if err != nil {
@@ -117,7 +143,7 @@ func TestBackupNameFollowsTheInjectedClock(t *testing.T) {
 
 func TestBackupFailsWhenTheTargetExistsAndIsNotEmpty(t *testing.T) {
 	ctx := context.Background()
-	db := openMemory(t)
+	db := openWithData(t)
 	dir := t.TempDir()
 	clock := testkit.NewFakeClock(time.Date(2026, 12, 2, 8, 30, 15, 0, time.UTC))
 	target := filepath.Join(dir, "vacant-20261202T083015Z.db")
@@ -142,7 +168,7 @@ func TestBackupFailsWhenTheTargetExistsAndIsNotEmpty(t *testing.T) {
 func TestBackupFailsOnAMissingDirectory(t *testing.T) {
 	clock := testkit.NewFakeClock(time.Unix(1, 0))
 	missing := filepath.Join(t.TempDir(), "missing")
-	path, err := storage.Backup(context.Background(), openMemory(t), clock, missing)
+	path, err := storage.Backup(context.Background(), openWithData(t), clock, missing)
 	if err == nil {
 		t.Fatalf("Backup = %q, want an error", path)
 	}
