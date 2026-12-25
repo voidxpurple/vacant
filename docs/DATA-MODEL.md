@@ -57,6 +57,7 @@ ADR, the change is a proposal; no spec or ADR is edited here.
 | `log_post`                    | exists  | the log forum post of one source     |
 | `notification_day`            | exists  | the notification counts of one day   |
 | `pending_dm_match`            | exists  | one matched filter of a queued DM    |
+| `collection_run`              | exists  | the last run of one source           |
 
 A `source` table and a `company` table are not proposed (decision F).
 
@@ -445,10 +446,14 @@ erDiagram
         int refused
         int members "null while open"
     }
+    COLLECTION_RUN {
+        text source_name PK
+        int ran_at
+    }
 ```
 
-`REJECTION`, `SETUP`, `ROLE`, `LOG_POST` and `NOTIFICATION_DAY` have no line
-to another table, on purpose.
+`REJECTION`, `SETUP`, `ROLE`, `LOG_POST`, `NOTIFICATION_DAY` and
+`COLLECTION_RUN` have no line to another table, on purpose.
 
 - A rejected posting is never stored as a job, so `rejection` has nothing
   to refer to (005 R-010).
@@ -457,7 +462,8 @@ to another table, on purpose.
   column would hold one value in every row.
 - A source is an entry of the source list of the bot and is not a table
   (decision F). A source gets a `log_post` row at its first logged result,
-  whether or not any of its jobs is stored.
+  whether or not any of its jobs is stored. It gets a `collection_run` row
+  when its first run starts, also before any job is stored.
 - `notification_day` holds counts only. A line to `member_filter` would store
   who was notified, which 004 R-046 forbids.
 
@@ -506,6 +512,17 @@ The foreign key `{user_id, fingerprint}` uses `ON DELETE CASCADE` and
 rows are written in the transaction that queues the entry and never change,
 so a later change of the filters does not reach a waiting message. An entry
 with no row was queued before migration 0020 and is sent with no filter line.
+
+### 2.16 Table collection_run (exists, migration 0021)
+
+| Attribute     | Type    | Null | Rule that gives it                     |
+| ------------- | ------- | ---- | -------------------------------------- |
+| `source_name` | TEXT    | no   | 005 R-035: one moment for each source  |
+| `ran_at`      | INTEGER | no   | 005 R-035: the moment of the last run  |
+
+Recording a moment replaces the one of the source, so the table holds no
+history. A source with no row has no record. The table holds no personal
+data.
 
 ## 3. Keys and dependencies
 
@@ -700,6 +717,12 @@ multivalued dependency. The code writes each pair of `filter` and `value`
 once for an entry; no constraint states it, so the table is not in DKNF. It
 is not in 6NF either: `filter` and `value` share one row, because one says
 nothing without the other. It is in every other form of 4.1.
+
+### 3.12 Table collection_run
+
+Candidate key: `{source_name}` (005 R-035, one moment for each source).
+Functional dependency: `source_name -> ran_at`, from the key alone. No
+multivalued dependency. The table is in every form of 4.1, 6NF included.
 
 ## 4. Normal forms
 
@@ -965,6 +988,8 @@ Done by migration 0001 or 0002 (the tables as 0002 leaves them):
   `guide_text_hash`, and `setup_one_row` enforcing at most one row.
 - `log_post` (migration 0014, 004 R-041): one non-empty `thread_id` for each
   non-empty `source_name`, and no thread for two sources.
+- `collection_run` (migration 0021, 005 R-035): one `ran_at`, never null, for
+  each non-empty `source_name`.
 - `notification_day` (migration 0018, 004 R-046): one row for each `day`,
   which has the shape `YYYY-MM-DD`, and no count below 0.
 - `pending_dm_match` (migration 0020, 004 R-037): `filter` in the six
@@ -1331,13 +1356,13 @@ Approved: neither table.
 
 - **`source`.** What a source has of its own is declared in code, through
   the `JobSource` port: the interval (005 R-035), the way and the action of
-  gone (005 R-039). No setting changes them, and the scheduler keeps
-  nothing in storage (005 R-035). So a `source` table would hold one
-  attribute, the name, which the other tables already hold. Not needed
-  now. The condition that makes it necessary: a stored attribute per
-  source that changes at run time, such as an enabled flag set by a
-  command, or a per-source value kept across restarts (for example a
-  conditional-request validator that a spec asks to persist).
+  gone (005 R-039). No setting changes them. The one value of the scheduler
+  kept across restarts is the moment of the last run (005 R-035), which
+  `collection_run` holds by source name (2.16). So a `source` table would
+  add one attribute, the name, which the other tables already hold. Not
+  needed now. The condition that makes it necessary: more stored attributes
+  per source that change at run time, such as an enabled flag set by a
+  command or a conditional-request validator that a spec asks to persist.
 - **`company`.** No spec gives a company an attribute: the company is one
   text of the job (003 R-001) and the fingerprint normalizes it. Not
   needed. The condition: a rule about a company as an entity, such as a
@@ -1530,3 +1555,7 @@ counts start at zero on the day the migration runs.
 Note, 2026-12-24: migration 0020 adds `pending_dm_match` (004 R-037) and
 touches no other table. A delivery queued before it has no matched filter and
 is still sent.
+
+Note, 2026-12-25: migration 0021 adds `collection_run` (005 R-035) and
+touches no other table. No source has a record on the day the migration
+runs.

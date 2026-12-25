@@ -216,6 +216,11 @@ type ForumCreator interface {
 	CreateForum(ctx context.Context, guildID, name string) (string, error)
 }
 
+type LastRunStore interface {
+	ReadLastRun(ctx context.Context, source string) (time.Time, bool, error)
+	RecordLastRun(ctx context.Context, source string, at time.Time) error
+}
+
 type Clock interface {
 	Now() time.Time
 }
