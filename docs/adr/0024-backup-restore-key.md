@@ -1,6 +1,6 @@
 # ADR-024: Backup key that can restore
 
-Status: proposed
+Status: accepted
 Date: 2026-12-25
 
 ## Question
