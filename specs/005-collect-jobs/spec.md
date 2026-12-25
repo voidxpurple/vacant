@@ -274,12 +274,18 @@ pending, posts it and records the thread id, which makes it published.
   - The bot lists every copy with the prefix `vacant-`, all pages of the
     listing included, and takes the newest by name that qualifies: SQLite
     opens it, `PRAGMA integrity_check` answers `ok`, and it holds at least
-    one setup record or one job. A copy that does not qualify is skipped for
-    the next older one.
+    one setup record or one job.
+  - A copy is skipped for the next older one only when it is proven not to
+    qualify: SQLite reports that it is not a database or is corrupt,
+    `PRAGMA integrity_check` answers other than `ok`, or it holds no setup
+    record and no job. Each skipped copy gives one log line at level warn
+    with its file name.
   - A copy reaches the path of the database only when it is complete and
     qualifies. No journal file left beside that path is applied to it.
-  - When the bucket cannot be listed, or a download fails or cannot be
-    written to disk, the restore fails: the bot tries no older copy.
+  - When the bucket cannot be listed, a download fails or cannot be written
+    to disk, or the check of a downloaded copy gives any other error, the
+    restore fails: the bot tries no older copy and leaves no partial or
+    temporary file.
   - When no copy qualifies or the restore fails, the bot logs one line at
     level error without credentials, Discord user ids or job data, starts
     with an empty database and does not stop for this.
@@ -300,8 +306,8 @@ pending, posts it and records the thread id, which makes it published.
     content is never replaced, a maintainer who wants the restore to run
     again removes the database file and restarts the bot.
   - A listing that succeeds and holds no copy that qualifies, with no failed
-    download, creates no block, so a new bucket receives its first copy. It
-    does not delete an existing block.
+    download or check, creates no block, so a new bucket receives its first
+    copy. It does not delete an existing block.
 - **Acceptance:** Given a restart, then published and listed jobs are not
   published or listed again. Given a posting longer than the bound of the
   summary, then no field holds its full text.
@@ -345,9 +351,13 @@ pending, posts it and records the thread id, which makes it published.
     migrations bring it up to date and its data stays.
   - Given a database file with content, when the bot starts, then the bucket
     is not listed and the file is not replaced.
-  - Given a newest copy that is not a valid database, or has no setup record
-    and no job, and an older one that qualifies, then the older one is
+  - Given a newest copy that is not a database, is corrupt, fails the
+    integrity check, or has no setup record and no job, and an older one that
+    qualifies, then one warn line names the newest and the older one is
     restored.
+  - Given any other error while a downloaded copy is checked, then no older
+    copy is tried, one error is logged, no partial or temporary file is left,
+    the bot starts empty and the block is created.
   - Given more copies than one page of the listing holds, then the newest of
     all of them is restored.
   - Given a listing that succeeds with no copies, or with none that
