@@ -14,7 +14,8 @@ sources, politely and without breaking any terms. Milestone: M3.
 - In: TabNews, GitHub, GitLab, LinkedIn and APInfo as candidates, plus other
   sources, national or international, that pass the ADR criteria
   (R-012).
-- Out for v1: company career pages (milestone M6).
+- In: company career boards and pages, each read only from a list under
+  `config/` (R-012).
 - Never: scraping that a site forbids in its terms or robots.txt, and storing
   personal data of candidates.
 
@@ -211,12 +212,51 @@ pending, posts it and records the thread id, which makes it published.
   APInfo, plus other sources, national or international, that pass the ADR
   criteria. Each is a spike first; the result decides if an adapter is
   built. LinkedIn is expected to be rejected unless its terms allow a route.
-  Company career pages are milestone M6.
 - **Acceptance:** Given the milestone M3, then every candidate has an ADR with
   a decision, and every accepted source has an adapter with fixture tests.
   Given a source that lists only Brazilian jobs and one that lists jobs from
   many countries, then both are candidates and each passes or fails by the
   same ADR criteria.
+- **Company boards and pages:** company career boards of an applicant
+  tracking system and company career pages are inside collection (ADR-016).
+  R-011 applies to them as to any source. Each adapter has its own list of
+  companies under `config/`, which only maintainers change (R-023 of
+  `specs/001-governance/spec.md`). An adapter reads only its list and never
+  discovers a company by itself.
+- **Marked company:** a company with public evidence that it hires in Brazil,
+  in Latin America or worldwide follows the normal filters. A company with no
+  such evidence may be listed, and its entry is marked. The mark restricts
+  only remote jobs. From a marked company, a remote job is kept only when its
+  own scope is open to Brazil (R-004 of `specs/003-job-model/spec.md`). Every
+  other remote job is rejected with `remote-not-open-to-brazil`, also one
+  with no scope in its text and no structured country field, which R-004
+  would accept. An onsite or hybrid job is kept in any country, and so is a
+  job whose work model is not informed. An adapter that does not read the
+  mark takes no marked entry.
+- **Adding a company:** a pull request shows that the board or page answers,
+  that robots.txt allows the path, that the terms do not forbid automated
+  reading and, for an entry with no mark, the hiring evidence. An entry of a
+  JSON-LD reader also names the career page and how its job pages are found.
+- **Removing a company:** a pull request removes it when the company asks,
+  when robots.txt blocks the path, when the terms change to forbid automated
+  reading, when the address answers 404 or 410 for three runs in a row, or
+  when it yields no acceptable job for 90 days. A job is acceptable when the
+  adapter and the policy would take it and the age limit (R-010) does not
+  reject it, so for a marked company only a job that the mark lets through
+  counts. Section 8 of ADR-007 applies to each product.
+- **Acceptance of the company lists:**
+  - Given a company that is on no list, then no adapter reads its board or
+    page.
+  - Given a marked company, when it has a remote job for Latin America, then
+    the job is kept.
+  - Given a marked company, when it has a remote job for Europe only, or one
+    that names no scope and has no structured country field, then the job is
+    rejected with `remote-not-open-to-brazil`.
+  - Given a marked company, when it has an onsite or hybrid job in Portugal,
+    or one with no country, then the job is kept.
+  - Given a company with no mark, when it has a remote job that names no
+    scope and has no structured country field, then the job is accepted with
+    the location not informed (R-004).
 
 ### R-013 — Persistence
 
